@@ -45,6 +45,13 @@ For example:
 The Secret must contain a key named POSTGRES_PASSWORD.
 ` }}
 {{- end }}
+{{- /* With password files, the subchart mounts every key of its Secret into the database pod. */}}
+{{- /* The name in the order of the subchart: the global value, then its own. */}}
+{{- $databaseSecret := tpl (default (dig "auth" "existingSecret" "" (default dict .Values.postgresql)) $auth.existingSecret | default "" | toString) . }}
+{{- $sharedWithDatabase := has $databaseSecret (list (include "agenta.secretName" .) (include "agenta.adminKeySecretName" .)) }}
+{{- if and (eq (include "agenta.postgresql.enabled" .) "true") $sharedWithDatabase (dig "auth" "usePasswordFiles" false (default dict .Values.postgresql)) }}
+{{- fail "\n\nCONFIGURATION ERROR: postgresql.auth.usePasswordFiles is on, and the bundled PostgreSQL uses a Secret that holds other keys of Agenta. The database pod would mount every key of that Secret. Set postgresql.auth.usePasswordFiles=false, so that it reads only POSTGRES_PASSWORD. This restarts the database once. Or create a Secret that holds only POSTGRES_PASSWORD and name it in global.postgresql.auth.existingSecret.\n" }}
+{{- end }}
 {{- end }}
 
 {{/* ================================================================
@@ -140,7 +147,7 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
    crashes on first request because required credentials are empty.
 
    Also rejects the literal placeholder "replace-me" shipped in
-   values.yaml's defaults for authKey/cryptKey/servicesInternalKey/runnerToken — otherwise
+   values.yaml's defaults for cryptKey/servicesInternalKey/runnerToken — otherwise
    a stock `helm install` with no overrides silently deploys with a
    publicly-known secret instead of failing.
 
@@ -165,7 +172,6 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- $placeholder := "replace-me" -}}
 {{- if not $secrets.existingSecret -}}
 {{- $missing := list -}}
-{{- if or (not $agenta.authKey) (eq $agenta.authKey $placeholder) -}}{{- $missing = append $missing "agenta.authKey" -}}{{- end -}}
 {{- if or (not $agenta.adminKey) (eq $agenta.adminKey $placeholder) -}}{{- $missing = append $missing "agenta.adminKey" -}}{{- end -}}
 {{- if or (not $agenta.maintenanceKey) (eq $agenta.maintenanceKey $placeholder) -}}{{- $missing = append $missing "agenta.maintenanceKey" -}}{{- end -}}
 {{- if or (not $agenta.secretTokenKey) (eq $agenta.secretTokenKey $placeholder) -}}{{- $missing = append $missing "agenta.secretTokenKey" -}}{{- end -}}
@@ -199,7 +205,6 @@ Generate real values and set them in your values file:
   openssl rand -hex 32   # run once per secret
 
   agenta:
-    authKey:     "<32+ random bytes hex>"
     adminKey:    "<32+ random bytes hex>"
     maintenanceKey: "<32+ random bytes hex>"
     secretTokenKey: "<32+ random bytes hex>"
@@ -214,7 +219,6 @@ Generate real values and set them in your values file:
 Or pass them on the command line:
 
   helm install agenta hosting/kubernetes/helm \
-    --set agenta.authKey=$(openssl rand -hex 32) \
     --set agenta.adminKey=$(openssl rand -hex 32) \
     --set agenta.maintenanceKey=$(openssl rand -hex 32) \
     --set agenta.secretTokenKey=$(openssl rand -hex 32) \
@@ -230,7 +234,7 @@ Or provide a pre-created Kubernetes Secret and point the chart at it:
     existingSecret: my-agenta-secret
     existingAdminKeySecret: my-agenta-admin-key   # holds AGENTA_ADMIN_KEY only
 
-The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_MAINTENANCE_KEY, AGENTA_SECRET_TOKEN_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
+The Secret must contain keys: AGENTA_MAINTENANCE_KEY, AGENTA_SECRET_TOKEN_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
 
 agenta.runnerToken alone can also be satisfied by pointing the runner at your own Secret:
 
@@ -309,6 +313,36 @@ Allowed values:
   pre              run the migrations before the app pods start. Use this with an
          external database (postgresql.enabled=false).
 ` $phase) -}}
+{{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   `agenta.authKey` and its older name `secrets.agentaAuthKey` are gone.
+   The values schema refuses an unknown name without saying what to do,
+   so it accepts these, and the refusal is here. The message never holds
+   the value.
+   ================================================================ */}}
+{{- define "agenta.validateRemovedAuthKey" -}}
+{{- $values := dict "agenta.authKey" (default dict .Values.agenta).authKey "secrets.agentaAuthKey" (default dict .Values.secrets).agentaAuthKey -}}
+{{- $found := list -}}
+{{- range $path, $value := $values -}}
+{{- if not (or (kindIs "invalid" $value) (eq (toString $value) "")) -}}{{- $found = append $found $path -}}{{- end -}}
+{{- end -}}
+{{- if $found -}}
+{{- fail (printf `
+
+CONFIGURATION ERROR: Agenta no longer uses the auth key, but it is set in %s.
+
+Delete it from your values file.
+
+If it is not in your values file, it comes from the saved values of the release. Keep
+--reuse-values and add this to the helm upgrade command, to replace the saved value:
+
+  --set %s=
+
+Scripts that sent the key must call the private port of the API with AGENTA_ADMIN_KEY or
+AGENTA_MAINTENANCE_KEY.
+` (join " and " $found) (join "= --set " $found)) -}}
 {{- end -}}
 {{- end }}
 
@@ -773,7 +807,7 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- if not $secrets.existingSecret -}}
 {{- /* agenta.values also maps the deprecated value paths of the older keys. */ -}}
 {{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
-{{- $others := dict "agenta.authKey" $agenta.authKey "agenta.cryptKey" $agenta.cryptKey "agenta.servicesInternalKey" $agenta.servicesInternalKey "agenta.runnerToken" $agenta.runnerToken -}}
+{{- $others := dict "agenta.cryptKey" $agenta.cryptKey "agenta.servicesInternalKey" $agenta.servicesInternalKey "agenta.runnerToken" $agenta.runnerToken -}}
 {{- range $name := list "agenta.adminKey" "agenta.maintenanceKey" "agenta.secretTokenKey" -}}
   {{- $value := get $agenta (trimPrefix "agenta." $name) | toString -}}
   {{- if ne $value (trim $value) -}}

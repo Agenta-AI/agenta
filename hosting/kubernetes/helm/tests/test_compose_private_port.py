@@ -97,7 +97,7 @@ def test_cron_calls_the_private_port_with_the_maintenance_key() -> None:
             "service": ".cron-environment",
         }, path
         env = environment(cron)
-        assert not {*KEYS, "AGENTA_AUTH_KEY"} & env.keys(), path
+        assert not set(KEYS) & env.keys(), path
         # The dev server serves the private routes on its only port.
         url = "http://api:8000" if is_dev(path) else None
         assert env.get("AGENTA_API_PRIVATE_URL") == url, path
@@ -239,6 +239,10 @@ def test_railway_configure_gives_each_key_to_its_users() -> None:
     ]
     assert "\n    set_optional_vars cron " not in script
     assert "\n    remove_unread_cron_vars\n" in script
+    # The old images need the former key, so no step that can start a deploy follows.
+    last = script.index("\n    empty_former_auth_key\n")
+    for step in ("set_vars", "unset_vars", "remove_required_vars", "clear_healthcheck"):
+        assert script.rindex(f"\n    {step} ") < last
     assert script.count("resolve_private_port_keys\n") == 1
 
 
@@ -250,6 +254,7 @@ def test_railway_preview_sets_the_private_port_before_it_deploys() -> None:
         "apply_ci_private_port_keys",
         "apply_template_api_start_command",
         "remove_unread_cron_vars",
+        "empty_former_auth_key",
     ):
         assert script.count(f"{step} || die") == 1
         assert script.index(f"{step} || die") < script.index("deploy_all ||")

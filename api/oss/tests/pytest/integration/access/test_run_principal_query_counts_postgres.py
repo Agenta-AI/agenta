@@ -368,7 +368,6 @@ async def test_exchange_warm_runs_no_access_statement_and_unchanged_endpoint_sta
 ):
     import oss.src.middlewares.auth as auth_module
 
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", "unit-test-secret-key-32-bytes!!")
     monkeypatch.setattr(
         auth_module, "_SECRET_TOKEN_KEY", "unit-test-secret-key-32-bytes!!"
     )
@@ -402,7 +401,6 @@ async def test_gateway_credentials_warm_runs_no_access_statement(
         GatewayCredentialsRouter,
     )
 
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", "unit-test-secret-key-32-bytes!!")
     monkeypatch.setattr(
         auth_module, "_SECRET_TOKEN_KEY", "unit-test-secret-key-32-bytes!!"
     )

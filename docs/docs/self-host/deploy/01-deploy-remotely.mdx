@@ -108,7 +108,6 @@ Set these in `hosting/docker-compose/oss/.env.oss.gh`:
 POSTGRES_USER=agenta
 POSTGRES_PASSWORD=<a password you generate>
 
-AGENTA_AUTH_KEY=<a random string>
 AGENTA_ADMIN_KEY=<a random string>
 AGENTA_MAINTENANCE_KEY=<a random string>
 AGENTA_SECRET_TOKEN_KEY=<a random string>
@@ -126,11 +125,10 @@ Generate each key with:
 openssl rand -hex 32
 ```
 
-- `AGENTA_AUTH_KEY` still opens the admin API on the public port in this release, so a caller who knows it is an admin on your deployment. It also signs and verifies the internal `Secret` tokens of agent runs that started before the upgrade to `AGENTA_SECRET_TOKEN_KEY`, until those runs end. The API and workers refuse to start while this is unset or still `replace-me`.
 - `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's [private port](/self-host/reference/configuration#the-private-port), which serves the admin routes and the routes of the scheduled jobs. Each needs at least 32 characters and a value that no other key uses. The API refuses to start without them.
 - `AGENTA_SECRET_TOKEN_KEY` signs the internal `Secret` tokens Agenta issues for agent runs. It needs at least 32 characters and a value that no other key uses. The API and workers refuse to start without it.
 - `AGENTA_CRYPT_KEY` encrypts the secrets Agenta stores, such as the model provider keys you add in the web interface. Agenta refuses to start while this is unset or still `replace-me`. To change it later and keep the stored secrets, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key).
-- `AGENTA_SERVICES_INTERNAL_KEY` proves to the API that a caller is the platform runtime (the Services container), so a run can be issued a credential that reads write-only secret values. Set the same value on the API and the Services container; there is no fallback to `AGENTA_AUTH_KEY`. The API logs a warning at start while this is unset or still `replace-me`, and `run.sh` stops before it starts anything.
+- `AGENTA_SERVICES_INTERNAL_KEY` proves to the API that a caller is the platform runtime (the Services container), so a run can be issued a credential that reads write-only secret values. Set the same value on the API and the Services container. The API logs a warning at start while this is unset or still `replace-me`, and `run.sh` stops before it starts anything.
 - `AGENTA_RUNNER_TOKEN` authenticates calls to the runner. Use the same value for the runner and its callers.
 - `SUPERTOKENS_API_KEY` is the key the API sends to the SuperTokens core. The Compose file gives the same value to the core as `API_KEYS`, and the core then refuses calls without it. Docker Compose refuses to start while it is unset or empty. The core needs at least 20 characters, with only letters, digits, `=` and `-`; `openssl rand -hex 32` gives a valid key. To add it to a running deployment, set it and run the `run.sh` command from Step 4 again. Compose then recreates the containers whose configuration changed, including the core. Sign-in is unavailable for the few seconds the core takes to restart.
 

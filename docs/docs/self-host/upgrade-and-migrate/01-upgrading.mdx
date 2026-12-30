@@ -15,6 +15,60 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.11: `AGENTA_AUTH_KEY` is removed {#upgrading-auth-key-removed}
+
+Agenta no longer uses `AGENTA_AUTH_KEY`. The keys that replace it are already required: `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY` and `AGENTA_SECRET_TOKEN_KEY`. Three things change:
+
+- The public port no longer serves the `/admin/` routes. Only [the private port](/self-host/reference/configuration#the-private-port) (`8001`) serves them.
+- The API and the two workers refuse to start while `AGENTA_AUTH_KEY` is set.
+- Only `AGENTA_SECRET_TOKEN_KEY` signs and verifies the internal tokens of agent runs.
+
+**Before you upgrade:**
+
+1. Install the version before this one first, and let it run for at least 12 hours. Runs that started on an older version still use `AGENTA_AUTH_KEY`, and a run can last 12 hours. If you set `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS` to a longer time, wait that long. If you upgrade earlier, the table below says what happens to a run that is still active.
+2. Find and move your own scripts. The version before this one writes `credential_kind=auth_key` in the access log for each call with the old key. This version refuses these calls with `404`, so search the log before you upgrade:
+
+   ```bash
+   # Docker Compose
+   docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh \
+     logs api | grep credential_kind=auth_key
+   # Kubernetes
+   kubectl -n agenta logs -l app.kubernetes.io/component=api --tail=-1 --prefix | grep credential_kind=auth_key
+   ```
+
+   On Railway, search the logs of the `api` service for `credential_kind=auth_key`.
+
+   A call with the old key looks like this (some fields left out):
+
+   ```text
+   2026-01-15T09:30:09.875Z [INFO.] [access] [oss.src.middlewares.access_log] started_at=2026-01-15T09:30:09.874902+00:00 method=POST route=/admin/simple/accounts/ status=200 listener_kind=public credential_kind=auth_key auth_scheme=access client_ip=203.0.113.7 user_agent=curl/8.5.0
+   ```
+
+   `route`, `client_ip` and `user_agent` help you find the script. These commands show only the logs that the current containers still have. A script that runs once a week shows up only in a log of a full week. If you set `AGENTA_LOGGING_ACCESS_ENABLED=false`, turn the access log on first.
+
+   Every script that calls a path under `/admin/` must call the private port. Send `AGENTA_ADMIN_KEY` for the account and billing routes, and `AGENTA_MAINTENANCE_KEY` for the routes of the scheduled jobs. See the [Platform Administration API](/administration/access-control/platform-administration-api) for examples.
+3. Check that no new key has the value of `AGENTA_AUTH_KEY`. After you remove `AGENTA_AUTH_KEY`, Agenta can no longer compare them for you. If `AGENTA_CRYPT_KEY` has the same value, do not just replace it, because the stored secrets become unreadable. Change it before you upgrade. Your scripts sent the same value, so other people may know it. In that case, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key): it deletes the stored secrets, and you enter them again. If you are sure that nobody else knows the value, you can keep the stored secrets. Then follow [the re-encryption steps for 0.133.2](#upgrading-placeholder-auth-and-crypt-keys), with your current `AGENTA_CRYPT_KEY` as the old key. Create a new value for `AGENTA_CRYPT_KEY` only, and do not change `AGENTA_AUTH_KEY` there.
+
+**Remove the key during the upgrade:**
+
+- **Docker Compose:** delete the `AGENTA_AUTH_KEY` line from your env file, and unset it in your shell. Use the Compose files of this release. If you keep your own copy or an override file, remove the name there too.
+- **Helm:** delete `agenta.authKey` from your values file, and `AGENTA_AUTH_KEY` from any `env`, `extraEnv` or Secret of your own that a pod loads. `hosting/kubernetes/run.sh` empties the saved value for you. If you run `helm upgrade` yourself with `--reuse-values`, add `--set agenta.authKey=`. Without it the upgrade fails, because `--reuse-values` puts the saved value back. A null value does not help. If your values use the name from before v0.100.3, `secrets.agentaAuthKey`, delete that one, or add `--set secrets.agentaAuthKey=` too.
+- **Helm with `secrets.existingSecret`:** remove the key `AGENTA_AUTH_KEY` from your Secret when the upgrade is complete and you no longer plan to go back. The chart does not read it.
+
+  There is one exception. If you set `secretAccess.enforce: false` and a pod loads this whole Secret with `envFrom`, the API or the worker gets the key and does not start. Then remove the key from the Secret just before you upgrade, or remove the `envFrom` entry. Between that moment and the end of the upgrade, an old pod that Kubernetes has to create again does not start. To go back, put the key into the Secret again first, and then run `helm rollback` or `helm upgrade` with the old chart.
+- **Railway:** run the upgrade script. It empties the key on the API, the workers, `web-mobile` and `alembic`, and starts no deploy for that, because the old containers still need the key. When the upgrade is complete, you can delete the empty `AGENTA_AUTH_KEY` variables in Railway. If you sealed the variable, the script cannot check it and stops. Then delete the variable by hand and run the script again. Railway may redeploy an old container without the key. That container does not start, so do both steps shortly after each other.
+
+**The bundled PostgreSQL of the Helm chart restarts once when it gets a new setting.** `postgresql.auth.usePasswordFiles` is now `false` by default, so the database pod reads only its own password and mounts no Secret. A plain `helm upgrade` with your values files applies it. Agenta is unavailable while the database restarts. The chart refuses `true` when the database uses the platform Secret or the Secret of the admin key. Then set it to `false`, or give the database a Secret that holds only `POSTGRES_PASSWORD`. With `run.sh` or `--reuse-values`, a release keeps the old setting until you set `postgresql.auth.usePasswordFiles: false` in your values file. The database then restarts at that upgrade.
+
+**What you can see after the upgrade if you forget a step:**
+
+| You see | Cause |
+|---|---|
+| A script gets `404 Not Found` from a path under `/admin/` | The script still calls the public port, or sends the wrong key. |
+| An agent run stops with `The agent stopped responding and the run was closed`, and the next message gets `Part of this session's history could not be saved, so the agent cannot continue it. Start a new session.` | The run started on a version that still used `AGENTA_AUTH_KEY`, and it was still active at the upgrade. The user must start a new session. Sessions that were idle or waited for an approval continue. An approval in a child session of such a run has no effect, but a new message in that child session works. |
+
+**To go back** to the version before, set `AGENTA_AUTH_KEY` to its old value again. Until the upgrade is stable, keep that value in your secret manager. With Helm, go back with `helm upgrade`, the old chart and your old values. `helm rollback` does not write the key back into the chart's Secret, so the old pods do not start.
+
 ## Upgrading past 0.133.10: the secret token key is required {#upgrading-secret-token-key}
 
 Agent runs call the API with short-lived internal tokens. From this release, `AGENTA_SECRET_TOKEN_KEY` signs them. Before, `AGENTA_AUTH_KEY` signed them. The API and the two workers do not start without the new key.
@@ -38,7 +92,7 @@ What happens to agent runs that are in progress during the upgrade:
 - A run that started before the upgrade stays on `AGENTA_AUTH_KEY`. It works until its fixed deadline, 12 hours after its start by default.
 - If you upgrade from a version before 0.133.10, or did not set the key with 0.133.10, the old containers refuse the new tokens. While old and new containers run side by side, a run can fail. Start it again when all containers run the new version.
 
-Keep `AGENTA_AUTH_KEY`. It is still required.
+Keep `AGENTA_AUTH_KEY` while you run this version. It is still required. A later version [removes it](#upgrading-auth-key-removed).
 
 ## Upgrading past 0.133.9: the API calls the services container inside the network {#upgrading-services-internal-url}
 
@@ -286,7 +340,7 @@ helm template agenta hosting/kubernetes/helm -f my-values.yaml > /dev/null
 ```
 
 `hosting/kubernetes/run.sh` adds the default lists when the installed release has no `secretAccess`
-values of its own. It keeps the ones that you saved. If you run `helm upgrade --reuse-values` yourself, copy the
+values of its own. Helm saves them with the release, so later upgrades keep these lists. If you run `helm upgrade --reuse-values` yourself, copy the
 `secretAccess` block from the chart's `values.yaml` into your values file first. `--reuse-values`
 leaves out the new default lists, and the render fails without them.
 
@@ -1172,7 +1226,7 @@ The Helm chart uses the Bitnami PostgreSQL subchart. These commands use the defa
 
 The chart pins the bundled image `bitnami/postgresql` by digest in `postgresql.image.digest`. The pinned image runs PostgreSQL 18, and it does not change on a pod restart. Before you upgrade, run the version check below. If the server reports PostgreSQL 17, do not upgrade by changing the image. Use the backup and restore flow described here. Do not change `postgresql.image` to a different major version without a dump and restore.
 
-The digest has priority over `postgresql.image.tag`. If you set your own `postgresql.image.tag` or mirror the image in a private registry, also set `postgresql.image.digest` to your own digest, or to an empty string, or Helm ignores your tag. The `run.sh` launcher upgrades with `--reuse-values`, which keeps the values of the first install. A release that was installed before this pin keeps its old image setting until you pass `--reset-then-reuse-values` to `helm upgrade`. That flag does not replace a digest you set yourself. To check, run `helm get values agenta -n agenta`. If `postgresql.image.digest` is in the output, that value stays in use.
+The digest has priority over `postgresql.image.tag`. If you set your own `postgresql.image.tag` or mirror the image in a private registry, also set `postgresql.image.digest` to your own digest, or to an empty string, or Helm ignores your tag. The `run.sh` launcher upgrades with `--reuse-values`, which keeps the values of the first install, the defaults of its chart included. A release that was installed before this pin keeps its old image setting. To get the pinned image, do the version check below first. Then copy `postgresql.image.digest` from the chart's `values.yaml` into your values file and upgrade. To see which values you set yourself, run `helm get values agenta -n agenta`.
 
 Check the current Postgres version:
 

@@ -124,7 +124,6 @@ HELM_ARGS = [
     "--set", "agenta.webUrl=https://agenta.example.com",
     "--set", "agenta.apiUrl=https://agenta.example.com/api",
     "--set", "agenta.servicesUrl=https://agenta.example.com/services",
-    "--set", "agenta.authKey=test-auth-key",
     "--set", "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
     "--set", "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set", "agenta.secretTokenKey=test-secret-token-key-0123456789abcdef",  # gitleaks:allow
@@ -241,7 +240,7 @@ def helm_failures() -> list[str]:
 
     # The other workloads keep the shared block.
     api = {entry["name"] for entry in _deployment_env(docs, "api")}
-    for name in ("AGENTA_AUTH_KEY", "SUPERTOKENS_API_KEY", "AGENTA_CRYPT_KEY"):
+    for name in ("SUPERTOKENS_API_KEY", "AGENTA_CRYPT_KEY"):
         if name not in api:
             failures.append(f"helm api lost {name}")
     return failures
@@ -402,10 +401,10 @@ def railway_failures() -> list[str]:
         )
 
     clone = (RAILWAY_DIR / "scripts" / "preview-clone-create.sh").read_text()
-    key_services = clone.split("local key_services=(")[1].split(")")[0].split()
+    key_services = _shell_list(clone, "CRYPT_KEY_SERVICES")
     if "web-mobile" not in key_services or "services" in key_services:
         failures.append(
-            "railway preview clone: apply_ci_keys must not give services a key"
+            "railway preview clone: apply_ci_crypt_key must not give services a key"
         )
     for name in sorted(removed_required - _shell_list(clone, "SERVICES_REMOVED_VARS")):
         failures.append(f"railway preview clone: services must lose {name}")

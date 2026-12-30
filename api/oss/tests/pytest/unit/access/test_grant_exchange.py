@@ -49,7 +49,6 @@ USER_ID = uuid4()
 
 @pytest.fixture(name="exchange")
 def _exchange(monkeypatch):
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(env.agenta, "services_internal_key", RUNTIME_KEY)
 
@@ -251,10 +250,11 @@ async def test_an_unconfigured_deployment_grants_nobody(exchange, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_the_admin_key_is_not_runtime_proof(exchange, monkeypatch):
+    monkeypatch.setattr(env.agenta, "admin_key", "unit-test-admin-key")
     monkeypatch.setattr(env.agenta, "services_internal_key", None)
     run, _ = exchange
 
-    body = _body(await run("run_service", runtime_key=env.agenta.auth_key))
+    body = _body(await run("run_service", runtime_key=env.agenta.admin_key))
 
     assert "grants" not in _claims(body["credentials"])
 

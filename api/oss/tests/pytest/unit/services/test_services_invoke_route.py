@@ -569,7 +569,6 @@ def _setup_access_verdict(
     action_reason=None,
     resource_allowed=True,
 ):
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(env.agenta, "services_url", SERVICES_BASE_URL)
 

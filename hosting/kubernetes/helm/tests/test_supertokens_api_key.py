@@ -43,8 +43,6 @@ BASE_ARGS = [
     "--set",
     "agenta.servicesUrl=https://agenta.example.com/services",
     "--set",
-    "agenta.authKey=test-auth-key",
-    "--set",
     "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
     "--set",
     "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
@@ -192,7 +190,7 @@ def render_with_secret(
         )
 
 
-NO_KEY = 'dict "data" (dict "AGENTA_AUTH_KEY" "eA==")'
+NO_KEY = 'dict "data" (dict "AGENTA_CRYPT_KEY" "eA==")'
 
 
 def test_existing_secret_without_the_key_fails_the_render() -> None:

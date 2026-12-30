@@ -284,7 +284,7 @@ _railway_on_error() {
 
     local exit_code="$1"
     # Redact secrets: $BASH_COMMAND can contain secret-bearing args (e.g.
-    # `railway variable set ... AGENTA_AUTH_KEY=...`).
+    # `railway variable set ... AGENTA_CRYPT_KEY=...`).
     local cmd
     cmd="$(printf '%s' "$2" | _railway_redact)"
 

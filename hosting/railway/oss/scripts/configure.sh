@@ -15,7 +15,6 @@ POSTGRES_REF_NS="${RAILWAY_POSTGRES_REF_NS:-Postgres}"
 REDIS_SERVICE="${RAILWAY_REDIS_SERVICE:-redis}"
 # No defaults: this script writes these keys into every service, so a default would
 # overwrite the values an environment already has. main() stops when one is missing.
-AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-}"
 AGENTA_CRYPT_KEY="${AGENTA_CRYPT_KEY:-}"
 AGENTA_SERVICES_INTERNAL_KEY="${AGENTA_SERVICES_INTERNAL_KEY:-}"
 AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-}"
@@ -363,7 +362,7 @@ remove_unread_cron_vars() {
             | ["RAILWAY_API_TOKEN", "RAILWAY_TOKEN"] as $tokens
             | ([$services[] | ((.variables // {} | keys) + (.optionalVariables // []))[]]
                + ["ALEMBIC_CFG_PATH_CORE", "ALEMBIC_CFG_PATH_TRACING", "AGENTA_LICENSE_KEY",
-                  "AGENTA_TELEMETRY_ENABLED"] + $tokens) as $known
+                  "AGENTA_TELEMETRY_ENABLED", "AGENTA_AUTH_KEY"] + $tokens) as $known
             | [keys[] | select((startswith("RAILWAY_") | not) or IN($tokens[]))]
               - ($services.cron.variables | keys)
             | {own: (. - $known)} + {remove: (. - (. - $known))}')" || return 1
@@ -375,6 +374,27 @@ remove_unread_cron_vars() {
     cron_vars="$(jq -r '.remove[]' <<<"$names")"
     # shellcheck disable=SC2086
     [ -z "$cron_vars" ] || remove_required_vars cron $cron_vars
+}
+
+# empty_former_auth_key: Agenta no longer uses AGENTA_AUTH_KEY, and the API and the workers
+# refuse to start while it has a value. The images that run now can still need it. Railway has
+# no way to delete a variable without a possible deploy, so store an empty value, which starts
+# no deploy. The CLI lists a sealed variable as a comment, without its value.
+empty_former_auth_key() {
+    local service try present
+    for service in web-mobile api worker-streams worker-queues alembic; do
+        # The second read checks that the old value is gone.
+        for try in 1 2; do
+            present="$(railway_call variable list -k --service "$service" --environment "$ENV_NAME")" || {
+                echo "Could not read the variables of $service to look for AGENTA_AUTH_KEY." >&2
+                return 1
+            }
+            grep -qE '^(AGENTA_AUTH_KEY=.|# AGENTA_AUTH_KEY is sealed)' <<<"$present" || continue 2
+            [ "$try" = 2 ] || set_vars "$service" AGENTA_AUTH_KEY= || return 1
+        done
+        echo "$service still has a value in AGENTA_AUTH_KEY, or the variable is sealed. Delete it in Railway, then run this script again." >&2
+        return 1
+    done
 }
 
 unset_vars() {
@@ -451,7 +471,7 @@ clear_healthcheck() {
 # (or new ones from `openssl rand -hex 32` for a new environment) and run again.
 require_configured_keys() {
     local name value missing=""
-    for name in AGENTA_AUTH_KEY AGENTA_CRYPT_KEY AGENTA_SERVICES_INTERNAL_KEY AGENTA_RUNNER_TOKEN; do
+    for name in AGENTA_CRYPT_KEY AGENTA_SERVICES_INTERNAL_KEY AGENTA_RUNNER_TOKEN; do
         # Trim the whole value (newlines too) for the check only; the key itself is unchanged.
         value="${!name}"
         value="${value#"${value%%[![:space:]]*}"}"
@@ -556,7 +576,6 @@ main() {
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
-        AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY"
 
     set_optional_vars web-mobile \
@@ -571,7 +590,6 @@ main() {
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
         AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
-        AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_API_PRIVATE_PORT=8001 \
         AGENTA_ADMIN_KEY="$AGENTA_ADMIN_KEY" \
         AGENTA_MAINTENANCE_KEY="$AGENTA_MAINTENANCE_KEY" \
@@ -677,7 +695,6 @@ main() {
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
         AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
-        AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_SECRET_TOKEN_KEY="$AGENTA_SECRET_TOKEN_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
@@ -696,7 +713,6 @@ main() {
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
         AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
-        AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_SECRET_TOKEN_KEY="$AGENTA_SECRET_TOKEN_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
@@ -726,7 +742,6 @@ main() {
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
-        AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
         POSTGRES_URI_TRACING="$pg_async_tracing" \
@@ -783,6 +798,9 @@ main() {
     # template in 9fcbcec9d6 for that reason.
     clear_healthcheck gateway
     clear_healthcheck runner
+
+    # Last, because an earlier step can start a deploy of the old images, which need the key.
+    empty_former_auth_key
 
     printf "Configuration completed for project '%s' environment '%s'\n" "$PROJECT_NAME" "$ENV_NAME"
 }

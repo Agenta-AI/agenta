@@ -47,6 +47,10 @@ class FakeRailway(BaseHTTPRequestHandler):
     # (environment id, service id) -> variables
     variables = {}
     start_commands = {}
+    # (service id, name) of every variableDelete
+    deleted = []
+    # names whose stored value a write does not change
+    keeps = set()
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -55,12 +59,14 @@ class FakeRailway(BaseHTTPRequestHandler):
             sent = variables.get("in") or variables["input"]
             assert sent["skipDeploys"] is True and sent["replace"] is False
             target = (sent["environmentId"], sent["serviceId"])
-            FakeRailway.variables.setdefault(target, {}).update(sent["variables"])
+            new = {k: v for k, v in sent["variables"].items() if k not in self.keeps}
+            FakeRailway.variables.setdefault(target, {}).update(new)
             reply = {"data": {"variableCollectionUpsert": True}}
         elif "variableDelete" in query:
             sent = variables["in"]
             target = (sent["environmentId"], sent["serviceId"])
             del FakeRailway.variables[target][sent["name"]]
+            FakeRailway.deleted.append((sent["serviceId"], sent["name"]))
             reply = {"data": {"variableDelete": True}}
         elif "serviceInstanceUpdate" in query:
             target = (variables["e"], variables["s"])

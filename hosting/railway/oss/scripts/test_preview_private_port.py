@@ -25,7 +25,8 @@ source "$script"
 PROJECT_ID=project TEMPLATE_ENV_ID=env-template CLONE_ENV_ID=env-clone
 CLONE_SERVICES_JSON="$services"
 load_pending_restarts
-apply_ci_keys
+apply_ci_crypt_key
+empty_former_auth_key
 apply_ci_runtime_key
 apply_supertokens_core_key
 apply_ci_private_port_keys
@@ -57,6 +58,22 @@ for name in AGENTA_ADMIN_KEY AGENTA_STORE_JWT_PRIVATE_KEY AGENTA_API_PRIVATE_POR
     printf 'DRIFT var-missing service=api name=%s\\n' "$name" >>"$DRIFT_FILE"
 done
 apply_missing_vars api
+"""
+# set_vars stores through the API, so the list that the CLI prints comes from there too.
+EMPTY_FORMER_KEY = """
+source "$1"
+RAILWAY_PROJECT_ID=project RAILWAY_ENVIRONMENT_ID=env-clone
+_service_id_with_retry() { printf '%s' "$1"; }
+railway_call() {
+    [ "$1 $2" = "variable list" ] || { echo "CALLED $*"; return 1; }
+    [ "$5" != "$UNREADABLE" ] || return 1
+    _railway_graphql "$(jq -nc --arg s "$5" \\
+        '{query: "variables(", variables: {e: "env-clone", s: $s}}')" \\
+        | jq -r '.data.variables | to_entries[]
+            | if .value == null then "# \\(.key) is sealed; its value cannot be read"
+              else "\\(.key)=\\(.value)" end'
+}
+empty_former_auth_key
 """
 # Every command that the script starts writes its arguments to $ARGUMENTS first. PATH
 # holds nothing else, so a command that is not listed here fails the test.
@@ -99,7 +116,7 @@ TEMPLATE_NAMES = {
 }
 RAILWAY_TOKENS = {"RAILWAY_API_TOKEN", "RAILWAY_TOKEN"}
 CRON_NAMES = set(TEMPLATE_JSON["services"]["cron"]["variables"])
-AUTH_KEY_HOLDERS = {"web-mobile", "api", "worker-queues", "worker-streams", "alembic"}
+CRYPT_KEY_HOLDERS = {"web-mobile", "api", "worker-queues", "worker-streams", "alembic"}
 
 
 def run_recorded(code, *args, **env):
@@ -148,6 +165,9 @@ class PrivatePortTests(unittest.TestCase):
     def apply(self, stop_before_deploy=False, **keys):
         """Run the steps once. Returns the services that must start again."""
         names = [*SERVICES, "web-mobile"]
+        for service in CRYPT_KEY_HOLDERS:
+            held = FakeRailway.variables.setdefault((CLONE, service), {})
+            held.setdefault("AGENTA_WEB_URL", "https://preview.example.com")
         edges = [
             {
                 "node": {
@@ -175,7 +195,7 @@ class PrivatePortTests(unittest.TestCase):
         self.assertIn("mutation(", seen)
         secrets = {TOKEN, *(v for k, v in keys.items() if k.endswith("_KEY"))}
         for held in FakeRailway.variables.values():
-            secrets |= {v for k, v in held.items() if SECRET_NAME.search(k)}
+            secrets |= {v for k, v in held.items() if v and SECRET_NAME.search(k)}
         self.assertGreater(len(secrets), 4)
         for secret in secrets:
             self.assertNotIn(secret, seen)
@@ -224,7 +244,6 @@ class PrivatePortTests(unittest.TestCase):
             (CLONE, "cron"): {name: f"old-{name}-value" for name in names}
         }
         self.apply(
-            AGENTA_AUTH_KEY="ci-auth-key",
             AGENTA_CRYPT_KEY="ci-crypt-key",
             POSTHOG_API_KEY="ci-telemetry-key",
             AGENTA_PREVIEW_LICENSE_KEY="ci-license-key",
@@ -234,7 +253,6 @@ class PrivatePortTests(unittest.TestCase):
         self.assertEqual(
             cron["AGENTA_API_PRIVATE_URL"], "http://api.railway.internal:8001"
         )
-        self.assertEqual(self.clone("api")["AGENTA_AUTH_KEY"], "ci-auth-key")
         command = FakeRailway.start_commands[(CLONE, "api")]
         self.assertIn("--bind 0.0.0.0:8000 --bind 0.0.0.0:8001 ", command)
 
@@ -290,20 +308,79 @@ class PrivatePortTests(unittest.TestCase):
         self.assertEqual(self.apply(), STARTED_TOGETHER)
         self.assertEqual(self.apply(), set())
 
-    def test_a_changed_auth_or_crypt_key_restarts_every_service_that_holds_it(self):
-        keys = {"AGENTA_AUTH_KEY": "auth-1", "AGENTA_CRYPT_KEY": "crypt-1"}
-        self.apply(**keys)
-        self.assertEqual(self.apply(**keys), set())
+    def test_a_changed_crypt_key_restarts_every_service_that_holds_it(self):
+        self.apply(AGENTA_CRYPT_KEY="crypt-1")
+        self.assertEqual(self.apply(AGENTA_CRYPT_KEY="crypt-1"), set())
         # services has no such key, but it must start together with the api.
-        restarted = AUTH_KEY_HOLDERS | {"services"}
-        for changed in ({"AGENTA_AUTH_KEY": "auth-2"}, {"AGENTA_CRYPT_KEY": "crypt-2"}):
-            keys |= changed
-            self.assertEqual(self.apply(stop_before_deploy=True, **keys), restarted)
-            self.assertEqual(self.apply(**keys), restarted)
-            self.assertEqual(self.apply(**keys), set())
-            for service in AUTH_KEY_HOLDERS:
-                self.assertLessEqual(keys.items(), self.clone(service).items())
-            self.assertFalse(keys.keys() & self.clone("services").keys())
+        restarted = CRYPT_KEY_HOLDERS | {"services"}
+        keys = {"AGENTA_CRYPT_KEY": "crypt-2"}
+        self.assertEqual(self.apply(stop_before_deploy=True, **keys), restarted)
+        self.assertEqual(self.apply(**keys), restarted)
+        self.assertEqual(self.apply(**keys), set())
+        for service in CRYPT_KEY_HOLDERS:
+            self.assertLessEqual(keys.items(), self.clone(service).items())
+        self.assertNotIn("AGENTA_CRYPT_KEY", self.clone("services"))
+
+    def empty_former_key(self, unreadable=""):
+        return run_recorded(
+            EMPTY_FORMER_KEY,
+            str(SCRIPT.parent / "configure.sh"),
+            UNREADABLE=unreadable,
+            RAILWAY_GRAPHQL_URL=f"http://127.0.0.1:{self.server.server_port}/",
+            RAILWAY_RETRY_MAX="1",
+        )
+
+    def test_configure_empties_the_former_auth_key_without_a_deploy(self):
+        holders = CRYPT_KEY_HOLDERS - {"web-mobile"}
+        before = {
+            (CLONE, service): {"A": "1", "AGENTA_AUTH_KEY": "former-key"}
+            for service in holders
+        }
+        # A sealed variable has no value in the list. Here Railway stores the empty one.
+        before[(CLONE, "alembic")]["AGENTA_AUTH_KEY"] = None
+        FakeRailway.variables = {k: dict(v) for k, v in before.items()}
+        result, seen = self.empty_former_key()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # No other call of the CLI, and FakeRailway refuses a write that starts a deploy.
+        self.assertNotIn("CALLED", result.stdout)
+        self.assertNotIn("former-key", seen)
+        # web-mobile does not have the key and gets no variable.
+        self.assertEqual(
+            FakeRailway.variables,
+            {
+                (CLONE, service): {"A": "1", "AGENTA_AUTH_KEY": ""}
+                for service in holders
+            },
+        )
+        self.assertEqual(self.empty_former_key("api")[0].returncode, 1)
+
+    def test_a_former_auth_key_that_stays_stops_the_scripts(self):
+        self.addCleanup(FakeRailway.keeps.clear)
+        FakeRailway.keeps.add("AGENTA_AUTH_KEY")
+        # Railway keeps the old value, or the variable stays sealed.
+        for value in ("former-key", None):
+            FakeRailway.variables = {(CLONE, "api"): {"AGENTA_AUTH_KEY": value}}
+            result, seen = self.empty_former_key()
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("api still has a value in AGENTA_AUTH_KEY", result.stderr)
+            self.assertNotIn("former-key", seen)
+            with self.assertRaisesRegex(AssertionError, "api in the clone still has"):
+                self.apply()
+
+    def test_the_former_auth_key_is_empty_or_gone_on_every_service(self):
+        former = {"AGENTA_AUTH_KEY": "former-key-of-the-template"}
+        FakeRailway.variables = {
+            (CLONE, service): dict(former) for service in {*CRYPT_KEY_HOLDERS, "cron"}
+        }
+        FakeRailway.deleted = []
+        # A value in the shell of the run does not come back either.
+        self.apply(**former)
+        for service in {*SERVICES, "web-mobile"}:
+            self.assertEqual(
+                self.clone(service).get("AGENTA_AUTH_KEY", ""), "", service
+            )
+        # A delete can start a deploy of the old images; cron does not need the key.
+        self.assertEqual(FakeRailway.deleted, [("cron", "AGENTA_AUTH_KEY")])
 
     def test_apply_stores_a_generated_secret_without_showing_it(self):
         script = (TEMPLATE_DIR / "apply.sh").read_text()

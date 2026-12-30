@@ -211,7 +211,7 @@ function parseNonNegativeInt(
  *
  * Required, not optional: the `/run` body carries plaintext provider keys and reusable bearer
  * tokens, and `/kill` tears down every in-flight sandbox. An unauthenticated runner is not a valid
- * deployment, so boot fails rather than serving one — the contract `AGENTA_AUTH_KEY` already has.
+ * deployment, so boot fails rather than serving one — the contract `AGENTA_CRYPT_KEY` already has.
  */
 export function assertRunnerToken(token: string | undefined): string {
   if (token === undefined) {

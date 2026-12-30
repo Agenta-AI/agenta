@@ -66,7 +66,6 @@ USER_PRINCIPAL_HEADER = "x-test-user-principal"
 
 @pytest.fixture(autouse=True)
 def _signing_key(monkeypatch):
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
@@ -440,6 +439,7 @@ async def test_a_forged_token_claiming_both_is_refused_rather_than_downgraded():
         },
         key=SECRET_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     with pytest.raises(UnauthorizedException) as refusal:
@@ -472,6 +472,7 @@ async def test_an_unknown_audience_is_refused_at_issuance_and_at_consumption():
         },
         key=SECRET_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     with pytest.raises(UnauthorizedException):
@@ -643,6 +644,7 @@ async def test_a_mark_that_is_not_exactly_true_is_refused(exchange, claim):
         },
         key=SECRET_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     response = _call(
@@ -667,6 +669,7 @@ async def test_the_mark_on_a_token_without_the_gateway_audience_is_ignored(excha
         },
         key=SECRET_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
     request = _request(BUILTIN_PATH + "/models", credentials=f"Secret {token}")
 

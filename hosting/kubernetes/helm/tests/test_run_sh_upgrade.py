@@ -2,11 +2,12 @@
 # requires-python = ">=3.11"
 # dependencies = ["PyYAML>=6"]
 # ///
-"""run.sh passes only the default secretAccess lists on top of --reuse-values.
+"""run.sh upgrades a release with --reuse-values and an empty auth key.
 
-A release from an older chart has no secretAccess lists, and the chart needs them. The other new
-defaults must stay out: they can move the bundled PostgreSQL to a new major version. Lists that
-the operator saved in the release stay as they are.
+The old defaults of the release stay: new ones can move the bundled PostgreSQL to a new major
+version. The chart refuses a saved agenta.authKey, so run.sh empties it before the operator's
+own values files. It adds the secretAccess lists of the chart when the release has none. No
+saved value reaches a file, and no --set value reaches the output.
 
 Run: uv run hosting/kubernetes/helm/tests/test_run_sh_upgrade.py
 """
@@ -20,11 +21,15 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[4]
+SAVED_KEY = "saved-auth-key"
+SET_VALUE = "admin-key-of-the-command"
+EMPTY = {"agenta": {"authKey": ""}, "secrets": {"agentaAuthKey": ""}}
 
 
-def upgrade(saved: str) -> dict:
+def upgrade(saved: str) -> list[dict]:
+    """Run run.sh with a stand-in for helm. Returns the values files of the upgrade."""
     with tempfile.TemporaryDirectory() as tmp:
-        # A stand-in for helm: it reports an existing release and records the upgrade.
+        # It reports an existing release and records the upgrade.
         helm = Path(tmp) / "helm"
         helm.write_text(
             "#!/usr/bin/env python3\n"
@@ -43,8 +48,9 @@ def upgrade(saved: str) -> dict:
         own = Path(tmp) / "own.yaml"
         own.write_text("secretAccess: {keys: {cron: [OWN]}}\n")
         record = Path(tmp) / "record.json"
-        subprocess.run(
-            ["bash", "hosting/kubernetes/run.sh", "--oss", "--values", own],
+        result = subprocess.run(
+            ["bash", "hosting/kubernetes/run.sh", "--oss", "--values", own]
+            + ["--set", f"agenta.adminKey={SET_VALUE}"],
             cwd=ROOT,
             env=os.environ
             | {
@@ -54,36 +60,39 @@ def upgrade(saved: str) -> dict:
             },
             check=True,
             capture_output=True,
+            text=True,
         )
-        return json.loads(record.read_text())
+        got = json.loads(record.read_text())
+        assert "--reuse-values" in got["args"]
+        assert f"agenta.adminKey={SET_VALUE}" in got["args"]
+        assert "--set agenta.adminKey=***" in result.stdout, result.stdout
+        assert SET_VALUE not in result.stdout + result.stderr
+        assert SAVED_KEY not in result.stdout + result.stderr + "".join(got["files"])
+        return [yaml.safe_load(text) for text in got["files"]]
 
 
 def test_upgrade() -> None:
-    got = upgrade("agenta:\n  license: oss")
-    assert "--reuse-values" in got["args"]
-    assert "--reset-then-reuse-values" not in got["args"]
-    defaults, operator = (yaml.safe_load(text) for text in got["files"])
     chart = yaml.safe_load((ROOT / "hosting/kubernetes/helm/values.yaml").read_text())
-    assert defaults == {"secretAccess": chart["secretAccess"]}
-    # The operator's file comes last, so its lists win.
-    assert operator == {"secretAccess": {"keys": {"cron": ["OWN"]}}}
+    operator = {"secretAccess": {"keys": {"cron": ["OWN"]}}}
+    # The operator's file comes last, so its lists win and a key in it is still refused.
+    expected = [EMPTY | {"secretAccess": chart["secretAccess"]}, operator]
+    for key in (SAVED_KEY, f"|\n    {SAVED_KEY}\n    second line"):
+        saved = f"agenta:\n  apiUrl: http://a\n  authKey: {key}\n  license: oss"
+        assert upgrade(saved) == expected
 
-    # Saved settings stay: only the operator's file is passed.
-    got = upgrade("agenta:\n  license: oss\nsecretAccess:\n  enforce: false")
-    assert "--reuse-values" in got["args"]
-    assert [yaml.safe_load(text) for text in got["files"]] == [operator]
+    # Lists that the operator saved stay.
+    own = "secretAccess:\n  enforce: false"
+    assert upgrade(f"agenta:\n  license: oss\n{own}") == [EMPTY, operator]
 
     # Without the saved values the script cannot know, so it does not upgrade.
     try:
         upgrade("unreadable")
     except subprocess.CalledProcessError as error:
-        assert b"The upgrade did not start" in error.stderr
+        assert "The upgrade did not start" in error.stderr
     else:
         raise AssertionError("run.sh upgraded without the saved values")
 
 
 if __name__ == "__main__":
     test_upgrade()
-    print(
-        "OK: an upgrade with run.sh gets the default secret lists and no other new default."
-    )
+    print("OK: an upgrade with run.sh empties the saved auth key and shows no value.")

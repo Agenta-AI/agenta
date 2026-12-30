@@ -156,7 +156,6 @@ def test_the_job_stops_without_a_maintenance_key(server, name, key):
         name,
         AGENTA_API_PRIVATE_URL=url,
         AGENTA_MAINTENANCE_KEY=key,
-        AGENTA_AUTH_KEY=_KEY,
     )
 
     assert result.returncode == 1

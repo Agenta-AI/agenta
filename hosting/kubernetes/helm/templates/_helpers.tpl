@@ -1458,11 +1458,6 @@ failureThreshold: 3
       name: {{ include "agenta.secretName" . }}
       key: POSTGRES_PASSWORD
 {{- end }}
-- name: AGENTA_AUTH_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "agenta.secretName" . }}
-      key: AGENTA_AUTH_KEY
 - name: AGENTA_SECRET_TOKEN_KEY
   valueFrom:
     secretKeyRef:
@@ -2310,7 +2305,7 @@ failureThreshold: 3
 {{- define "agenta.secretAccess.chartKeys" -}}
 {{- dict
   "core" (list
-    "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY"
+    "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY"
     "AGENTA_SECRET_TOKEN_KEY" "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
     "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
     "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"

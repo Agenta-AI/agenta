@@ -118,11 +118,12 @@ CRON_NAMES = {
     "AGENTA_MAINTENANCE_KEY",
     "DOCKER_NETWORK_MODE",
 }
-# Quoted names in env.py that are not settings from the env file: log level words, and two
-# names that the platform sets.
+# Quoted names in env.py that are not settings from the env file: log level words, two names
+# that the platform sets, two settings of test stacks, and the removed key that the API refuses.
 NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"} | {
     "AGENTA_TEST_STACK_ENABLED",
     "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED",
+    "AGENTA_AUTH_KEY",
 }
 
 # Top-level Compose features that can carry a value into a container and that this check does
@@ -363,7 +364,7 @@ def self_check() -> list[str]:
     probe = {
         "secrets": {"s": {"file": "./s"}},
         "services": {
-            ".runner": {"environment": ["AGENTA_AUTH_KEY"]},
+            ".runner": {"environment": ["AGENTA_MAINTENANCE_KEY"]},
             ".unknown": {},
             "runner": {"cap_add": ["SYS_ADMIN", "NET_ADMIN"]},
             "worker-queues": {
@@ -389,7 +390,7 @@ def self_check() -> list[str]:
                 "extends": {"file": "helpers.yml", "service": ".middle"}
             },
             "postgres": {
-                "command": "run --key ${AGENTA_AUTH_KEY}",
+                "command": "run --key ${AGENTA_MAINTENANCE_KEY}",
                 "volumes": [{"source": "..", "target": "/hosting"}],
             },
             "api": {"environment": ["OPENAI_API_KEY", "AGENTA_CRYPT_KEY_FORMER"]},
@@ -411,7 +412,7 @@ def self_check() -> list[str]:
         "cron.Z reads AGENTA_STORE_SECRET_KEY, not on its list",
         "cron.V reads POSTGRES_URI, but the list lacks POSTGRES_PASSWORD",
         "cron gets STRIPE_API_KEY, which its jobs do not read",
-        ".runner.AGENTA_AUTH_KEY reads AGENTA_AUTH_KEY",
+        ".runner.AGENTA_MAINTENANCE_KEY reads AGENTA_MAINTENANCE_KEY",
         ".unknown has no row",
         "cron mounts the env file or its folder",
         "postgres mounts the env file or its folder",
@@ -427,7 +428,7 @@ def self_check() -> list[str]:
         "worker-queues lacks a services address default",
         "worker-streams loads the env file whole",
         "worker-streams.COMPOSIO_API_KEY reads COMPOSIO_API_KEY",
-        "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",
+        "postgres.(other fields) reads AGENTA_MAINTENANCE_KEY, not on its list",
         "worker-streams.(other fields) reads AGENTA_SERVICES_INTERNAL_KEY, not on its list",
         "supertokens does not pass API_KEYS",
         "api.OPENAI_API_KEY reads OPENAI_API_KEY, not on its list",

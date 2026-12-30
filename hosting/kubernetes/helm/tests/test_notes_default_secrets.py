@@ -4,11 +4,11 @@
 # ///
 """Rendered-NOTES guard for the "default secrets in use" banner.
 
-The banner reads the chart's own `agenta.authKey`, `agenta.cryptKey` and
-`postgres.password` values. With `secrets.existingSecret` the operator brings their own
-Secret, the chart creates none, and those three values are never read by any workload.
+The banner reads the chart's own `agenta.cryptKey` and `postgres.password`
+values. With `secrets.existingSecret` the operator brings their own
+Secret, the chart creates none, and those values are never read by any workload.
 The banner used to fire anyway, so every correctly configured production install was
-told in capital letters that it ships `authKey = "replace-me"`. That is the case this
+told in capital letters that it ships `cryptKey = "replace-me"`. That is the case this
 test pins.
 
 NOTES.txt is not part of `helm template` output. `helm install --dry-run=client` does
@@ -48,8 +48,6 @@ URL_ARGS = [
 # `agenta.validateSecrets` refuses to render while these four are still "replace-me", so
 # a case that wants to reach the banner has to satisfy them first.
 REAL_KEY_ARGS = [
-    "--set",
-    "agenta.authKey=0000000000000000000000000000000000000000000000000000000000000000",
     "--set",
     "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
     "--set",

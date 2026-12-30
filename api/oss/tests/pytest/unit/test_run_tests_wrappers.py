@@ -257,7 +257,7 @@ def _load_test_helper(name: str, helper: str):
 
 
 @pytest.mark.parametrize("name", sorted(_WRAPPERS))
-def test_the_test_accounts_never_use_the_old_key(monkeypatch, name):
+def test_the_test_accounts_use_only_the_admin_key(monkeypatch, name):
     env_helper = _load_test_helper(name, "env")
     accounts = _load_test_helper(name, "accounts")
     sent: list = []
@@ -271,7 +271,6 @@ def test_the_test_accounts_never_use_the_old_key(monkeypatch, name):
 
     monkeypatch.setattr(accounts.requests, "post", _post)
     monkeypatch.setenv("AGENTA_API_URL", "http://api.test")
-    monkeypatch.setenv("AGENTA_AUTH_KEY", "old-key")
     monkeypatch.delenv("AGENTA_ADMIN_KEY", raising=False)
 
     with pytest.raises(AssertionError, match="AGENTA_ADMIN_KEY must be set"):

@@ -66,7 +66,7 @@ def make_envelope(
 
 def make_run_deadline() -> RunDeadline:
     """The deadline of a calling run, for tests that do not check it."""
-    return RunDeadline(at=2_000_000_000, signing_key_id=None)
+    return RunDeadline(at=2_000_000_000, signing_key_id="secret-token-1")
 
 
 def make_request_access(

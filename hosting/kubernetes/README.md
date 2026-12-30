@@ -33,7 +33,6 @@ The chart refuses to install until these are set. Generate each key with
 
 ```yaml
 agenta:
-  authKey: "..."
   adminKey: "..."
   maintenanceKey: "..."
   secretTokenKey: "..."
@@ -53,7 +52,7 @@ The public URLs are derived from `ingress.host`. Set `agenta.webUrl`,
 `agenta.apiUrl` and `agenta.servicesUrl` only if you route them somewhere else.
 
 Instead of the keys and the password you can pre-create one Secret and set
-`secrets.existingSecret`. It must hold `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`,
+`secrets.existingSecret`. It must hold `AGENTA_MAINTENANCE_KEY`,
 `AGENTA_SECRET_TOKEN_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and
 `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` with the bundled SuperTokens core. The
 admin key needs a second Secret that holds only `AGENTA_ADMIN_KEY`; name it in
@@ -69,14 +68,11 @@ global:
   postgresql:
     auth:
       existingSecret: agenta
-postgresql:
-  auth:
-    usePasswordFiles: false
 ```
 
-By default the PostgreSQL pod mounts the whole Secret as files. With
-`usePasswordFiles: false` it reads only `POSTGRES_PASSWORD`. Changing this setting
-restarts the PostgreSQL pod.
+The PostgreSQL pod reads only `POSTGRES_PASSWORD` from it. The chart refuses
+`postgresql.auth.usePasswordFiles: true` here, because the pod would then mount the
+whole Secret as files.
 
 ## An external PostgreSQL
 

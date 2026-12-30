@@ -52,7 +52,6 @@ def _request(path="/projects/", headers=None) -> Request:
 @pytest.fixture
 def cache(monkeypatch):
     fake = FakeCache().install(monkeypatch, auth, memberships_module, api_keys_module)
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
     return fake
 
@@ -396,7 +395,12 @@ def _secret(*, envelope=None, project_id=None, organization_id=None, extra=None)
     if envelope is not None:
         payload.update(envelope_to_claims(envelope=envelope))
     payload.update(extra or {})
-    return encode(payload=payload, key=SECRET_KEY, algorithm="HS256")
+    return encode(
+        payload=payload,
+        key=SECRET_KEY,
+        algorithm="HS256",
+        headers={"kid": "secret-token-1"},
+    )
 
 
 async def test_secret_with_principal_claim_sets_claim_principal(cache):

@@ -17,7 +17,7 @@ async def cost_limits_middleware(request: Request, call_next):
     """Refuse a request on a route that costs the platform money when its user or its
     organization is above the group's limit, or when the limit store cannot answer.
     Runs after `auth_middleware`, so the ids on `request.state` are the caller's."""
-    if not cost_limits_enabled() or getattr(request.state, "admin", False):
+    if not cost_limits_enabled():
         return await call_next(request)
 
     path = request.scope.get("path") or ""

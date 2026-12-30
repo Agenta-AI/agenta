@@ -27,8 +27,6 @@ BASE_ARGS = [
     "--set",
     "agenta.servicesUrl=https://agenta.example.com/services",
     "--set",
-    "agenta.authKey=test-auth-key",
-    "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
     "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow

@@ -38,7 +38,7 @@ The Helm chart accepts a single Helm-only key, `secrets.existingSecret`, that
 points at a pre-created Kubernetes Secret. When set, the chart will not create
 or update the Secret object; it just wires `envFrom`/`secretKeyRef` references
 to the name you provide. Your Secret must contain the canonical env-var keys
-(`AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_SECRET_TOKEN_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
+(`AGENTA_MAINTENANCE_KEY`, `AGENTA_SECRET_TOKEN_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
 keys such as `SUPERTOKENS_API_KEY`, `OPENAI_API_KEY`, OAuth client secrets,
 etc.). See [Deploy to Kubernetes Secrets](/self-host/deploy/deploy-to-kubernetes#secrets).
 This key has no env-var or `env.py` equivalent. `AGENTA_ADMIN_KEY` does not go into that Secret:
@@ -56,7 +56,6 @@ API reads it.
 | `AGENTA_SERVICES_INTERNAL_URL` | `agenta.services_internal_url` | `agenta.servicesInternalUrl` |
 | `AGENTA_API_URL` | `agenta.api_url` | `agenta.apiUrl` |
 | `AGENTA_API_INTERNAL_URL` | `agenta.api_internal_url` | `agenta.apiInternalUrl` |
-| `AGENTA_AUTH_KEY` | `agenta.auth_key` | `agenta.authKey` |
 | `AGENTA_ADMIN_KEY` | `agenta.admin_key` | `agenta.adminKey` |
 | `AGENTA_MAINTENANCE_KEY` | `agenta.maintenance_key` | `agenta.maintenanceKey` |
 | `AGENTA_SECRET_TOKEN_KEY` | `agenta.secret_token_key` | `agenta.secretTokenKey` |
@@ -87,10 +86,9 @@ another database name, which is empty, and the install looks as if its data is g
 [license key](/self-host/reference/license-keys) instead.
 :::
 
-`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `AGENTA_RUNNER_TOKEN`
-are required secrets: the examples ship them as `replace-me` and you must set a distinct real value
+`AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `AGENTA_RUNNER_TOKEN` are required secrets: the examples ship them as `replace-me` and you must set a distinct real value
 for each (for example with `openssl rand -hex 32`). The API and workers refuse to start while
-`AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. See
+`AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. See
 [Agent runner](#routing-and-authentication) for the runner token.
 
 `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
@@ -136,7 +134,7 @@ generate it the same way as the other keys:
 openssl rand -hex 32
 ```
 
-There is no fallback to `AGENTA_AUTH_KEY`. The API logs a warning at start while this is unset or
+The API logs a warning at start while this is unset or
 still `replace-me`. The services container uses the key when `AGENTA_SERVICES_FORWARD_USER_RUNS` is
 `false`. It is never sent to the runner or into a sandbox.
 
@@ -406,16 +404,17 @@ network can connect to the private port, so there the keys are the only gate.
 
 The API refuses to start while `AGENTA_ADMIN_KEY` or `AGENTA_MAINTENANCE_KEY` is unset, blank,
 `replace-me` or shorter than 32 characters, and when one of them has the value of the other or of
-`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`.
+`AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`.
 Create each value with `openssl rand -hex 32`.
 
 The scheduled jobs call the private port. The cron container gets the port's address in
 `AGENTA_API_PRIVATE_URL` (default `http://api:8001`) and sends `AGENTA_MAINTENANCE_KEY`. The Compose
-files and the Helm chart set both. The cron container does not get `AGENTA_AUTH_KEY`.
+files and the Helm chart set both.
 
-In this release the public port still serves the `/admin/` routes for a caller that sends
-`AGENTA_AUTH_KEY`, as before. Nothing in Agenta uses that path any more. A later release removes it,
-so move your own scripts to the private port and `AGENTA_ADMIN_KEY` now.
+The public port answers `404 Not Found` to every path under `/admin/`, whatever key the request
+carries. `AGENTA_AUTH_KEY`, which opened these routes there before, no longer exists: the API and
+the workers refuse to start while it is set. See
+[the upgrade steps](/self-host/upgrade-and-migrate/upgrading#upgrading-auth-key-removed).
 
 On an isolated test stack, set both `AGENTA_TEST_STACK_ENABLED=true` and
 `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true` to serve the private routes
@@ -635,9 +634,8 @@ The errors when the setting is off:
 The services container gets only the settings it reads: the settings in this section, the
 [provider keys](#llm-provider-api-keys), the Azure endpoint, API version and API type settings,
 the AWS settings, the Daytona settings, the runner locator, logging, tracing and redaction
-settings, and the outbound proxy settings. It does not get `AGENTA_AUTH_KEY`,
-`SUPERTOKENS_API_KEY`, `AGENTA_CRYPT_KEY`, the database, Redis and store settings, or the
-sign-in and email secrets. In Docker Compose, the `services` service lists these names in its
+settings, and the outbound proxy settings. It does not get `SUPERTOKENS_API_KEY`,
+`AGENTA_CRYPT_KEY`, the database, Redis and store settings, or the sign-in and email secrets. In Docker Compose, the `services` service lists these names in its
 `environment` and takes their values from your env file. It does not load the whole env file.
 To give the container another variable, add it to that list. In Helm, set the Azure settings
 and any other variable with `services.env` or `services.extraEnv`. On Railway, the services
@@ -810,7 +808,7 @@ same runner HTTP surface, not routed through Services, so both containers need b
 | `AGENTA_RUNNER_TOKEN` | Shared request credential | Services and the platform API send it; runner verifies it | **Required — no default** | yes | `agenta.runnerToken`, or `agentRunner.auth.tokenSecretRef` to source it from your own Secret |
 | `AGENTA_RUNNER_TIMEOUT_SECONDS` | Idle timeout the caller allows on the run request | Services API and SDK (caller-side) | `1980` | no | n/a |
 
-`AGENTA_RUNNER_TOKEN` is **required**, like `AGENTA_AUTH_KEY`. The runner refuses to start without
+`AGENTA_RUNNER_TOKEN` is **required**. The runner refuses to start without
 it and rejects an un-tokened request with `401`, so there is no unauthenticated mode. It carries a
 run's plaintext provider keys, so set the **same** value on the runner and on the service that calls
 it:

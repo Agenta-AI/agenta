@@ -43,7 +43,6 @@ URL_ARGS = [
     "agenta.servicesUrl=https://agenta.example.com/services",
 ]
 KEY_ARGS = {
-    "agenta.authKey": "test-auth-key",
     "supertokens.apiKey": "test-only-supertokens-core-key-0000",  # gitleaks:allow
     "agenta.cryptKey": "test-crypt-key",
     "agenta.adminKey": "test-admin-key-0123456789abcdef0123",  # gitleaks:allow
@@ -246,9 +245,9 @@ def test_the_install_check_reads_every_planned_secret() -> None:
     connected = ("--api-versions", "v1/Secret")
     result = helm(flags=connected)
     assert result.returncode == 0, result.stderr
-    bad = helm(keys=KEY_ARGS | {"agenta.authKey": " replace-me "}, flags=connected)
+    bad = helm(keys=KEY_ARGS | {"agenta.cryptKey": " replace-me "}, flags=connected)
     assert bad.returncode != 0
-    assert "invalid AGENTA_AUTH_KEY" in bad.stderr, bad.stderr
+    assert "invalid AGENTA_CRYPT_KEY" in bad.stderr, bad.stderr
 
 
 def test_existing_secret_needs_a_separate_admin_key_secret() -> None:
@@ -407,7 +406,7 @@ def test_inline_keys_must_be_long_and_distinct() -> None:
     for name in ("adminKey", "maintenanceKey"):
         message = refusal(keys=with_keys(**{name: "k" * 31}))
         assert f"agenta.{name} must have at least 32 characters" in message
-        for other in ("authKey", "cryptKey", "servicesInternalKey", "runnerToken"):
+        for other in ("cryptKey", "servicesInternalKey", "runnerToken"):
             reused = KEY_ARGS[f"agenta.{name}"]
             message = refusal(keys=with_keys(**{other: reused}))
             assert f"agenta.{name} must not have the value of agenta.{other}" in message
@@ -420,12 +419,12 @@ def test_inline_keys_must_be_long_and_distinct() -> None:
 
 
 def test_a_key_set_by_its_deprecated_value_path_counts_as_reused() -> None:
-    keys = {name: v for name, v in KEY_ARGS.items() if name != "agenta.authKey"}
-    keys["secrets.agentaAuthKey"] = KEY_ARGS["agenta.adminKey"]
+    keys = {name: v for name, v in KEY_ARGS.items() if name != "agenta.cryptKey"}
+    keys["secrets.agentaCryptKey"] = KEY_ARGS["agenta.adminKey"]
 
     message = refusal(keys=keys)
 
-    assert "agenta.adminKey must not have the value of agenta.authKey" in message
+    assert "agenta.adminKey must not have the value of agenta.cryptKey" in message
 
 
 def test_chart_refuses_private_routes_on_the_public_port() -> None:

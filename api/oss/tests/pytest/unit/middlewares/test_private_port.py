@@ -32,13 +32,11 @@ pytestmark = pytest.mark.usefixtures("supertokens_initialized")
 
 _ADMIN_KEY = "unit-test-admin-key-0123456789abcdef"  # gitleaks:allow
 _MAINTENANCE_KEY = "unit-test-maintenance-key-0123456789"  # gitleaks:allow
-_OLD_KEY = "unit-test-old-auth-key-0123456789abc"  # gitleaks:allow
 _SECRET_TOKEN_KEY = "unit-test-secret-token-key-0123456789"  # gitleaks:allow
 _PRIVATE_PORT = 8001
 
 _ADMIN = {"Authorization": f"Access {_ADMIN_KEY}"}
 _MAINTENANCE = {"Authorization": f"Access {_MAINTENANCE_KEY}"}
-_OLD = {"Authorization": f"Access {_OLD_KEY}"}
 
 _ADMIN_ROUTE = "/admin/simple/accounts/"
 _MAINTENANCE_ROUTE = "/admin/telemetry/heartbeat"
@@ -55,7 +53,6 @@ _BAD_CREDENTIALS = [
     {"Authorization": "Access "},
     {"Authorization": "Access"},
     {"X-Ag-Credentials": f"Access {_ADMIN_KEY}"},
-    _OLD,
 ]
 
 _API_DIR = Path(__file__).resolve().parents[5]
@@ -68,7 +65,6 @@ def keys(monkeypatch):
     monkeypatch.setattr(env.agenta.api, "private_port", _PRIVATE_PORT)
     monkeypatch.setattr(env.agenta.api, "private_routes_on_public_port_enabled", False)
     monkeypatch.setattr(env.agenta.api, "test_stack_enabled", False)
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", _OLD_KEY)
 
 
 @pytest.fixture
@@ -268,11 +264,6 @@ def test_new_keys_open_nothing_on_the_public_port(public, headers, prefix, path)
     _assert_not_found(public.post(prefix + path, headers=headers, json={}))
 
 
-def test_old_key_still_opens_admin_routes_on_the_public_port(public, heartbeat):
-    assert public.post(f"/api{_ADMIN_ROUTE}", headers=_OLD, json={}).status_code == 422
-    assert public.post(_MAINTENANCE_ROUTE, headers=_OLD).status_code == 200
-
-
 def test_public_routes_stay_on_the_public_port(public):
     assert public.get("/health").json() == {"status": "ok"}
 
@@ -336,10 +327,10 @@ def test_the_secret_token_key_opens_no_admin_or_maintenance_route(
     assert handled == []
 
     # The same calls reach the handlers with the key of the route.
-    for path, key in calls:
-        headers = key if port == _PRIVATE_PORT else _OLD
-        assert client.post(path, headers=headers, json={"accounts": {}}).is_success
-    assert handled == [_ADMIN_ROUTE, _MAINTENANCE_ROUTE]
+    if port == _PRIVATE_PORT or on_test_stack:
+        for path, headers in calls:
+            assert client.post(path, headers=headers, json={"accounts": {}}).is_success
+        assert handled == [_ADMIN_ROUTE, _MAINTENANCE_ROUTE]
 
 
 # THE TEST-STACK SETTING --------------------------------------------------------
@@ -380,16 +371,9 @@ def test_setting_keeps_the_class_rules(test_stack, public, heartbeat, prefix):
     _assert_not_found(public.get(prefix + _MAINTENANCE_ROUTE, headers=_ADMIN))
 
 
-@pytest.mark.parametrize("headers", [h for h in _BAD_CREDENTIALS if h is not _OLD])
+@pytest.mark.parametrize("headers", _BAD_CREDENTIALS)
 def test_setting_keeps_not_found_without_a_valid_key(test_stack, public, headers):
     _assert_not_found(public.post(f"/api{_ADMIN_ROUTE}", headers=headers, json={}))
-
-
-def test_setting_leaves_the_old_key_and_public_routes_alone(
-    test_stack, public, heartbeat
-):
-    assert public.post(_MAINTENANCE_ROUTE, headers=_OLD).status_code == 200
-    assert public.get("/health").json() == {"status": "ok"}
 
 
 def test_setting_does_not_serve_other_paths_from_the_private_app(test_stack, public):
@@ -531,17 +515,15 @@ def test_no_route_is_in_both_tables():
     assert not admin & maintenance
 
 
-def test_the_private_app_serves_every_admin_path_of_the_public_app():
-    public_admin = {
-        _signature(route) for route in _routes(app) if route.path.startswith("/admin/")
-    }
+def test_the_public_app_mounts_no_admin_or_maintenance_route():
     private = {
         _signature(route)
         for table in (private_app.admin_routes, private_app.maintenance_routes)
         for route in _routes(table)
     }
 
-    assert private == public_admin
+    assert not private & {_signature(route) for route in _routes(app)}
+    assert not [route.path for route in _routes(app) if "/admin/" in route.path]
 
 
 class _DomainRouter:

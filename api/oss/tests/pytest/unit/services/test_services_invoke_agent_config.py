@@ -71,7 +71,6 @@ def _allow_actions(monkeypatch, *allowed):
                 reason=DecisionReason.ROLE if ok else DecisionReason.MISSING_CAPABILITY,
             )
 
-    monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(env.agenta, "services_url", SERVICES_BASE_URL)
     monkeypatch.setattr(access_router_module, "get_access_service", lambda: _Access())

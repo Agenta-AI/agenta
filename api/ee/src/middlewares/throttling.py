@@ -213,9 +213,6 @@ async def _get_plan(organization_id: str) -> str | None:
 
 
 async def throttling_middleware(request: Request, call_next):
-    if hasattr(request.state, "admin") and request.state.admin:
-        return await call_next(request)
-
     method = request.method.lower()
     path = _normalize_path(request)
     if _is_runner_record_ingest(request, method, path):

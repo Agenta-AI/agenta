@@ -156,7 +156,6 @@ jobs:
           LIFECYCLE_PR: ${{ inputs.lifecycle_pr }}
           COMMENT_ID: ${{ inputs.comment_id }}
           IMAGE_TAG: ${{ inputs.patch_tag }}
-          AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
           AGENTA_ADMIN_KEY: ${{ secrets.AGENTA_TEST_OSS_ADMIN_KEY }}
           # The tests reach the admin routes through the public address of the preview.
           RAILWAY_PREVIEW_TEST_STACK: "true"

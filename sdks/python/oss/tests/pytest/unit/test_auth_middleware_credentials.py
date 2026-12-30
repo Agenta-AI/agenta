@@ -156,11 +156,10 @@ async def test_a_missing_runtime_key_says_so_once(platform, monkeypatch, caplog)
     ]
     assert len(notices) == 1
     assert "AGENTA_SERVICES_INTERNAL_KEY" in notices[0].getMessage()
-    assert "AGENTA_AUTH_KEY" not in notices[0].getMessage()
 
 
 def test_runtime_key_configuration_never_falls_back_to_the_admin_key(monkeypatch):
-    configured = {"AGENTA_AUTH_KEY": "administrator-key"}
+    configured = {"AGENTA_ADMIN_KEY": "administrator-key"}
     monkeypatch.setattr(
         auth_module,
         "getenv",

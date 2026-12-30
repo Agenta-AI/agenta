@@ -42,7 +42,6 @@ USER_ID = uuid4()
 @pytest.fixture(autouse=True)
 def _configure_env(monkeypatch):
     register_allowing_access_service(monkeypatch)
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(
         workflows_service_module.env.agenta, "services_url", SERVICES_URL
@@ -403,6 +402,7 @@ async def test_forged_service_callback_token_with_grants_is_refused():
         },
         key=SECRET_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
     request = _http_request("/access/permissions/check", credentials=f"Secret {forged}")
     with pytest.raises(UnauthorizedException) as raised:

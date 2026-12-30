@@ -47,7 +47,6 @@ from oss.tests.pytest.utils.principals import (
     make_request_access,
 )
 
-SECRET_KEY = "unit-test-secret-key-with-32-bytes"
 SECRET_TOKEN_KEY = "unit-test-secret-token-key-32-bytes"  # gitleaks:allow
 KEY_ID = "secret-token-1"
 
@@ -82,7 +81,6 @@ def _clock(monkeypatch):
 
     monkeypatch.setattr(auth, "datetime", _Datetime)
     monkeypatch.setattr("jwt.api_jwt.datetime", _Datetime)
-    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_TOKEN_KEY)
     monkeypatch.setattr(env.run_credential, "deadline_seconds", DEADLINE_SECONDS)
     return clock
@@ -134,7 +132,7 @@ def _key_id(credentials: str):
 def _claims(credentials: str) -> dict:
     return decode(
         jwt=credentials.removeprefix("Secret "),
-        key={None: SECRET_KEY, KEY_ID: SECRET_TOKEN_KEY}[_key_id(credentials)],
+        key=SECRET_TOKEN_KEY,
         algorithms=["HS256"],
         options={"verify_exp": False, "verify_aud": False, "verify_iat": False},
     )
@@ -155,11 +153,8 @@ def _request(path: str = "/access/permissions/check") -> Request:
     )
 
 
-async def _first_mint(
-    *, grants=(SECRET_RESOLVE_GRANT,), gateway_run_id=None, key_id=KEY_ID
-) -> str:
-    """What the API signs when a run starts: a first mint, with the grant. With
-    `key_id=None`, the credential of a run that started on AGENTA_AUTH_KEY."""
+async def _first_mint(*, grants=(SECRET_RESOLVE_GRANT,), gateway_run_id=None) -> str:
+    """What the API signs when a run starts: a first mint, with the grant."""
     token = await auth.sign_secret_token(
         user_id=str(USER_ID),
         project_id=str(PROJECT_ID),
@@ -167,7 +162,7 @@ async def _first_mint(
         gateway_run_id=gateway_run_id,
         grants=list(grants) or None,
         envelope=_envelope(),
-        run_deadline=None if key_id else RunDeadline(at=DEADLINE, signing_key_id=None),
+        run_deadline=None,
     )
     return f"Secret {token}"
 
@@ -255,8 +250,9 @@ def _hand_written_token(**claims) -> str:
             "exp": START + TOKEN_SECONDS,
             **claims,
         },
-        key=SECRET_KEY,
+        key=SECRET_TOKEN_KEY,
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
 
@@ -280,11 +276,12 @@ async def test_a_first_mint_is_signed_with_the_secret_token_key(clock, allow_all
 
 
 @pytest.mark.asyncio
-async def test_the_signer_signs_nothing_without_the_key_of_the_run(clock, monkeypatch):
+async def test_the_signer_signs_nothing_without_the_secret_token_key(
+    clock, monkeypatch
+):
     monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", "")
     with pytest.raises(InternalServerErrorException):
         await _first_mint()
-    await _verified_request(await _first_mint(key_id=None))
 
 
 @pytest.mark.asyncio
@@ -447,15 +444,12 @@ async def test_a_user_credential_starts_a_new_deadline(clock, allow_all):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("key_id", [None, KEY_ID])
-async def test_repeated_renewal_keeps_the_key_and_the_deadline(
-    clock, allow_all, key_id
-):
-    credentials = await _first_mint(key_id=key_id)
+async def test_repeated_renewal_keeps_the_key_and_the_deadline(clock, allow_all):
+    credentials = await _first_mint()
     while clock.now + 600 < DEADLINE:
         clock.advance(600)
         credentials = await _renew(credentials)
-        assert _key_id(credentials) == key_id
+        assert _key_id(credentials) == KEY_ID
         claims = _claims(credentials)
         assert claims["run_deadline_at"] == DEADLINE
         assert claims["exp"] <= DEADLINE
@@ -476,7 +470,7 @@ async def test_a_token_from_before_the_claim_gets_a_deadline_at_its_renewal(
     clock.advance(600)
     again = await _renew(renewed)
 
-    assert _key_id(renewed) is None and _key_id(again) is None
+    assert _key_id(renewed) == KEY_ID and _key_id(again) == KEY_ID
     assert _claims(renewed)["run_deadline_at"] == DEADLINE + 60
     assert _claims(again)["run_deadline_at"] == DEADLINE + 60
 
@@ -493,14 +487,11 @@ async def test_the_verifier_refuses_a_malformed_deadline_claim(clock, bad):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("key_id", [None, KEY_ID])
-async def test_a_gateway_credential_ends_with_its_run(
-    clock, allow_all, monkeypatch, key_id
-):
+async def test_a_gateway_credential_ends_with_its_run(clock, allow_all, monkeypatch):
     """The gateway credential asks for 12 hours. Made one hour into the run, it still
     ends at the run's deadline."""
     monkeypatch.setattr(env.gateway_credentials, "ttl_seconds", 43200)
-    credentials = await _first_mint(gateway_run_id="run-1", key_id=key_id)
+    credentials = await _first_mint(gateway_run_id="run-1")
     for _ in range(6):
         clock.advance(600)
         credentials = await _renew(credentials)
@@ -514,7 +505,7 @@ async def test_a_gateway_credential_ends_with_its_run(
     finally:
         reset_request_access(access_token)
 
-    assert _key_id(issued.credentials) == key_id
+    assert _key_id(issued.credentials) == KEY_ID
     claims = _claims(issued.credentials)
     assert claims["aud"] == GATEWAY_TOKEN_AUDIENCE
     assert claims["run_deadline_at"] == DEADLINE
@@ -522,12 +513,11 @@ async def test_a_gateway_credential_ends_with_its_run(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("key_id", [None, KEY_ID])
 async def test_an_agenta_mcp_credential_ends_with_its_run(
-    clock, allow_all, monkeypatch, key_id
+    clock, allow_all, monkeypatch
 ):
     monkeypatch.setattr(env.gateway_credentials, "ttl_seconds", 43200)
-    credentials = await _first_mint(gateway_run_id="run-1", key_id=key_id)
+    credentials = await _first_mint(gateway_run_id="run-1")
     clock.advance(600)
     request = await _verified_request(
         credentials, path="/gateways/mcps/credentials/agenta"
@@ -540,7 +530,7 @@ async def test_an_agenta_mcp_credential_ends_with_its_run(
         request=request, body=MCPAgentaCredentialRequest(tools=[])
     )
 
-    assert _key_id(issued.credentials) == key_id
+    assert _key_id(issued.credentials) == KEY_ID
     claims = _claims(issued.credentials)
     assert claims["run_deadline_at"] == DEADLINE
     assert claims["exp"] == DEADLINE
@@ -654,6 +644,7 @@ async def test_an_expired_token_with_a_wrong_signature_names_nobody(clock, log):
         },
         key="another-key-with-at-least-32-bytes!",
         algorithm="HS256",
+        headers={"kid": "secret-token-1"},
     )
 
     with pytest.raises(UnauthorizedException) as refused:
@@ -686,3 +677,21 @@ async def test_the_signer_records_a_refusal_at_the_deadline(clock, log):
             },
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_signer_refuses_a_run_without_a_key_id_as_an_ended_run(clock, log):
+    """A stored envelope of a run that started before key ids. The new key never signs
+    for it, also before its deadline."""
+    with pytest.raises(auth.RunCredentialDeadlineReached) as refused:
+        await auth.sign_secret_token(
+            user_id=str(USER_ID),
+            project_id=str(PROJECT_ID),
+            organization_id=str(ORGANIZATION_ID),
+            envelope=_envelope(),
+            run_deadline=RunDeadline(at=DEADLINE, signing_key_id=None),
+        )
+
+    assert refused.value.detail["reason"] == "expired_signature"
+    [(_level, _event, fields)] = log.lines
+    assert fields == {"reason": "signing_key_id_missing", **_HOLDER}
