@@ -9,6 +9,7 @@ import pytest
 from jwt import decode, get_unverified_header
 
 import oss.src.core.workflows.service as workflows_service_module
+from oss.src.core.access.context import get_request_memo
 from oss.src.core.access.dtos import RunDeadline
 from oss.src.core.access.principals import (
     envelope_from_claims,
@@ -22,6 +23,7 @@ from oss.src.core.sessions.interactions.dtos import (
     SessionInteractionStatus,
 )
 from oss.src.core.shared.dtos import Reference
+from oss.src.core.sharing.dtos import AccessPolicy, Visibility
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.types import ParentRunExpired
 from oss.src.middlewares import auth as auth_module
@@ -30,8 +32,13 @@ from oss.src.tasks.asyncio.sessions.interactions_dispatcher import (
 )
 from oss.src.utils.env import env
 from oss.src.utils.exceptions import UnauthorizedException
-from oss.tests.pytest.utils.principals import any_approval, make_envelope
-from oss.tests.pytest.utils.sharing import NoopRunAdmission
+from oss.tests.pytest.utils.memberships import RecordingRbac
+from oss.tests.pytest.utils.principals import (
+    InMemoryPrincipalsDAO,
+    any_approval,
+    make_envelope,
+)
+from oss.tests.pytest.utils.sharing import NoopRunAdmission, SharingWorld
 
 SECRET_KEY = "unit-test-secret-key-with-32-bytes"
 TOKEN_KEY = "unit-test-token-key-with-32-bytes-0"  # gitleaks:allow
@@ -709,3 +716,54 @@ async def test_expired_parent_refuses_detached_start_before_dispatch(prelude):
             envelope=envelope,
         )
     prelude.service._stream_service_started.assert_not_awaited()
+
+
+@pytest.mark.parametrize("owner_connected", [True, False])
+async def test_worker_binds_private_agent_and_session_only_for_owner_connection(
+    prelude, monkeypatch, owner_connected
+):
+    import oss.src.core.access.service as access_module
+
+    world = SharingWorld()
+    owner = world.add_member(uuid4())
+    creator = owner if owner_connected else world.add_member(uuid4())
+    principals = InMemoryPrincipalsDAO()
+    binding = principals.installation(
+        project_id=world.project_id, created_by_id=creator
+    )
+    access = access_module.AccessService(
+        memberships=world.service._memberships,
+        rbac_entitlement=RecordingRbac(),
+        principals=principals,
+        resource_policy=world.service,
+    )
+    monkeypatch.setattr(access_module, "_access_service", access)
+    workflows_service_module.get_project_by_id.return_value.organization_id = (
+        world.organization_id
+    )
+    private = AccessPolicy(visibility=Visibility.PRIVATE, owner_user_id=owner)
+    agent = world.dao.add_agent(project_id=world.project_id, policy=private)
+    session = world.add_session(policy=private, channel_binding_id=binding.id)
+    envelope = make_envelope(
+        kind="installation",
+        principal_id=binding.id,
+        origin="installation",
+        project_id=world.project_id,
+        organization_id=world.organization_id,
+    )
+
+    assert get_request_memo() is None
+    credentials, _ = await prelude.service._prepare_invoke(
+        project_id=world.project_id,
+        user_id=creator,
+        request=SimpleNamespace(meta={}, session_id=session.session_id),
+        envelope=envelope,
+        admitted_agent_id=agent,
+        run_deadline=None,
+    )
+    assert get_request_memo() is None
+    claims = _claims(credentials)
+    assert claims.get("run_agent_id") == (str(agent) if owner_connected else None)
+    assert claims.get("run_session_id") == (
+        session.session_id if owner_connected else None
+    )
