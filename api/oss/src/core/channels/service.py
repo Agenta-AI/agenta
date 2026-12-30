@@ -2410,6 +2410,10 @@ class ChannelsService:
             agent = await self.channels_dao.fetch_agent(
                 project_id=project_id, agent_id=clicked.agent_id
             )
+            if agent is None:
+                # Deleted: no other agent's people list may stand in for its own.
+                log.info("[CHANNELS] event=%s clicked for a deleted agent", event.id)
+                return ChannelRouting()
         else:
             agent = await self._agent_awaiting_answer(
                 project_id=project_id,

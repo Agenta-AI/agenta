@@ -453,7 +453,6 @@ A typed answer can also be lost. The person sees no message, the approval stays 
 
 - **A very quick answer.** Some platforms give the time in whole seconds, so an answer in the first moments can look older than the approval. In a calculation for platform calls of up to 1 second, an answer that was sent 2 seconds or more after the request always counted. Linear gives milliseconds.
 - **Another agent that no longer waits.** Its approval was answered in Agenta, its session was deleted, or its app was removed or switched off. Agenta still stores the approval, so it blocks typed answers until that agent asks again or its conversation is closed. This cannot happen in Linear.
-- **After `!use`.** An approval that was answered in the chat can still block typed answers in the other conversation of the same agent. This cannot happen in Linear.
 - **An approval with no stored time.** It was open during the update, or the platform call timed out.
 - **A WhatsApp approval that is held** because the reply window is closed. The customer never saw it, and Agenta sends it only when a turn starts or ends. It needs an answer in Agenta.
 - **A clock that is behind.** This is the clock of a bridge, or our own server's clock on a channel that gives no time.

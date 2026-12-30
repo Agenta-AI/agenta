@@ -560,7 +560,7 @@ class ChannelsDAOInterface(ABC):
         interaction_id: str,
     ) -> Optional[ChannelThread]:
         """The thread in this space whose pending choice is this interaction, closed
-        or not. The newest one when `!use` copied the choice to another thread."""
+        or not. The newest one, should two threads hold it."""
         ...
 
     @abstractmethod
