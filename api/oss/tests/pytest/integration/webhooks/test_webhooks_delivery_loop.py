@@ -477,14 +477,14 @@ async def test_the_parameters_of_the_new_message_hold_no_secret_and_no_header_va
         assert hidden not in message
 
 
-async def test_the_cache_holds_no_secret_and_no_header_value(pipeline):
+async def test_the_cache_holds_no_secret_no_header_value_and_no_address(pipeline):
     subscription = await pipeline.subscribe(secret="signing-secret")
     await pipeline.dispatch(_event())
 
     cached = (await pipeline.cached_subscriptions()).decode()
     assert str(subscription.id) in cached
     assert "signing-secret" not in cached and "header-value" not in cached
-    assert '"secret":"' not in cached
+    assert '"secret":"' not in cached and "http" not in cached
 
     # An edit clears it, so the next event sees the new types and state.
     await pipeline.edit(subscription.id, url=NEW_URL, secret="new-secret")

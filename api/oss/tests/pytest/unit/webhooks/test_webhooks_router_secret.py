@@ -128,6 +128,24 @@ def test_create_returns_the_secret_once_and_does_not_cache_it(harness):
     assert SECRET not in fetched.text
 
 
+def test_the_cache_holds_no_header_value_and_a_cached_read_answers_the_same(harness):
+    client, cache, subscription = harness
+    subscription.data.headers = {"X-Token": "header-value"}
+
+    first = client.get(f"/subscriptions/{subscription.id}")
+    client.post(f"/subscriptions/{subscription.id}/start")
+    client.put(f"/subscriptions/{subscription.id}", json=_edit_body(subscription))
+    cached = client.get(f"/subscriptions/{subscription.id}")
+
+    assert first.status_code == 200, first.text
+    assert "X-Token" in first.text and "header-value" not in first.text
+    assert cached.json() == first.json()
+    assert cache
+    assert all("header-value" not in v.model_dump_json() for v in cache.values())
+    # The stored subscription keeps its values.
+    assert subscription.data.headers == {"X-Token": "header-value"}
+
+
 def test_a_cached_entry_with_a_secret_is_read_without_it(harness):
     client, cache, subscription = harness
     # An entry an older pod cached, with the encrypted value inside.

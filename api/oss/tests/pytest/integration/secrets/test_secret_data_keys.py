@@ -435,6 +435,17 @@ async def test_the_first_write_creates_the_data_key_of_the_organization(world):
     assert found == {old.id: VALUE, new.id: NEW_VALUE}
 
 
+async def test_with_kms_only_no_write_uses_the_old_format(world):
+    """An owner that does not exist has no data key."""
+    from oss.tests.pytest.utils.statements import count_statements
+
+    nobody = SecretOwner(kind=SecretOwnerKind.PROJECT, id=uuid4())
+    with count_statements(world.engine) as statements:
+        with pytest.raises(SecretStorageError):
+            await world.dao().create(owner=nobody, create_secret_dto=_provider_key())
+    assert statements and not any("pgp_sym_encrypt" in str(s) for s in statements)
+
+
 async def test_an_update_moves_an_old_row_when_the_organization_has_a_data_key(world):
     dao = world.dao(kms=False)
     owner = world.owner("project")

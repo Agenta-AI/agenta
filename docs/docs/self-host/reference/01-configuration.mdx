@@ -149,7 +149,8 @@ formats:
 - **New format:** the data key of the organization encrypts the secret, and a master key encrypts the
   data key. New secrets use this format, and an organization gets its data key with its first secret.
 
-The migration job moves the secrets that are still in the old format. A secret that does not open with
+The migration job moves the secrets that are still in the old format. With KMS, it does so only while
+`AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`. A secret that does not open with
 `AGENTA_CRYPT_KEY` stays as it is, and the job prints its id. See
 [the upgrade page](/self-host/upgrade-and-migrate/upgrading#upgrading-data-keys).
 

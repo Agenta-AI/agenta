@@ -185,8 +185,8 @@ printf %s "$FORMER_KEY" \
 unset FORMER_KEY
 ```
 
-**The command stops with `AGENTA_CRYPT_KEY opens nothing that is stored`.**
-Neither the new nor the former value opens a stored secret. Check the former value. Nothing was changed.
+**The command stops with `AGENTA_CRYPT_KEY opens no stored secret` or `opens no stored data key`.**
+Neither the new nor the former value is the one that protects them. Check the former value. Nothing was changed.
 
 **The command shows secrets that do not open.**
 The command prints their ids. First check that `AGENTA_CRYPT_KEY_FORMER` has the exact former value, and run the command again. With a wrong value, good secrets do not open either. Do not delete a secret before this check.

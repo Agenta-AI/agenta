@@ -11,6 +11,7 @@ from oss.src.utils.caching import (
     invalidate_cache_entries,
     set_cache,
 )
+from oss.src.core.secrets.headers import mask_header_values
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import (
     SUBSCRIPTIONS_CACHE_KEY,
@@ -43,8 +44,17 @@ from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 
 
 def _without_secret(subscription: WebhookSubscription) -> WebhookSubscription:
-    """The subscription without its signing secret value, for the cache and for reads."""
+    """The subscription without its signing secret value."""
     return subscription.model_copy(update={"secret": None})
+
+
+def _for_cache(subscription: WebhookSubscription) -> WebhookSubscription:
+    """What a read returns: no signing secret, and masked header values."""
+    data = subscription.data
+    if data.headers:
+        masked = mask_header_values({"headers": data.headers})
+        data = data.model_copy(update=masked)
+    return subscription.model_copy(update={"secret": None, "data": data})
 
 
 async def _clear_subscription_lists(project_id: str) -> None:
@@ -204,7 +214,7 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription.id}",
-            value=_without_secret(subscription),
+            value=_for_cache(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
         await _clear_subscription_lists(str(request.state.project_id))
@@ -259,7 +269,7 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription_id}",
-            value=_without_secret(subscription),
+            value=_for_cache(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
 
@@ -310,7 +320,7 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription.id}",
-            value=_without_secret(subscription),
+            value=_for_cache(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
         await _clear_subscription_lists(str(request.state.project_id))
@@ -419,7 +429,7 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription.id}",
-            value=_without_secret(subscription),
+            value=_for_cache(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
         await _clear_subscription_lists(str(request.state.project_id))

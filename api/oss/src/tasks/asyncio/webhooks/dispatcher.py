@@ -17,8 +17,8 @@ from uuid import UUID
 from oss.src.core.events.types import EventType
 from oss.src.core.webhooks.types import (
     SUBSCRIPTIONS_WITHOUT_SECRETS_CACHE_KEY,
+    SubscriptionToDispatch,
     WebhookEventType,
-    WebhookSubscription,
     WebhookSubscriptionQuery,
 )
 from oss.src.core.webhooks.interfaces import WebhooksDAOInterface
@@ -60,8 +60,8 @@ class WebhooksDispatcher:
         self,
         *,
         project_id: UUID,
-    ) -> List[WebhookSubscription]:
-        """The project's subscriptions, without secrets and header values.
+    ) -> List[SubscriptionToDispatch]:
+        """The project's subscriptions.
 
         Hits the cache on warm paths; falls back to Postgres on miss.
         """
@@ -69,7 +69,7 @@ class WebhooksDispatcher:
             namespace="webhooks",
             project_id=str(project_id),
             key=SUBSCRIPTIONS_WITHOUT_SECRETS_CACHE_KEY,
-            model=WebhookSubscription,
+            model=SubscriptionToDispatch,
             is_list=True,
         )
 
@@ -83,11 +83,10 @@ class WebhooksDispatcher:
         )
 
         result = [
-            sub.model_copy(
-                update={
-                    "secret": None,
-                    "data": sub.data.model_copy(update={"headers": None}),
-                }
+            SubscriptionToDispatch(
+                id=sub.id,
+                event_types=sub.data.event_types,
+                is_active=sub.flags.is_active,
             )
             for sub in listed
         ]
@@ -173,10 +172,7 @@ class WebhooksDispatcher:
                     matching = [
                         sub
                         for sub in subscriptions
-                        if (
-                            sub.data.event_types is None
-                            or event_type in sub.data.event_types
-                        )
+                        if (sub.event_types is None or event_type in sub.event_types)
                     ]
 
                 log.info(
@@ -188,8 +184,7 @@ class WebhooksDispatcher:
                 )
 
                 for sub in matching:
-                    flags = getattr(sub, "flags", None)
-                    if flags is not None and not getattr(flags, "is_active", True):
+                    if not sub.is_active:
                         log.info(
                             f"[WEBHOOKS DISPATCHER] Skipping subscription {sub.id} "
                             f"— inactive"

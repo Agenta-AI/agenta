@@ -40,9 +40,9 @@ log = get_module_logger(__name__)
 # How often one organization starts again because somebody wrote at the same time.
 _ATTEMPTS = 5
 _STILL_WRITTEN = "Other processes keep writing its secrets. Run the command again."
-_CRYPT_KEY_OPENS_NOTHING = (
-    "AGENTA_CRYPT_KEY opens nothing that is stored, so it is not the value that protects "
-    "the secrets. Set it to that value. If you changed it, run "
+_WRONG_CRYPT_KEY = (
+    "AGENTA_CRYPT_KEY opens no stored {what}, so it is not the value that protects them. Set "
+    "it to that value. If you changed it, run "
     "`python -m entrypoints.secret_data_keys replace` with the former value in "
     "AGENTA_CRYPT_KEY_FORMER."
 )
@@ -247,7 +247,8 @@ class DataKeyReplacement:
         else:
             fits = names or not status.old_format or status.old_format_readable
         if not fits:
-            raise MasterKeyMisconfigured(_CRYPT_KEY_OPENS_NOTHING)
+            what = "data key" if local else "secret"
+            raise MasterKeyMisconfigured(_WRONG_CRYPT_KEY.format(what=what))
 
     async def replace(self, organization_id: UUID, *, master_key: MasterKey) -> Moved:
         """A new data key for the organization, also when it has one already."""

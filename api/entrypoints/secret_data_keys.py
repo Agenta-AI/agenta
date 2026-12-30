@@ -101,8 +101,8 @@ async def move_old_format(*, ring: DataKeyRing, engine) -> None:
     """The step of the migration job: a data key for each organization with a readable
     secret in the old format. A second run finds nothing to do.
 
-    It fails only when AGENTA_CRYPT_KEY opens nothing that is stored. A secret that stays in
-    the old format is as readable as before, so nothing else stops an upgrade."""
+    It fails only when `check_crypt_key` does. A secret that stays in the old format is as
+    readable as before, so nothing else stops an upgrade."""
     if not ring.accepts_old_format:
         # Only KMS counts, and nobody may read the old format.
         return
@@ -124,7 +124,7 @@ async def move_old_format(*, ring: DataKeyRing, engine) -> None:
             return
         if await _move_all(status.to_move, replacement, master_key=master_key) == 0:
             return
-    except DatabaseLogsParameters as error:
+    except (DatabaseLogsParameters, SecretStorageError) as error:
         print(error)
     print(
         "Not every stored secret moved to a data key. The others stay readable in the old "

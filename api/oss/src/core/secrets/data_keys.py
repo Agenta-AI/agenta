@@ -242,7 +242,7 @@ class DataKeyRing:
         organization_id: UUID,
         master_key_names: Sequence[str],
     ) -> Tuple[WrappedDataKey, DataKey]:
-        """As `new_data_key`, under the master key that the operator chose."""
+        """As `new_data_key`, under the master key that the caller chose."""
         self._check_kms_name(_kms_names(master_key_names))
         return await self._wrap_new(master_key, organization_id=organization_id)
 

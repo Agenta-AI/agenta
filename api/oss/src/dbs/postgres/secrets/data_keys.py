@@ -46,8 +46,8 @@ class SecretDataKeysDAO:
 
     async def of_owner(self, owner: SecretOwner, *, create: bool) -> Optional[DataKey]:
         """The open data key of the owner's organization. None: the owner does not exist,
-        or the organization has no data key and `create` is off. Call it before a transaction opens, so no row stays
-        locked while the key service answers."""
+        or the organization has no data key and `create` is off. Call it before a
+        transaction opens, so no row stays locked while the key service answers."""
         try:
             found = await self._find(owner)
             if found is None:

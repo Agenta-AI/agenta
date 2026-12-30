@@ -312,6 +312,29 @@ async def test_the_job_passes_after_lost_secrets_are_deleted(world, move):
     assert await move(crypt_key=NEW_CRYPT_KEY) == ""
 
 
+async def test_a_lost_former_key_costs_only_the_secrets_it_protects(world, move):
+    """The SQL of the upgrade page: another organization has a readable secret."""
+    await _store_one_per_owner(world, world.former_dao())
+    await move()
+    owner = await _project_owner(world)
+    with set_crypt_key(crypt_key=NEW_CRYPT_KEY):
+        created = await world.former_dao(crypt_key=NEW_CRYPT_KEY).create(
+            owner=owner, create_secret_dto=_provider_key(NEW_VALUE)
+        )
+    with pytest.raises(MasterKeyMisconfigured, match="opens no stored data key"):
+        await move(crypt_key=NEW_CRYPT_KEY)
+
+    await world.run(
+        "DELETE FROM secrets WHERE data_key_id IN "
+        "(SELECT id FROM secret_data_keys WHERE master_key_name LIKE 'local:%')"
+    )
+    await world.run("DELETE FROM secret_data_keys WHERE master_key_name LIKE 'local:%'")
+    await move(crypt_key=NEW_CRYPT_KEY)
+    with set_crypt_key(crypt_key=NEW_CRYPT_KEY):
+        [found] = await world.dao(kms=False, crypt_key=NEW_CRYPT_KEY).list(owner=owner)
+    assert (found.id, _value(found)) == (created.id, NEW_VALUE)
+
+
 async def test_the_job_leaves_and_names_an_unreadable_secret(world, move):
     stored = await _store_one_per_owner(world, world.former_dao())
     in_the_same = await _add_old_row(world)
@@ -343,6 +366,13 @@ async def test_an_upgrade_goes_on_when_not_every_secret_moves(world, move, monke
         patch.setattr(replacement_module, "_log_no_parameters", refuses)
         output = await move()
     assert "Not every stored secret moved" in output and "parameters" in output
+
+    async def fails(*_args, **_keys):
+        raise SecretStorageError()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DataKeyReplacement, "status", fails)
+        assert "Not every stored secret moved" in await move()
 
     async def not_finished(*_args, **_keys):
         raise ReplacementNotFinished("a reason")
@@ -409,7 +439,7 @@ async def test_the_former_value_can_be_the_placeholder(world, run):
 async def test_a_wrong_crypt_key_creates_no_data_key(world, run):
     await world.new_organization()
     await _store_one_per_owner(world, world.former_dao())
-    with pytest.raises(MasterKeyMisconfigured, match="opens nothing"):
+    with pytest.raises(MasterKeyMisconfigured, match="opens no stored secret"):
         await run("replace", crypt_key=NEW_CRYPT_KEY)
     assert await _data_keys(world) == []
 
