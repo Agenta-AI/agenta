@@ -7,9 +7,10 @@ The table below gives the order. Section 3 needs section 2. Section 4 needs the 
 | When | Tasks | Reason |
 | --- | --- | --- |
 | First part, in its own pull request | 1.1, 1.4, 1.8, 2.1 to 2.10, 4.4 | Shared code and documented facts. |
-| Now | 1.2, 1.3, 1.7, 3.1 to 3.3, 3.5, 3.6, 4.1 to 4.3, 4.5 | Part 1 of the install test answered them. In 1.3 and 3.3, an error that is not known yet gets the general handling, until 0.3 and 0.9 are complete. |
+| Now | 1.2, 1.3, 1.7, 3.1 to 3.3, 3.6, 3.7, 4.1 to 4.3, 4.5 | Part 1 of the install test answered them. In 1.3 and 3.3, an error that is not known yet gets the general handling, until 0.3 and 0.9 are complete. |
+| After the separate pull request for approval answers | 3.5 | It uses the shared rule of D16. Approvals in 3.1 are complete only with it. |
 | After part 2 of the test | 1.5 | It needs the raw payloads of 0.4. |
-| After the tasks above | 1.6 and 1.9 after 1.5, 3.4 after 3.3 and 3.6, section 5 last | They need the finished adapter. |
+| After the tasks above | 1.6 and 1.9 after 1.5, 3.4 after 3.3, 3.5 and 3.6, section 5 last | They need the finished adapter. |
 
 Do not show Linear in the product before section 5 passes. The registry entry of 1.6 and the platform list of 4.1 make it visible.
 
@@ -17,7 +18,7 @@ Do not show Linear in the product before section 5 passes. The registry entry of
 
 These tests need a Linear test workspace with an admin, and a public HTTPS address that records requests.
 
-- [x] 0.1 Create an app through the prefilled link and request a client credentials token with no browser install. Result: 200 with the four scopes. The app user can be mentioned and delegated to. There is no install button, and no install is necessary.
+- [x] 0.1 Create an app through the prefilled link and request a client credentials token with no browser install. Result: 200 with the four scopes. The app user can be mentioned and delegated to. There is no install button, and no install is necessary. A second token request works, and the older token still works.
 - [ ] 0.2 Record what the prefilled link fills in. Result: client credentials, the webhook address and `AgentSessionEvent` work, and Linear shows both secrets again. Still open: the name rule for capital letters and for a word such as "Linearity", the icon and the description in the form, and the address of the page where an admin changes the teams.
 - [ ] 0.3 Record the errors of the token request. Result: a wrong secret gives 400 with `invalid_secret`. Still open: the errors for client credentials that are off and for refused scopes, what a member who is not an admin sees, and the roles on Enterprise.
 - [ ] 0.4 Record the raw payloads of `created` after a mention, a delegation, a mention in a document or a project, and a delegation by an automation. Check `creator`, `promptContext` and the place of the body in `prompted`.
@@ -68,8 +69,9 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [ ] 3.2 Write `post_received` and `post_step`.
 - [ ] 3.3 Map GraphQL errors to status codes, and turn the connection off on a refused credential.
 - [ ] 3.4 Unit tests for `linear-delivery`. Measure the time from the webhook to the first activity on a local stack.
-- [ ] 3.5 Shared: answers that name no approval (D16). Add `accepted_at` to the open approval, the approval that an event answers to the event, and the rule for a late answer. Send the label as the `value` in Linear. Test a late answer, a repeated answer, a retry before and after the admission, two approvals in a row, a missing time, an approval without `accepted_at`, and a click with a token in Slack.
+- [ ] 3.5 Linear's part of D16: send the label as the `value`, set `sent_at` from the `createdAt` of the activity, and return the `createdAt` of the `elicitation` in the receipt. **Depends on the separate pull request for approval answers**, which holds the shared rule for every channel and its tests. That fix is not part of Linear.
 - [ ] 3.6 Shared: no progress after an answer or during a question (D9), with one lock for each conversation. Test it with two outbox workers.
+- [ ] 3.7 Add `rendering.controls.stop_shown` and the one last message after a stop in Linear (D8). Test a stop during a run with and without text, during an approval, and after the turn ended.
 
 ## 4. Setup and settings screens (frontend) and docs
 

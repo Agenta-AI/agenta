@@ -60,15 +60,11 @@ On a channel that declares `steps: true`, a progress post is `post_received`, th
 - **THEN** the progress post SHALL be dropped, and the answer SHALL still be posted
 
 ### Requirement: Answers that name no approval
-A label or a number SHALL answer an approval only if it is the one open approval of the conversation, and only if the person wrote the answer later than the platform accepted that approval. Both times SHALL come from the same clock. If a time is missing or both are equal, the answer SHALL NOT count. This SHALL hold on every channel. An answer with a choice token SHALL keep its exact match.
+On every channel, a label or a number SHALL answer an approval only if it is the one open approval of the conversation, and only if the person wrote the answer later than the platform accepted that approval. If a time that the rule needs is missing, or both are equal, the answer SHALL NOT count. An answer with a choice token SHALL keep its exact match.
 
 #### Scenario: Late answer
 - **WHEN** a person wrote "Approve" before approval B was posted, and the event is processed after it
 - **THEN** B SHALL stay open, the event SHALL be consumed, nothing SHALL be posted, and the agent SHALL NOT get the text
-
-#### Scenario: Delayed webhook in Linear
-- **WHEN** Linear delivers an "Approve" again after a failure, and a newer approval is open by then
-- **THEN** Agenta SHALL compare the time when the person wrote it, not the time when Agenta stored it, and SHALL NOT approve the newer one
 
 #### Scenario: Two approvals in a row
 - **WHEN** a person approves A, the run continues and posts approval B
@@ -85,6 +81,17 @@ A label or a number SHALL answer an approval only if it is the one open approval
 #### Scenario: No open approval
 - **WHEN** no approval is open and a person writes "Approve"
 - **THEN** it SHALL be a normal message to the agent, and SHALL approve no tool call
+
+### Requirement: Time of an answer
+In Linear, the time of the answer and the time of the approval SHALL both come from Linear. On the other channels, the time of the answer SHALL be the earlier of the platform's time, when there is one, and the time when Agenta stored the event.
+
+#### Scenario: Delayed webhook in Linear
+- **WHEN** Linear delivers an "Approve" again after a failure, and a newer approval is open by then
+- **THEN** Agenta SHALL compare the time when the person wrote it, not the time when Agenta stored it, and SHALL NOT approve the newer one
+
+#### Scenario: Late delivery on another channel
+- **WHEN** the platform delivers an old "Approve" late, and gives the time when the person wrote it
+- **THEN** Agenta SHALL use that earlier time, and SHALL NOT approve a newer request
 
 ### Requirement: One event answers one approval
 Before Agenta sends an answer on, it SHALL store on the event which approval the event answers. The event SHALL never answer another approval, also not on a retry or a second delivery.

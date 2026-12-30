@@ -88,11 +88,23 @@ Everyone in the workspace SHALL be able to message the agent by default. When th
 - **THEN** the screen SHALL NOT show rules for direct messages or channels
 
 ### Requirement: Stop signal
-A `prompted` event with the signal `stop` SHALL run the shared stop command (`channel-stop`) and SHALL answer "Stopping the current run." as a `response`.
+A `prompted` event with the signal `stop` SHALL run the shared stop command (`channel-stop`) and SHALL NOT post "Stopping the current run." The session SHALL end with exactly one `response`, because Linear itself shows that a stop was requested.
 
 #### Scenario: Stop a running turn
 - **WHEN** a person stops the agent in Linear during a turn
 - **THEN** the turn SHALL be cancelled, and the session SHALL end with the text written so far, or with "Stopped." when there is none
+
+#### Scenario: Stop during an approval
+- **WHEN** a person stops the agent in Linear while it waits for an approval
+- **THEN** the session SHALL end with "Stopped."
+
+#### Scenario: Nothing runs
+- **WHEN** a stop arrives after the turn has ended
+- **THEN** the session SHALL end with "Stopped."
+
+#### Scenario: Other channels
+- **WHEN** a person uses the stop command on another channel that offers it
+- **THEN** the channel SHALL still show "Stopping the current run."
 
 ### Requirement: Ignored events
 The adapter SHALL ignore every event whose type is not `AgentSessionEvent` or whose action is neither `created` nor `prompted`.

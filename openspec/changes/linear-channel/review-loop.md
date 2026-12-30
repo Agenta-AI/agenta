@@ -1,4 +1,4 @@
-<!-- review-loop: design=f984782aac92 lenses=simplify,naming -->
+<!-- review-loop: design=cbfe7c19ac85 lenses=simplify,naming -->
 
 **Review loop result** for the design at repo commit `e9546c6fbc`, 4 rounds. Round 4 was one extra round, on request.
 
@@ -11,7 +11,7 @@ In round 4 the Codex reviewer rated simplify Low from the text alone, and the re
 
 The Codex reviewer could not start its sandbox on this machine. It read the design text and not the code. In each round an Opus reviewer checked the design against the code for the simplify lens and for the naming lens. The table shows the highest rating of each round.
 
-**Changed after round 4, not reviewed:** on 2026-12-30 the results of part 1 of the install test were added. The install step is gone (D15), one text for a wrong client secret stays (D4), and two shared rules are new: no progress after an answer or during a question (D9), and which approval an answer counts for (D16).
+**Changed after round 4, not reviewed:** on 2026-12-30 the results of part 1 of the install test were added. The install step is gone (D15), one text for a wrong client secret stays (D4), and two shared rules are new: no progress after an answer or during a question (D9), and which approval an answer counts for (D16). The stop text in Linear also changed (D8).
 
 **Fixed after round 4:**
 

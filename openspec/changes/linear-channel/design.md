@@ -70,6 +70,7 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | Observed | Result |
 | --- | --- |
 | Token request right after the creation, with no browser install | 200, the four scopes, 2,591,999 seconds (30 days) |
+| A second token request | It works, and the token from before still works after it. |
 | The app user after that | `isMentionable`, `isAssignable` and `supportsAgentSessions` are true. The agent is in the mention menu and in the delegate menu. The app's page has no install button. |
 | The client secret and the signing secret | Both can be read again on the app's page |
 | A wrong client secret | 400 with the error `invalid_secret` |
@@ -203,7 +204,7 @@ The capability declaration holds `channel`, the setup fields of D4 and these val
 | `conversation.units`, `conversation.default` | `thread` | Without it, core starts a new conversation for each message (`_channel_defaults`, `core/channels/service.py:3599`) |
 | `identity.scope` | `workspace` | A Linear user ID belongs to one workspace |
 | `identity.keys` | connection: `linear_organization_id`, `app_user_id`. Space and thread: `linear_organization_id`, `agent_session_id` | D12 and this decision |
-| `rendering.controls` | `update: false`, `ephemeral: false`, `indicator: "message"`, `steps: true` | D9 and D10. In core, `ephemeral` means a message that one person sees. It is not Linear's ephemeral activity. |
+| `rendering.controls` | `update: false`, `ephemeral: false`, `indicator: "message"`, `steps: true`, `stop_shown: true` | D8, D9 and D10. In core, `ephemeral` means a message that one person sees. It is not Linear's ephemeral activity. |
 | `rendering.buttons` | `supported: true`, `max: 2` | Without it, an approval becomes plain text |
 | `rendering.text` | `markdown`, 40,000 characters | The highest limit that core accepts |
 | `addressing.sigils.command`, `commands` | `!`, `stop` | D8 |
@@ -225,7 +226,7 @@ The turn runs with the authority that channel turns have today: the connection's
 
 ### D8. The stop signal is the existing stop command
 
-The adapter turns a `prompted` event with the `stop` signal into the text `!stop`, and declares the command sign `!` and the one command `stop`. The dispatcher then uses the durable cancel of the Stop button in Agenta, and answers "Stopping the current run." as a `response`.
+The adapter turns a `prompted` event with the `stop` signal into the text `!stop`, and declares the command sign `!` and the one command `stop`. The dispatcher then uses the durable cancel of the Stop button in Agenta, and Linear gets one last message, as described below.
 
 The stop command needs three shared corrections, because no channel has used it yet:
 
@@ -233,9 +234,14 @@ The stop command needs three shared corrections, because no channel has used it 
 2. **The old approval.** After a stop that worked, the thread forgets the approval. An answer that Agenta refuses because the approval is already closed is also forgotten and dropped. Today such an answer fails and is retried without a message to the person.
 3. **A repeated event.** The dispatcher marks the stop event as consumed after the cancel, and does nothing for a stop event that is already consumed. A second delivery then cannot stop a later run, and the agent does not read "!stop" as part of the next message.
 
-A running turn that is cancelled before it wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. A cancelled turn that wrote text posts that text, as today. After a stop during an approval, "Stopping the current run." is the last message.
+A running turn that is cancelled before it wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. A cancelled turn that wrote text posts that text, as today. After a stop during an approval, "Stopping the current run." is the last message, except in Linear.
 
-**Proposed change to an approved text, not confirmed by Mahmoud.** Linear shows "Stop requested" by itself. "Stopping the current run." is then a second message with the same meaning, and as a `response` it completes the session before the run has ended. The proposal is for Linear only: post no "Stopping the current run." In each case one last message stays: the text written so far, or "Stopped." After a stop during an approval, Agenta posts "Stopped." too, because Linear waits for a `response`. Until Mahmoud confirms it, the approved texts stay as they are.
+**The stop text in Linear (decided 2026-12-30).** Linear shows "Stop requested" by itself. So Agenta does not post "Stopping the current run." in Linear. The other channels keep this text. In Linear, exactly one last message follows a stop, because Linear waits for a `response`:
+
+- When the stop cancels a running turn, the end of the turn posts the text written so far, or "Stopped." when there is none.
+- When the stop cancels a turn that waits for an approval or an answer, or when no turn runs any more, the command posts "Stopped."
+
+A new capability field, `rendering.controls.stop_shown`, says that the platform itself shows that a stop was requested. It is false by default, and only Linear sets it.
 
 A message that waits in the queue does not run at the stop, as today. It stays there and runs after the next turn ends. Linear does not show the queue, so the guide says this.
 
@@ -336,6 +342,7 @@ The route answers 200 with the shared body. The other routes keep 202.
 | `agent_session_id` | space and thread keys, reply locator | Linear's ID of the agent session. It is never called `session_id`, which is an Agenta session. |
 | `title` | locator, not a key | Issue identifier and title. It names the space in Agenta. |
 | `steps` | `rendering.controls` | The channel shows tool steps. |
+| `stop_shown` | `rendering.controls` | The platform itself shows that a stop was requested. |
 | `post_received`, `post_step` | adapter interface | The first activity and one tool step. Both are optional. |
 | `error` | `RenderPart` | The part tells the person that the run failed. |
 
@@ -373,14 +380,20 @@ The rule covers every channel. It covers answers that name no approval: a label 
 3. **One event, one approval.** Before Agenta sends the answer on, it stores on the event which approval the event answers. A retry can use only that approval. If that approval is closed, the retry does nothing.
 4. **Doubt means no approval.** If a time is missing, the answer does not count.
 
-**The two times.** Both must come from the same clock.
+**The two times.**
 
 | Channel | Time of the answer | Time of the approval |
 | --- | --- | --- |
 | Linear | `agentActivity.createdAt` of the `prompted` event, in the field `sent_at` that exists | `createdAt` of the `elicitation` that `agentActivityCreate` returns |
-| Other channels | `created_at` of the stored event | The time when the platform accepted the message, by Agenta's clock |
+| Other channels | The earlier of two times: when the platform says that the person wrote it (`sent_at`), and when Agenta stored the event (`created_at`). Without `sent_at`, it is `created_at`. | The time when the platform accepted the message, by Agenta's clock |
 
-The time of the approval is a new field, `accepted_at`, in `ChannelPendingChoice`. It is not `posted_at`, which is the time of the outbox row and can be the start of the turn. Agenta stores the approval before it posts it, and adds `accepted_at` after the post. In between, a label or a number does not count. The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The type file of Linear's SDK lists `createdAt`, and part 2 of the install test confirms it.
+The time of the approval is a new field, `accepted_at`, in `ChannelPendingChoice`. It is not `posted_at`, which is the time of the outbox row and can be the start of the turn. Agenta stores the approval before it posts it, and adds `accepted_at` after the post. In between, a label or a number does not count.
+
+On the other channels, the stored time alone is too new when the platform delivers an old answer late. The time of the platform alone can be wrong when its clock is ahead. The earlier time covers both cases.
+
+**Open:** some platforms give the time in whole seconds. An answer in the same second as the approval then looks older and does not count. The build checks if this drops normal quick answers. If it does, this part of the rule must change.
+
+The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The type file of Linear's SDK lists `createdAt`, and part 2 of the install test confirms it.
 
 **What the person sees when an answer does not count.** An approval is open, and the text matches one of its options, but the answer is too old or has no time. Agenta drops it, marks the event as consumed and posts nothing. The agent does not get it as text. The approval stays open, and it is the last entry in the session, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
 
