@@ -35,6 +35,7 @@ def test_the_declaration():
 
     assert (controls.update, controls.ephemeral) == (False, False)
     assert (controls.indicator, controls.steps) == ("message", True)
+    assert (controls.progress_reopens, controls.stop_shown) == (True, True)
     assert capabilities.rendering.buttons.max == 2
     assert capabilities.rendering.text.model_dump() == {
         "format": "markdown",
@@ -55,7 +56,8 @@ def test_the_declaration():
         ("client_secret", "Client secret", True, True),
         ("signing_secret", "Webhook signing secret", True, True),
     ]
-    assert fetch_slack_capabilities().rendering.controls.steps is False
+    others = fetch_slack_capabilities().rendering.controls
+    assert (others.steps, others.progress_reopens, others.stop_shown) == (False,) * 3
 
 
 def test_each_agent_session_is_its_own_space():

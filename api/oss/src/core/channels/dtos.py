@@ -194,6 +194,13 @@ class ChannelControls(BaseModel):
     # the adapter's `post_step`. Only without `update`: an edited message already
     # shows progress.
     steps: bool = False
+    # Whether "Thinking…" or a step makes the platform show a finished or waiting
+    # conversation as active again. Core then never posts one after the end of its
+    # run.
+    progress_reopens: bool = False
+    # Whether the platform itself shows that a person asked for a stop. The stop
+    # command then posts nothing while the run ends.
+    stop_shown: bool = False
 
 
 class ChannelButtons(BaseModel):

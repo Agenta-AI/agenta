@@ -19,8 +19,10 @@ from oss.src.core.sessions.interactions.dtos import SessionInteractionKind
 from oss.src.core.sessions.records.service import RecordsService
 from oss.src.core.sessions.turns.service import SessionTurnsService
 from oss.src.tasks.asyncio.channels.outbox import ChannelsOutboxWorker
+from oss.src.utils import locking
 
 from oss.tests.pytest.unit.channels.contract.fakes import WellBehavedFakeAdapter
+from oss.tests.pytest.unit.channels.discord.socket_fakes import FakeLocks
 from oss.tests.pytest.unit.channels.test_channels_outbox_worker import (
     PROJECT_ID,
     FakeChannelsDAO,
@@ -40,10 +42,11 @@ QUESTION_TEXT = (
 class _Adapter(WellBehavedFakeAdapter):
     """Records every message and step in the order the platform gets them."""
 
-    def __init__(self, *, steps=False, update=True):
+    def __init__(self, *, steps=False, update=True, progress_reopens=False):
         super().__init__()
         controls = self._capabilities["rendering"]["controls"]
         controls["steps"] = steps
+        controls["progress_reopens"] = progress_reopens
         controls["update"] = update
         self.sent = []
         self.parts = []
@@ -75,14 +78,20 @@ class _Chat:
         self.adapter = adapter
         self.dao = FakeChannelsDAO()
         self.records = FakeRecordsDAO()
-        self.worker = ChannelsOutboxWorker(
+        self.waiting = waiting or []
+        self.worker = self.new_worker()
+
+    def new_worker(self):
+        return ChannelsOutboxWorker(
             channels_service=ChannelsService(
                 channels_dao=self.dao,
-                adapter_registry=ChannelAdapterRegistry(adapters={"fake": adapter}),
+                adapter_registry=ChannelAdapterRegistry(
+                    adapters={"fake": self.adapter}
+                ),
             ),
             turns_service=SessionTurnsService(turns_dao=FakeTurnsDAO()),
             records_service=RecordsService(self.records),
-            interactions_service=_FakeInteractionsService(rows=waiting or []),
+            interactions_service=_FakeInteractionsService(rows=self.waiting),
             progress_interval_seconds=0.01,
         )
 
@@ -100,8 +109,8 @@ class _Chat:
             project_id=PROJECT_ID, thread=self.thread, turn_id=TURN, session_id=SESSION
         )
 
-    async def end(self):
-        await self.worker.on_turn_ended(
+    async def end(self, worker=None):
+        await (worker or self.worker).on_turn_ended(
             project_id=PROJECT_ID, thread=self.thread, turn_id=TURN, session_id=SESSION
         )
 
@@ -217,6 +226,112 @@ async def test_a_step_that_fails_is_not_repeated_and_the_answer_arrives():
     await chat.end()
 
     assert adapter.sent == ["Thinking…", ("step", "Read file"), "Done."]
+
+
+# --- a platform where progress reopens a finished conversation ---------------
+
+
+@pytest.fixture
+def locks(monkeypatch):
+    return FakeLocks().install(monkeypatch)
+
+
+async def _open_reopening_chat(**kwargs):
+    adapter = _Adapter(steps=True, update=False, progress_reopens=True)
+    return adapter, await _Chat(adapter, **kwargs).open()
+
+
+async def test_another_workers_answer_waits_for_the_step_and_ends_the_steps(locks):
+    adapter, chat = await _open_reopening_chat()
+    await chat.start()
+    adapter.step_gate.clear()
+    chat.record("tool_call", id="1", name="search_issues")
+    await asyncio.wait_for(adapter.step_started.wait(), 2)
+    chat.record("message", text="Done.")
+
+    ending = asyncio.create_task(chat.end(chat.new_worker()))
+    await asyncio.sleep(0.05)
+    assert "Done." not in adapter.sent
+    adapter.step_gate.set()
+    await asyncio.wait_for(ending, 2)
+    chat.record("tool_call", id="2", name="read_file")
+    await asyncio.sleep(0.05)
+    await chat.worker.stop_progress(TURN)
+
+    assert adapter.sent == ["Thinking…", ("step", "Search issues"), "Done."]
+    assert locks.owners == {}
+
+
+async def test_no_step_follows_a_question_that_another_worker_posted(locks):
+    adapter, chat = await _open_reopening_chat(
+        waiting=[_waits_for("gate", "user_approval")]
+    )
+    await chat.start()
+    # The step loop of the first worker has not read the pause yet.
+    chat.worker.records_service = RecordsService(FakeRecordsDAO())
+    chat.record("interaction_request", id="gate", payload={"toolCall": {"name": "t"}})
+    chat.record("done", stopReason="paused")
+    await chat.end(chat.new_worker())
+    late = FakeRecordsDAO()
+    late.seed(
+        session_id=SESSION,
+        turn_id=TURN,
+        record_type="tool_call",
+        attributes={"id": "1", "name": "search_issues"},
+    )
+    chat.worker.records_service = RecordsService(late)
+    await asyncio.sleep(0.05)
+    await chat.worker.stop_progress(TURN)
+
+    assert not [entry for entry in adapter.sent if isinstance(entry, tuple)]
+
+
+async def test_a_late_start_event_posts_nothing_after_the_answer(locks):
+    adapter, chat = await _open_reopening_chat()
+    chat.record("message", text="Done.")
+    chat.record("done", stopReason="end_turn")
+    await chat.end()
+
+    await chat.start()
+
+    assert adapter.sent == ["Done."]
+
+
+async def test_progress_is_dropped_while_another_post_holds_the_conversation(locks):
+    adapter, chat = await _open_reopening_chat()
+    locks.owners[f"channels:conversation:{chat.thread.id}"] = "another worker"
+
+    await chat.start()
+
+    assert adapter.sent == []
+    await chat.worker.stop_progress(TURN)
+
+
+async def test_without_redis_the_answer_arrives_and_progress_does_not(monkeypatch):
+    async def no_answer(*_, **__):
+        raise ConnectionError("redis is down")
+
+    monkeypatch.setattr(locking, "acquire_lock", no_answer)
+    adapter, chat = await _open_reopening_chat()
+    await chat.start()
+    chat.record("message", text="Done.")
+
+    await asyncio.wait_for(chat.end(), 2)
+
+    assert adapter.sent == ["Done."]
+
+
+async def test_a_platform_where_progress_changes_nothing_takes_no_lock(monkeypatch):
+    async def unexpected(*_, **__):
+        raise AssertionError("no lock is needed")
+
+    monkeypatch.setattr(locking, "acquire_lock", unexpected)
+    chat = await _Chat(_Adapter(steps=True, update=False)).open()
+    await chat.start()
+    chat.record("message", text="Done.")
+    await chat.end()
+
+    assert chat.adapter.sent == ["Thinking…", "Done."]
 
 
 def test_a_step_and_an_approval_name_a_tool_the_same_way():

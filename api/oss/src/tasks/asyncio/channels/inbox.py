@@ -71,6 +71,7 @@ from oss.src.core.channels.render.render import (
     REFUSED_CHANNEL_TEXT,
     REFUSED_DIRECT_MESSAGE_TEXT,
     REFUSED_SENDER_TEXT,
+    STOPPED_TEXT,
     UNSUPPORTED_TEXT,
     render_busy,
     render_failed_start,
@@ -104,6 +105,7 @@ from oss.src.core.sessions.attachments.types import AttachmentTooLarge
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.sessions.commands.types import InteractionResponseConflict
 from oss.src.core.workflows.service import WorkflowsService
+from oss.src.tasks.asyncio.channels.conversation_lock import conversation_lock
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -511,7 +513,10 @@ class InboxDispatcher:
                 resolution=resolution,
                 command=parsed.command,
                 result=result,
+                capabilities=capabilities,
             )
+            if ack is None:
+                return
 
         # A command is not a turn, but it is never answered with silence
         # (QA finding, 2026-09-23: `!new` closed the thread and posted
@@ -558,7 +563,10 @@ class InboxDispatcher:
         resolution: ChannelResolution,
         command: str,
         result,
-    ) -> str:
+        capabilities: ChannelCapabilities,
+    ) -> Optional[str]:
+        """What the chat says about the command, or None when the end of the stopped
+        run says it."""
         if command == COMMAND_NEW:
             # Open the fresh conversation now rather than on the next
             # addressing: in a channel thread a follow-up without a mention is
@@ -589,7 +597,10 @@ class InboxDispatcher:
                 )
             return "Started a new conversation."
         if command == COMMAND_STOP:
-            return "Stopping the current run."
+            if not capabilities.rendering.controls.stop_shown:
+                return "Stopping the current run."
+            run_ends = result is not None and result.accepted and not result.was_waiting
+            return None if run_ends else STOPPED_TEXT
         if command == COMMAND_SESSIONS:
             # `!use` adds a row that reuses a session, so count sessions, not rows.
             count = len({thread.session_id for thread in result or []})
@@ -763,13 +774,21 @@ class InboxDispatcher:
             # turn that parked, so it goes to the sessions respond path and no
             # new turn opens; the continuation's own turn events reach the
             # outbox through the thread's session as any turn does.
-            if await self._answer_interaction(
-                project_id=project_id,
-                connection_id=connection_id,
-                event=event,
-                resolution=resolution,
-            ):
-                await self._post_received(connection=connection, resolution=resolution)
+            # Held from before the run continues, so its answer or its next question
+            # waits until this message is posted.
+            async with conversation_lock(
+                capabilities=capabilities, thread_id=resolution.thread.id
+            ) as held:
+                continues = await self._answer_interaction(
+                    project_id=project_id,
+                    connection_id=connection_id,
+                    event=event,
+                    resolution=resolution,
+                )
+                if continues and held:
+                    await self._post_received(
+                        connection=connection, resolution=resolution
+                    )
             return
 
         if _only_unsupported(event):

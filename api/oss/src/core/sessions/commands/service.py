@@ -132,6 +132,7 @@ class CancelAdmission:
         command: SessionCommand,
         execution_id: Optional[str],
         accepted: bool,
+        was_waiting: bool = False,
     ) -> None:
         self.command = command
         # What the caller should render: the execution being stopped, or nothing.
@@ -139,6 +140,9 @@ class CancelAdmission:
         # True when an execution was running or parked and the command is on its way. The route
         # answers 202 for it and 200 otherwise.
         self.accepted = accepted
+        # True when the stopped execution waited for a person, so no run is left to
+        # report its end. Only `cancel_current_turn` fills it in.
+        self.was_waiting = was_waiting
 
 
 class InteractionContinuationAdmission:
@@ -674,13 +678,15 @@ class SessionCommandsService:
             if stream.turn_started_at and stream.turn_started_at > received_at:
                 return None
             try:
-                return await self.request_cancel(
+                admission = await self.request_cancel(
                     project_id=project_id,
                     user_id=user_id,
                     session_id=session_id,
                     expected_execution_id=turn_id,
                     received_at=received_at,
                 )
+                admission.was_waiting = True
+                return admission
             except ExecutionExpectationFailed:
                 # The watchdog released an idle wait, so no lock names this turn, or a
                 # person answered it just now and its continuation runs.

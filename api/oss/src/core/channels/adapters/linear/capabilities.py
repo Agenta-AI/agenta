@@ -20,6 +20,8 @@ LINEAR_CAPABILITIES: dict = {
             "ephemeral": False,
             "indicator": "message",
             "steps": True,
+            "progress_reopens": True,
+            "stop_shown": True,
         },
         "buttons": {"supported": True, "max": 2},
         "text": {"format": "markdown", "max_chars": 40000},
