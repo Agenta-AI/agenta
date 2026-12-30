@@ -14,6 +14,7 @@ import {
     cleanPath,
     fileOrigin,
     presentToolPath,
+    type DriveId,
     type DroppedFile,
 } from "@agenta/entities/drive"
 import {useSessionDriveSummary} from "@agenta/entities/drive"
@@ -23,7 +24,6 @@ import filesPaneCatalog from "@agenta/i18n/catalogs/entityUi.filesPane"
 import {atom, useAtom} from "jotai"
 import {atomFamily} from "jotai-family"
 
-import {type DriveId} from "./DriveExplorer"
 import {useDriveArtifactId, useDriveRevisionId} from "./driveSessionContext"
 import {FilesDrawer} from "./FilesDrawer"
 import {driveQuickLookAtomFamily} from "./quickLook"
@@ -151,7 +151,6 @@ export function SessionFilesDrawer({sessionId}: {sessionId: string}) {
             }}
             drive={drive}
             driveIds={driveIds}
-            scope="session"
             initialPath={initialPath}
             stagedFiles={staged}
             onStagedChange={setStaged}

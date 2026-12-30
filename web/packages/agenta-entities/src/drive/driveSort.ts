@@ -1,19 +1,57 @@
-/** Folder-content order: folders first, then files, each group by the sort key. */
-import {compareFoldersFirstByName, type DriveTreeNode} from "./driveTree"
-import {type DriveSortKey} from "./useDriveFilters"
+/** Folder-content order: folders first, then files, each group by the sort. */
+import {fileTypeLabel} from "./driveKinds"
+import {type DriveTreeNode} from "./driveTree"
 
-const byName = (a: DriveTreeNode, b: DriveTreeNode) => a.name.localeCompare(b.name)
+export const DRIVE_SORT_KEYS = ["name", "kind", "modified", "size"] as const
+export type DriveSortKey = (typeof DRIVE_SORT_KEYS)[number]
 
-// Newest first; entries without a time (a folder the listing gave none for) keep name order at the end.
-const byModified = (a: DriveTreeNode, b: DriveTreeNode) =>
-    (b.modifiedAt ?? 0) - (a.modifiedAt ?? 0) || byName(a, b)
+/** "natural": A to Z, newest first, largest first. */
+export type DriveSortDirection = "natural" | "reversed"
 
-const compare = (sort: DriveSortKey) => (a: DriveTreeNode, b: DriveTreeNode) => {
-    if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1
-    if (sort === "modified") return byModified(a, b)
-    if (sort === "size" && !a.isFolder) return (b.size ?? 0) - (a.size ?? 0) || byName(a, b)
-    return byName(a, b)
+export interface DriveSort {
+    key: DriveSortKey
+    direction: DriveSortDirection
 }
 
-export const sortDriveEntries = (nodes: DriveTreeNode[], sort: DriveSortKey): DriveTreeNode[] =>
-    sort === "name" ? [...nodes].sort(compareFoldersFirstByName) : [...nodes].sort(compare(sort))
+export const DEFAULT_DRIVE_SORT: DriveSort = {key: "name", direction: "natural"}
+
+/** Another key starts in its natural direction; the same key turns around. */
+export const nextDriveSort = (sort: DriveSort, key: DriveSortKey): DriveSort => ({
+    key,
+    direction: sort.key === key && sort.direction === "natural" ? "reversed" : "natural",
+})
+
+const byName = (a: DriveTreeNode, b: DriveTreeNode) =>
+    a.name.replace(/^\./, "").localeCompare(b.name.replace(/^\./, ""))
+
+const itemCount = (node: DriveTreeNode) => node.itemCount ?? node.children.length
+
+const byKey = (key: DriveSortKey, a: DriveTreeNode, b: DriveTreeNode): number => {
+    switch (key) {
+        case "name":
+            return 0
+        case "kind":
+            return a.isFolder ? 0 : fileTypeLabel(a.path).localeCompare(fileTypeLabel(b.path))
+        case "modified":
+            return (b.modifiedAt ?? 0) - (a.modifiedAt ?? 0)
+        case "size":
+            return a.isFolder ? itemCount(b) - itemCount(a) : (b.size ?? 0) - (a.size ?? 0)
+    }
+}
+
+const NONE: ReadonlySet<string> = new Set()
+
+/** `fresh`: what was just made or uploaded, held at the top until the folder changes. */
+export const sortDriveEntries = (
+    nodes: readonly DriveTreeNode[],
+    {key, direction}: DriveSort,
+    fresh: ReadonlySet<string> = NONE,
+): DriveTreeNode[] => {
+    const sign = direction === "natural" ? 1 : -1
+    return [...nodes].sort((a, b) => {
+        const aFresh = fresh.has(a.path)
+        if (aFresh !== fresh.has(b.path)) return aFresh ? -1 : 1
+        if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1
+        return sign * (byKey(key, a, b) || byName(a, b))
+    })
+}

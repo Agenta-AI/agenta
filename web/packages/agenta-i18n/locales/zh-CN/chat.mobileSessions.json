@@ -3,7 +3,6 @@
     "exportRecords": "导出会话记录",
     "inspectSession": "检查会话",
     "inspectorTitle": "会话检查器",
-    "linkCopied": "链接已复制",
     "loadingRecords": "正在加载记录…",
     "noRecords": "此会话还没有记录。",
     "recordsAndTurns": "{{records}} 条记录 · {{turns}} 轮",

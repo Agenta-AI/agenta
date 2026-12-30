@@ -1,4 +1,4 @@
-/** The full-screen chat file viewer; non-image kinds reuse the drive renderer registry. */
+/** The full-screen chat file viewer; non-image kinds reuse the drive previews. */
 import {useMemo, useRef, useState, type PointerEvent} from "react"
 
 import {resolveDriveFileKind, type DriveFileKind} from "@agenta/entities/drive"
@@ -17,8 +17,9 @@ import {
     useDriveMediaSrc,
     useObjectUrl,
 } from "./driveFileSource"
+import {DriveFilePreview} from "./DriveFilePreview"
 import {DriveSessionProvider} from "./driveSessionContext"
-import {DownloadCard, DriveFileBody} from "./renderers"
+import {NoPreview} from "./previews/NoPreview"
 import {isSvgPath, SVG_PREVIEW_CAP, useSvgImage} from "./svgPreview"
 
 /** Where a viewer item's bytes come from. */
@@ -102,11 +103,7 @@ const ViewerImage = ({mount, path, name}: {mount: Mount | null; path: string; na
     if (failed)
         return (
             <div className="flex w-full max-w-md flex-col rounded-lg bg-background p-2 text-foreground">
-                <DownloadCard
-                    mount={mount}
-                    path={path}
-                    title={t("entityUi.drivePreview.couldNotLoadImage")}
-                />
+                <NoPreview file={{mount, path, displayPath: path}} reason="unreadable" />
             </div>
         )
     return (
@@ -154,11 +151,7 @@ const ViewerSvg = ({mount, path, name}: {mount: Mount | null; path: string; name
     if (!src)
         return (
             <div className="flex w-full max-w-md flex-col rounded-lg bg-background p-2 text-foreground">
-                <DownloadCard
-                    mount={mount}
-                    path={path}
-                    title={t("entityUi.drivePreview.couldNotPreviewSvg")}
-                />
+                <NoPreview file={{mount, path, displayPath: path}} reason="unreadable" />
             </div>
         )
     return (
@@ -183,7 +176,11 @@ const ViewerBody = ({item, file}: {item: MediaViewerItem; file: ItemFile}) => {
                 fills ? "h-full" : "max-h-full"
             }`}
         >
-            <DriveFileBody {...file} size={item.size} kind={kind} />
+            <DriveFilePreview
+                key={file.path}
+                file={{...file, displayPath: file.path, size: item.size ?? undefined}}
+                kind={kind}
+            />
         </div>
     )
 }

@@ -3,7 +3,6 @@
     "exportRecords": "Sitzungsdatensätze exportieren",
     "inspectSession": "Sitzung untersuchen",
     "inspectorTitle": "Sitzungs-Inspektor",
-    "linkCopied": "Link kopiert",
     "loadingRecords": "Datensätze werden geladen …",
     "noRecords": "Diese Sitzung hat noch keine Datensätze.",
     "recordsAndTurns": "{{records}} Datensätze · {{turns}} Durchgänge",

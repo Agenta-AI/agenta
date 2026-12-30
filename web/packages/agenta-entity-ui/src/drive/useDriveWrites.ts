@@ -1,25 +1,26 @@
 /** The Files pane's write verbs bound to one drive: resolve the mount, run, refresh; a failure toasts. */
-import {useCallback, useMemo, useRef, useState} from "react"
+import {useCallback, useMemo, useRef} from "react"
 
 import {
     AGENT_FILES_DIR,
-    DRIVES_DIR,
-    fileOrigin,
-    moveMountFile,
     createMountFolder,
     deleteMountPath,
+    DRIVES_DIR,
+    fileOrigin,
     joinPath,
+    moveMountFile,
     nameOf,
     parentOf,
     refreshMountListing,
     saveMountText,
     type SessionDriveData,
 } from "@agenta/entities/drive"
+import type {Mount} from "@agenta/entities/session"
 import {createT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {projectIdAtom} from "@agenta/shared/state"
-import {message, modal} from "@agenta/ui/app-message"
+import {usePaneToast} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 
@@ -35,141 +36,93 @@ export const canMoveOrDelete = (
     return Boolean(resolved && resolved.path !== "" && !resolved.readOnly)
 }
 
-// Toasts and the confirm open from callbacks, outside render.
+// Toasts fire from callbacks, outside render.
 const tNow = createT(driveExplorerCatalog, driveBrowserCatalog)
 
-export function useDriveWrites(
-    drive: SessionDriveData,
-    /** The delete confirm stays inside this element (the pane) rather than covering the window. */
-    getContainer?: () => HTMLElement | null,
-) {
+const folderName = (folder: string) => nameOf(folder) || tNow("entityUi.driveExplorer.allFiles")
+
+export interface DriveWrites {
+    /** Every verb resolves true once the listing shows the change. */
+    create: (item: "folder" | "file", path: string) => Promise<boolean>
+    renameFile: (path: string, name: string) => Promise<boolean>
+    /** There is no move for folders: an empty one is made again under its new name. */
+    renameEmptyFolder: (path: string, name: string) => Promise<boolean>
+    remove: (path: string) => Promise<boolean>
+    canChange: (path: string) => boolean
+    /** The folder takes no write. */
+    refuse: (folder: string) => void
+}
+
+export function useDriveWrites(drive: SessionDriveData): DriveWrites {
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const queryClient = useAtomValue(queryClientAtom)
-    const [busy, setBusy] = useState(false)
+    const {show} = usePaneToast()
     // A delete confirmed later writes through the drive as it is then (a drive set to read).
     const driveRef = useRef(drive)
     driveRef.current = drive
 
+    const refuse = useCallback(
+        (folder: string) =>
+            void show({
+                kind: "error",
+                text: tNow("entityUi.driveBrowser.cannotAddTo", {name: folderName(folder)}),
+            }),
+        [show],
+    )
     const run = useCallback(
         async (
             presentedPath: string,
-            fn: (target: {
-                mount: NonNullable<SessionDriveData["mount"]>
-                path: string
-            }) => Promise<void>,
-            success?: string,
+            write: (target: {mount: Mount; path: string}) => Promise<unknown>,
         ): Promise<boolean> => {
             const resolved = driveRef.current.resolveMount(presentedPath)
             if (!resolved?.mount || resolved.readOnly) {
-                void message.error(tNow("entityUi.driveBrowser.cannotWriteHere"))
+                refuse(parentOf(presentedPath))
                 return false
             }
-            setBusy(true)
             try {
-                await fn({mount: resolved.mount, path: resolved.path})
-                refreshMountListing(queryClient, projectId)
-                if (success) void message.success(success)
-                return true
+                await write({mount: resolved.mount, path: resolved.path})
             } catch (error) {
-                void message.error(
-                    error instanceof Error
-                        ? error.message
-                        : tNow("entityUi.driveBrowser.somethingWentWrong"),
-                )
-                return false
-            } finally {
-                setBusy(false)
-            }
-        },
-        [projectId, queryClient],
-    )
-
-    const createFolder = useCallback(
-        (folder: string, name: string) =>
-            run(joinPath(folder, name), ({mount, path}) =>
-                createMountFolder({mount, path, projectId}),
-            ),
-        [run, projectId],
-    )
-    const createFile = useCallback(
-        (folder: string, name: string) =>
-            run(joinPath(folder, name), ({mount, path}) =>
-                saveMountText({mount, path, projectId, text: ""}),
-            ),
-        [run, projectId],
-    )
-    const rename = useCallback(
-        (presentedPath: string, newName: string) => {
-            const sibling = joinPath(parentOf(presentedPath), newName)
-            const toPath = drive.resolveMount(sibling)?.path ?? sibling
-            return run(presentedPath, ({mount, path}) =>
-                moveMountFile({mount, path, projectId, toPath}),
-            )
-        },
-        [drive, run, projectId],
-    )
-    // A just-created (empty) folder is renamed by creating the new one and dropping the old.
-    const renameEmptyFolder = useCallback(
-        (presentedPath: string, newName: string) => {
-            const folder = parentOf(presentedPath)
-            return run(joinPath(folder, newName), async ({mount, path}) => {
-                await createMountFolder({mount, path, projectId})
-                const old = drive.resolveMount(presentedPath)
-                if (old?.mount) await deleteMountPath({mount: old.mount, path: old.path, projectId})
-            })
-        },
-        [drive, run, projectId],
-    )
-    const remove = useCallback(
-        (presentedPath: string, isFolder: boolean, itemCount?: number | null) =>
-            new Promise<boolean>((resolve) => {
-                const name = nameOf(presentedPath)
-                modal.confirm({
-                    centered: true,
-                    getContainer,
-                    title: isFolder
-                        ? tNow("entityUi.driveBrowser.deleteFolder")
-                        : tNow("entityUi.driveBrowser.deleteFile"),
-                    content: isFolder
-                        ? itemCount
-                            ? tNow("entityUi.driveBrowser.deleteFolderItems", {
-                                  name,
-                                  count: itemCount,
-                              })
-                            : tNow("entityUi.driveBrowser.deleteFolderAll", {name})
-                        : tNow("entityUi.driveBrowser.deleteFileConfirm", {name}),
-                    okText: tNow("entityUi.driveExplorer.delete"),
-                    okButtonProps: {danger: true},
-                    onOk: async () => {
-                        resolve(
-                            await run(
-                                presentedPath,
-                                ({mount, path}) => deleteMountPath({mount, path, projectId}),
-                                tNow("entityUi.driveBrowser.deletedName", {name}),
-                            ),
-                        )
-                    },
-                    onCancel: () => resolve(false),
+                show({
+                    kind: "error",
+                    text:
+                        error instanceof Error
+                            ? error.message
+                            : tNow("entityUi.driveBrowser.somethingWentWrong"),
                 })
-            }),
-        [run, projectId, getContainer],
+                return false
+            }
+            // A refetch that fails does not undo the write.
+            await refreshMountListing(queryClient, projectId).catch(() => undefined)
+            return true
+        },
+        [projectId, queryClient, show, refuse],
     )
 
-    const canChange = useCallback(
-        (presentedPath: string) => canMoveOrDelete(drive, presentedPath),
-        [drive],
-    )
-
-    return useMemo(
+    return useMemo<DriveWrites>(
         () => ({
-            busy,
-            createFolder,
-            createFile,
-            rename,
-            renameEmptyFolder,
-            remove,
-            canChange,
+            create: (item, at) =>
+                run(at, ({mount, path}) =>
+                    item === "folder"
+                        ? createMountFolder({mount, path, projectId})
+                        : saveMountText({mount, path, projectId, text: ""}),
+                ),
+            renameFile: (at, name) => {
+                const sibling = joinPath(parentOf(at), name)
+                const toPath = driveRef.current.resolveMount(sibling)?.path ?? sibling
+                return run(at, ({mount, path}) => moveMountFile({mount, path, projectId, toPath}))
+            },
+            renameEmptyFolder: (at, name) =>
+                run(joinPath(parentOf(at), name), async ({mount, path}) => {
+                    await createMountFolder({mount, path, projectId})
+                    const old = driveRef.current.resolveMount(at)
+                    if (old?.mount)
+                        await deleteMountPath({mount: old.mount, path: old.path, projectId})
+                }),
+            remove: (at) =>
+                run(at, ({mount, path}) => deleteMountPath({mount, path, projectId})),
+            canChange: (at) => canMoveOrDelete(drive, at),
+            refuse,
         }),
-        [busy, createFolder, createFile, rename, renameEmptyFolder, remove, canChange],
+        [run, projectId, drive, refuse],
     )
 }

@@ -2,15 +2,8 @@ import {useCallback, useMemo, useState} from "react"
 
 import {driveMountsQueryFamily, useMountDrive} from "@agenta/entities/drive"
 import {sessionMountsQueryFamily} from "@agenta/entities/session"
-import {
-    DriveExplorerSkeleton,
-    DriveLinkContext,
-    type DriveLinkItem,
-    type DriveLinks,
-    useCopyText,
-} from "@agenta/entity-ui/drive"
+import {DriveExplorerFallback, type DriveLinkItem} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
-import chatMobileSessionsCatalog from "@agenta/i18n/catalogs/chat.mobileSessions"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
 import {
@@ -20,9 +13,9 @@ import {
     readQueryParam,
     replaceQueryParam,
     SESSION_QUERY_PARAM,
-    shareUrlWithQueryParam,
 } from "@agenta/shared/utils"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {PaneLayoutProvider, type PaneLayout} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
@@ -40,8 +33,11 @@ import {DriveUnavailable} from "./states/DriveUnavailable"
 // The tree and its renderers load with the page body, not with the route.
 const DriveExplorer = dynamic(
     () => import("@agenta/entity-ui/drive").then((m) => m.DriveExplorer),
-    {ssr: false, loading: () => <DriveExplorerSkeleton withChrome showTree={false} />},
+    {ssr: false, loading: () => <DriveExplorerFallback />},
 )
+
+const PAGE: PaneLayout = {kind: "page"}
+const PHONE: PaneLayout = {kind: "phone"}
 
 const driveParam = ({path, isFolder}: DriveLinkItem) => formatDriveParam({path, folder: isFolder})
 
@@ -59,7 +55,7 @@ export const DrivePageScreen = ({
     projectId: string
     driveSlug: string
 }) => {
-    const t = useT(navigationCatalog, settingsDrivesCatalog, chatMobileSessionsCatalog)
+    const t = useT(navigationCatalog, settingsDrivesCatalog)
     useBindProjectContext(projectId)
     const router = useRouter()
     const phone = useIsPhone()
@@ -83,31 +79,23 @@ export const DrivePageScreen = ({
         [],
     )
     const drivesLabel = t("navigation.settings.drives")
-    const copiedLabel = t("chat.mobileSessions.linkCopied")
-    const copy = useCopyText()
-    const links = useMemo<DriveLinks>(
-        () => ({
-            copyLink: (item) =>
-                copy(shareUrlWithQueryParam(DRIVE_QUERY_PARAM, driveParam(item)), copiedLabel),
-        }),
-        [copy, copiedLabel],
-    )
     const rootLabel = mount?.name || driveSlug
-    const crumbs = useMemo(
-        () => ({
-            parent: {label: drivesLabel, onNavigate: () => void router.push(drivesHref)},
-            root: rootLabel,
-        }),
-        [router, drivesHref, drivesLabel, rootLabel],
+    const parent = useMemo(
+        () => ({label: drivesLabel, onOpen: () => void router.push(drivesHref)}),
+        [router, drivesHref, drivesLabel],
     )
 
     // The lookup throws on a failed request, so a spent retry is `isError` with no data; a lookup
     // that kept an earlier answer still shows the drive.
     const lookupFailed = !query.isPending && !query.data && (query.isError || query.data === null)
+    const backBar = <PageBackBar back={{label: drivesLabel, href: drivesHref}} />
+    // The explorer's own bar goes back to the drives; the other bodies have none.
+    let header
     let body
     if (query.isPending) {
-        body = <DriveExplorerSkeleton withChrome showTree={false} phone={phone} />
+        body = <DriveExplorerFallback onBack={parent.onOpen} />
     } else if (lookupFailed) {
+        header = backBar
         body = (
             <LoadError
                 framed
@@ -116,25 +104,20 @@ export const DrivePageScreen = ({
             />
         )
     } else if (!mount) {
+        header = backBar
         body = <DriveUnavailable drivesHref={drivesHref} />
     } else {
         body = (
-            <DriveLinkContext.Provider value={links}>
-                <DriveExplorer
-                    drive={drive}
-                    scope="app"
-                    initialPath={initial?.path ?? null}
-                    folderHint={initial?.folder ? initial.path : null}
-                    onSelectionChange={onSelectionChange}
-                    chrome
-                    crumbs={crumbs}
-                    browseEmpty
-                    initialShowTree={false}
-                    treePersistKey="drive-page"
-                    readOnly={phone || !canEdit}
-                    touch={phone}
-                />
-            </DriveLinkContext.Provider>
+            <DriveExplorer
+                drive={drive}
+                scope="app"
+                initialPath={initial?.path ?? null}
+                folderHint={initial?.folder ? initial.path : null}
+                onSelectionChange={onSelectionChange}
+                parent={parent}
+                rootLabel={rootLabel}
+                readOnly={!canEdit}
+            />
         )
     }
 
@@ -143,11 +126,9 @@ export const DrivePageScreen = ({
             workspaceId={workspaceId}
             projectId={projectId}
             title={rootLabel}
-            screen={{
-                header: <PageBackBar back={{label: drivesLabel, href: drivesHref}} />,
-            }}
+            screen={{header}}
         >
-            {body}
+            <PaneLayoutProvider layout={phone ? PHONE : PAGE}>{body}</PaneLayoutProvider>
         </PageLayout>
     )
 }

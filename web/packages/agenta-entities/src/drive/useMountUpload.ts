@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useCallback, useEffect, useRef, useState} from "react"
 
 import {projectIdAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
@@ -9,7 +9,6 @@ import {type Mount} from "@agenta/entities/session"
 import {uploadMountFile} from "./driveMedia"
 import {refreshMountListing} from "./driveWrites"
 import {type DroppedFile} from "./dropEntries"
-import {useImagePreviews} from "./useImagePreviews"
 
 /**
  * Uploads files INTO a mount from the Files drawer (writing to the agent's working files), with
@@ -29,6 +28,13 @@ const MAX_CONCURRENT_UPLOADS = 4
 export const fileKey = (f: DroppedFile): string =>
     `${f.relativePath}::${f.file.size}::${f.file.lastModified}`
 
+/** Where one upload is. "done" holds its place until the listing carries the real file. */
+export type MountUploadState =
+    | {kind: "waiting"}
+    | {kind: "uploading"; percent: number}
+    | {kind: "done"}
+    | {kind: "failed"; message: string}
+
 export interface MountUploadItem {
     id: string
     /** Stable file identity (see fileKey) — lets a host reconcile staged files against in-flight ones. */
@@ -37,17 +43,11 @@ export interface MountUploadItem {
     /** Destination path relative to `destFolder` — nested for a file from a dropped folder. */
     relativePath: string
     size: number
-    /** The picked file — drives the image preview (via useImagePreviews). */
-    file: File
-    percent: number
-    /** Failure message, or null while pending. */
-    error: string | null
+    state: MountUploadState
     /** Mount-relative destination folder (transport). */
     destFolder: string
     /** Drive-root-relative destination folder ("" = root) — where the item slots into the tree/grid. */
     presentedFolder: string
-    /** Object URL for an image preview (derived from `file`), else null. */
-    previewUrl: string | null
 }
 
 /** Where an upload lands: the resolved mount (cwd or the folded agent-files mount) + folder. */
@@ -87,8 +87,8 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
     const running = useRef(0)
     const pumpRef = useRef<() => void>(() => undefined)
 
-    const patch = useCallback((id: string, next: Partial<MountUploadItem>) => {
-        setItems((prev) => prev.map((it) => (it.id === id ? {...it, ...next} : it)))
+    const patch = useCallback((id: string, state: MountUploadState) => {
+        setItems((prev) => prev.map((it) => (it.id === id ? {...it, state} : it)))
     }, [])
 
     const refreshListing = useCallback(
@@ -103,14 +103,14 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
             controllers.current.get(id)?.abort()
             const controller = new AbortController()
             controllers.current.set(id, controller)
-            patch(id, {percent: 0, error: null})
+            patch(id, {kind: "uploading", percent: 0})
             uploadMountFile({
                 mountId: src.target.mount.id ?? "",
                 destFolder: src.target.destFolder,
                 file: src.dropped.file,
                 destName: src.dropped.relativePath,
                 projectId,
-                onProgress: (percent) => patch(id, {percent}),
+                onProgress: (percent) => patch(id, {kind: "uploading", percent}),
                 signal: controller.signal,
             })
                 .then(() => {
@@ -120,7 +120,7 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
                     controllers.current.delete(id)
                     // The tile stays ("Uploaded") until the listing carries the real file, so the
                     // grid never shows a gap between the two.
-                    patch(id, {percent: 100})
+                    patch(id, {kind: "done"})
                     sources.current.delete(id)
                     void refreshListing().then(() =>
                         setItems((prev) => prev.filter((it) => it.id !== id)),
@@ -137,7 +137,10 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
                     pumpRef.current()
                     if (controller.signal.aborted) return
                     controllers.current.delete(id)
-                    patch(id, {error: e instanceof Error ? e.message : "Upload failed"})
+                    patch(id, {
+                        kind: "failed",
+                        message: e instanceof Error ? e.message : "Upload failed",
+                    })
                 })
         },
         [projectId, patch, refreshListing],
@@ -185,12 +188,9 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
                     name: file.name,
                     relativePath,
                     size: file.size,
-                    file,
-                    percent: 0,
-                    error: null,
+                    state: {kind: "waiting"},
                     destFolder: target.destFolder,
                     presentedFolder: target.presentedFolder,
-                    previewUrl: null, // derived below via useImagePreviews
                 })
             })
             setItems((prev) => [...prev, ...started])
@@ -199,12 +199,17 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
         [enqueue],
     )
 
-    const retry = useCallback((id: string) => enqueue(id), [enqueue])
+    const retry = useCallback(
+        (id: string) => {
+            patch(id, {kind: "waiting"})
+            enqueue(id)
+        },
+        [patch, enqueue],
+    )
     const dismiss = useCallback((id: string) => {
         controllers.current.get(id)?.abort()
         controllers.current.delete(id)
         sources.current.delete(id)
-        // Removing the item frees its file from the preview list → useImagePreviews revokes the URL.
         setItems((prev) => prev.filter((it) => it.id !== id))
     }, [])
 
@@ -213,13 +218,5 @@ export function useMountUpload(onUploaded?: (path: string) => void): MountUpload
         return () => map.forEach((c) => c.abort())
     }, [])
 
-    // Image previews are owned by the shared hook (created lazily, revoked when a file leaves / unmount);
-    // the returned items carry the derived URL so consumers keep reading `item.previewUrl`.
-    const previews = useImagePreviews(useMemo(() => items.map((it) => it.file), [items]))
-    const itemsWithPreviews = useMemo(
-        () => items.map((it) => ({...it, previewUrl: previews.get(it.file) ?? null})),
-        [items, previews],
-    )
-
-    return {items: itemsWithPreviews, upload, retry, dismiss}
+    return {items, upload, retry, dismiss}
 }

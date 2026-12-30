@@ -72,7 +72,6 @@ export {
     parseDriveParam,
     readQueryParam,
     replaceQueryParam,
-    shareUrlWithQueryParam,
     withQueryParam,
 } from "./deepLinkParams"
 export type {DriveLinkTarget} from "./deepLinkParams"

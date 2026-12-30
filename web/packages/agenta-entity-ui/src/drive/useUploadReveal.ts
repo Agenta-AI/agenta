@@ -12,11 +12,11 @@
  */
 import {useCallback, useEffect, useRef, useState} from "react"
 
-import {isHiddenPath, nameOf} from "@agenta/entities/drive"
+import {isHiddenPath, nameOf, parentOf} from "@agenta/entities/drive"
 import {type MountFile} from "@agenta/entities/session"
 import {createT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
-import {message} from "@agenta/ui/app-message"
+import {usePaneToast} from "@agenta/ui/pane"
 
 /** How long a batch waits for its destination listing to settle before we rule on it, and the hard
  * stop after which an unconfirmed batch is dropped without a verdict (never flip a filter on a
@@ -26,18 +26,21 @@ const GIVE_UP_MS = 6000
 /** Uploads completing within this window toast as ONE message — a dropped folder is one event. */
 const BATCH_MS = 300
 
-const dirOf = (path: string) => {
-    const slash = path.lastIndexOf("/")
-    return slash === -1 ? "" : path.slice(0, slash)
-}
-
 // The toasts fire from effects and timers, outside render.
 const tNow = createT(driveBrowserCatalog)
 
-const label = (paths: string[]) =>
-    paths.length === 1
-        ? tNow("entityUi.driveBrowser.uploadedName", {name: nameOf(paths[0])})
-        : tNow("entityUi.driveBrowser.uploadedFiles", {number: paths.length})
+const label = (paths: string[]): string => {
+    if (paths.length === 1)
+        return tNow("entityUi.driveBrowser.uploadedName", {name: nameOf(paths[0])})
+    const folders = new Set(paths.map(parentOf))
+    const [folder] = folders
+    return folders.size === 1 && folder
+        ? tNow("entityUi.driveBrowser.uploadedFilesTo", {
+              count: paths.length,
+              name: nameOf(folder),
+          })
+        : tNow("entityUi.driveBrowser.uploadedFiles", {count: paths.length})
+}
 
 /** One toasted group of uploads, watched until its files show up in the listing. */
 export interface UploadBatch {
@@ -76,7 +79,7 @@ export function ruleOnBatch({
 }): {verdict: BatchVerdict; sawFetch: boolean} {
     const missing = batch.paths.filter((p) => !seen.has(p))
     if (!missing.length) return {verdict: "confirmed", sawFetch: batch.sawFetch}
-    const dirs = [...new Set(missing.map(dirOf))]
+    const dirs = [...new Set(missing.map(parentOf))]
     const sawFetch = batch.sawFetch || dirs.some((d) => fetchingDirs.has(d))
     const age = now - batch.at
     const settled =
@@ -107,6 +110,7 @@ export function useUploadReveal({
     showGitignored: boolean
     setShowGitignored: (next: boolean) => void
 }) {
+    const {show} = usePaneToast()
     const [batches, setBatches] = useState<UploadBatch[]>([])
     // Completed paths held for BATCH_MS so a folder drop toasts once, not once per file.
     const buffer = useRef<string[]>([])
@@ -125,15 +129,15 @@ export function useUploadReveal({
         const revealHidden = !showHiddenRef.current && paths.some(isHiddenPath)
         if (revealHidden) setShowHidden(true)
         const key = `drive-upload-${(seq.current += 1)}`
-        message.open({
-            type: "success",
-            key,
-            content: revealHidden
-                ? tNow("entityUi.driveBrowser.showingHiddenFiles", {label: label(paths)})
+        show({
+            id: key,
+            kind: "success",
+            text: revealHidden
+                ? `${label(paths)} ${tNow("entityUi.driveBrowser.hiddenNowShown")}`
                 : label(paths),
         })
         setBatches((prev) => [...prev, {key, paths, at: Date.now(), sawFetch: false}])
-    }, [message, setShowHidden])
+    }, [show, setShowHidden])
 
     /** Call when one upload's write has landed, with its presented path. */
     const onUploaded = useCallback(
@@ -166,12 +170,10 @@ export function useUploadReveal({
             const {verdict, sawFetch} = ruleOnBatch({batch, seen, loadedDirs, fetchingDirs, now})
             if (verdict === "filtered" && inGitScope && !showGitignored) {
                 revealed = true
-                message.open({
-                    type: "success",
-                    key: batch.key,
-                    content: tNow("entityUi.driveBrowser.showingGitignoredFiles", {
-                        label: label(batch.paths),
-                    }),
+                show({
+                    id: batch.key,
+                    kind: "success",
+                    text: `${label(batch.paths)} ${tNow("entityUi.driveBrowser.ignoredNowShown")}`,
                 })
             }
             if (verdict !== "waiting") continue
@@ -189,7 +191,7 @@ export function useUploadReveal({
         inGitScope,
         showGitignored,
         setShowGitignored,
-        message,
+        show,
     ])
 
     useEffect(

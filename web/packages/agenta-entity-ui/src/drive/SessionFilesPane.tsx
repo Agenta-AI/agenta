@@ -1,13 +1,12 @@
 /**
- * SessionFilesPane — the chat host's DOCKED Files pane: this conversation's open + quick-look +
- * staged atoms → the shared {@link DriveExplorer} (tree RIGHT, content LEFT). The pane around it
- * closes and widens it.
+ * SessionFilesPane: the Files tab of the right pane. This conversation's open, quick-look and staged
+ * atoms go to the shared {@link DriveExplorer}. The pane around it closes and widens it.
  *
  * Every opener (tiles, in-thread cards, rail rows, chat links, the config pane's Files section,
  * the agent overview) sets the same per-session atoms; `useSessionFilesPane` folds them into the
  * split's open flag.
  */
-import {createContext, useCallback, useContext, useEffect, useMemo, useRef} from "react"
+import {useCallback, useEffect, useMemo, useRef} from "react"
 
 import {clearQuoteReveal, getQuotes, useQuoteReveal} from "@agenta/editor/quote-selection"
 import {type DriveId} from "@agenta/entities/drive"
@@ -17,37 +16,13 @@ import filesPaneCatalog from "@agenta/i18n/catalogs/entityUi.filesPane"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {atom, useAtom, useAtomValue} from "jotai"
 import {atomFamily} from "jotai-family"
-import dynamic from "next/dynamic"
 
-import {type DriveLinkItem} from "./driveLink"
-
-import {DriveExplorerSkeleton} from "./index"
-import {useDriveArtifactId, useDriveRevisionId} from "./index"
-import {useDriveGeneration} from "./index"
-import {driveQuickLookAtomFamily} from "./index"
-import {filesDrawerStagedAtomFamily, resolveQuickLookPath} from "./index"
-
-// The host's chrome, so the skeleton shown while the body loads draws the same rows.
-const FallbackChromeContext = createContext({phone: false, actions: 4})
-
-const ExplorerFallback = () => {
-    const {phone, actions} = useContext(FallbackChromeContext)
-    return (
-        <DriveExplorerSkeleton
-            withChrome
-            mirrored
-            showTree={false}
-            phone={phone}
-            actions={actions}
-        />
-    )
-}
-
-// Heavy body — loaded lazily on first open (the split unmounts the pane while collapsed).
-const DriveExplorer = dynamic(() => import("./DriveExplorer").then((m) => m.DriveExplorer), {
-    ssr: false,
-    loading: () => <ExplorerFallback />,
-})
+import type {DriveLinkItem} from "./DriveExplorer"
+import {useDriveArtifactId, useDriveRevisionId} from "./driveSessionContext"
+import {LazyDriveExplorer} from "./lazyDriveExplorer"
+import {driveQuickLookAtomFamily} from "./quickLook"
+import {filesDrawerStagedAtomFamily, resolveQuickLookPath} from "./SessionFilesDrawer"
+import {useDriveGeneration} from "./useDriveGeneration"
 
 // The pane's open flag belongs to the chat PANEL (keyed by the app scope), not to one session:
 // adding or switching tabs must not snap an open pane shut. Quick-look + staged drops stay
@@ -99,17 +74,16 @@ export function SessionFilesPane({
     scope,
     sessionId,
     onSelectionChange,
+    parent,
     readOnly = false,
-    touch = false,
 }: {
     scope: string
     sessionId: string
     /** Every selection, for a host that mirrors it in the URL. */
     onSelectionChange?: (item: DriveLinkItem) => void
-    /** Open and download only (a phone): the explorer offers no write. */
+    /** The way out above the root (a phone's Back to the session). */
+    parent?: {label: string; onOpen: () => void}
     readOnly?: boolean
-    /** A touch screen (a phone): the header and the toolbar share one row. */
-    touch?: boolean
 }) {
     const {open} = useSessionFilesPane(scope, sessionId)
     const [quickLook] = useAtom(driveQuickLookAtomFamily(sessionId))
@@ -173,38 +147,19 @@ export function SessionFilesPane({
 
     const driveGeneration = useDriveGeneration(drive.mount?.id)
 
-    // Row 1's trailing buttons as the loaded header draws them: View options and the tree.
-    const fallbackChrome = useMemo(
-        () => ({
-            phone: touch,
-            actions: 2,
-        }),
-        [touch],
-    )
     return (
-        <div className="flex h-full min-h-0 w-full flex-col">
-            <FallbackChromeContext.Provider value={fallbackChrome}>
-                <DriveExplorer
-                    key={driveGeneration}
-                    drive={drive}
-                    scope="session"
-                    initialPath={initialPath}
-                    initialPathSeq={initialPathSeq}
-                    folderHint={quickLook?.folder ? initialPath : null}
-                    onSelectionChange={onSelectionChange}
-                    chrome
-                    mirrored
-                    // The rail starts closed: the grid + breadcrumb browse on their own, and the row-1
-                    // toggle (or a search, which needs the rows) brings it in; the choice then sticks.
-                    initialShowTree={false}
-                    treePersistKey="session"
-                    driveIds={driveIds}
-                    stagedFiles={staged}
-                    onStagedChange={setStaged}
-                    readOnly={readOnly}
-                    touch={touch}
-                />
-            </FallbackChromeContext.Provider>
-        </div>
+        <LazyDriveExplorer
+            key={driveGeneration}
+            drive={drive}
+            initialPath={initialPath}
+            initialPathSeq={initialPathSeq}
+            folderHint={quickLook?.folder ? initialPath : null}
+            onSelectionChange={onSelectionChange}
+            parent={parent}
+            driveIds={driveIds}
+            stagedFiles={staged}
+            onStagedChange={setStaged}
+            readOnly={readOnly}
+        />
     )
 }

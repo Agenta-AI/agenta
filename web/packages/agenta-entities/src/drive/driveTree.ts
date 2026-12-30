@@ -120,9 +120,6 @@ export const humanSize = (bytes?: number | null): string => {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** "1 item" / "N items" — the folder meta every drive surface shows. */
-export const itemCountLabel = (count: number): string => `${count} item${count === 1 ? "" : "s"}`
-
 export const relativeTime = (at?: number | null): string => {
     if (!at) return ""
     const s = Math.max(0, Math.round((Date.now() - at) / 1000))
@@ -212,23 +209,25 @@ export function buildDriveTree(files: MountFile[] | null | undefined): DriveTree
     return root.children
 }
 
-/** Case-insensitive path-substring filter; folders survive when any descendant matches. */
-export function filterDriveTree(nodes: DriveTreeNode[], query: string): DriveTreeNode[] {
-    const q = query.trim().toLowerCase()
-    if (!q) return nodes
-    const walk = (list: DriveTreeNode[]): DriveTreeNode[] =>
-        list
-            .map((node) => {
-                if (!node.isFolder) {
-                    return node.path.toLowerCase().includes(q) ? node : null
-                }
-                const children = walk(node.children)
-                return children.length || node.path.toLowerCase().includes(q)
-                    ? {...node, children}
-                    : null
-            })
-            .filter((n): n is DriveTreeNode => Boolean(n))
-    return walk(nodes)
+/** Every entry whose NAME holds the query, flat, nearest level first. Case does not count. */
+export function searchDriveTree(
+    nodes: readonly DriveTreeNode[],
+    query: string,
+    sort: (nodes: readonly DriveTreeNode[]) => DriveTreeNode[],
+): DriveTreeNode[] {
+    const q = query.toLowerCase()
+    const found: DriveTreeNode[] = []
+    let level: DriveTreeNode[][] = [[...nodes]]
+    while (level.length) {
+        const next: DriveTreeNode[][] = []
+        for (const siblings of level)
+            for (const node of sort(siblings)) {
+                if (node.name.toLowerCase().includes(q)) found.push(node)
+                if (node.children.length) next.push(node.children)
+            }
+        level = next
+    }
+    return found
 }
 
 /** Every ancestor folder path of a file path — for auto-expanding the tree to a selection. */

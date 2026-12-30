@@ -3,13 +3,12 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {CONFIG_REVEAL_TTL_MS, configPaneRevealRequestAtom} from "@agenta/chat/state"
 import {
     driveQuickLookAtomFamily,
-    DriveLinkContext,
     filesDrawerStagedAtomFamily,
-    SessionFilesPane,
     useSessionFilesPane,
 } from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
+import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
@@ -32,6 +31,7 @@ import {useRouter} from "next/router"
 import {LazyBuilderPanel} from "../builder/LazyBuilderPanel"
 import type {BuilderSubject} from "../builder/pageContext"
 import {useBuilderSplitMenu} from "../builder/useBuilderSplitMenu"
+import {SessionFiles} from "../chat/SessionFiles"
 import {useDriveUrlSync} from "../chat/useDriveUrlSync"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 
@@ -48,7 +48,6 @@ import {
 import {LazyConfigurationContent} from "./LazyConfigurationContent"
 import {useConfirmLeave} from "./LeaveGuardProvider"
 import {PANE_FEATURES} from "./paneFeatures"
-import {PanelPhoneHeader} from "./PanelPhoneHeader"
 import {useConfigSaveStatus} from "./useConfigSaveStatus"
 import {usePanelViewRequest} from "./usePanelViewRequest"
 
@@ -99,7 +98,7 @@ const AgentLayout = ({
     header,
     conversation,
 }: AgentLayoutProps) => {
-    const t = useT(agentLayoutHeaderCatalog, builderPageCatalog)
+    const t = useT(agentLayoutHeaderCatalog, agentLayoutPhoneCatalog, builderPageCatalog)
     const confirmLeave = useConfirmLeave()
     const user = useAtomValue(userAtom)
     const panelKey = panelStateKey(user?.id ?? "anonymous", projectId)
@@ -114,7 +113,7 @@ const AgentLayout = ({
     // Files keeps its production open state and URL sync; the panel follows it.
     const filesScope = agentId ?? sessionId
     const files = useSessionFilesPane(filesScope, sessionId)
-    const driveLink = useDriveUrlSync({sessionId, open: files.open, enabled: deepLinks})
+    const onDriveMove = useDriveUrlSync({sessionId, open: files.open, enabled: deepLinks})
 
     const canConfigure = Boolean(revisionId && agentId) && !agentHidden
     const available = useMemo<Record<PanelContent, boolean>>(
@@ -421,23 +420,21 @@ const AgentLayout = ({
     )
 
     const isFiles = shown === "files"
+    // On a phone Files covers the session, and its one bar goes back to it.
+    const filesParent = phone
+        ? {label: t("agentLayout.phone.session"), onOpen: () => void close()}
+        : undefined
 
     const panelBody = (
         <>
             {mounted.has("files") || isFiles ? (
-                <div className={isFiles ? "ag-pane-swap flex h-full min-h-0 flex-col" : "hidden"}>
-                    <PanelPhoneHeader title={label("files")} />
-                    <div className="min-h-0 flex-1">
-                        <DriveLinkContext.Provider value={driveLink.links}>
-                            <SessionFilesPane
-                                scope={filesScope}
-                                sessionId={sessionId}
-                                onSelectionChange={driveLink.onSelectionChange}
-                                readOnly={phone}
-                                touch={phone}
-                            />
-                        </DriveLinkContext.Provider>
-                    </div>
+                <div className={isFiles ? "ag-pane-swap h-full min-h-0" : "hidden"}>
+                    <SessionFiles
+                        scope={filesScope}
+                        sessionId={sessionId}
+                        onSelectionChange={onDriveMove}
+                        parent={filesParent}
+                    />
                 </div>
             ) : null}
             {canConfigure && (mounted.has("configuration") || content === "configuration") ? (

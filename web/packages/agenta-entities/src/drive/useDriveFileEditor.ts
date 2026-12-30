@@ -21,26 +21,40 @@ import {
     commitDriveDraft,
     type DriveDraft,
     driveDraftTextToSave,
+    isDriveDraftConflict,
     isDriveDraftDirty,
+    receiveDriveText,
     seedDriveDraft,
 } from "./driveDraft"
 import {refreshMountListing, saveMountText} from "./driveWrites"
 
 /** Idle time after the last edit before the draft writes. */
 const DRIVE_AUTOSAVE_DELAY_MS = 1500
-/** How long "Saved" stays up after a write. */
-const SAVED_FLASH_MS = 2000
 /** Above these a file opens read-only (272 KB of JS: 2.7 s to open, 260 ms per keystroke). */
 export const DRIVE_CODE_EDIT_CAP = 96 * 1024
 export const DRIVE_MARKDOWN_EDIT_CAP = 512 * 1024
 
-/** What row 2 says about the draft. */
-export type DriveSaveStatus = "clean" | "pending" | "saving" | "saved" | "error"
+export type DriveFileLoad = "loading" | "failed" | "ready"
+export type DriveSaveState = "idle" | "saving" | "failed"
+
+export interface DriveFileEditor {
+    load: DriveFileLoad
+    save: DriveSaveState
+    /** The file changed under the edits. Autosave waits until the person types on, saves or reloads. */
+    conflict: boolean
+    /** Write now, after a write that runs. True: nothing is left to save. */
+    flush: () => Promise<boolean>
+    /** Drop the edits for the file's text (Reload, a delete, a leave without a save). */
+    discard: () => void
+}
 
 const draftKey = (mountId: string, path: string) => `${mountId}:${path}`
 
 const driveDraftAtomFamily = atomFamily((_key: string) => atom<DriveDraft | null>(null))
-/** Dirty as its own atom, so the explorer re-renders on the flip, not per keystroke. */
+const hasDriveDraftAtomFamily = atomFamily((key: string) =>
+    atom((get) => get(driveDraftAtomFamily(key)) !== null),
+)
+/** Dirty as its own atom, so the body re-renders on the flip, not per keystroke. */
 const driveDraftDirtyAtomFamily = atomFamily((key: string) =>
     atom((get) => isDriveDraftDirty(get(driveDraftAtomFamily(key)))),
 )
@@ -81,8 +95,8 @@ export function useDriveFileDraft(mount: Mount | null, path: string) {
     }
 }
 
-/** The explorer's side: seeding, autosave and the save status (never subscribes to the text). */
-export function useDriveFileEditor(mount: Mount | null, path: string) {
+/** The file body's side: seeding, autosave and the save state (never subscribes to the text). */
+export function useDriveFileEditor(mount: Mount | null, path: string): DriveFileEditor {
     const mountId = mount?.id ?? ""
     const key = draftKey(mountId, path)
     const projectId = useAtomValue(projectIdAtom) ?? ""
@@ -91,122 +105,104 @@ export function useDriveFileEditor(mount: Mount | null, path: string) {
     const query = useAtomValue(mountFileContentQueryFamily({mountId, path}))
     const draftAtom = driveDraftAtomFamily(key)
     const setDraft = useSetAtom(draftAtom)
+    const drafted = useAtomValue(hasDriveDraftAtomFamily(key))
     const dirty = useAtomValue(driveDraftDirtyAtomFamily(key))
     const setKeys = useSetAtom(draftKeysAtom)
-    const [saving, setSaving] = useState(false)
-    const [outcome, setOutcome] = useState<{ok: boolean; error?: string; at: number} | null>(null)
+    const [save, setSave] = useState<DriveSaveState>("idle")
+    const [conflict, setConflict] = useState(false)
 
     const fileText = typeof query.data === "string" ? query.data : null
-    // Seed once the text lands; re-seed a clean draft whose file changed underneath.
     useEffect(() => {
         if (fileText === null) return
-        setDraft((d) => {
-            if (d === null) return seedDriveDraft(fileText)
-            if (d.seed !== fileText && !isDriveDraftDirty(d)) return seedDriveDraft(fileText)
-            return d
-        })
+        setConflict(isDriveDraftConflict(store.get(draftAtom), fileText))
+        setDraft((draft) => receiveDriveText(draft, fileText))
         setKeys((keys) => (keys.includes(key) ? keys : [...keys, key]))
-    }, [fileText, key, setDraft, setKeys])
+    }, [fileText, key, store, draftAtom, setDraft, setKeys])
 
-    const savingRef = useRef(false)
-    /** Write the draft now. */
-    const save = useCallback(async (): Promise<{ok: boolean; error?: string}> => {
+    const running = useRef<Promise<boolean> | null>(null)
+    const flush = useCallback(async (): Promise<boolean> => {
+        if (running.current) await running.current
+        // Two callers can wait for one write: the second joins what the first starts.
+        if (running.current) return running.current
         const current = store.get(draftAtom)
-        if (!mount || !current || !isDriveDraftDirty(current) || savingRef.current)
-            return {ok: false}
+        if (!mount || !current || !isDriveDraftDirty(current)) return true
         const text = driveDraftTextToSave(current)
-        savingRef.current = true
-        setSaving(true)
-        try {
-            await saveMountText({mount, path, projectId, text})
-            setDraft((d) => (d ? commitDriveDraft(d, text) : d))
-            // Previews read the content query: hand it the saved text instead of refetching.
-            queryClient.setQueryData(mountFileContentQueryKey(projectId, mount.id, path), text)
-            refreshMountListing(queryClient, projectId, {contents: false})
-            setOutcome({ok: true, at: Date.now()})
-            return {ok: true}
-        } catch (e) {
-            const error = e instanceof Error ? e.message : "Couldn't save the file"
-            setOutcome({ok: false, error, at: Date.now()})
-            return {ok: false, error}
-        } finally {
-            savingRef.current = false
-            setSaving(false)
+        const write = async () => {
+            setSave("saving")
+            try {
+                await saveMountText({mount, path, projectId, text})
+                setDraft((draft) => (draft ? commitDriveDraft(draft, text) : draft))
+                // Previews read the content query: hand it the saved text instead of refetching.
+                queryClient.setQueryData(mountFileContentQueryKey(projectId, mount.id, path), text)
+                refreshMountListing(queryClient, projectId, {contents: false})
+                setConflict(false)
+                setSave("idle")
+                return true
+            } catch {
+                setSave("failed")
+                return false
+            } finally {
+                running.current = null
+            }
         }
+        running.current = write()
+        return running.current
     }, [store, draftAtom, mount, path, projectId, queryClient, setDraft])
-    const saveRef = useRef(save)
-    saveRef.current = save
-    /** Forget the draft (the file is being deleted). */
-    const discard = useCallback(() => {
-        store.set(draftAtom, null)
-        setOutcome(null)
-    }, [store, draftAtom])
+    const flushRef = useRef(flush)
+    flushRef.current = flush
 
-    // Autosave via a store subscription (no render per keystroke); a failed write waits for the next edit.
-    const failed = outcome != null && !outcome.ok
-    const failedRef = useRef(failed)
-    failedRef.current = failed
+    const discard = useCallback(() => {
+        setDraft(fileText === null ? null : seedDriveDraft(fileText))
+        setConflict(false)
+        setSave("idle")
+    }, [fileText, setDraft])
+
+    // Autosave via a store subscription (no render per keystroke). A failed write and a conflict
+    // wait for the next edit.
+    const failedRef = useRef(false)
+    failedRef.current = save === "failed"
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | null = null
         let lastValue = store.get(draftAtom)?.value
         const arm = () => {
             if (timer) clearTimeout(timer)
-            timer = setTimeout(() => void saveRef.current(), DRIVE_AUTOSAVE_DELAY_MS)
+            timer = setTimeout(() => void flushRef.current(), DRIVE_AUTOSAVE_DELAY_MS)
         }
         const unsub = store.sub(draftAtom, () => {
-            const d = store.get(draftAtom)
-            if (!d || d.value === lastValue) return
-            lastValue = d.value
-            // Ref-guarded: an unconditional setState would render the explorer per keystroke.
-            if (failedRef.current) setOutcome(null)
-            if (isDriveDraftDirty(d)) arm()
+            const draft = store.get(draftAtom)
+            if (!draft || draft.value === lastValue) return
+            lastValue = draft.value
+            // Ref-guarded: an unconditional setState would render the body per keystroke.
+            if (failedRef.current) setSave("idle")
+            if (isDriveDraftDirty(draft)) arm()
         })
-        if (dirty && !saving && !failed) arm()
+        if (dirty && save === "idle" && !conflict) arm()
         return () => {
             unsub()
             if (timer) clearTimeout(timer)
         }
-    }, [store, draftAtom, dirty, saving, failed])
-    // Leaving the file flushes a pending edit, then releases the draft. `save` is taken at setup:
+    }, [store, draftAtom, dirty, save, conflict])
+
+    // Leaving the file writes a pending edit, then releases the draft. `flush` is taken at setup:
     // by cleanup time the ref already holds the next file's.
     useEffect(() => {
-        const flush = saveRef.current
+        const flushFile = flushRef.current
         draftHolders.set(key, (draftHolders.get(key) ?? 0) + 1)
         return () => {
             draftHolders.set(key, (draftHolders.get(key) ?? 1) - 1)
             const release = () => {
                 if (!isDriveDraftDirty(store.get(draftAtom))) releaseDraft(store, key)
             }
-            if (isDriveDraftDirty(store.get(draftAtom))) void flush().then(release)
+            if (isDriveDraftDirty(store.get(draftAtom))) void flushFile().then(release)
             else release()
         }
     }, [store, draftAtom, key])
-    // "Saved" is a flash, not a state.
-    const [now, setNow] = useState(0)
-    useEffect(() => {
-        if (!outcome?.ok) return
-        const timer = setTimeout(() => setNow(Date.now()), SAVED_FLASH_MS)
-        return () => clearTimeout(timer)
-    }, [outcome])
-
-    const status: DriveSaveStatus = saving
-        ? "saving"
-        : failed
-          ? "error"
-          : dirty
-            ? "pending"
-            : outcome?.ok && now < outcome.at + SAVED_FLASH_MS
-              ? "saved"
-              : "clean"
 
     return {
-        status,
-        /** The last write's failure. */
-        error: failed ? outcome.error : undefined,
-        loading: query.isPending,
-        failed: !query.isPending && fileText === null,
-        /** Write now (Cmd/Ctrl+S, Retry). */
+        load: drafted ? "ready" : fileText === null && !query.isPending ? "failed" : "loading",
         save,
+        conflict,
+        flush,
         discard,
     }
 }

@@ -3,7 +3,6 @@
     "exportRecords": "Export session records",
     "inspectSession": "Inspect session",
     "inspectorTitle": "Session inspector",
-    "linkCopied": "Link copied",
     "loadingRecords": "Loading records…",
     "noRecords": "This session has no records yet.",
     "recordsAndTurns": "{{records}} records · {{turns}} turns",

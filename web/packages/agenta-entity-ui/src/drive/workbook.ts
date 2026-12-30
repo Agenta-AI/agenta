@@ -11,18 +11,16 @@ export type SheetCell =
     | {value: string; formula?: string; numeric?: true; raw?: string}
     | {formula: string}
 
-/** Which caps cut the sheet; `totalColumns` is set only when columns were cut. */
-export interface Truncation {
-    rows: boolean
-    totalColumns: number | null
+/** The size of the sheet in the file; `rows` can hold less of it (the caps). */
+export interface SheetSize {
+    rows: number
+    columns: number
 }
-
-export const NOT_TRUNCATED: Truncation = {rows: false, totalColumns: null}
 
 export interface Sheet {
     name: string
     rows: SheetCell[][]
-    truncated: Truncation
+    size: SheetSize
     /** Where `rows[0][0]` sits in the sheet; the used range need not start at A1. */
     origin: CellOrigin
 }
@@ -61,9 +59,17 @@ const CFB_MAGIC = [0xd0, 0xcf, 0x11, 0xe0]
 const startsWith = (bytes: Uint8Array, magic: number[]): boolean =>
     magic.every((byte, i) => bytes[i] === byte)
 
+const EMPTY_SHEET = {rows: [], size: {rows: 0, columns: 0}, origin: {r: 0, c: 0}}
+
+/** SheetJS reads `sheetRows` rows, and keeps the whole range of a longer sheet beside them. */
+const lastRowOf = (sheet: WorkSheet): number => {
+    const full: unknown = sheet["!fullref"]
+    return typeof full === "string" ? utils.decode_range(full).e.r : 0
+}
+
 function readSheet(name: string, sheet: WorkSheet): Sheet {
     const ref = sheet["!ref"]
-    if (!ref) return {name, rows: [], truncated: NOT_TRUNCATED, origin: {r: 0, c: 0}}
+    if (!ref) return {name, ...EMPTY_SHEET}
     const start = utils.decode_range(ref).s
     const origin = {r: start.r, c: start.c}
     let lastRow = -1
@@ -75,8 +81,7 @@ function readSheet(name: string, sheet: WorkSheet): Sheet {
         if (r > lastRow) lastRow = r
         if (c > lastCol) lastCol = c
     }
-    if (lastRow < start.r || lastCol < start.c)
-        return {name, rows: [], truncated: NOT_TRUNCATED, origin: {r: 0, c: 0}}
+    if (lastRow < start.r || lastCol < start.c) return {name, ...EMPTY_SHEET}
 
     const rowCount = lastRow - start.r + 1
     const colCount = lastCol - start.c + 1
@@ -90,7 +95,11 @@ function readSheet(name: string, sheet: WorkSheet): Sheet {
     return {
         name,
         rows,
-        truncated: {rows: rowCount > ROW_CAP, totalColumns: colCount > COL_CAP ? colCount : null},
+        size: {
+            rows:
+                rowCount > ROW_CAP ? Math.max(rowCount, lastRowOf(sheet) - start.r + 1) : rowCount,
+            columns: colCount,
+        },
         origin,
     }
 }

@@ -1,15 +1,11 @@
 import {memo, useState, type MouseEvent, type ReactNode} from "react"
 
-import {useT} from "@agenta/i18n"
+import {formatNumber, useT} from "@agenta/i18n"
 import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
 
 import {columnName, encodeCell, tableWidth, type CellBox, type CellOrigin} from "./cellAddress"
 import type {CellSelection} from "./spreadsheetComments"
-import type {Sheet, SheetCell, Truncation} from "./workbook"
-
-// Empty rows and columns past the data, so a small sheet still reads as a grid.
-const MIN_ROWS = 30
-const MIN_COLUMNS = 8
+import type {Sheet, SheetCell} from "./workbook"
 
 // One huge cell would otherwise widen its column past every other column.
 const CELL_CHAR_CAP = 500
@@ -32,26 +28,23 @@ const PreviewCell = ({cell}: {cell: SheetCell}) => {
     )
 }
 
+/** The picked cell: its address, and its formula or its stored value. */
 const FormulaBar = ({address, cell}: {address: string; cell: SheetCell | undefined}) => (
-    <div className="flex h-8 shrink-0 items-stretch border-0 border-b border-solid border-border-muted bg-background font-mono text-code">
-        <div className="flex w-20 shrink-0 items-center border-0 border-r border-solid border-border-muted px-2">
-            {address}
-        </div>
-        <div className="flex w-8 shrink-0 items-center justify-center border-0 border-r border-solid border-border-muted font-serif italic text-muted-foreground">
-            fx
-        </div>
-        <div className="flex min-w-0 flex-1 items-center truncate px-2">
+    <div className="box-border flex h-8 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted px-4 text-meta font-normal text-muted-foreground">
+        <span className="shrink-0 font-mono text-code font-medium text-foreground">{address}</span>
+        <span className="min-w-0 truncate">
             {!cell ? "" : "value" in cell ? (cell.formula ?? cell.raw ?? cell.value) : cell.formula}
-        </div>
+        </span>
     </div>
 )
 
-// Sticky cells sit over scrolled rows, so each tint is painted over a solid container color.
-const HEADER =
-    "bg-background bg-[image:linear-gradient(var(--secondary),var(--secondary))] font-normal text-muted-foreground"
-const LINE = "border-0 border-b border-r border-solid border-border-muted"
-const ACTIVE_HEADER =
-    "!bg-[image:linear-gradient(var(--secondary),var(--secondary))] !text-foreground"
+// 16px of text, 4px above and below, and the line: every row is 25px.
+const CELL =
+    "box-border border-0 border-b border-r border-solid border-border-muted px-2 py-1 text-meta last:border-r-0"
+const HEAD = "bg-background text-muted-foreground"
+const RING = "shadow-[inset_0_0_0_2px_var(--ring)]"
+// An image: the fill of a sticky cell must stay over its solid ground.
+const FILL = "bg-[image:linear-gradient(var(--selected),var(--selected))]"
 
 /** One grid row; memoized so a selection change redraws only the rows it touches. */
 const GridRow = memo(function GridRow({
@@ -59,50 +52,44 @@ const GridRow = memo(function GridRow({
     r,
     label,
     width,
-    columnCount,
     commenting,
     hovering,
     selLeft,
     selRight,
-    active,
     sticky,
 }: {
-    cells: SheetCell[] | undefined
+    cells: SheetCell[]
     r: number
     label: number
     width: number
-    columnCount: number
     commenting: boolean
     hovering: boolean
     /** The selected columns in this row, inclusive; -1 when none. */
     selLeft: number
     selRight: number
-    active: boolean
     sticky: boolean
 }) {
-    // Under the letter row, which is h-7 tall.
-    const pin = sticky ? "sticky top-7 bg-background" : ""
-    const hover = hovering
-        ? "hover:bg-info/10 hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-info"
-        : ""
-    const picked = commenting ? "bg-info/10" : "outline outline-2 -outline-offset-2 outline-info"
+    // Under the row of letters.
+    const pin = sticky ? "sticky top-6.25 z-[5] bg-background" : ""
+    const hover = hovering ? "hover:shadow-[inset_0_0_0_2px_var(--ring)]" : ""
     return (
         <tr>
             <th
-                className={`sticky left-0 h-7 px-2 text-center tabular-nums ${sticky ? "top-7 z-20" : "z-10"} ${LINE} ${HEADER} ${active ? ACTIVE_HEADER : ""}`}
+                className={`sticky left-0 text-right font-normal tabular-nums ${sticky ? "top-6.25 z-20" : "z-10"} ${CELL} ${HEAD}`}
             >
                 {label}
             </th>
-            {range(columnCount).map((c) => {
-                const cell = cells && c < width ? cells[c] : undefined
-                if (!cell) return <td key={c} className={`${LINE} ${pin}`} />
-                const numeric = "value" in cell && cell.numeric
+            {range(width).map((c) => {
+                const cell = cells[c]
+                if (!cell) return <td key={c} className={`${CELL} ${pin}`} />
+                const end = "value" in cell ? cell.numeric : true
+                const picked = c >= selLeft && c <= selRight ? (commenting ? FILL : RING) : ""
                 return (
                     <td
                         key={c}
                         data-row={r}
                         data-col={c}
-                        className={`max-w-80 overflow-hidden text-ellipsis whitespace-pre px-2 py-1 align-top ${numeric ? "text-right tabular-nums" : ""} ${LINE} ${pin} ${sticky ? "z-[5]" : ""} ${hover} ${c >= selLeft && c <= selRight ? picked : ""}`}
+                        className={`max-w-80 truncate font-normal text-foreground ${end ? "text-right tabular-nums" : "text-left"} ${CELL} ${pin} ${hover} ${picked}`}
                     >
                         <PreviewCell cell={cell} />
                     </td>
@@ -112,7 +99,7 @@ const GridRow = memo(function GridRow({
     )
 })
 
-/** A sheet as a spreadsheet grid: column letters, row numbers, gridlines and a formula bar. */
+/** A sheet as a grid: column letters, row numbers, and a formula bar for the picked cell. */
 export function SheetGrid({
     rows,
     origin,
@@ -130,7 +117,6 @@ export function SheetGrid({
     const [picked, setPicked] = useState<{rows: SheetCell[][]; box: CellBox} | null>(null)
     const box = comments ? comments.box : picked?.rows === rows ? picked.box : null
     const width = tableWidth(rows)
-    const columnCount = Math.max(width, MIN_COLUMNS)
     const onClick = (e: MouseEvent) => {
         const cell =
             e.target instanceof Element ? e.target.closest<HTMLElement>("[data-row]") : null
@@ -146,22 +132,20 @@ export function SheetGrid({
                 address={box ? encodeCell(origin.r + box.top, origin.c + box.left) : ""}
                 cell={box ? rows[box.top]?.[box.left] : undefined}
             />
-            <div className="min-h-0 flex-1 overflow-auto bg-background">
+            <div className="min-h-0 flex-1 overflow-auto">
                 <table
-                    className={`min-w-full border-separate border-spacing-0 text-label ${comments ? "select-none" : ""} ${comments && !comments.held ? "cursor-cell" : ""}`}
+                    className={`w-full border-separate border-spacing-0 ${comments ? "select-none" : ""} ${comments && !comments.held ? "cursor-cell" : ""}`}
                     onPointerDown={comments?.onPointerDown}
                     onPointerOver={comments?.onPointerOver}
                     onClick={comments ? undefined : onClick}
                 >
                     <thead>
                         <tr>
-                            <th
-                                className={`sticky left-0 top-0 z-30 w-12 min-w-12 ${LINE} ${HEADER}`}
-                            />
-                            {range(columnCount).map((c) => (
+                            <th className={`sticky left-0 top-0 z-30 w-px ${CELL} ${HEAD}`} />
+                            {range(width).map((c) => (
                                 <th
                                     key={c}
-                                    className={`sticky top-0 z-20 h-7 min-w-24 px-2 text-center ${LINE} ${HEADER} ${box && c >= box.left && c <= box.right ? ACTIVE_HEADER : ""}`}
+                                    className={`sticky top-0 z-20 text-left font-medium ${CELL} ${HEAD}`}
                                 >
                                     {columnName(origin.c + c)}
                                 </th>
@@ -169,21 +153,19 @@ export function SheetGrid({
                         </tr>
                     </thead>
                     <tbody>
-                        {range(Math.max(rows.length, MIN_ROWS)).map((r) => {
+                        {rows.map((cells, r) => {
                             const inBox = !!box && r >= box.top && r <= box.bottom
                             return (
                                 <GridRow
                                     key={r}
-                                    cells={rows[r]}
+                                    cells={cells}
                                     r={r}
                                     label={origin.r + r + 1}
                                     width={width}
-                                    columnCount={columnCount}
                                     commenting={!!comments}
                                     hovering={!!comments && !comments.held}
                                     selLeft={inBox ? box.left : -1}
                                     selRight={inBox ? box.right : -1}
-                                    active={inBox}
                                     sticky={stickyFirstRow && r === 0}
                                 />
                             )
@@ -195,35 +177,38 @@ export function SheetGrid({
     )
 }
 
-function truncationNote(
-    t: ReturnType<typeof useT<[typeof drivePreviewCatalog]>>,
-    truncated: Truncation,
-    shownRows: number,
-    shownColumns: number,
-) {
-    const rowsCut = Boolean(truncated.rows)
-    const columnsCut = truncated.totalColumns !== null
-    const values = {
-        rows: shownRows,
-        columns: shownColumns,
-        totalColumns: truncated.totalColumns ?? 0,
-    }
-    if (rowsCut && columnsCut) return t("entityUi.drivePreview.showingRowsAndColumns", values)
-    if (rowsCut) return t("entityUi.drivePreview.showingRows", values)
-    if (columnsCut) return t("entityUi.drivePreview.showingColumns", values)
+/** What the caps left out ("showing the first 500"); null when the whole sheet is here. */
+const useCutText = (sheet: Sheet): string | null => {
+    const t = useT(drivePreviewCatalog)
+    const shown = {rows: sheet.rows.length, columns: tableWidth(sheet.rows)}
+    const values = {rows: formatNumber(shown.rows), columns: formatNumber(shown.columns)}
+    const rowsCut = sheet.size.rows > shown.rows
+    const columnsCut = sheet.size.columns > shown.columns
+    if (rowsCut && columnsCut)
+        return t("entityUi.drivePreview.showingFirstRowsAndColumns", values)
+    if (rowsCut) return t("entityUi.drivePreview.showingFirstRows", values)
+    if (columnsCut) return t("entityUi.drivePreview.showingFirstColumns", values)
     return null
 }
 
-/** The bar under a sheet: its tabs, if any, and its size or what the caps cut. */
+/** The bar under a sheet: its tabs and what the caps cut, or its size. */
 export function SheetFooter({sheet, children}: {sheet: Sheet; children?: ReactNode}) {
     const t = useT(drivePreviewCatalog)
-    const columns = tableWidth(sheet.rows)
-    const note = truncationNote(t, sheet.truncated, sheet.rows.length, columns)
+    const cut = useCutText(sheet)
+    const {rows, columns} = sheet.size
+    const size = [
+        t("entityUi.drivePreview.rowCount", {count: rows, number: formatNumber(rows)}),
+        t("entityUi.drivePreview.columnCount", {count: columns, number: formatNumber(columns)}),
+    ]
     return (
-        <div className="flex shrink-0 items-center gap-3 border-0 border-t border-solid border-border-muted bg-secondary pr-3">
-            <div className="min-w-0 flex-1">{children}</div>
-            <span className="shrink-0 text-meta text-muted-foreground">
-                {note ?? t("entityUi.drivePreview.rowsColumns", {rows: sheet.rows.length, columns})}
+        <div
+            className={`box-border flex h-11 shrink-0 items-center gap-3 border-0 border-t border-solid border-border-muted text-meta font-normal text-muted-foreground ${
+                children ? "px-2" : "px-4"
+            }`}
+        >
+            {children ? <div className="min-w-0 flex-1">{children}</div> : null}
+            <span className={children ? "shrink-0" : "min-w-0 truncate"}>
+                {(children ? [cut] : [...size, cut]).filter(Boolean).join(" · ")}
             </span>
         </div>
     )

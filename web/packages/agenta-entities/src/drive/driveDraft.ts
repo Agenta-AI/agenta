@@ -42,6 +42,16 @@ export const applyDriveDraftChange = (draft: DriveDraft, text: string, edit = tr
 export const isDriveDraftDirty = (draft: DriveDraft | null | undefined): boolean =>
     draft != null && draft.baseline !== null && draft.value !== draft.baseline
 
+/** The file has new text: a draft with no edits takes it, edits stay. */
+export const receiveDriveText = (draft: DriveDraft | null, text: string): DriveDraft =>
+    draft === null || (draft.seed !== text && !isDriveDraftDirty(draft))
+        ? seedDriveDraft(text)
+        : draft
+
+/** Someone else changed the file under edits that are not saved yet. */
+export const isDriveDraftConflict = (draft: DriveDraft | null, text: string): boolean =>
+    draft !== null && isDriveDraftDirty(draft) && draft.seed !== text && draft.value !== text
+
 /** The value, with the saved file's trailing newline restored if the editor dropped it. */
 export const driveDraftTextToSave = (draft: DriveDraft): string =>
     draft.seed.endsWith("\n") && !draft.value.endsWith("\n") ? `${draft.value}\n` : draft.value

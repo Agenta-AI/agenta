@@ -1,4 +1,4 @@
-// Comment mode for the spreadsheet preview (design D7, D9): cell selection, the pick, and pins.
+// Comment mode for a table: cell selection, the pick, and pins.
 import {
     useCallback,
     useEffect,

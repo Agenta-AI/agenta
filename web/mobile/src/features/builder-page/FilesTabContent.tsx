@@ -1,12 +1,10 @@
 import {useEffect} from "react"
 
 import {builderAgentRevisionIdQueryAtom} from "@agenta/entities/workflow"
-import {
-    DriveSessionProvider,
-    SessionFilesPane,
-    sessionFilesPaneOpenAtomFamily,
-} from "@agenta/entity-ui/drive"
+import {DriveSessionProvider, sessionFilesPaneOpenAtomFamily} from "@agenta/entity-ui/drive"
 import {useAtomValue, useSetAtom} from "jotai"
+
+import {SessionFiles} from "../chat/SessionFiles"
 
 const SCOPE = "builder-page:files"
 
@@ -17,7 +15,7 @@ export const FilesTabContent = ({builderSessionId}: {builderSessionId: string}) 
     useEffect(() => setOpen(true), [setOpen])
     return (
         <DriveSessionProvider sessionId={builderSessionId} revisionId={revisionId}>
-            <SessionFilesPane scope={SCOPE} sessionId={builderSessionId} />
+            <SessionFiles scope={SCOPE} sessionId={builderSessionId} />
         </DriveSessionProvider>
     )
 }

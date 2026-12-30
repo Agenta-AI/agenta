@@ -1,57 +1,36 @@
-/** The Files pane's body for an editable markdown / text file: the shared {@link MarkdownEditor} over the draft. */
-import {useCallback, useEffect, useRef, useState} from "react"
+/** An editable markdown file: the Instructions editor, with its toolbar under the header. */
+import {useCallback, useRef, useState} from "react"
 
-import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
-import {type DriveEditorMode, useDriveFileDraft} from "@agenta/entities/drive"
-import {type Mount} from "@agenta/entities/session"
+import {useDriveFileDraft} from "@agenta/entities/drive"
 
 import {MarkdownEditor} from "../DrillInView/SchemaControls/MarkdownEditor"
 
-import {DriveEditorPlaceholder, DriveEditorSkeleton, useDriveSaveKey} from "./DriveEditorFrame"
-import {useDriveSessionId} from "./driveSessionContext"
+import {DriveQuoteLayer} from "./DriveQuoteLayer"
+import type {DriveOpenFile} from "./openFile"
+import {usePreviewCommentMode} from "./previewCommentMode"
+import {LinesSkeleton} from "./previews/PreviewSkeleton"
 import {useQuotableFile} from "./quotable"
 import {useDriveLinkClick} from "./useDriveLinkClick"
-
-interface DriveMarkdownEditorProps {
-    mount: Mount | null
-    path: string
-    mode: DriveEditorMode
-    /** Row 2's slot for the formatting bar. */
-    toolbarContainer: HTMLElement | null
-    loading: boolean
-    failed: boolean
-    onSave: () => void
-    /** The presented path (agent-files/ prefix) a link inside resolves against. Defaults to `path`. */
-    displayPath?: string
-    /** Open a drive file a link names; absent → every link is the browser's. */
-    onNavigate?: (path: string) => void
-    /** Is this presented path in the tree already loaded? Picks between a link's readings. */
-    linkExists?: (path: string) => boolean
-}
+import {useDriveSaveKey} from "./useDriveSaveKey"
 
 export function DriveMarkdownEditor({
-    mount,
-    path,
-    mode,
-    toolbarContainer,
-    loading,
-    failed,
+    file,
     onSave,
-    displayPath,
     onNavigate,
     linkExists,
-}: DriveMarkdownEditorProps) {
-    const {value, onChange: onDraftChange} = useDriveFileDraft(mount, path)
-    // The rich view re-serialises the file when it loads or switches view. Only text that follows
-    // the person's own input counts as an edit, so opening a file never saves it.
+}: {
+    file: DriveOpenFile
+    onSave: () => void
+    onNavigate: (path: string) => void
+    linkExists?: (path: string) => boolean
+}) {
+    const {value, onChange: onDraftChange} = useDriveFileDraft(file.mount, file.path)
+    // The rich view re-serialises the file when it loads. Only text that follows the person's own
+    // input counts as an edit, so opening a file never saves it.
     const userInput = useRef(false)
     const markInput = useCallback(() => {
         userInput.current = true
     }, [])
-    // A view switch re-serialises too: a click before it is not an edit.
-    useEffect(() => {
-        userInput.current = false
-    }, [mode])
     const onChange = useCallback(
         (text: string) => {
             onDraftChange(text, userInput.current)
@@ -61,45 +40,56 @@ export function DriveMarkdownEditor({
     )
     const onKeyDown = useDriveSaveKey(onSave)
     // A link to a neighbouring file opens it here; a web URL stays Lexical's (a new tab).
-    const onLinkClick = useDriveLinkClick(displayPath ?? path, onNavigate, linkExists)
-    // Lexical paints its default view before the requested one lands; keep the skeleton up until then.
+    const onLinkClick = useDriveLinkClick(file.displayPath, onNavigate, linkExists)
+    // Lexical paints its default view first; the skeleton stays until the rendered one.
     const [ready, setReady] = useState(false)
     const onViewApplied = useCallback(() => setReady(true), [])
-    // Quote-to-reply reads the draft, so a quote's line range matches what is on screen.
-    const quoteRootRef = useRef<HTMLDivElement>(null)
-    const quoteSessionId = useDriveSessionId()
-    const quotable = useQuotableFile(mount, path, displayPath, value ?? undefined)
-    if (failed || loading || value === null)
-        return <DriveEditorPlaceholder mount={mount} path={path} failed={failed} lines={7} />
+    const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
+    const {enabled: commenting} = usePreviewCommentMode()
+    // The quote reads the draft, so its line range matches what is on screen.
+    const rootRef = useRef<HTMLDivElement>(null)
+    const quotable = useQuotableFile(file.mount, file.path, file.displayPath, value ?? undefined)
+    if (value === null) return <LinesSkeleton toolbar />
     return (
         <>
-            {ready ? null : <DriveEditorSkeleton lines={7} />}
+            {ready ? null : <LinesSkeleton toolbar />}
             <div
-                ref={quoteRootRef}
-                className="relative flex min-h-0 flex-1 flex-col text-body"
-                hidden={!ready}
+                className={ready ? "flex min-h-0 flex-1 flex-col" : "hidden"}
                 onKeyDown={onKeyDown}
                 onBeforeInputCapture={markInput}
                 onKeyDownCapture={markInput}
                 onPasteCapture={markInput}
                 onCutCapture={markInput}
                 onDropCapture={markInput}
-                // The formatting bar is portalled into row 2 but still bubbles here.
+                // The toolbar is a portal of the editor, and still bubbles here.
                 onPointerDownCapture={markInput}
-                {...quotable}
             >
-                <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={quoteSessionId} />
-                <MarkdownEditor
-                    aria-label={displayPath ?? path}
-                    value={value}
-                    onChange={onChange}
-                    view={mode}
-                    onViewApplied={onViewApplied}
-                    toolbarContainer={toolbarContainer}
-                    toolbarAlign="end"
-                    grow
-                    onLinkClick={onLinkClick}
+                {/* It dims in comment mode and keeps its row, so the text does not move. */}
+                <div
+                    ref={setToolbar}
+                    inert={commenting}
+                    className={`box-border flex h-10 shrink-0 items-center border-0 border-b border-solid border-border-muted px-1.5 transition-opacity duration-fast ${
+                        commenting ? "opacity-50" : ""
+                    }`}
                 />
+                <div
+                    ref={rootRef}
+                    tabIndex={-1}
+                    className="md-prose-panel md-prose-field relative flex min-h-0 flex-1 flex-col outline-none [&_.editor-heading-h1]:!text-title"
+                    {...quotable}
+                >
+                    <DriveQuoteLayer rootRef={rootRef} />
+                    <MarkdownEditor
+                        aria-label={file.displayPath}
+                        value={value}
+                        onChange={onChange}
+                        view="rendered"
+                        onViewApplied={onViewApplied}
+                        toolbarContainer={toolbar}
+                        grow
+                        onLinkClick={onLinkClick}
+                    />
+                </div>
             </div>
         </>
     )

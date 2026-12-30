@@ -1,1028 +1,805 @@
 /**
- * The drive surfaces' browsing body: row 1, row 2, the tree rail and the kind-matched content
- * (folder grid / list, the editors, or a preview). Its own module so hosts `next/dynamic`-import
- * it. A composition root: every concern lives in a sibling hook.
+ * The drive explorer: one header over a list, a grid or the open file. Its own module, so hosts load
+ * it lazily. A composition root: each concern lives in a sibling hook or in `explorer/`.
  */
 import {
     type KeyboardEvent,
-    type ReactNode,
+    type MouseEvent,
     useCallback,
-    useContext,
     useEffect,
     useMemo,
     useRef,
     useState,
 } from "react"
 
-import {looksLikeFilePath} from "@agenta/entities/drive"
-import {type DriveId, type DriveScope} from "@agenta/entities/drive"
-import {type DroppedFile} from "@agenta/entities/drive"
 import {
-    type DriveFileKind,
+    ancestorPaths,
+    canWriteAt,
+    type DriveId,
+    type DriveScope,
+    type DriveTreeNode,
     driveNavAction,
-    filterDriveTree,
+    type DroppedFile,
     isEditableTarget,
     joinPath,
+    listDriveRows,
     nameOf,
-    newDriveName,
     parentOf,
-    resolveDriveFileKind,
-    validateDriveName,
+    searchDriveTree,
+    type SessionDriveData,
+    sortDriveEntries,
+    useDriveFilters,
+    useDriveLocation,
+    useDriveUploads,
 } from "@agenta/entities/drive"
-import {
-    DRIVE_CODE_EDIT_CAP,
-    DRIVE_MARKDOWN_EDIT_CAP,
-    useDriveFileEditor,
-} from "@agenta/entities/drive"
-import {useDriveFilters} from "@agenta/entities/drive"
-import {useDriveSelection} from "@agenta/entities/drive"
-import {useDriveTreeKeyboard} from "@agenta/entities/drive"
-import {useDriveTreePane} from "@agenta/entities/drive"
-import {useDriveTreeReveal} from "@agenta/entities/drive"
-import {useDriveTreeViewport} from "@agenta/entities/drive"
-import {canWriteAt, useDriveUploads} from "@agenta/entities/drive"
-import {type SessionDriveData} from "@agenta/entities/drive"
-import {useTreeGroupScroll} from "@agenta/entities/drive"
-import {TREE_WIDTH_COMPACT} from "@agenta/entities/drive"
-import {type MountFile} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
-import {projectIdAtom} from "@agenta/shared/state"
-import {InputAffix as Input} from "@agenta/ui/composed"
-import {MagnifyingGlass} from "@phosphor-icons/react"
-import {useAtomValue} from "jotai"
-import dynamic from "next/dynamic"
+import {LoadErrorBanner, RowMenuItems} from "@agenta/ui/composed"
+import {isNarrowPane, PaneConfirmDialog, usePaneLayout} from "@agenta/ui/pane"
+import {cn} from "@agenta/ui/ui"
 
-import {DriveBreadcrumb, type DriveCrumbs, driveRootLabel} from "./DriveBreadcrumb"
-import {DriveEditorSkeleton} from "./DriveEditorFrame"
-import {DriveExplorerSkeleton} from "./DriveExplorerSkeleton"
-import {DriveEmptyState, DriveErrorState} from "./DriveExplorerStates"
-import {DriveFilePreview} from "./DriveFilePreview"
-import {type DriveFolderMenuProps} from "./DriveFolderMenu"
+
+import {DriveFileView} from "./DriveFileView"
+import {useCopyDrivePath, useCopyText, useDriveItemDownload} from "./driveItemActions"
+import {DriveQuickLookColumn} from "./DriveQuickLookColumn"
+import {DriveBannerRow, DriveEmpty, type DriveEmptyReason} from "./explorer/DriveBodyStates"
+import {DropChip, DropFrame} from "./explorer/DriveDropOverlay"
+import {DriveExplorerHeader} from "./explorer/DriveExplorerHeader"
+import {DriveGrid} from "./explorer/DriveGrid"
+import {DriveList} from "./explorer/DriveList"
 import {
-    DriveHeader,
-    DriveHeaderMenuItems,
-    type DriveHeaderProps,
-    DrivePartialError,
-    DriveViewOptionItems,
-} from "./DriveHeader"
+    BlankSpaceRows,
+    DriveMenuAt,
+    type DriveNewActions,
+    type DriveViewOptions,
+} from "./explorer/DriveMenus"
+import {DriveSkeleton} from "./explorer/DriveSkeleton"
+import {type DriveMenuPoint, type DriveView, DriveViewProvider} from "./explorer/driveView"
+import {useDriveMenuRows} from "./explorer/useDriveMenuRows"
+import {useDriveNaming} from "./explorer/useDriveNaming"
+import {focusedEntry} from "./explorer/useEntryKeys"
+import {useFreshEntries} from "./explorer/useFreshEntries"
 import {
-    type DriveItemWriteActions,
-    useCopyDrivePath,
-    useCopyText,
-    useDriveItemDownload,
-} from "./DriveItemContextMenu"
-import {DriveLinkContext, type DriveLinkItem} from "./driveLink"
-import {type DriveNameEdit} from "./DriveNameField"
-import {type DriveFileActions, DriveToolbar} from "./DriveToolbar"
-import {DriveTreeList} from "./DriveTreeList"
-import {DriveTreePane} from "./DriveTreePane"
-import {TreeRow} from "./DriveTreeRow"
-import {FolderView} from "./FolderView"
-import {dirOf, HtmlAppEnvContext, useAppAccessMenu} from "./htmlApp"
-import {PreviewCommentModeProvider} from "./previewCommentMode"
-import {DriveHtmlApp} from "./renderers"
-import {useDriveDownloadAll} from "./useDriveDownloadAll"
+    type DriveBodyChrome,
+    DriveBodyChromeProvider,
+    type DriveOpenFile,
+    PLAIN_CHROME,
+} from "./openFile"
+import {PreviewCommentModeProvider, usePreviewCommentMode} from "./previewCommentMode"
+import {LinesSkeleton} from "./previews/PreviewSkeleton"
+import {useDriveListing} from "./useDriveListing"
 import {useDrivePasteUpload} from "./useDrivePasteUpload"
-import {useDriveTreeData} from "./useDriveTreeData"
 import {useDriveWrites} from "./useDriveWrites"
 import {useSelectionReveal} from "./useSelectionReveal"
 import {useUploadReveal} from "./useUploadReveal"
 
 export type {DriveId, DriveScope} from "@agenta/entities/drive"
 
-// The Lexical graph loads only when an editable file opens; the body is a skeleton meanwhile.
-const DriveMarkdownEditor = dynamic(
-    () => import("./DriveMarkdownEditor").then((m) => m.DriveMarkdownEditor),
-    {ssr: false, loading: () => <DriveEditorSkeleton lines={7} />},
-)
-const DriveCodeEditor = dynamic(() => import("./DriveCodeEditor").then((m) => m.DriveCodeEditor), {
-    ssr: false,
-    loading: () => <DriveEditorSkeleton lines={8} />,
-})
-/** The kinds the code editor takes; markdown and plain text share the prose editor. */
-const CODE_EDIT_KINDS = new Set<DriveFileKind>(["code", "json", "html"])
-const PROSE_KINDS = new Set<DriveFileKind>(["markdown", "text"])
+/** The open place, for a host that mirrors it in the URL. */
+export interface DriveLinkItem {
+    path: string
+    isFolder: boolean
+}
 
-const noop = () => undefined
-/** The rail's static root row; its name is translated where it renders. */
-const ROOT_NODE = {name: "", path: "", isFolder: true, children: []}
+export interface DriveExplorerProps {
+    drive: SessionDriveData
+    /** "session": a conversation's volume, which the agent fills. */
+    scope?: DriveScope
+    initialPath?: string | null
+    /** Bump to open the same `initialPath` again. */
+    initialPathSeq?: number
+    /** A path known to be a folder before its level loads (a folder deep link). */
+    folderHint?: string | null
+    onSelectionChange?: (item: DriveLinkItem) => void
+    /** The way out above the root: a phone's Back, or the page that lists the drives. */
+    parent?: {label: string; onOpen: () => void}
+    /** The root's name. Default: "All files". */
+    rootLabel?: string
+    /** Raw ids for the ··· menu, when the inspector is on. */
+    driveIds?: readonly DriveId[]
+    /** Files the composer holds, unwritten until the person picks a folder for them. */
+    stagedFiles?: DroppedFile[]
+    onStagedChange?: (files: DroppedFile[]) => void
+    /** Open and download only. A phone always is. */
+    readOnly?: boolean
+}
 
-/**
- * The browsing body — loading/empty/error states + the two-pane search/tree/preview. Owns its
- * selection state; initialize with `initialPath` (callers remount per open, so mount-time init
- * is the reset).
- */
-export function DriveExplorer({
+const NO_IDS: readonly DriveId[] = []
+
+type OpenMenu = {kind: "entry"; path: string; at: DriveMenuPoint} | {kind: "blank"; at: DriveMenuPoint}
+
+export function DriveExplorer(props: DriveExplorerProps) {
+    // Another open path, or another drive, leaves the comment mode.
+    const [commentKey, setCommentKey] = useState<string | null>(null)
+    return (
+        <PreviewCommentModeProvider fileKey={commentKey}>
+            <Explorer {...props} onFileKey={setCommentKey} />
+        </PreviewCommentModeProvider>
+    )
+}
+
+function Explorer({
     drive,
-    explicitFiles,
     scope = "session",
     initialPath,
     initialPathSeq,
     folderHint,
     onSelectionChange,
-    chrome: chromeProp,
-    onClose,
-    driveIds,
-    expanded: drawerExpanded = false,
-    onToggleExpand,
+    parent,
+    rootLabel,
+    driveIds = NO_IDS,
     stagedFiles,
     onStagedChange,
-    mirrored = false,
-    initialShowTree = true,
-    treePersistKey,
-    readOnly = false,
-    touch = false,
-    crumbs,
-    browseEmpty = false,
-}: {
-    drive: SessionDriveData
-    /** Render this flat list instead of the mount's lazy-loaded tree — the local-file mode used to
-     * preview composer attachments. When set, the mount tree and its loading states are bypassed;
-     * bytes come from a `DriveFileSourceContext` (see `driveFileSource`) rather than downloads. */
-    explicitFiles?: MountFile[]
-    scope?: DriveScope
-    initialPath?: string | null
-    /** Bump to re-open the same `initialPath`. */
-    initialPathSeq?: number
-    /** A path known to be a folder before its level loads (a folder deep link). */
-    folderHint?: string | null
-    /** Every selection, for a host that mirrors it in the URL. */
-    onSelectionChange?: (item: DriveLinkItem) => void
-    /** Render rows 1 + 2 and the rail search; defaults to "a close handler was given". */
-    chrome?: boolean
-    /** Row 1's ×, for a host with no close of its own. */
-    onClose?: () => void
-    /** Raw ids for the path menu (drive id + session/agent id) — the inspector affordance. */
-    driveIds?: DriveId[]
-    /** The host drawer is at expanded (near-full) width — reflected by row 1's expand toggle. */
-    expanded?: boolean
-    onToggleExpand?: () => void
-    /** Files dropped on a recents peek, staged (unwritten) until the user picks a destination folder
-     * and clicks "Upload here" — shown as ghost tiles in the grid. The host owns the list. */
-    stagedFiles?: DroppedFile[]
-    onStagedChange?: (files: DroppedFile[]) => void
-    /** Tree docked RIGHT, content LEFT (the in-chat Files pane). */
-    mirrored?: boolean
-    /** Open with the tree collapsed. */
-    initialShowTree?: boolean
-    /** Remember the tree's shown/hidden state and width across opens under this key. */
-    treePersistKey?: string
-    /** Open and download only: no upload, drop, paste, new item, rename, delete or edit (a phone). */
-    readOnly?: boolean
-    /** A touch screen (a phone): the header and the toolbar share one row. */
-    touch?: boolean
-    /** A drive page's own crumbs: its parent page, then the drive as the root. */
-    crumbs?: DriveCrumbs
-    /** An empty drive opens as an empty folder, so the first files can be added. */
-    browseEmpty?: boolean
-}) {
+    readOnly: hostReadOnly = false,
+    onFileKey,
+}: DriveExplorerProps & {onFileKey: (key: string | null) => void}) {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
-    const chrome = chromeProp ?? onClose != null
-    const rootLabel = driveRootLabel(drive.mount)
-    const {
-        search,
-        setSearch,
-        deferredSearch,
-        searchActive,
-        showTemporary,
-        setShowTemporary,
-        showHidden,
-        setShowHidden,
-        toggleShowHiddenPref,
-        showGitignored,
-        setShowGitignored,
-        toggleShowGitignoredPref,
-        view,
-        setView,
-        sort,
-        setSort,
-        editorMode,
-        setEditorMode,
-    } = useDriveFilters()
-    const {
-        persistedSelection,
-        selectedPath,
-        select,
-        replaceSelection,
-        expanded,
-        setExpanded,
-        goBack,
-        goForward,
-        canGoBack,
-        canGoForward,
-    } = useDriveSelection({mountId: drive.mount?.id ?? "", initialPath, initialPathSeq})
+    const layout = usePaneLayout()
+    const touch = layout.kind === "phone"
+    const page = layout.kind === "page"
+    const readOnly = hostReadOnly || touch
+    const root = useRef<HTMLDivElement>(null)
+    const searchField = useRef<HTMLInputElement>(null)
+    const filePicker = useRef<HTMLInputElement>(null)
 
-    const copyPath = useCopyDrivePath()
-    const download = useDriveItemDownload(drive)
-    const copyText = useCopyText()
-    const projectId = useAtomValue(projectIdAtom)
-    const pane = useDriveTreePane({
-        mirrored,
-        initialWidth: mirrored ? TREE_WIDTH_COMPACT : undefined,
-        initialShow: initialShowTree,
-        persistKey: treePersistKey,
+    const filters = useDriveFilters()
+    const {search, setSearch, deferredSearch, sort, view, setShowHidden, setShowGitignored} = filters
+    const {path, open, replace, step, goUp, selected, setSelected} = useDriveLocation({
+        mountId: drive.mount?.id ?? "",
+        initialPath,
+        initialPathSeq,
     })
-    const {treeVisible, treeShift} = pane
-    // The search box lives in the rail: hiding the rail also clears the search it holds.
-    const toggleTree = useCallback(() => {
-        if (treeVisible && searchActive) setSearch("")
-        pane.toggleTree()
-    }, [treeVisible, searchActive, setSearch, pane])
-    const {archiveMounts, downloadingAll, handleDownloadAll} = useDriveDownloadAll({
+    const [searchOpen, setSearchOpen] = useState(false)
+    const searching = deferredSearch !== ""
+    const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+    const [menu, setMenu] = useState<OpenMenu | null>(null)
+    const [deleting, setDeleting] = useState<DriveTreeNode | null>(null)
+    const [deleteOpen, setDeleteOpen] = useState(false)
+    const [chrome, setChrome] = useState<DriveBodyChrome>(PLAIN_CHROME)
+    const comments = usePreviewCommentMode()
+
+    const leaveSearch = useCallback(() => {
+        setSearch("")
+        setSearchOpen(false)
+    }, [setSearch])
+    const openPath = useCallback(
+        (next: string) => {
+            leaveSearch()
+            open(next)
+        },
+        [leaveSearch, open],
+    )
+
+    // --- What the drive holds ---------------------------------------------------------------
+    const writes = useDriveWrites(drive)
+    // A finished upload can only be told from a hidden one against the listing below.
+    const reveal = useRef<(path: string) => void>(() => undefined)
+    const {fresh, add: addFresh} = useFreshEntries(`${path}/${sort.key}/${sort.direction}`)
+    const onUploaded = useCallback(
+        (at: string) => {
+            reveal.current(at)
+            addFresh(at)
+            setSelected(at)
+        },
+        [addFresh, setSelected],
+    )
+    const uploads = useDriveUploads({
         drive,
-        projectId,
+        enabled: !readOnly,
+        openFolder: openPath,
+        stagedFiles,
+        onStagedChange,
+        onUploaded,
+        onRefused: writes.refuse,
     })
-
-    // Uploads sit ABOVE the tree, but a finished upload is only explainable AGAINST the tree (is the
-    // file in the listing, or did a filter swallow it?) — so the completion callback forwards through
-    // a ref that useUploadReveal fills in once both halves exist.
-    const revealUpload = useRef<(path: string) => void>(() => undefined)
-    const onUploaded = useCallback((path: string) => revealUpload.current(path), [])
-    const {
-        canUpload: uploadsAllowed,
-        uploadInputRef,
-        uploadFiles,
-        pendingUploadByPath,
-        uploadIntoFolder,
-        drop,
-        staged,
-        stagedItems,
-        removeStaged,
-        retryUpload,
-        dismissUpload,
-    } = useDriveUploads({drive, explicitFiles, select, stagedFiles, onStagedChange, onUploaded})
-    // Every write below (upload, drop, paste, new item, rename, delete, edit) shares this gate.
-    const canUpload = uploadsAllowed && !readOnly
-
-    const {
-        lazyTree,
-        showOrigin,
-        inGitScope,
-        tree,
-        shownTree,
-        shownExpanded,
-        isDirLoading,
-        flatRows,
-        indexByPath,
-        justLoadedDirs,
-        firstEverPaths,
-        nodeByPath,
-    } = useDriveTreeData({
+    const {uploadByPath, uploadInto, staged, drop} = uploads
+    const listing = useDriveListing({
         drive,
-        explicitFiles,
-        uploadFiles,
-        expanded,
-        selectedPath,
+        uploadFiles: uploads.uploadFiles,
+        path,
         folderHint,
-        searchActive,
-        deferredSearch,
-        showTemporary,
-        showHidden,
-        showGitignored,
+        expanded,
+        searching,
+        showTemporary: filters.showTemporary,
+        showHidden: filters.showHidden,
+        showGitignored: filters.showGitignored,
     })
-    // Closes the loop opened above: a completed upload toasts, and anything the filters would have
-    // hidden (a dotfile, a git-ignored `.env`) reveals itself instead of blinking out. The reveal
-    // writes the SESSION toggles only — never the persisted preference.
-    revealUpload.current = useUploadReveal({
-        files: lazyTree.files,
-        loadedDirs: lazyTree.loadedDirs,
-        fetchingDirs: lazyTree.fetchingDirs,
-        inGitScope,
-        showHidden,
+    const {lazy, tree, nodeByPath, isFolder, levelOf, isTemporary} = listing
+    const reveals = {
+        files: lazy.files,
+        loadedDirs: lazy.loadedDirs,
+        fetchingDirs: lazy.fetchingDirs,
+        inGitScope: listing.inGitScope,
+        showHidden: filters.showHidden,
         setShowHidden,
-        showGitignored,
+        showGitignored: filters.showGitignored,
         setShowGitignored,
+    }
+    reveal.current = useUploadReveal(reveals)
+    useSelectionReveal({selectedPath: path, ...reveals})
+
+    const onMoveRef = useRef(onSelectionChange)
+    onMoveRef.current = onSelectionChange
+    useEffect(() => onMoveRef.current?.({path, isFolder}), [path, isFolder])
+    const resolved = path ? drive.resolveMount(path) : null
+    useEffect(
+        () => onFileKey(isFolder ? null : `${resolved?.mount?.id ?? ""}:${path}`),
+        [onFileKey, isFolder, resolved?.mount?.id, path],
+    )
+
+    const folder = isFolder ? path : parentOf(path)
+    const folderNodes = useMemo(
+        () => (folder === "" ? tree : (nodeByPath.get(folder)?.children ?? [])),
+        [folder, tree, nodeByPath],
+    )
+    // What is being uploaded shows on top with what just landed.
+    const onTop = useMemo(
+        () => (uploadByPath.size ? new Set([...fresh, ...uploadByPath.keys()]) : fresh),
+        [fresh, uploadByPath],
+    )
+    const sortNodes = useCallback(
+        (nodes: readonly DriveTreeNode[]) => sortDriveEntries(nodes, sort, onTop),
+        [sort, onTop],
+    )
+    const nodes = useMemo(
+        () => (searching ? searchDriveTree(tree, deferredSearch, sortNodes) : sortNodes(folderNodes)),
+        [searching, tree, deferredSearch, sortNodes, folderNodes],
+    )
+    const rows = useMemo(
+        () =>
+            searching || !page
+                ? nodes.map((node) => ({kind: "entry" as const, node, depth: 0, open: false}))
+                : listDriveRows(folderNodes, {expanded, levelOf, sort: sortNodes}),
+        [searching, page, nodes, folderNodes, expanded, levelOf, sortNodes],
+    )
+
+    // --- Writes -----------------------------------------------------------------------------
+    const canAdd = uploads.canUpload && canWriteAt(drive, folder)
+    const canChange = useCallback(
+        (at: string) => !readOnly && writes.canChange(at),
+        [readOnly, writes],
+    )
+    const focusEntry = useCallback((at: string | null) => {
+        if (at === null) return
+        requestAnimationFrame(() =>
+            root.current
+                ?.querySelector<HTMLElement>(`[data-drive-entry="${CSS.escape(at)}"]`)
+                ?.focus({preventScroll: true}),
+        )
+    }, [])
+    const {draft} = chrome
+    // Folders made here and still empty can take another name.
+    const madeFolders = useRef(new Set<string>())
+    const {naming, startNew, startRename} = useDriveNaming({
+        writes,
+        enabled: !readOnly,
+        siblingsOf: useCallback(
+            (at: string) =>
+                (at === "" ? tree : (nodeByPath.get(at)?.children ?? [])).map((n) => n.name),
+            [tree, nodeByPath],
+        ),
+        beforeRename: useCallback(
+            async (at: string) => (at === path && draft ? draft.flush() : true),
+            [path, draft],
+        ),
+        onCreated: useCallback(
+            (at: string) => {
+                addFresh(at)
+                setSelected(at)
+                focusEntry(at)
+            },
+            [addFresh, setSelected, focusEntry],
+        ),
+        onRenamed: useCallback(
+            (from: string, to: string) => {
+                if (from === path) return replace(to)
+                if (madeFolders.current.delete(from)) madeFolders.current.add(to)
+                setSelected(to)
+                focusEntry(to)
+            },
+            [path, replace, setSelected, focusEntry],
+        ),
+        onCancelled: useCallback(() => focusEntry(selected), [focusEntry, selected]),
     })
-    // And a selection made outside the tree reveals its hidden or git-ignored home the same way.
-    useSelectionReveal({
-        selectedPath,
-        files: lazyTree.files,
-        loadedDirs: lazyTree.loadedDirs,
-        fetchingDirs: lazyTree.fetchingDirs,
-        inGitScope,
-        showHidden,
-        setShowHidden,
-        showGitignored,
-        setShowGitignored,
-    })
-    const selectedNode = selectedPath != null ? nodeByPath.get(selectedPath) : undefined
-    // A link inside a file picks its reading against the tree already in memory — never a fetch.
-    const linkExists = useCallback((path: string) => nodeByPath.has(path), [nodeByPath])
-    // The root and any node flagged a folder render the grid; everything else the preview. In lazy
-    // mode a not-yet-loaded selection is treated as a FILE (the preview reads by path), so an initial
-    // file target shows its preview immediately instead of a wrong "empty folder" flash.
-    const selectedIsFolder =
-        selectedPath === "" ||
-        (selectedNode
-            ? selectedNode.isFolder === true
-            : selectedPath != null && selectedPath === folderHint)
-    const onSelectionChangeRef = useRef(onSelectionChange)
-    onSelectionChangeRef.current = onSelectionChange
-    useEffect(() => {
-        if (selectedPath != null)
-            onSelectionChangeRef.current?.({path: selectedPath, isFolder: selectedIsFolder})
-    }, [selectedPath, selectedIsFolder])
-
-    // Where an upload lands: the selection when it's a folder, else the selected file's folder.
-    const currentFolder = selectedIsFolder ? (selectedPath ?? "") : parentOf(selectedPath ?? "")
-    const commitStaged = useCallback(() => {
-        if (!staged.length) return
-        uploadIntoFolder(staged, currentFolder)
-        onStagedChange?.([])
-    }, [staged, currentFolder, uploadIntoFolder, onStagedChange])
-    const openUploadPicker = useCallback(() => uploadInputRef.current?.click(), [uploadInputRef])
-
-    const selected = drive.recents.find((f) => f.path === selectedPath) ?? null
-    const selectedResolved = selectedPath ? drive.resolveMount(selectedPath) : null
-    const selectedMount = selectedResolved?.mount ?? drive.mount
-    const selectedMountPath = selectedResolved?.path ?? selectedPath ?? ""
-    const selectedFileSize = selected?.size ?? selectedNode?.size ?? undefined
-
-    // Writes share the upload gate, judged at the destination: a mount backs it, not a read drive.
-    const canWrite = canUpload && canWriteAt(drive, currentFolder)
-    // The pane's own box: confirms render inside it, not over the whole window.
-    const paneRef = useRef<HTMLDivElement>(null)
-    const getPane = useCallback(() => paneRef.current, [])
-    // ⌘V with the pane current: the clipboard's files land in the folder being viewed.
-    // A pasted bitmap's name is dated to the second, so the destination has to be asked whether a
-    // name is free: the folder's own listing, plus the names handed out since (an upload from a
-    // paste one second ago may not be in the tree yet).
-    const pastedNames = useRef(new Set<string>())
-    const isNameTaken = useCallback(
-        (name: string) => {
-            const full = currentFolder ? `${currentFolder}/${name}` : name
-            return pastedNames.current.has(full) || nodeByPath.has(full)
+    const startNewHere = useCallback(
+        (item: "folder" | "file") => {
+            leaveSearch()
+            startNew(item, folder)
         },
-        [currentFolder, nodeByPath],
+        [leaveSearch, startNew, folder],
     )
-    const onPasteFiles = useCallback(
-        (files: DroppedFile[]) => {
-            for (const f of files)
-                pastedNames.current.add(
-                    currentFolder ? `${currentFolder}/${f.relativePath}` : f.relativePath,
-                )
-            uploadIntoFolder(files, currentFolder)
+    const newActions: DriveNewActions = {
+        onNew: startNewHere,
+        onUpload: () => filePicker.current?.click(),
+        stagedCount: staged.length,
+        onUploadStaged: () => {
+            uploadInto(staged, folder)
+            onStagedChange?.([])
         },
-        [uploadIntoFolder, currentFolder],
-    )
-    useDrivePasteUpload({
-        paneRef,
-        enabled: chrome && canWrite,
-        onFiles: onPasteFiles,
-        isNameTaken,
-    })
-    const writes = useDriveWrites(drive, getPane)
-    const siblingsOf = useCallback(
-        (folder: string) =>
-            (folder === "" ? tree : (nodeByPath.get(folder)?.children ?? [])).map((n) => n.name),
-        [tree, nodeByPath],
-    )
-    // The entry being renamed in place. The folder view that shows it is selected first.
-    const [nameEdit, setNameEdit] = useState<{
-        path: string
-        kind: "folder" | "file"
-        /** A folder created a moment ago and still empty: renamed by create + delete. */
-        fresh?: boolean
-    } | null>(null)
-    // An open name editor closes when the explorer turns read only (the window became a phone).
-    if (readOnly && nameEdit) setNameEdit(null)
-    // New folder / New file: created at once under an untitled name, then named in place.
-    const startNew = useCallback(
-        async (kind: "folder" | "file", folder: string) => {
-            const name = newDriveName(kind, siblingsOf(folder))
-            const ok = await (kind === "folder"
-                ? writes.createFolder(folder, name)
-                : writes.createFile(folder, name))
-            if (!ok) return
-            if (selectedPath !== folder) select(folder)
-            setNameEdit({path: joinPath(folder, name), kind, fresh: kind === "folder"})
-        },
-        [siblingsOf, writes, selectedPath, select],
-    )
+    }
 
-    const editableFile = chrome && canWrite && !selectedIsFolder && !!selectedPath
-    const selectedKind = resolveDriveFileKind(selectedPath ?? "")
-    // Over the caps a file opens read-only.
-    const markdownKind = editableFile && PROSE_KINDS.has(selectedKind)
-    const codeKind = editableFile && CODE_EDIT_KINDS.has(selectedKind)
-    const editableMarkdown = markdownKind && (selectedFileSize ?? 0) <= DRIVE_MARKDOWN_EDIT_CAP
-    const editableCode = codeKind && (selectedFileSize ?? 0) <= DRIVE_CODE_EDIT_CAP
-    const tooLargeToEdit = (markdownKind || codeKind) && !editableMarkdown && !editableCode
-    // An HTML file on a mount opens as a running app; ⋯ shows its code.
-    const htmlApp = chrome && !selectedIsFolder && selectedKind === "html" && !!selectedMount
-    const htmlAppEnv = useContext(HtmlAppEnvContext)
-    // Row 2's slot for a running app's controls.
-    const [appControlsEl, setAppControlsEl] = useState<HTMLDivElement | null>(null)
-    // An app's access sheet stays inside this pane, so the chat beside it stays usable.
-    // Read only: a running app gets no write access, and its access menu offers none.
-    const sheetHtmlAppEnv = useMemo(
-        () => ({
-            ...htmlAppEnv,
-            sheetContainer: getPane,
-            ...(readOnly ? {canEditMounts: false} : {}),
-        }),
-        [htmlAppEnv, getPane, readOnly],
-    )
-    // The app whose code is on screen; every other app opens running.
-    const [htmlCodePath, setHtmlCodePath] = useState<string | null>(null)
-    if (htmlCodePath !== null && htmlCodePath !== selectedPath) setHtmlCodePath(null)
-    const htmlCode = htmlApp && htmlCodePath === selectedPath
-    const htmlRunning = htmlApp && !htmlCode
-    const appDir = dirOf(selectedMountPath)
-    const appAccess = useAppAccessMenu({
-        mountId: htmlApp ? (selectedMount?.id ?? null) : null,
-        dir: appDir,
-        displayDir: dirOf(selectedPath ?? ""),
-        appName: appDir.split("/").pop() || nameOf(selectedPath ?? ""),
-        env: sheetHtmlAppEnv,
-    })
-    const paneHtmlAppEnv = useMemo(
-        () => ({
-            ...sheetHtmlAppEnv,
-            toolbarSlot: appControlsEl,
-            openAccessSetting: appAccess.open,
-        }),
-        [sheetHtmlAppEnv, appControlsEl, appAccess.open],
-    )
-    const editing = editableMarkdown || editableCode
-    const editor = useDriveFileEditor(
-        editing ? selectedMount : null,
-        editing ? selectedMountPath : "",
-    )
-    // Row 2's slot for the editor's formatting bar.
-    const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null)
-    // Row 1's slot for row 2's controls: on a desktop the two rows are one bar.
-    const [headerToolsEl, setHeaderToolsEl] = useState<HTMLElement | null>(null)
-    const headerSlot = touch ? null : headerToolsEl
-    const {save: saveDraft, discard: discardDraft} = editor
-    const onSave = useCallback(() => void saveDraft(), [saveDraft])
-
-    // On the open file a rename flushes the draft first; a delete forgets it.
-    const commitName = useCallback(
-        async (name: string): Promise<boolean> => {
-            if (!nameEdit || readOnly) return false
-            const {path, fresh} = nameEdit
-            if (editing && path === selectedPath) await saveDraft()
-            const ok = await (fresh
-                ? writes.renameEmptyFolder(path, name)
-                : writes.rename(path, name))
-            if (!ok) return false
-            if (path === selectedPath) replaceSelection(joinPath(parentOf(path), name))
-            setNameEdit(null)
-            return true
-        },
-        [nameEdit, readOnly, writes, editing, selectedPath, saveDraft, replaceSelection],
-    )
-    const startRename = useCallback(
-        (path: string) => {
-            if (!writes.canChange(path)) return
-            const folder = parentOf(path)
-            if (selectedPath !== folder) select(folder)
-            setNameEdit({path, kind: nodeByPath.get(path)?.isFolder ? "folder" : "file"})
-        },
-        [writes, selectedPath, select, nodeByPath],
-    )
-    const nameEditView = useMemo<DriveNameEdit | null>(() => {
-        if (!nameEdit) return null
-        const siblings = siblingsOf(parentOf(nameEdit.path))
-        const current = nameOf(nameEdit.path)
-        return {
-            path: nameEdit.path,
-            kind: nameEdit.kind,
-            initial: current,
-            validate: (name) => validateDriveName(name, siblings, current),
-            onCommit: commitName,
-            onCancel: () => setNameEdit(null),
+    const askDelete = (at: string) => {
+        const node = nodeByPath.get(at)
+        if (!canChange(at)) return
+        setDeleting(node ?? {name: nameOf(at), path: at, isFolder: false, children: []})
+        setDeleteOpen(true)
+    }
+    const confirmDelete = async (): Promise<boolean> => {
+        if (!deleting) return true
+        const {path: gone} = deleting
+        const shown = nodes.map((node) => node.path)
+        const at = shown.indexOf(gone)
+        const next = shown[at + 1] ?? shown[at - 1] ?? null
+        const holdsOpen = path === gone || path.startsWith(`${gone}/`)
+        if (holdsOpen) draft?.discard()
+        const removed = await writes.remove(gone)
+        // The toast said why; the dialog has nothing to add.
+        if (!removed) return true
+        if (holdsOpen) replace(parentOf(gone))
+        else {
+            setSelected(next)
+            focusEntry(next)
         }
-    }, [nameEdit, siblingsOf, commitName])
-    const onDelete = useCallback(
-        async (path: string, isFolder: boolean) => {
-            if (!writes.canChange(path)) return
-            const node = nodeByPath.get(path)
-            const under =
-                selectedPath != null &&
-                (selectedPath === path || selectedPath.startsWith(`${path}/`))
-            if (under && editing) discardDraft()
-            const ok = await writes.remove(path, isFolder, node?.itemCount ?? node?.children.length)
-            if (!ok) return
-            // The selection is gone: land on the parent folder.
-            if (under) select(parentOf(path))
-        },
-        [writes, nodeByPath, selectedPath, editing, discardDraft, select],
+        return true
+    }
+
+    // Names given to pasted pictures a moment ago, before the listing has them.
+    const pasted = useRef(new Set<string>())
+    useDrivePasteUpload({
+        paneRef: root,
+        enabled: canAdd && isFolder,
+        isNameTaken: useCallback(
+            (name: string) => {
+                const at = joinPath(folder, name)
+                return pasted.current.has(at) || nodeByPath.has(at)
+            },
+            [folder, nodeByPath],
+        ),
+        onFiles: useCallback(
+            (files: DroppedFile[]) => {
+                for (const file of files) pasted.current.add(joinPath(folder, file.relativePath))
+                uploadInto(files, folder)
+            },
+            [folder, uploadInto],
+        ),
+    })
+
+    // --- Verbs ------------------------------------------------------------------------------
+    const download = useDriveItemDownload(drive)
+    const copyPath = useCopyDrivePath()
+    const copyText = useCopyText()
+    const {itemRows, entryRows} = useDriveMenuRows({
+        open: (node) => openPath(node.path),
+        download,
+        copyPath,
+        canChange,
+        canRenameFolder: (node) => madeFolders.current.has(node.path) && !node.children.length,
+        rename: startRename,
+        remove: askDelete,
+        retryUpload: uploads.retryUpload,
+        removeUpload: uploads.dismissUpload,
+    })
+    useEffect(() => {
+        for (const at of fresh) if (nodeByPath.get(at)?.isFolder) madeFolders.current.add(at)
+    }, [fresh, nodeByPath])
+
+    const toggle = useCallback(
+        (at: string) =>
+            setExpanded((prev) => {
+                const next = new Set(prev)
+                if (!next.delete(at)) next.add(at)
+                return next
+            }),
+        [],
     )
-    // Each item's menu asks for its own path: a read drive's items offer no write verb.
-    const itemWrites = useMemo<DriveItemWriteActions | undefined>(
-        () =>
-            canUpload
-                ? {
-                      canChange: writes.canChange,
-                      onRename: startRename,
-                      onDelete: (path, isFolder) => void onDelete(path, isFolder),
-                  }
-                : undefined,
-        [canUpload, writes.canChange, startRename, onDelete],
-    )
-    const fileActions = useMemo<DriveFileActions | undefined>(
-        () =>
-            canWrite && selectedPath && !selectedIsFolder
-                ? {
-                      onRename: () => startRename(selectedPath),
-                      renameTo: async (name) => {
-                          if (editing) await saveDraft()
-                          const ok = await writes.rename(selectedPath, name)
-                          if (ok) replaceSelection(joinPath(parentOf(selectedPath), name))
-                          return ok
-                      },
-                      validateName: (name) =>
-                          validateDriveName(
-                              name,
-                              siblingsOf(parentOf(selectedPath)),
-                              nameOf(selectedPath),
-                          ),
-                      onDelete: () => void onDelete(selectedPath, false),
-                  }
-                : undefined,
+    const goUpOrLeave = useCallback(() => {
+        if (searching || searchOpen) leaveSearch()
+        else goUp()
+    }, [searching, searchOpen, leaveSearch, goUp])
+    const driveView = useMemo<DriveView>(
+        () => ({
+            touch,
+            page,
+            searching,
+            sort,
+            selected,
+            naming,
+            drop,
+            uploadOf: (at) => uploadByPath.get(at),
+            retryUpload: uploads.retryUpload,
+            removeUpload: uploads.dismissUpload,
+            isTemporary,
+            select: setSelected,
+            open: (node) => {
+                // An upload has no bytes to show yet.
+                if (!uploadByPath.has(node.path)) openPath(node.path)
+            },
+            toggle,
+            goUp: goUpOrLeave,
+            openMenu: (at, point) => setMenu({kind: "entry", path: at, at: point}),
+        }),
         [
-            canWrite,
-            selectedPath,
-            selectedIsFolder,
-            startRename,
-            onDelete,
-            writes,
-            editing,
-            saveDraft,
-            replaceSelection,
-            siblingsOf,
+            touch,
+            page,
+            searching,
+            sort,
+            selected,
+            naming,
+            drop,
+            uploadByPath,
+            uploads.retryUpload,
+            uploads.dismissUpload,
+            isTemporary,
+            setSelected,
+            openPath,
+            toggle,
+            goUpOrLeave,
         ],
     )
 
-    const {onMeasureContent, scrollXFor, attachTreeWheel} = useTreeGroupScroll({
-        deferredSearch,
-        showGitignored,
-    })
-    const {treeVirtualizer, measureRow, treeScrollRef, focusTreeRow} = useDriveTreeViewport({
-        flatRows,
-        indexByPath,
-        selectedPath,
-        rootLoading: lazyTree.rootLoading,
-        attachTreeWheel,
-    })
-    useDriveTreeReveal({selectedPath, selectedIsFolder, setExpanded, indexByPath, treeVirtualizer})
-    const onTreeKeyDown = useDriveTreeKeyboard({
-        flatRows,
-        indexByPath,
-        nodeByPath,
-        expanded,
-        setExpanded,
-        focusTreeRow,
-    })
+    // The list gives the keyboard its place again after a move.
+    const moved = useRef(false)
+    useEffect(() => {
+        if (!moved.current) {
+            moved.current = true
+            return
+        }
+        const active = document.activeElement
+        const lost = active === document.body || active === null
+        if (isFolder && (lost || root.current?.contains(active))) focusEntry(selected)
+        // Only a move: a click that selects must not pull the focus.
+    }, [path, isFolder])
 
-    // The pane-wide chords: history, up a level, and Esc off an open file (see driveNavKeys).
-    const onNavKeyDown = useCallback(
-        (e: KeyboardEvent<HTMLDivElement>) => {
-            if (e.defaultPrevented) return
-            const action = driveNavAction({...e, editable: isEditableTarget(e.target)})
-            if (!action) return
-            if (action === "back" && !canGoBack) return
-            if (action === "forward" && !canGoForward) return
-            if ((action === "up" || action === "close") && !selectedPath) return
-            if (action === "close" && selectedIsFolder) return
-            e.preventDefault()
-            if (action === "back") goBack()
-            else if (action === "forward") goForward()
-            else select(parentOf(selectedPath ?? ""))
-        },
-        [canGoBack, canGoForward, selectedPath, selectedIsFolder, goBack, goForward, select],
-    )
-
-    // Row 2's read-side actions: copy path (none at the root), download (file, folder zip, or all).
-    const onCopyCurrentPath = selectedPath
-        ? () => copyText(selectedPath, t("entityUi.driveExplorer.pathCopied"))
-        : undefined
-    const links = useContext(DriveLinkContext)
-    const onCopyCurrentLink =
-        links && selectedPath != null
-            ? () => links.copyLink({path: selectedPath, isFolder: selectedIsFolder})
-            : undefined
-    const openInNewTab = links?.openInNewTab
-    const currentResolved =
-        openInNewTab && selectedPath != null ? drive.resolveMount(selectedPath) : null
-    const onOpenCurrentInNewTab =
-        openInNewTab && currentResolved && selectedPath != null
-            ? () =>
-                  openInNewTab({
-                      path: selectedPath,
-                      isFolder: selectedIsFolder,
-                      mount: currentResolved.mount,
-                      mountPath: currentResolved.path,
-                  })
-            : undefined
-    const onDownloadCurrent =
-        selectedPath === "" || selectedPath == null
-            ? archiveMounts.length
-                ? handleDownloadAll
-                : undefined
-            : () => download(selectedPath, selectedIsFolder)
-
-    // Only a TOTAL failure blanks the drawer. A partial failure — the artifact-scoped agent mount
-    // erroring while the session's own files loaded (or vice-versa) — still has a tree to browse, so
-    // it falls through and renders the tree; its retry rides row 1 (see DriveHeader's
-    // `partialErrored` slot), NOT a new banner row that would shove the content down.
-    // Row 1 of the pane. On a phone, a folder or a file draws it inside its toolbar row (one row).
-    const headerProps: DriveHeaderProps = {
-        selectedPath,
-        isFolder: selectedIsFolder,
-        rootLabel,
-        crumbs,
-        onNavigate: select,
-        canGoBack,
-        canGoForward,
-        onBack: goBack,
-        onForward: goForward,
-        copyText,
-        ids: driveIds ?? [],
-        showOrigin,
-        showTemporary,
-        onToggleTemporary: () => setShowTemporary((v) => !v),
-        showHidden,
-        onToggleHidden: toggleShowHiddenPref,
-        inGitScope,
-        showGitignored,
-        onToggleGitignored: toggleShowGitignoredPref,
-        treeVisible,
-        onToggleTree: toggleTree,
-        onClose,
-        expanded: drawerExpanded,
-        onToggleExpand,
-        partialErrored: drive.partialErrored,
-        onRetry: drive.retry,
-        retrying: drive.isFetching,
+    const canComment = chrome.comment === "on"
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        // A menu or a dialog of the explorer is outside it in the page.
+        if (event.defaultPrevented || !(event.target instanceof Node)) return
+        if (!event.currentTarget.contains(event.target)) return
+        const action = driveNavAction({
+            key: event.key,
+            code: event.code,
+            metaKey: event.metaKey,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            shiftKey: event.shiftKey,
+            editable: isEditableTarget(event.target),
+        })
+        if (!action) return
+        const target = isFolder
+            ? (focusedEntry(root.current)?.dataset.driveEntry ?? selected)
+            : path
+        const handled = ((): boolean => {
+            switch (action) {
+                case "back":
+                    return step(-1)
+                case "forward":
+                    return step(1)
+                case "up":
+                    if (!searching && !path) return false
+                    goUpOrLeave()
+                    return true
+                case "close":
+                    if (comments.enabled) comments.setEnabled(false)
+                    else if (searching || searchOpen) leaveSearch()
+                    else if (!isFolder) goUp()
+                    else if (page && selected) setSelected(null)
+                    else return false
+                    return true
+                case "search":
+                    if (!isFolder) return false
+                    if (page) searchField.current?.focus()
+                    else setSearchOpen(true)
+                    return true
+                case "rename":
+                    if (!target || !canChange(target)) return false
+                    if (nodeByPath.get(target)?.isFolder && !madeFolders.current.has(target))
+                        return false
+                    startRename(target, nodeByPath.get(target)?.isFolder ?? false)
+                    return true
+                case "delete":
+                    if (!target || !canChange(target)) return false
+                    askDelete(target)
+                    return true
+                case "comment":
+                    if (!canComment) return false
+                    comments.setEnabled(!comments.enabled)
+                    return true
+            }
+        })()
+        if (!handled) return
+        event.preventDefault()
+        event.stopPropagation()
     }
-    // The preview's comment mode, keyed by the open file; the toolbar's Comment toggle shares it.
-    const commentKey = selectedPath == null ? null : `${selectedMount?.id ?? ""}:${selectedPath}`
-    let headerInToolbar = false
-    let filtersInToolbar = false
-    // On a phone the one row spans the tree and the content, as row 1 does elsewhere.
-    let phoneRow: ReactNode = null
-    let body: ReactNode
-    // A loaded root listing outranks the drive's count: the count can be slow, capped or failed.
-    const rootLoaded = Boolean(drive.mount) && !lazyTree.rootLoading
-    const rootHasEntries = rootLoaded && tree.length > 0
-    if (drive.errored && drive.fileCount === 0 && !rootHasEntries) {
-        body = <DriveErrorState drive={drive} />
-    } else if ((drive.isLoading && !rootLoaded) || (drive.mount && lazyTree.rootLoading)) {
-        // The right pane will be a FILE preview if we're opening onto a file, else the browse GRID.
-        // Nothing is loaded yet, so the name is all we have to go on.
-        const target = initialPath ?? persistedSelection
-        const isFilePreview = target ? looksLikeFilePath(target) : false
-        // A phone's loaded view draws one row for rows 1 and 2; its skeleton draws that row too.
-        headerInToolbar = Boolean(touch && chrome && !onClose)
-        body = (
-            <DriveExplorerSkeleton
-                mode={isFilePreview ? "preview" : view}
-                showTree={treeVisible}
-                mirrored={mirrored}
-                withChrome={headerInToolbar}
-                phone={headerInToolbar}
-            />
-        )
-    } else if (
-        !drive.isLoading &&
-        drive.fileCount === 0 &&
-        !rootHasEntries &&
-        !drive.otherDrives?.length &&
-        !browseEmpty
-    ) {
-        // A failed lookup says nothing about the files, so it must not read as an empty drive.
-        body = drive.partialErrored ? (
-            <DriveErrorState drive={drive} />
-        ) : (
-            <DriveEmptyState scope={scope} />
-        )
-    } else {
-        // The folder's verbs — row 2's ⋯ and the blank-space right-click menu share them.
-        const folderMenu: DriveFolderMenuProps | undefined =
-            chrome && selectedIsFolder
-                ? {
-                      actions: canWrite
-                          ? {
-                                onNewFolder: () => void startNew("folder", selectedPath ?? ""),
-                                onNewFile: () => void startNew("file", selectedPath ?? ""),
-                                onUpload: staged.length ? commitStaged : openUploadPicker,
-                                stagedCount: staged.length,
-                            }
-                          : undefined,
-                      onCopyPath: onCopyCurrentPath,
-                      onCopyLink: onCopyCurrentLink,
-                      onOpenInNewTab: onOpenCurrentInNewTab,
-                      onDownloadAll: onDownloadCurrent,
-                      downloadingAll,
-                      readOnly,
-                  }
-                : undefined
 
-        // A host whose close lives in row 1 keeps row 1: the one row has no close. A file open
-        // in an editor keeps its two rows: row 2 carries its formatting bar, save status and Retry.
-        headerInToolbar = Boolean(
-            touch && chrome && !onClose && !editableMarkdown && !editableCode && !tooLargeToEdit,
-        )
-        const phoneRowParts = headerInToolbar
-            ? {
-                  crumb: (
-                      <>
-                          <DriveBreadcrumb
-                              variant="icons"
-                              shown={selectedPath ?? ""}
-                              rootLabel={rootLabel}
-                              isFile={!selectedIsFolder}
-                              onNavigate={select}
-                              crumbs={crumbs}
-                              showParent={false}
-                          />
-                          <DrivePartialError {...headerProps} />
-                      </>
-                  ),
-                  menu: <DriveHeaderMenuItems {...headerProps} />,
-              }
-            : undefined
-        filtersInToolbar = Boolean(chrome && selectedIsFolder && !phoneRowParts)
-        // Row 2 follows the selection.
-        const contentHeader = !chrome ? null : selectedIsFolder ? (
-            <DriveToolbar
-                variant="folder"
-                view={view}
-                setView={setView}
-                sort={sort}
-                setSort={setSort}
-                {...folderMenu}
-                phone={phoneRowParts}
-                headerSlot={headerSlot}
-                // A phone's ⋯ menu already lists the filters with row 1's controls.
-                filters={filtersInToolbar ? <DriveViewOptionItems {...headerProps} /> : undefined}
-            />
-        ) : editableMarkdown ? (
-            <DriveToolbar
-                variant="markdown"
-                path={selectedPath ?? ""}
-                toolbarRef={setToolbarEl}
-                headerSlot={headerSlot}
-                mode={editorMode}
-                setMode={setEditorMode}
-                status={editor.status}
-                onRetry={onSave}
-                actions={fileActions}
-                onCopyPath={onCopyCurrentPath}
-                onCopyLink={onCopyCurrentLink}
-                onOpenInNewTab={onOpenCurrentInNewTab}
-                onDownload={onDownloadCurrent}
-            />
-        ) : (
-            <DriveToolbar
-                variant="other"
-                path={selectedPath ?? ""}
-                actions={fileActions}
-                draft={editableCode ? {status: editor.status, onRetry: onSave} : undefined}
-                note={tooLargeToEdit ? t("entityUi.driveBrowser.readOnlyTooLarge") : undefined}
-                appView={
-                    htmlApp
-                        ? {
-                              code: htmlCode,
-                              onToggle: () => setHtmlCodePath(htmlCode ? null : selectedPath),
-                              access: {label: appAccess.label, onOpen: appAccess.open},
-                          }
-                        : undefined
-                }
-                controlsRef={htmlRunning ? setAppControlsEl : undefined}
-                previewKind={selectedKind === "html" && !htmlRunning ? undefined : selectedKind}
-                onCopyPath={onCopyCurrentPath}
-                onCopyLink={onCopyCurrentLink}
-                onOpenInNewTab={onOpenCurrentInNewTab}
-                onDownload={onDownloadCurrent}
-                readOnly={readOnly}
-                phone={phoneRowParts}
-                headerSlot={headerSlot}
-            />
-        )
+    // --- What shows -------------------------------------------------------------------------
+    const rootLoaded = lazy.loadedDirs.has("")
+    const hasEntries = tree.length > 0
+    const driveFailed =
+        !hasEntries &&
+        ((drive.errored && drive.fileCount === 0) ||
+            Boolean(drive.partialErrored) ||
+            lazy.failedDirs.has(""))
+    const driveLoading =
+        !driveFailed && (drive.mount ? !rootLoaded : drive.isLoading) && !hasEntries
+    const level = folder === "" ? "loaded" : folderNodes.length ? "loaded" : levelOf(folder)
+    const retry = () => drive.retry?.()
+    const retrying = Boolean(drive.isFetching)
 
-        if (headerInToolbar) phoneRow = contentHeader
-        const shownContentHeader = headerInToolbar ? null : contentHeader
+    const emptyReason: DriveEmptyReason = searching
+        ? {kind: "search", query: deferredSearch}
+        : folder === ""
+          ? {kind: "volume", ofChat: scope === "session"}
+          : {kind: "folder"}
+    const failedLevels = [...lazy.failedDirs].filter((at) => at !== "" && at !== folder)
+    const partial =
+        !driveFailed && (failedLevels.length > 0 || drive.partialErrored)
+            ? failedLevels.length === 1
+                ? t("entityUi.driveBrowser.nameCouldNotLoad", {name: nameOf(failedLevels[0])})
+                : t("entityUi.driveBrowser.someFilesCouldNotLoad")
+            : null
 
-        // The content column: the folder's children, an editor, or a preview.
-        const contentPane =
-            selectedPath == null ? (
-                <div className="flex h-full flex-1 items-center justify-center text-body text-muted-foreground">
-                    {t("entityUi.driveBrowser.selectFileToPreview")}
-                </div>
-            ) : selectedIsFolder ? (
-                <FolderView
-                    folderPath={selectedPath}
-                    // A search narrows the content too.
-                    nodes={
-                        selectedPath === ""
-                            ? searchActive
-                                ? shownTree
-                                : tree
-                            : searchActive
-                              ? filterDriveTree(selectedNode?.children ?? [], deferredSearch)
-                              : (selectedNode?.children ?? [])
-                    }
-                    rootLabel={rootLabel}
-                    drive={drive}
-                    view={view}
-                    sort={sort}
-                    selectedPath={selectedPath}
-                    writes={itemWrites}
-                    folderMenu={folderMenu}
-                    editing={nameEditView}
-                    loading={
-                        selectedPath !== "" &&
-                        !searchActive &&
-                        !lazyTree.loadedDirs.has(selectedPath)
-                    }
-                    // In chrome mode rows 1 + 2 own the breadcrumb and actions.
-                    hideHeader={chrome}
-                    // With the tree hidden, the folder grid is the only nav surface → focus its first
-                    // tile on open. With the tree shown, the tree owns focus, so don't.
-                    autoFocus={!treeVisible}
-                    anticipateShift={treeShift}
-                    onSelect={select}
-                    drop={canUpload ? drop : undefined}
-                    // Uploads are injected into the tree under their folder; decorate the matching node.
-                    pendingUploadByPath={pendingUploadByPath}
-                    onRetryUpload={retryUpload}
-                    onDismissUpload={dismissUpload}
-                    stagedItems={stagedItems}
-                    onRemoveStaged={removeStaged}
-                />
-            ) : editableMarkdown ? (
-                <DriveMarkdownEditor
-                    key={`${selectedMount?.id ?? ""}/${selectedMountPath}`}
-                    mount={selectedMount}
-                    path={selectedMountPath}
-                    mode={editorMode}
-                    toolbarContainer={toolbarEl}
-                    loading={editor.loading}
-                    failed={editor.failed}
-                    onSave={onSave}
-                    displayPath={selectedPath}
-                    onNavigate={select}
-                    linkExists={linkExists}
-                />
-            ) : htmlRunning ? (
-                <HtmlAppEnvContext.Provider value={paneHtmlAppEnv}>
-                    <DriveHtmlApp
-                        mount={selectedMount}
-                        path={selectedMountPath}
-                        displayPath={selectedPath}
-                        onNavigate={select}
+    const entries = (() => {
+        if (driveFailed)
+            return (
+                <DriveBannerRow>
+                    <LoadErrorBanner
+                        text={t("entityUi.driveBrowser.couldNotLoadFiles")}
+                        onRetry={retry}
+                        retrying={retrying}
                     />
-                </HtmlAppEnvContext.Provider>
-            ) : editableCode ? (
-                <DriveCodeEditor
-                    mount={selectedMount}
-                    path={selectedMountPath}
-                    displayPath={selectedPath}
-                    loading={editor.loading}
-                    failed={editor.failed}
-                    onSave={onSave}
-                />
-            ) : (
-                <DriveFilePreview
-                    // Preview reads from the file's own mount (cwd or the nested agent-files mount),
-                    // but the breadcrumb/name show the presented path (agent-files/ prefix).
-                    mount={selectedMount}
-                    path={selectedMountPath}
-                    displayPath={selectedPath}
-                    showOrigin={showOrigin}
-                    otherDrives={drive.otherDrives}
-                    rootLabel={rootLabel}
-                    touchedAt={selected?.touchedAt}
-                    size={selectedFileSize}
-                    hideHeader={chrome}
-                    onSelect={select}
-                    linkExists={linkExists}
-                />
+                </DriveBannerRow>
             )
-        body = (
-            <DriveTreePane
-                pane={pane}
-                mirrored={mirrored}
-                treeScrollRef={treeScrollRef}
-                onTreeKeyDown={onTreeKeyDown}
-                treeDropProps={canUpload ? drop.containerDropProps(currentFolder) : undefined}
-                contentHeader={shownContentHeader}
-                railHeader={
-                    chrome ? (
-                        <Input
-                            allowClear
-                            size="sm"
-                            value={search}
-                            onValueChange={setSearch}
-                            placeholder={t("entityUi.driveBrowser.searchFiles")}
-                            className="w-full"
-                            prefix={<MagnifyingGlass size={12} className="text-muted-foreground" />}
-                        />
-                    ) : null
-                }
-                rows={
-                    <DriveTreeList
-                        flatRows={flatRows}
-                        searchLoading={lazyTree.searchLoading}
-                        treeVirtualizer={treeVirtualizer}
-                        measureRow={measureRow}
-                        justLoadedDirs={justLoadedDirs}
-                        firstEverPaths={firstEverPaths}
-                        shownExpanded={shownExpanded}
-                        selectedPath={selectedPath}
-                        showOrigin={showOrigin}
-                        otherDrives={drive.otherDrives}
-                        isDirLoading={isDirLoading}
-                        scrollXFor={scrollXFor}
-                        onMeasureContent={onMeasureContent}
-                        canUpload={canUpload}
-                        drop={drop}
-                        pendingUploadByPath={pendingUploadByPath}
-                        onRetryUpload={retryUpload}
-                        onDismissUpload={dismissUpload}
-                        setExpanded={setExpanded}
-                        select={select}
-                        copyPath={copyPath}
-                        download={download}
-                        writes={itemWrites}
-                        depthOffset={chrome && !searchActive ? 1 : 0}
-                        rootRow={
-                            chrome && !searchActive ? (
-                                <TreeRow
-                                    node={{
-                                        ...ROOT_NODE,
-                                        name: t("entityUi.driveExplorer.allFiles"),
-                                    }}
-                                    depth={0}
-                                    isOpen
-                                    selected={selectedPath === ""}
-                                    parent=""
-                                    scrollX={0}
-                                    onMeasureContent={noop}
-                                    onToggle={noop}
-                                    onSelect={select}
-                                />
-                            ) : null
-                        }
+        if (driveLoading) return <DriveSkeleton view={view} page={page} touch={touch} />
+        if (searching && lazy.search.kind === "failed")
+            return (
+                <DriveBannerRow>
+                    <LoadErrorBanner
+                        text={t("entityUi.driveBrowser.couldNotSearch")}
+                        onRetry={lazy.retrySearch}
+                        retrying={lazy.search.retrying}
                     />
-                }
-            >
-                {contentPane}
-            </DriveTreePane>
+                </DriveBannerRow>
+            )
+        if (searching && lazy.search.kind === "searching" && !nodes.length)
+            return <DriveSkeleton view={view} page={page} touch={touch} rows={4} />
+        if (!searching && level === "loading")
+            return <DriveSkeleton view={view} page={page} touch={touch} />
+        if (!searching && level === "failed")
+            return (
+                <DriveBannerRow>
+                    <LoadErrorBanner
+                        text={t("entityUi.driveBrowser.nameCouldNotLoad", {name: nameOf(folder)})}
+                        onRetry={retry}
+                        retrying={retrying || lazy.fetchingDirs.has(folder)}
+                    />
+                </DriveBannerRow>
+            )
+        if (!nodes.length && naming?.kind !== "new")
+            return <DriveEmpty reason={emptyReason} canAdd={canAdd} />
+        const label = searching
+            ? t("entityUi.driveBrowser.searchResults")
+            : nameOf(folder) || t("entityUi.driveExplorer.allFiles")
+        return view === "grid" ? (
+            <DriveGrid label={label} nodes={nodes} drive={drive} />
+        ) : (
+            <DriveList label={label} rows={rows} />
         )
+    })()
+
+    const fileAt = (at: string): DriveOpenFile => {
+        const target = drive.resolveMount(at)
+        const node = nodeByPath.get(at)
+        const recent = drive.recents.find((file) => file.path === at)
+        return {
+            mount: target?.mount ?? null,
+            path: target?.path ?? at,
+            displayPath: at,
+            size: node?.size ?? recent?.size,
+            modifiedAt: node?.modifiedAt ?? recent?.touchedAt,
+        }
     }
-    // The lazy per-directory subscribers render alongside EVERY branch (skeleton/empty/tree) so the
-    // root query fires even while the skeleton shows — otherwise the drawer would never leave loading.
+    const looked = page && isFolder && selected ? nodeByPath.get(selected) : undefined
+    const quickLook = looked && !looked.isFolder && !uploadByPath.has(looked.path) ? looked : null
+
+    const deletedCount = deleting?.isFolder ? (deleting.itemCount ?? deleting.children.length) : 0
+    const options: DriveViewOptions = filters
+    const depth = path ? ancestorPaths(path).length + 1 : 0
+    const push = usePush(depth, path)
+    const menuNode = menu?.kind === "entry" ? nodeByPath.get(menu.path) : undefined
+    const onBlankMenu = (event: MouseEvent) => {
+        if (touch || !isFolder || driveLoading || driveFailed || isEditableTarget(event.target))
+            return
+        event.preventDefault()
+        if (canAdd || folder)
+            setMenu({kind: "blank", at: {x: event.clientX, y: event.clientY, align: "start"}})
+    }
+
     return (
-        <>
-            {lazyTree.subscribers}
-            {chrome ? (
-                <div ref={paneRef} className="relative flex h-full min-h-0 w-full flex-col">
-                    {headerInToolbar ? null : (
-                        <DriveHeader
-                            {...headerProps}
-                            toolsRef={touch ? undefined : setHeaderToolsEl}
-                            filtersInToolbar={filtersInToolbar}
-                        />
-                    )}
-                    <input
-                        ref={uploadInputRef}
-                        type="file"
-                        multiple
-                        className="hidden"
-                        onChange={(e) => {
-                            const picked = e.target.files
-                            if (picked?.length)
-                                uploadIntoFolder(
-                                    Array.from(picked).map((file) => ({
-                                        file,
-                                        relativePath: file.name,
-                                    })),
-                                    currentFolder,
-                                )
-                            e.target.value = ""
-                        }}
-                    />
-                    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onNavKeyDown}>
-                        {/* Inside the key handler: Back and history keys work from the row too.
-                            The phone row holds the Comment toggle, so it shares the preview's
-                            comment mode. */}
-                        <PreviewCommentModeProvider fileKey={commentKey}>
-                            {phoneRow}
-                            {body}
-                        </PreviewCommentModeProvider>
+        <div
+            ref={root}
+            data-pane-view={path ? "" : undefined}
+            className="relative flex h-full min-h-0 w-full min-w-0 flex-col"
+            onKeyDown={onKeyDown}
+        >
+            {/* They run in every state, so the root loads while the skeleton shows. */}
+            {lazy.subscribers}
+            <DriveExplorerHeader
+                path={path}
+                isFolder={isFolder}
+                rootLabel={rootLabel ?? t("entityUi.driveExplorer.allFiles")}
+                parent={parent}
+                narrow={isNarrowPane(layout)}
+                onOpen={openPath}
+                onBack={chrome.onBack ?? (path ? goUp : parent?.onOpen)}
+                search={{
+                    value: search,
+                    open: searchOpen || (page && search !== ""),
+                    fieldRef: searchField,
+                    onChange: setSearch,
+                    onOpen: () => setSearchOpen(true),
+                    onLeave: () => {
+                        leaveSearch()
+                        focusEntry(selected ?? nodes[0]?.path ?? null)
+                    },
+                    onEnterResults: () => focusEntry(nodes[0]?.path ?? null),
+                }}
+                loading={driveLoading}
+                failed={driveFailed}
+                newMenu={
+                    readOnly
+                        ? null
+                        : {
+                              actions: newActions,
+                              disabledReason:
+                                  canAdd || driveLoading
+                                      ? undefined
+                                      : t("entityUi.driveBrowser.cannotAddHere"),
+                          }
+                }
+                options={options}
+                ids={driveIds}
+                onCopyId={(id) =>
+                    copyText(
+                        id.value,
+                        t("entityUi.driveExplorer.labelCopied", {label: id.label}),
+                    )
+                }
+                chrome={chrome}
+                fileMenu={isFolder ? [] : itemRows(path, null)}
+                titleField={
+                    naming?.kind === "rename" && naming.path === path ? naming.field : null
+                }
+                onRenameTitle={canChange(path) ? () => startRename(path, false) : undefined}
+            />
+            <input
+                ref={filePicker}
+                type="file"
+                multiple
+                hidden
+                onChange={(event) => {
+                    const picked = [...(event.target.files ?? [])]
+                    if (picked.length)
+                        uploadInto(
+                            picked.map((file) => ({file, relativePath: file.name})),
+                            folder,
+                        )
+                    event.target.value = ""
+                }}
+            />
+            {isFolder ? (
+                <DriveViewProvider value={driveView}>
+                    {/* The Quick Look column slides in from its right edge. */}
+                    <div className="flex min-h-0 flex-1 overflow-hidden">
+                        <div
+                            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+                            onContextMenu={onBlankMenu}
+                            onClick={(event) => {
+                                // A click beside the entries lets go of the selection.
+                                const entry =
+                                    event.target instanceof Element &&
+                                    event.target.closest("[data-drive-entry], button, input")
+                                if (!entry) setSelected(null)
+                            }}
+                            {...(driveLoading || driveFailed ? {} : drop.containerDropProps(folder))}
+                        >
+                            {partial ? (
+                                <DriveBannerRow>
+                                    <LoadErrorBanner
+                                        tone="warning"
+                                        text={partial}
+                                        onRetry={retry}
+                                        retrying={retrying}
+                                    />
+                                </DriveBannerRow>
+                            ) : null}
+                            <div
+                                key={searching ? "search" : path}
+                                className={cn(
+                                    "flex min-h-0 flex-1 flex-col",
+                                    !searching && push,
+                                )}
+                            >
+                                {entries}
+                            </div>
+                            {drop.target === folder && drop.target !== null ? <DropFrame /> : null}
+                            <span role="status" className="sr-only">
+                                {searching && lazy.search.kind === "ready"
+                                    ? t("entityUi.driveBrowser.files", {count: nodes.length})
+                                    : ""}
+                            </span>
+                        </div>
+                        {quickLook ? (
+                            <DriveQuickLookColumn
+                                file={fileAt(quickLook.path)}
+                                onOpen={() => openPath(quickLook.path)}
+                            />
+                        ) : null}
                     </div>
-                    {appAccess.dialog}
-                </div>
+                    {drop.target !== null && drop.count > 0 ? <DropChip count={drop.count} /> : null}
+                </DriveViewProvider>
+            ) : driveLoading && !resolved?.mount ? (
+                // Which volume holds the file is not known yet.
+                <LinesSkeleton />
             ) : (
-                <PreviewCommentModeProvider fileKey={commentKey}>{body}</PreviewCommentModeProvider>
+                <DriveBodyChromeProvider onChange={setChrome}>
+                    <div key={path} className={cn("flex min-h-0 flex-1 flex-col", push)}>
+                        <DriveFileView
+                            file={fileAt(path)}
+                            access={
+                                readOnly || !canWriteAt(drive, folder) ? "read" : "edit"
+                            }
+                            onNavigate={openPath}
+                            linkExists={(at) => nodeByPath.has(at)}
+                        />
+                    </div>
+                </DriveBodyChromeProvider>
             )}
-        </>
+            <DriveMenuAt
+                at={menu?.at ?? null}
+                onClose={() => setMenu(null)}
+                onClosed={() => {
+                    const inField = document.activeElement instanceof HTMLInputElement
+                    if (!inField && !deleteOpen) focusEntry(selected)
+                }}
+            >
+                {menuNode ? (
+                    <RowMenuItems items={entryRows(menuNode, uploadByPath.get(menuNode.path))} />
+                ) : (
+                    <BlankSpaceRows
+                        actions={canAdd ? newActions : null}
+                        onCopyPath={folder ? () => copyPath(folder) : undefined}
+                    />
+                )}
+            </DriveMenuAt>
+            <PaneConfirmDialog
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                tone="destructive"
+                title={t("entityUi.driveBrowser.deleteTitle", {name: deleting?.name ?? ""})}
+                description={
+                    deletedCount
+                        ? t("entityUi.driveBrowser.deleteFolderText", {
+                              count: deletedCount,
+                          })
+                        : t("entityUi.driveBrowser.deleteFileText")
+                }
+                confirmLabel={t("entityUi.driveExplorer.delete")}
+                busyLabel={t("entityUi.driveBrowser.deleting")}
+                onConfirm={confirmDelete}
+            />
+        </div>
     )
+}
+
+/** The enter motion of a level: from the right going in, from the left coming back. */
+const usePush = (depth: number, path: string): string => {
+    const [last, setLast] = useState({depth, path, motion: ""})
+    if (last.path !== path)
+        setLast({
+            depth,
+            path,
+            motion: depth < last.depth ? "ag-view-enter-back" : "ag-view-enter",
+        })
+    return last.motion
 }

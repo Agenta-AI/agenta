@@ -1,8 +1,15 @@
-// Comment mode for the Files pane preview: the toolbar toggles it, the preview bodies read it.
-import {createContext, useContext, useEffect, useMemo, useState, type ReactNode} from "react"
+// Comment mode for the open file: the header toggles it, the bodies read it.
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+    type ComponentType,
+    type ReactNode,
+} from "react"
 
-import type {PreviewCommentTarget} from "@agenta/editor/quote-selection"
-import type {DriveFileKind} from "@agenta/entities/drive"
+import type {PreviewCommentTarget, QuoteNoteBoxProps} from "@agenta/editor/quote-selection"
 
 import {useDriveSessionId} from "./driveSessionContext"
 
@@ -19,16 +26,10 @@ const PreviewCommentModeContext = createContext<PreviewCommentMode>({
     inPane: false,
 })
 
-const COMMENTABLE_KINDS: ReadonlySet<DriveFileKind> = new Set([
-    "html",
-    "document",
-    "presentation",
-    "spreadsheet",
-    "csv",
-])
-
-export const isCommentableKind = (kind: DriveFileKind | null | undefined): boolean =>
-    !!kind && COMMENTABLE_KINDS.has(kind)
+/** The box a note on a file's text is written in; the chat gives its own. Default: a plain field. */
+export const DriveNoteBoxContext = createContext<ComponentType<QuoteNoteBoxProps> | undefined>(
+    undefined,
+)
 
 /** One per Files pane; a new `fileKey` turns the mode off. */
 export function PreviewCommentModeProvider({

@@ -4,11 +4,13 @@
  * story, injects the bridge host factory, the mount io, the kit CSS and the grant store.
  */
 export * from "./assemble"
-export * from "./GrantSheet"
+export * from "./AppAccessDialogs"
+export * from "./DriveHtmlFile"
 export * from "./HtmlAppBody"
 export * from "./htmlAppEnv"
 export * from "./kit"
 export * from "./RunView"
 export * from "./useAppManifest"
-export * from "./useAppAccessMenu"
+export * from "./useAppAccess"
 export * from "./useChangedHint"
+export type {HtmlAppHeader} from "./useHtmlAppChrome"

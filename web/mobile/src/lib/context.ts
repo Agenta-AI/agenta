@@ -1,7 +1,6 @@
 import {safeParseWithLogging} from "@agenta/entities/shared"
 import {getOrganizationsClient, getProjectsClient} from "@agenta/sdk/resources"
 import {isBillingEnabled} from "@agenta/shared/api"
-import {DRIVE_QUERY_PARAM, withQueryParam} from "@agenta/shared/utils"
 import {z} from "zod"
 
 import {refreshSessionOutcome} from "./auth"
@@ -122,15 +121,9 @@ export const llmProvidersUrl = ({workspaceId, projectId}: LastContext): string =
 export const drivesUrl = ({workspaceId, projectId}: LastContext): string =>
     `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=drives`
 
-/** One drive's page; `drive` is the `?drive=` selection (a trailing slash marks a folder). */
-export const drivePageUrl = (
-    {workspaceId, projectId}: LastContext,
-    slug: string,
-    drive?: string,
-): string => {
-    const page = `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/drives/${encodeURIComponent(slug)}`
-    return drive == null ? page : withQueryParam(`http://x${page}`, DRIVE_QUERY_PARAM, drive)
-}
+/** One drive's page. */
+export const drivePageUrl = ({workspaceId, projectId}: LastContext, slug: string): string =>
+    `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/drives/${encodeURIComponent(slug)}`
 
 export const billingUrl = ({workspaceId, projectId}: LastContext): string =>
     `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=billing`

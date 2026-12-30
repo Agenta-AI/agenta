@@ -1,15 +1,15 @@
-/** The Files pane's body for an editable code / text file: the kit's code editor over the draft. */
-import {useRef} from "react"
+/** An editable code or plain text file: the kit's code editor over the draft. */
+import {useMemo, useRef} from "react"
 
 import {type CodeLanguage, EditorProvider} from "@agenta/editor/editor"
-import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import {SharedEditor} from "@agenta/editor/shared-editor"
 import {driveCodeLanguage, useDriveFileDraft} from "@agenta/entities/drive"
-import {type Mount} from "@agenta/entities/session"
 
-import {DriveEditorPlaceholder, useDriveSaveKey} from "./DriveEditorFrame"
-import {useDriveSessionId} from "./driveSessionContext"
+import {DriveQuoteLayer} from "./DriveQuoteLayer"
+import type {DriveOpenFile} from "./openFile"
+import {LinesSkeleton} from "./previews/PreviewSkeleton"
 import {useQuotableFile} from "./quotable"
+import {useDriveSaveKey} from "./useDriveSaveKey"
 
 /** The kit editor's grammar for a file; generic for languages it doesn't tokenize. */
 const editorLanguage = (path: string): CodeLanguage => {
@@ -31,50 +31,53 @@ const editorLanguage = (path: string): CodeLanguage => {
     }
 }
 
-interface DriveCodeEditorProps {
-    mount: Mount | null
-    path: string
-    loading: boolean
-    failed: boolean
-    onSave: () => void
-    /** The presented path (agent-files/ prefix) a quote names. Defaults to `path`. */
-    displayPath?: string
+// Every kit wrapper takes the column's height; the <code> element is the scroller.
+const FILL = [
+    "[&_.agenta-rich-text-editor]:h-full [&_.agenta-shared-editor]:h-full [&_.agenta-shared-editor]:!min-h-0 [&_.agenta-shared-editor]:!border-0 [&_.agenta-shared-editor]:!rounded-none [&_.agenta-shared-editor]:!p-0",
+    "[&_.agenta-editor-wrapper]:h-full [&_.editor-container]:h-full [&_.editor-container]:!overflow-visible",
+    "[&_.editor-inner]:h-full [&_.editor-input]:h-full [&_.editor-code]:h-full [&_.editor-code]:!overflow-auto",
+    "[&_.editor-container]:!bg-transparent [&_.editor-inner]:!border-0 [&_.editor-inner]:!bg-transparent",
+].join(" ")
+
+// 12px above, 16px at the side; the numbers have no line of their own.
+const TEXT = [
+    "[&_.editor-code]:!m-0 [&_.editor-code]:box-border [&_.editor-code]:!bg-transparent [&_.editor-code]:!px-4 [&_.editor-code]:!py-3 [&_.editor-code]:!font-mono [&_.editor-code]:!text-code [&_.editor-code]:!leading-5",
+    "[&_.editor-code-line]:!indent-0 [&_.editor-code-line::before]:!border-0 [&_.editor-code-line::before]:!bg-transparent [&_.editor-code-line::before]:!pr-0",
+].join(" ")
+
+/** The column of numbers: 24px, wider from line 1,000. */
+const NUMBERS = {
+    short: "[&_.editor-code-line]:!pl-9 [&_.editor-code-line::before]:!w-6",
+    long: "[&_.editor-code-line]:!pl-13 [&_.editor-code-line::before]:!w-10",
 }
 
-export function DriveCodeEditor({
-    mount,
-    path,
-    loading,
-    failed,
-    onSave,
-    displayPath,
-}: DriveCodeEditorProps) {
+export function DriveCodeEditor({file, onSave}: {file: DriveOpenFile; onSave: () => void}) {
     // Mounted on the seed only: `initialValue` per keystroke would re-read the whole document.
-    const {seed, value, onChange} = useDriveFileDraft(mount, path)
+    const {seed, value, onChange} = useDriveFileDraft(file.mount, file.path)
     const onKeyDown = useDriveSaveKey(onSave)
-    // Quote-to-reply reads the live draft, so a quote's line range matches what is on screen.
-    const quoteRootRef = useRef<HTMLDivElement>(null)
-    const quoteSessionId = useDriveSessionId()
-    const quotable = useQuotableFile(mount, path, displayPath, value ?? seed ?? undefined)
-    if (failed || loading || seed === null)
-        return <DriveEditorPlaceholder mount={mount} path={path} failed={failed} lines={8} />
-    const language = editorLanguage(path)
-    const editorId = `drive-code-${mount?.id ?? ""}-${path}`
+    // The quote reads the live draft, so its line range matches what is on screen.
+    const rootRef = useRef<HTMLDivElement>(null)
+    const quotable = useQuotableFile(
+        file.mount,
+        file.path,
+        file.displayPath,
+        value ?? seed ?? undefined,
+    )
+    const long = useMemo(() => (seed?.split("\n").length ?? 0) > 999, [seed])
+    if (seed === null) return <LinesSkeleton />
+    const language = editorLanguage(file.path)
+    const editorId = `drive-code-${file.mount?.id ?? ""}-${file.path}`
     return (
-        // Every kit wrapper takes the column's height; the <code> element is the scroller.
         <div
-            ref={quoteRootRef}
-            className={[
-                "relative flex min-h-0 flex-1 flex-col overflow-hidden text-code",
-                "[&_.agenta-rich-text-editor]:h-full [&_.agenta-shared-editor]:h-full [&_.agenta-shared-editor]:!min-h-0 [&_.agenta-shared-editor]:!border-0 [&_.agenta-shared-editor]:!rounded-none [&_.agenta-shared-editor]:!p-0",
-                "[&_.agenta-editor-wrapper]:h-full [&_.editor-container]:h-full [&_.editor-container]:!overflow-visible",
-                "[&_.editor-inner]:h-full [&_.editor-input]:h-full [&_.editor-code]:h-full [&_.editor-code]:!overflow-auto [&_.editor-code]:!p-2",
-                "[&_.editor-code]:!bg-transparent [&_.editor-container]:!bg-transparent [&_.editor-inner]:!border-0 [&_.editor-inner]:!bg-transparent",
-            ].join(" ")}
+            ref={rootRef}
+            tabIndex={-1}
+            className={`relative flex min-h-0 flex-1 flex-col overflow-hidden text-code outline-none ${FILL} ${TEXT} ${
+                long ? NUMBERS.long : NUMBERS.short
+            }`}
             onKeyDown={onKeyDown}
             {...quotable}
         >
-            <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={quoteSessionId} />
+            <DriveQuoteLayer rootRef={rootRef} />
             <EditorProvider
                 key={editorId}
                 id={editorId}
