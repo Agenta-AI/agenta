@@ -15,8 +15,11 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from redis.asyncio import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import text
 from taskiq.receiver import Receiver
+
+from agenta.sdk.utils.net import EgressRefused
 
 from oss.src.core.events.dtos import Event
 from oss.src.core.events.types import EventType, RequestType
@@ -51,9 +54,10 @@ from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
 from oss.src.tasks.asyncio.webhooks.dispatcher import WebhooksDispatcher
 from oss.src.tasks.taskiq.shared.broker import (
     ProducerOnlyRedisStreamBroker,
-    TrimOnAckRedisStreamBroker,
 )
-from oss.src.tasks.taskiq.webhooks import tasks
+from oss.src.tasks.taskiq.webhooks import retries, tasks
+from oss.src.tasks.taskiq.webhooks import worker as worker_module
+from oss.src.tasks.taskiq.webhooks.broker import WebhooksRedisStreamBroker
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
 from oss.src.utils import caching
 from oss.src.utils.crypting import encrypt
@@ -65,6 +69,7 @@ pytestmark = pytest.mark.integration
 FORMER_URL = "https://former.example.com/hook"
 NEW_URL = "https://new.example.com/hook"
 CONSUMER_GROUP = "worker-webhooks"
+RETRY_DELAYS = (0.01, 0.02, 0.03, 0.04, 0.05)
 
 
 class _Pipeline:
@@ -86,8 +91,11 @@ class _Pipeline:
             ),
         )
         self.sent: list = []
+        # What the receiver does with each request, in order: a status code, or an error
+        # to raise. It accepts every request after the last one.
+        self.answers: list = []
         self.producer = ProducerOnlyRedisStreamBroker(
-            url=env.redis.uri_durable, queue_name=queue_name
+            url=env.redis.uri_durable, queue_name=queue_name, maxlen=1000
         )
         self.tasks = WebhooksWorker(broker=self.producer, webhooks_dao=self.dao)
         self.dispatcher = WebhooksDispatcher(
@@ -98,7 +106,10 @@ class _Pipeline:
         self.sent.append(
             SimpleNamespace(url=url, payload_json=payload_json, headers=headers)
         )
-        return httpx.Response(200, text="ok")
+        answer = self.answers.pop(0) if self.answers else 200
+        if isinstance(answer, Exception):
+            raise answer
+        return httpx.Response(answer, text="ok")
 
     async def subscribe(self, *, url=FORMER_URL, secret, auth_mode="authorization"):
         created = await self.service.create_subscription(
@@ -209,13 +220,14 @@ class _Pipeline:
         )
 
     async def run_worker(self):
-        """The production worker loop, until the queue is empty."""
+        """The production worker loop, until no delivery is queued or waits for a try."""
         client_name = f"worker-{uuid4().hex}"
-        broker = TrimOnAckRedisStreamBroker(
+        broker = WebhooksRedisStreamBroker(
             url=env.redis.uri_durable,
             queue_name=self.queue_name,
             consumer_group_name=CONSUMER_GROUP,
             client_name=client_name,
+            maxlen=1000,
         )
         WebhooksWorker(broker=broker, webhooks_dao=self.dao)
         broker.is_worker_process = True
@@ -225,7 +237,7 @@ class _Pipeline:
         try:
             async with asyncio.timeout(15):
                 # An entry leaves the queue only when its task has ended.
-                while await self.redis.xlen(self.queue_name):
+                while await self.unfinished():
                     await asyncio.sleep(0.02)
         finally:
             stop.set()
@@ -239,6 +251,12 @@ class _Pipeline:
                     client["name"] for client in await self.redis.client_list()
                 ]:
                     await asyncio.sleep(0.01)
+
+    async def unfinished(self) -> int:
+        async with self.redis.pipeline(transaction=True) as transaction:
+            transaction.xlen(self.queue_name)
+            transaction.zcard(self.tasks.retries.key)
+            return sum(await transaction.execute())
 
     async def deliveries(self):
         rows = await self.dao.query_deliveries(project_id=self.project_id)
@@ -273,7 +291,8 @@ async def pipeline(request, secrets_scope, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
         delivery_module, "resolve_validated_webhook_ip", lambda url: "93.184.216.34"
     )
-    monkeypatch.setattr(tasks, "READ_RETRY_DELAYS", (0.01, 0.01, 0.01))
+    monkeypatch.setattr(worker_module, "WEBHOOK_RETRY_DELAYS", RETRY_DELAYS)
+    monkeypatch.setattr(retries, "POLL_INTERVAL", 0.01)
 
     data_key = None
     if request.param == "new format":
@@ -300,7 +319,7 @@ async def pipeline(request, secrets_scope, monkeypatch):  # noqa: F811
     await result.producer.startup()
     yield result
     await result.producer.shutdown()
-    await redis.delete(result.queue_name)
+    await redis.delete(result.queue_name, result.tasks.retries.key)
     await redis.aclose()
     await redis_cache.aclose()
 
@@ -362,7 +381,7 @@ def break_secret(request, pipeline, monkeypatch):
     """Make the secret of one subscription unreadable, in both ways."""
 
     async def apply(subscription):
-        counter = SimpleNamespace(tries=0, expected_tries=1 + 3)
+        counter = SimpleNamespace(tries=0, expected_tries=1 + 5)
         value = subscription.secret
         open_secret = WebhooksDAO._open_secret
         if request.param == "does_not_open":
@@ -411,7 +430,7 @@ async def test_an_event_reaches_the_others_and_records_the_unreadable_one(
 
 
 async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
-    pipeline, monkeypatch
+    pipeline, recorded, monkeypatch
 ):
     subscription = await pipeline.subscribe(secret="slow-secret")
     open_secret = WebhooksDAO._open_secret
@@ -429,6 +448,7 @@ async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
     await pipeline.run_worker()
 
     assert len(tries) == 3
+    assert recorded == ["retrying", "retrying", "success"]
     assert [sent.headers["Authorization"] for sent in pipeline.sent] == ["slow-secret"]
     assert (await pipeline.deliveries())[subscription.id].status.message == "success"
 
@@ -753,7 +773,7 @@ async def test_a_deleted_subscription_gets_nothing(pipeline, caplog):
         project_id=pipeline.project_id,
         subscription_id=subscription.id,
         event=_event().model_dump(mode="json"),
-        retry_count=0,
+        schedule_retry=None,
         dao=pipeline.dao,
     )
 
@@ -879,3 +899,331 @@ def test_the_delivery_id_did_not_change():
         event_id=UUID("00000000-0000-0000-0000-000000000001"),
         subscription_id=UUID("00000000-0000-0000-0000-000000000002"),
     ) == UUID("1e928257-6506-5001-bf99-f8fa19075d5f")
+
+
+@pytest.fixture
+def recorded(pipeline, monkeypatch):
+    """The status of every record written, in order."""
+    statuses = []
+    create_delivery = pipeline.dao.create_delivery
+
+    async def _create_delivery(**kwargs):
+        statuses.append(kwargs["delivery"].status.message)
+        return await create_delivery(**kwargs)
+
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _create_delivery)
+    return statuses
+
+
+async def test_a_delivery_is_sent_again_until_the_receiver_accepts_it(
+    pipeline, recorded
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [
+        503,
+        httpx.ReadTimeout("no answer"),
+        httpx.ConnectError("refused"),
+    ]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 4
+    assert len({sent.headers["Idempotency-Key"] for sent in pipeline.sent}) == 1
+    assert len({sent.payload_json for sent in pipeline.sent}) == 1
+    assert recorded == ["retrying", "retrying", "retrying", "success"]
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert str(delivery.id) == pipeline.sent[0].headers["Idempotency-Key"]
+    assert delivery.status.message == "success"
+    assert delivery.data.error is None
+
+
+@pytest.mark.parametrize(
+    "answer, code",
+    [
+        (500, "500"),
+        (httpx.ReadTimeout("no answer"), "0"),
+        (httpx.ConnectError("refused"), "0"),
+    ],
+)
+async def test_the_last_try_records_one_failure(
+    pipeline, recorded, monkeypatch, answer, code
+):
+    add = retries.WebhookRetries.add
+    delays = []
+
+    async def _add(self, *, delay, **kwargs):
+        delays.append(delay)
+        await add(self, delay=delay, **kwargs)
+
+    monkeypatch.setattr(retries.WebhookRetries, "add", _add)
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [answer] * 20
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 6
+    assert recorded == ["retrying"] * 5 + ["failed"]
+    assert delays == list(RETRY_DELAYS)
+    rows = await pipeline.dao.query_deliveries(project_id=pipeline.project_id)
+    assert [(row.subscription_id, row.status.code) for row in rows] == [
+        (subscription.id, code)
+    ]
+
+
+@pytest.mark.parametrize("answer", [302, 400, 404, 429])
+async def test_an_answer_that_is_no_server_error_is_final(pipeline, recorded, answer):
+    await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [answer]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 1
+    assert recorded == ["failed"]
+
+
+async def test_a_refused_address_is_final(pipeline, recorded, monkeypatch):
+    def _refuse(url):
+        raise ValueError("Webhook URL resolves to a blocked IP range.")
+
+    await pipeline.subscribe(secret="stored-secret")
+    monkeypatch.setattr(delivery_module, "resolve_validated_webhook_ip", _refuse)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert pipeline.sent == []
+    assert recorded == ["failed"]
+
+
+@pytest.mark.parametrize(
+    "answers, records",
+    [
+        ([EgressRefused("blocked_address")], ["failed"]),
+        ([503, EgressRefused("blocked_address")], ["retrying", "failed"]),
+        # The lookups of one try. A lookup that never works is final too.
+        ([EgressRefused("lookup_failed")] * 6, ["failed"]),
+    ],
+)
+async def test_an_address_refused_by_the_connection_is_never_sent_again(
+    pipeline, recorded, answers, records
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = list(answers)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == len(answers)
+    assert recorded == records
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.code == "400"
+    assert delivery.data.error == str(answers[-1])
+
+
+@pytest.mark.parametrize("message", ["queue_event", "queue_former_message"])
+async def test_a_waiting_try_holds_no_secret_no_header_value_and_no_address(
+    pipeline, recorded, monkeypatch, message
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    zadd = Redis.zadd
+    entries = []
+
+    async def _zadd(self, name, mapping, **kwargs):
+        entries.extend(mapping)
+        return await zadd(self, name, mapping, **kwargs)
+
+    monkeypatch.setattr(Redis, "zadd", _zadd)
+    pipeline.answers = [503]
+
+    await getattr(pipeline, message)(subscription, _event())
+    await pipeline.run_worker()
+
+    assert recorded == ["retrying", "success"]
+    assert len({sent.headers["Idempotency-Key"] for sent in pipeline.sent}) == 1
+    (entry,) = entries
+    assert str(subscription.id).encode() in entry
+    for hidden in (b"stored-secret", b"header-value", b"secret", b"example.com"):
+        assert hidden not in entry
+
+
+async def test_a_delivered_event_is_not_sent_again_when_its_record_fails(
+    pipeline, monkeypatch
+):
+    async def _refuse(**_kwargs):
+        raise RuntimeError("the database is gone")
+
+    await pipeline.subscribe(secret="stored-secret")
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _refuse)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 1
+
+
+async def test_a_failed_record_loses_no_try_and_shows_no_header(
+    pipeline, monkeypatch, caplog
+):
+    async def _refuse(**kwargs):
+        raise RuntimeError(f"the database refused {kwargs['delivery']}")
+
+    await pipeline.subscribe(secret="stored-secret")
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _refuse)
+    pipeline.answers = [500]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 2
+    assert "The delivery record was not written: RuntimeError" in caplog.text
+    assert "header-value" not in caplog.text
+
+
+async def test_a_new_try_waits_for_the_record_of_the_try_before(pipeline, monkeypatch):
+    await pipeline.subscribe(secret="stored-secret")
+    create_delivery = pipeline.dao.create_delivery
+    waiting = []
+
+    async def _create_delivery(**kwargs):
+        waiting.append(await pipeline.redis.zcard(pipeline.tasks.retries.key))
+        return await create_delivery(**kwargs)
+
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _create_delivery)
+    pipeline.answers = [500, 500]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert waiting == [0, 0, 0]
+
+
+async def test_a_try_that_redis_refuses_is_stored_later(pipeline, monkeypatch):
+    zadd = Redis.zadd
+    refusals = [RedisConnectionError("gone"), RedisConnectionError("gone")]
+
+    async def _zadd(self, *args, **kwargs):
+        if refusals:
+            raise refusals.pop()
+        return await zadd(self, *args, **kwargs)
+
+    monkeypatch.setattr(Redis, "zadd", _zadd)
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [500]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 2
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.message == "success"
+
+
+@pytest.mark.parametrize("moment", ["sending", "storing the next try"])
+async def test_a_delivery_that_is_cancelled_stays_in_the_queue(
+    pipeline, monkeypatch, moment
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    reached = asyncio.Event()
+
+    async def _never_ends(*_args, **_kwargs):
+        reached.set()
+        await asyncio.Event().wait()
+
+    if moment == "sending":
+        monkeypatch.setattr(tasks, "send_webhook_request", _never_ends)
+    else:
+        pipeline.answers = [500]
+        monkeypatch.setattr(Redis, "zadd", _never_ends)
+    await pipeline.queue_event(subscription, _event())
+    before = asyncio.all_tasks()
+
+    worker = asyncio.create_task(pipeline.run_worker())
+    await asyncio.wait_for(reached.wait(), timeout=10)
+    # What asyncio.run does when the worker process ends after an error.
+    running = asyncio.all_tasks() - before
+    for task in running:
+        task.cancel()
+    await asyncio.gather(worker, *running, return_exceptions=True)
+
+    pending = await pipeline.redis.xpending(pipeline.queue_name, CONSUMER_GROUP)
+    assert pending["pending"] == 1
+    assert await pipeline.redis.xlen(pipeline.queue_name) == 1
+
+
+async def test_a_new_try_survives_a_failed_read_of_the_subscription(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    fetch = pipeline.dao.fetch_subscription_with_secret
+    reads = []
+
+    async def _fetch(**kwargs):
+        reads.append(1)
+        if len(reads) == 1:
+            raise RuntimeError("the database is gone")
+        return await fetch(**kwargs)
+
+    pipeline.answers = [500]
+    await pipeline.dispatch(_event())
+    monkeypatch.setattr(pipeline.dao, "fetch_subscription_with_secret", _fetch)
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 2
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.message == "success"
+
+
+@pytest.mark.parametrize(
+    "change, urls, status",
+    [
+        ("edit", [FORMER_URL, NEW_URL], "success"),
+        ("stop", [FORMER_URL], "skipped"),
+        ("delete", [FORMER_URL], None),
+    ],
+)
+async def test_a_new_try_follows_the_subscription_as_it_is_then(
+    pipeline, monkeypatch, change, urls, status
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    ids = dict(project_id=pipeline.project_id, subscription_id=subscription.id)
+    send = pipeline.send
+
+    async def _change_then_fail(**kwargs):
+        if not pipeline.sent:
+            pipeline.answers = [500]
+            if change == "edit":
+                await pipeline.edit(subscription.id, url=NEW_URL, secret="new-secret")
+            elif change == "stop":
+                await pipeline.service.set_subscription_active(
+                    **ids, user_id=pipeline.user_id, is_active=False
+                )
+            else:
+                await pipeline.service.delete_subscription(**ids)
+        return await send(**kwargs)
+
+    monkeypatch.setattr(tasks, "send_webhook_request", _change_then_fail)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert [sent.url for sent in pipeline.sent] == urls
+    delivery = (await pipeline.deliveries()).get(subscription.id)
+    assert (delivery and delivery.status.message) == status
+
+
+async def test_a_try_waits_until_it_is_due_and_is_queued_once(pipeline):
+    waiting = pipeline.tasks.retries
+    entry = dict(task_name="webhooks.deliver_event", kwargs={}, retry_count=1)
+    await waiting.add(task_id="due", delay=-1, **entry)
+    # The same try, planned again.
+    await waiting.add(task_id="due", delay=-1, **entry)
+    await waiting.add(task_id="later", delay=60, **entry)
+
+    moved = await asyncio.gather(*(waiting.move_due() for _ in range(5)))
+
+    assert sum(moved) == 1
+    assert await pipeline.redis.xlen(pipeline.queue_name) == 1
+    assert await pipeline.redis.zcard(waiting.key) == 1
