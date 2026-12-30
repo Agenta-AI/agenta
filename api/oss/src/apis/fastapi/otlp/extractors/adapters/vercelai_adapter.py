@@ -114,7 +114,8 @@ def _extract_google_thinking_tokens(
     """Mark the thinking tokens that Vercel AI SDK v5 leaves out of the output count.
 
     Gemini bills them as output. v5 reports `candidatesTokenCount` alone as the output,
-    v6 reports the sum of both.
+    v6 reports the sum of both. The output count stays as reported, because the parent
+    span repeats it and a trace counts the two once only while they are equal.
     """
     usage = google.get("usageMetadata")
     if not isinstance(usage, dict):

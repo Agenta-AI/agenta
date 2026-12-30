@@ -677,35 +677,19 @@ def _token_count(tokens: dict, keys) -> int:
     return 0
 
 
-def _input_tokens_include_cache(meta: dict) -> bool:
-    """Whether the prompt count already includes the cached tokens.
+def _usage_includes(meta: dict, marker_name: str) -> bool:
+    """Whether a token count already includes the part that `marker_name` names.
 
-    Absent means True, the OpenTelemetry GenAI meaning of `gen_ai.usage.input_tokens`.
-    The Agenta runner reports input without cache and says so with
-    `agenta.usage.input_tokens_includes_cache = false`.
+    `input_tokens_includes_cache`: absent means True, the OpenTelemetry GenAI meaning of
+    `gen_ai.usage.input_tokens`. The Agenta runner reports input without cache and says so
+    with `agenta.usage.input_tokens_includes_cache = false`.
+    `output_tokens_includes_reasoning`: absent means True, as most providers report it.
     """
     usage = meta.get("usage")
-    marker = (
-        usage.get("input_tokens_includes_cache") if isinstance(usage, dict) else None
-    )
+    marker = usage.get(marker_name) if isinstance(usage, dict) else None
 
     if isinstance(marker, str):
         return marker.strip().lower() not in ("false", "0")
-
-    return marker is not False
-
-
-def _output_tokens_include_reasoning(meta: dict) -> bool:
-    """Whether the completion count already includes the reasoning tokens.
-
-    Absent means True, which is how most providers report it.
-    """
-    usage = meta.get("usage")
-    marker = (
-        usage.get("output_tokens_includes_reasoning")
-        if isinstance(usage, dict)
-        else None
-    )
 
     return marker is not False
 
@@ -815,7 +799,7 @@ def calculate_costs(span_idx: Dict[str, OTelFlatSpan]):
 
         prompt_tokens = _token_count(tokens, ("prompt",))
         completion_tokens = _token_count(tokens, ("completion",))
-        if not _output_tokens_include_reasoning(meta):
+        if not _usage_includes(meta, "output_tokens_includes_reasoning"):
             completion_tokens += _token_count(tokens, ("reasoning",))
         cache_read_tokens = _token_count(tokens, CACHE_READ_TOKEN_KEYS)
         cache_write_tokens = _token_count(tokens, CACHE_WRITE_TOKEN_KEYS)
@@ -835,7 +819,7 @@ def calculate_costs(span_idx: Dict[str, OTelFlatSpan]):
         # rest at the input rate. An inclusive count can never be smaller than its cached
         # part, so a smaller one is exclusive whatever the producer claims.
         if (
-            not _input_tokens_include_cache(meta)
+            not _usage_includes(meta, "input_tokens_includes_cache")
             or prompt_tokens < cache_read_tokens + cache_write_tokens
         ):
             prompt_tokens += cache_read_tokens + cache_write_tokens

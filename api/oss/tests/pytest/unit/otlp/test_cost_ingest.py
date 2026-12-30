@@ -275,35 +275,48 @@ GEMINI_THINKING_METADATA = dumps(
 
 
 @pytest.mark.parametrize(
-    "usage",
+    "usage, completion_tokens, includes_reasoning",
     [
         # v5 generateText: the output excludes the thinking tokens.
-        {
-            "ai.operationId": "ai.generateText.doGenerate",
-            "ai.usage.promptTokens": 1000,
-            "ai.usage.completionTokens": 200,
-        },
+        (
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.promptTokens": 1000,
+                "ai.usage.completionTokens": 200,
+            },
+            200,
+            False,
+        ),
         # v5 streamText: the same, with the thinking tokens next to it.
-        {
-            "ai.operationId": "ai.streamText.doStream",
-            "ai.usage.inputTokens": 1000,
-            "ai.usage.outputTokens": 200,
-            "ai.usage.reasoningTokens": 3000,
-            "ai.usage.totalTokens": 4200,
-        },
+        (
+            {
+                "ai.operationId": "ai.streamText.doStream",
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.outputTokens": 200,
+                "ai.usage.reasoningTokens": 3000,
+                "ai.usage.totalTokens": 4200,
+            },
+            200,
+            False,
+        ),
         # v6: the output includes them.
-        {
-            "ai.operationId": "ai.generateText.doGenerate",
-            "ai.usage.inputTokens": 1000,
-            "ai.usage.outputTokens": 3200,
-            "ai.usage.outputTokenDetails.reasoningTokens": 3000,
-            "ai.usage.reasoningTokens": 3000,
-            "ai.usage.totalTokens": 4200,
-        },
+        (
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.outputTokens": 3200,
+                "ai.usage.outputTokenDetails.reasoningTokens": 3000,
+                "ai.usage.reasoningTokens": 3000,
+                "ai.usage.totalTokens": 4200,
+            },
+            3200,
+            None,
+        ),
     ],
 )
-def test_vercelai_gemini_thinking_tokens_are_priced_as_output(usage):
-    is_v6 = "ai.usage.outputTokenDetails.reasoningTokens" in usage
+def test_vercelai_gemini_thinking_tokens_are_priced_as_output(
+    usage, completion_tokens, includes_reasoning
+):
     span = _ingest(
         {
             "ai.model.id": "gemini-2.5-flash",
@@ -319,9 +332,9 @@ def test_vercelai_gemini_thinking_tokens_are_priced_as_output(usage):
 
     # The reported output count stays as it is; the v5 spans get the marker instead.
     ag = span.attributes["ag"]
-    completion = ag["metrics"]["tokens"]["incremental"]["completion"]
+    assert ag["metrics"]["tokens"]["incremental"]["completion"] == completion_tokens
     marker = ag["meta"].get("usage", {}).get("output_tokens_includes_reasoning")
-    assert (completion, marker) == ((3200, None) if is_v6 else (200, False))
+    assert marker is includes_reasoning
 
 
 @pytest.mark.parametrize(
