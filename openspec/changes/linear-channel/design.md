@@ -13,7 +13,7 @@ Terms used in this document:
 - **client credentials token**: an access token that an app gets with its client ID and client secret, with no user and no browser step.
 - **choice token**: Agenta's internal value of an approval answer, `<interaction UUID>:approve` or `<interaction UUID>:deny`. Linear never gets it.
 - **turn**: the agent's work for one message. It can wait for an approval and then continue.
-- **run**: one part of a turn with no wait inside it. A turn with no approval has one run. After an approval, the turn continues with a new run.
+- **run**: one part of a turn with no wait inside it. A turn with no approval has one run. After an approval or another answer in Agenta, the turn continues with a new run. In the code, a `turn_id` and the events `on_turn_started` and `on_turn_ended` name one run. In the stop rules (D8), the start and the text of a turn are those of its current run.
 
 ## Context
 
@@ -280,11 +280,11 @@ The stop command needs three shared corrections, because no channel has used it 
 2. **The old approval.** After a stop that worked, the thread forgets the approval. An answer that Agenta refuses because the approval is already closed is also forgotten and dropped. Today such an answer fails and is retried without a message to the person.
 3. **A repeated event.** The cancel gets the time when the stop event was stored, and never reaches a turn that started later. The time is the same for a second delivery and for a retry after a failed write, so neither can stop a later run. The dispatcher marks the event as consumed after the cancel, so the agent does not read "!stop" as part of the next message.
 
-A running turn that is cancelled before it wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. A cancelled turn that wrote text posts that text, as today. After a stop during an approval, "Stopping the current run." is the last message, except in Linear.
+A running turn that is cancelled before its current run wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. When the current run wrote text, that text is posted, as today. After a stop during an approval, "Stopping the current run." is the last message, except in Linear.
 
 **The stop text in Linear (decided 2026-12-30).** Linear shows "Stop requested" by itself. So Agenta does not post "Stopping the current run." in Linear. The other channels keep this text. In Linear, exactly one last message follows a stop, because Linear waits for a `response`:
 
-- When the stop cancels a running turn, the end of the turn posts the text written so far, or "Stopped." when there is none.
+- When the stop cancels a running turn, the end of its run posts the text that this run wrote so far, or "Stopped." when there is none.
 - When the stop cancels a turn that waits for an approval or an answer, or when no turn runs any more, the command posts "Stopped."
 
 A new capability field, `rendering.controls.stop_shown`, says that the platform itself shows that a stop was requested. It is false by default, and only Linear sets it.

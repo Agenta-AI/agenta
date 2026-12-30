@@ -103,7 +103,7 @@ A `prompted` event with the signal `stop` SHALL run the shared stop command (`ch
 
 #### Scenario: Stop a running turn
 - **WHEN** a person stops the agent in Linear during a turn
-- **THEN** the turn SHALL be cancelled, and the session SHALL end with the text written so far, or with "Stopped." when there is none
+- **THEN** the turn SHALL be cancelled, and the session SHALL end with the text that the current run wrote so far, or with "Stopped." when there is none
 
 #### Scenario: Stop during an approval
 - **WHEN** a person stops the agent in Linear while it waits for an approval

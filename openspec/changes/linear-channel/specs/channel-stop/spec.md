@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Make the stop command work for the first channel that offers it, and tell the person that the run stopped.
+Make the stop command work for the first channel that offers it, and tell the person that the run stopped. A turn can hold several runs, because it continues with a new run after an approval. In this spec, the start and the text of a turn are those of its current run.
 
 ## ADDED Requirements
 

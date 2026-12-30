@@ -26,7 +26,7 @@ The dispatcher SHALL call the optional adapter method `post_received` before it 
 - **THEN** the dispatcher SHALL NOT call `post_received`
 
 ### Requirement: Tool steps for channels that declare them
-When a channel declares `rendering.controls.steps: true`, the outbox SHALL post the new tool calls of a running turn through the optional adapter method `post_step`, each one at most once per loop, and SHALL leave out housekeeping tools. The field SHALL be false by default.
+When a channel declares `rendering.controls.steps: true`, the outbox SHALL post the new tool calls of the first run of a turn through the optional adapter method `post_step`, each one at most once per loop, and SHALL leave out housekeeping tools. The field SHALL be false by default.
 
 #### Scenario: Channel without steps
 - **WHEN** a turn runs on a channel that does not declare steps
