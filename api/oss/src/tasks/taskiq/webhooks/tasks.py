@@ -1,10 +1,10 @@
 """Core webhook delivery logic invoked by the TaskIQ worker.
 
 Two messages reach the worker:
-  - `deliver_webhook`: URL, headers, encrypted secret and payload inline. The dispatcher
-    sends this one today.
   - `deliver_event`: only the subscription id and the event. The worker reads the
     subscription and its secret from Postgres when it sends.
+  - `deliver_webhook`: URL, headers, encrypted secret and payload inline. The dispatcher of
+    the former release sends this one, and the queue can still hold it during an upgrade.
 
 Only one write happens: a delivery record created on the final outcome.
 
@@ -53,8 +53,8 @@ from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
 
-# Waits between the tries to open a secret that cannot be opened right now.
-SECRET_RETRY_DELAYS = (10.0, 10.0, 10.0)  # seconds
+# Waits between the tries to read a subscription and open its secret.
+READ_RETRY_DELAYS = (10.0, 10.0, 10.0)  # seconds
 
 
 def _is_retryable(status_code: int) -> bool:
@@ -166,10 +166,10 @@ async def _fetch_subscription_with_secret(
     subscription_id: UUID,
     dao: WebhooksDAOInterface,
 ) -> Optional[WebhookSubscription]:
-    """Waits inside the task while the secret cannot be opened right now, because nothing
-    runs a failed task again. An error of the read itself is raised at once: without the
-    database there is no record to write either."""
-    for delay in (*SECRET_RETRY_DELAYS, None):
+    """Waits inside the task while the database does not answer or the secret cannot be
+    opened right now, because nothing runs a failed task again. Nothing was sent at that
+    point, so no request arrives twice."""
+    for delay in (*READ_RETRY_DELAYS, None):
         try:
             return await dao.fetch_subscription_with_secret(
                 project_id=project_id,
@@ -178,6 +178,16 @@ async def _fetch_subscription_with_secret(
         except WebhookSecretNotReadableError as error:
             if not error.temporary or delay is None:
                 raise
+        except Exception as error:
+            if delay is None:
+                raise
+            log.warning(
+                "[WEBHOOKS TASK] The subscription was not read, trying again "
+                "project=%s subscription=%s error=%s",
+                project_id,
+                subscription_id,
+                type(error).__name__,
+            )
         await asyncio.sleep(delay)
 
 

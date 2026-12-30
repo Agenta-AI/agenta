@@ -1,5 +1,5 @@
 """The replacement of data keys: every move of an organization's secrets from one data key,
-or from the old format, to a new data key, and the way back to the old format.
+or from the old format, to a new data key.
 
 One transaction per organization. It locks the organization, its data key and its secrets,
 writes every value again, reads back what it wrote and compares, and only then commits. The
@@ -40,10 +40,11 @@ log = get_module_logger(__name__)
 # How often one organization starts again because somebody wrote at the same time.
 _ATTEMPTS = 5
 _STILL_WRITTEN = "Other processes keep writing its secrets. Run the command again."
-_CRYPT_KEY_OPENS_NOTHING = (
-    "AGENTA_CRYPT_KEY opens nothing that is stored, so it is not the value that protects "
-    "the secrets. Set it to that value. If you changed it, set AGENTA_CRYPT_KEY_FORMER to "
-    "the former value."
+_WRONG_CRYPT_KEY = (
+    "AGENTA_CRYPT_KEY opens no stored {what}, so it is not the value that protects them. Set "
+    "it to that value. If you changed it, run "
+    "`python -m entrypoints.secret_data_keys replace` with the former value in "
+    "AGENTA_CRYPT_KEY_FORMER."
 )
 _PAGE = 500
 
@@ -80,10 +81,6 @@ _OLD_FORMAT_IDS_SQL = f"SELECT s.id {_ROWS_OF_ORGANIZATION} AND s.data_key_id IS
 _WRITE_NEW_FORMAT_SQL = (
     "UPDATE secrets SET data = :data, data_key_id = :data_key_id WHERE id = :id"
 )
-_WRITE_OLD_FORMAT_SQL = (
-    "UPDATE secrets SET data = pgp_sym_encrypt(CAST(:value AS TEXT), CAST(:key AS TEXT)), "
-    "data_key_id = NULL WHERE id = :id"
-)
 
 _COUNTS_SQL = """
 SELECT k.master_key_name AS name, count(DISTINCT k.id) AS data_keys,
@@ -92,13 +89,15 @@ FROM secret_data_keys k LEFT JOIN secrets s ON s.data_key_id = k.id
 GROUP BY k.master_key_name ORDER BY k.master_key_name
 """
 _OLD_FORMAT_PAGE_SQL = """
-SELECT id, kind::text AS kind, data FROM secrets
-WHERE data_key_id IS NULL AND (CAST(:after AS UUID) IS NULL OR id > :after)
-ORDER BY id LIMIT :limit
+SELECT s.id, s.kind::text AS kind, s.data,
+       COALESCE(s.organization_id, p.organization_id) AS organization_id
+FROM secrets s LEFT JOIN projects p ON p.id = s.project_id
+WHERE s.data_key_id IS NULL AND (CAST(:after AS UUID) IS NULL OR s.id > :after)
+ORDER BY s.id LIMIT :limit
 """
 
-# The old format sends AGENTA_CRYPT_KEY, and sometimes a value, as a statement parameter. A
-# server can log parameters. A superuser can turn that off for one transaction.
+# A read of the old format sends AGENTA_CRYPT_KEY as a statement parameter. A server can log
+# parameters. A superuser can turn that off for one transaction.
 _LOG_NO_PARAMETERS_SQL = """
 DO $$
 DECLARE setting TEXT[];
@@ -158,9 +157,15 @@ class MasterKeyCount:
 @dataclass
 class DataKeyStatus:
     old_format: int
-    # Those that AGENTA_CRYPT_KEY opens, or the former value when it is set.
-    old_format_readable: int
+    # Those that neither AGENTA_CRYPT_KEY nor the former value opens.
+    unreadable: List[UUID]
+    # The organizations with a readable secret in the old format.
+    to_move: List[UUID]
     master_keys: List[MasterKeyCount]
+
+    @property
+    def old_format_readable(self) -> int:
+        return self.old_format - len(self.unreadable)
 
 
 @dataclass
@@ -170,7 +175,7 @@ class Moved:
     unreadable: List[UUID]
 
 
-_NewKey = Optional[Tuple[WrappedDataKey, DataKey]]
+_NewKey = Tuple[WrappedDataKey, DataKey]
 
 
 def _owner(row: Any) -> SecretOwner:
@@ -200,8 +205,10 @@ class DataKeyReplacement:
         return await self._scalars("SELECT id FROM organizations ORDER BY id")
 
     async def status(self) -> DataKeyStatus:
-        """Counts only. They do not depend on AGENTA_SECRETS_LOCAL_KEY_ALLOWED."""
-        old_format = readable = 0
+        """Counts and ids. They do not depend on AGENTA_SECRETS_LOCAL_KEY_ALLOWED."""
+        old_format = 0
+        unreadable: List[UUID] = []
+        to_move: Set[UUID] = set()
         after = None
         try:
             async with self.engine.transaction() as connection:
@@ -214,20 +221,25 @@ class DataKeyReplacement:
                     if not rows:
                         break
                     old_format += len(rows)
-                    readable += len(await self._open_old_format(connection, rows))
+                    readable = await self._open_old_format(connection, rows)
+                    for row in rows:
+                        if row.id in readable:
+                            to_move.add(row.organization_id)
+                        else:
+                            unreadable.append(row.id)
                     after = rows[-1].id
         except DBAPIError as error:
             raise _storage_error(error) from None
         return DataKeyStatus(
             old_format=old_format,
-            old_format_readable=readable,
+            unreadable=unreadable,
+            to_move=sorted(to_move),
             master_keys=[MasterKeyCount(**row._mapping) for row in counts],
         )
 
-    async def check_crypt_key(self) -> None:
+    async def check_crypt_key(self, status: DataKeyStatus) -> None:
         """Before the local master key wraps anything. With the wrong AGENTA_CRYPT_KEY, an
         organization without secrets would get a data key that no other process can open."""
-        status = await self.status()
         names = {key.name for key in status.master_keys}
         local = {name for name in names if name.startswith(LOCAL_PREFIX)}
         if local:
@@ -235,7 +247,9 @@ class DataKeyReplacement:
         else:
             fits = names or not status.old_format or status.old_format_readable
         if not fits:
-            raise MasterKeyMisconfigured(_CRYPT_KEY_OPENS_NOTHING)
+            what = "data key" if local else "secret"
+            log_refusal(f"AGENTA_CRYPT_KEY opens no stored {what}")
+            raise MasterKeyMisconfigured(_WRONG_CRYPT_KEY.format(what=what))
 
     async def replace(self, organization_id: UUID, *, master_key: MasterKey) -> Moved:
         """A new data key for the organization, also when it has one already."""
@@ -257,18 +271,6 @@ class DataKeyReplacement:
             )
             if not set(late) - set(moved.unreadable):
                 return moved
-        raise ReplacementNotFinished(_STILL_WRITTEN)
-
-    async def restore_old_format(self, organization_id: UUID) -> Optional[Moved]:
-        """Back to AGENTA_CRYPT_KEY, without a data key. None: it had none."""
-        for _ in range(_ATTEMPTS):
-            old = await self._load_data_key(organization_id)
-            if old is None:
-                return None
-            try:
-                return await self._move(organization_id, old=old, new=None)
-            except _ChangedMeanwhile:
-                continue
         raise ReplacementNotFinished(_STILL_WRITTEN)
 
     # -- one organization ------------------------------------------------------------
@@ -332,10 +334,10 @@ class DataKeyReplacement:
         except DBAPIError as error:
             raise _storage_error(error) from None
         log.info(
-            "[secrets] data key replaced" if new else "[secrets] data key removed",
+            "[secrets] data key replaced",
             organization_id=str(organization_id),
             former_data_key_id=str(old[0]) if old else None,
-            data_key_id=str(new[0].id) if new else None,
+            data_key_id=str(new[0].id),
             secrets=len(values),
             unreadable=len(unreadable),
             workload=get_workload(),
@@ -406,79 +408,54 @@ class DataKeyReplacement:
             await connection.execute(
                 text("DELETE FROM secret_data_keys WHERE id = :id"), {"id": old[0]}
             )
-        if new is None:
-            await _log_no_parameters(connection)
-            [key, *_] = self.ring.crypt_keys
-            await self._update(
-                connection,
-                _WRITE_OLD_FORMAT_SQL,
-                [
-                    {"id": id, "value": value, "key": key}
-                    for id, value in values.items()
-                ],
-            )
-            return
         wrapped, data_key = new
         inserted = await connection.execute(
             text(INSERT_DATA_KEY_SQL), wrapped.model_dump(mode="python")
         )
         if inserted.first() is None:
             raise _ChangedMeanwhile()
-        await self._update(
-            connection,
-            _WRITE_NEW_FORMAT_SQL,
-            [
-                {
-                    "id": row.id,
-                    "data": close_value(
-                        data_key=data_key, value=values[row.id], **_place(row)
-                    ),
-                    "data_key_id": data_key.id,
-                }
-                for row in rows
-                if row.id in values
-            ],
-        )
-
-    @staticmethod
-    async def _update(connection, sql: str, parameters: List[dict]) -> None:
-        if parameters:
-            await connection.execute(text(sql), parameters)
+        moved = [
+            {
+                "id": row.id,
+                "data": close_value(
+                    data_key=data_key, value=values[row.id], **_place(row)
+                ),
+                "data_key_id": data_key.id,
+            }
+            for row in rows
+            if row.id in values
+        ]
+        if moved:
+            await connection.execute(text(_WRITE_NEW_FORMAT_SQL), moved)
 
     async def _check(self, connection, organization_id, values, *, new) -> None:
         """Read back what the commit would store, open it, and compare every value. The new
         data key was unwrapped through the master key before the transaction."""
         place = {"organization_id": organization_id}
         rows = (await connection.execute(text(_ROWS_SQL), place)).all()
-        written = [row for row in rows if row.id in values]
-        if new is None:
-            [key, *_] = self.ring.crypt_keys
-            old_format = [row for row in written if row.data_key_id is None]
-            stored = await _decrypt(connection, old_format, key=key)
-        else:
-            wrapped, data_key = new
-            [row] = (await connection.execute(text(_DATA_KEY_SQL), place)).all()
-            if (row.id, row.wrapped_key, row.master_key_name) != (
-                wrapped.id,
-                wrapped.wrapped_key,
-                wrapped.master_key_name,
-            ):
-                log_refusal(
-                    "the stored data key differs from the new one",
-                    organization_id=organization_id,
-                    data_key_id=wrapped.id,
+        wrapped, data_key = new
+        [row] = (await connection.execute(text(_DATA_KEY_SQL), place)).all()
+        if (row.id, row.wrapped_key, row.master_key_name) != (
+            wrapped.id,
+            wrapped.wrapped_key,
+            wrapped.master_key_name,
+        ):
+            log_refusal(
+                "the stored data key differs from the new one",
+                organization_id=organization_id,
+                data_key_id=wrapped.id,
+            )
+            raise ReplacementNotFinished("The stored data key differs.")
+        stored = {}
+        for row in rows:
+            if row.id not in values or row.data_key_id != data_key.id:
+                continue
+            try:
+                stored[row.id] = open_value(
+                    data_key=data_key, sealed=row.data, **_place(row)
                 )
-                raise ReplacementNotFinished("The stored data key differs.")
-            stored = {}
-            for row in written:
-                if row.data_key_id != data_key.id:
-                    continue
-                try:
-                    stored[row.id] = open_value(
-                        data_key=data_key, sealed=row.data, **_place(row)
-                    )
-                except SecretDoesNotOpen:
-                    continue
+            except SecretDoesNotOpen:
+                continue
         wrong: Set[UUID] = {id for id in values if stored.get(id) != values[id]}
         if wrong:
             log_refusal(
@@ -501,7 +478,7 @@ class DataKeyReplacement:
 
 
 async def _log_no_parameters(connection: AsyncConnection) -> None:
-    """Before a key or a value of the old format goes to the server, or refuse."""
+    """Before AGENTA_CRYPT_KEY goes to the server, or refuse."""
     await connection.execute(text(_LOG_NO_PARAMETERS_SQL))
     if (await connection.execute(text(_LOGS_PARAMETERS_SQL))).scalar_one():
         log_refusal("the database server can log the keys, and the user cannot stop it")

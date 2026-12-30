@@ -165,7 +165,7 @@ Keep the former key in a safe place as long as you keep the backup. You need it 
 kubectl -n agenta delete secret agenta-former-crypt-key
 ```
 
-Every organization now has a data key. Before you install a version of Agenta without data keys, follow [Go back to a version without data keys](/self-host/upgrade-and-migrate/upgrading#downgrading-data-keys).
+Before you install a version of Agenta older than 0.133.10, follow [Go back to an older version](/self-host/upgrade-and-migrate/upgrading#downgrading-data-keys).
 
 :::note
 In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.
@@ -185,8 +185,8 @@ printf %s "$FORMER_KEY" \
 unset FORMER_KEY
 ```
 
-**The command stops with `AGENTA_CRYPT_KEY opens nothing that is stored`.**
-Neither the new nor the former value opens a stored secret. Check the former value. Nothing was changed.
+**The command stops with `AGENTA_CRYPT_KEY opens no stored secret` or `opens no stored data key`.**
+Neither the new nor the former value is the one that protects them. Check the former value. Nothing was changed.
 
 **The command shows secrets that do not open.**
 The command prints their ids. First check that `AGENTA_CRYPT_KEY_FORMER` has the exact former value, and run the command again. With a wrong value, good secrets do not open either. Do not delete a secret before this check.
@@ -217,7 +217,7 @@ DELETE FROM secrets WHERE data_key_id = '019d952f-0000-0000-0000-000000000000';
 ```
 
 **You no longer have the former key, and no organization can be read.**
-Nobody can read the stored secrets without the key. Delete all of them in the core database while Agenta is stopped, and enter them again after the start:
+Nobody can read the stored secrets without the key. Delete all of them in the core database while Agenta is stopped, and enter them again after the start. This also deletes the single sign-on providers of organizations (Enterprise edition), because they need their stored secret. Members who only use single sign-on cannot sign in until an administrator sets up the provider again.
 
 ```sql
 BEGIN;
