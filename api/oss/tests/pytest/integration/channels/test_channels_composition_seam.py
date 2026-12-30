@@ -46,13 +46,15 @@ LOCATOR = {"team": "T1", "channel": "C1", "thread_ts": "1000.1"}
 
 class _FakeCommandsService:
     """Stands in for `SessionCommandsService`: `!stop` only needs a
-    `.request_cancel()` call to have happened, not the runner it would reach
+    `.cancel_current_turn()` call to have happened, not the runner it would reach
     for real — that reach is out of scope for this checkpoint."""
 
     def __init__(self):
         self.calls = []
 
-    async def request_cancel(self, *, project_id, user_id, session_id):
+    async def cancel_current_turn(
+        self, *, project_id, user_id, session_id, received_at
+    ):
         self.calls.append((project_id, user_id, session_id))
 
 

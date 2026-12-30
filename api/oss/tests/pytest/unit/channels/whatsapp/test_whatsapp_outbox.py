@@ -868,3 +868,28 @@ async def test_a_database_error_checking_the_window_keeps_the_reply_retryable(
     await _end(worker, thread, "t2")  # the stream redelivers it
 
     assert graph.texts_to(p.CUSTOMER) == ["held answer", "new answer"]
+
+
+async def test_a_failed_run_whose_end_is_reported_twice_shows_its_text_once(
+    service, dao, graph, records
+):
+    """The runner reports the end before its last records are stored, and the end
+    comes again after them. Only the second report knows that the run failed."""
+    worker = _worker(service, records)
+    _, space, thread = dao.seed_whatsapp()
+    dao.customer_wrote(space)
+    _answer(records, thread, "t1", "I checked two of three files.")
+    await _end(worker, thread, "t1")
+    for record_type, attributes in (
+        ("error", {"message": "the tool crashed"}),
+        ("done", {"stopReason": "error"}),
+    ):
+        records.seed(
+            session_id=thread.session_id,
+            turn_id="t1",
+            record_type=record_type,
+            attributes=attributes,
+        )
+    await _end(worker, thread, "t1")
+
+    assert graph.texts_to(p.CUSTOMER) == ["I checked two of three files."]

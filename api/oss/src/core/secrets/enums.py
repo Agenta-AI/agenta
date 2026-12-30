@@ -132,6 +132,7 @@ class ChannelSecretKind(str, Enum):
     WHATSAPP = "whatsapp"
     TEAMS = "teams"
     DISCORD = "discord"
+    LINEAR = "linear"
     AGENTA = "agenta"
     BRIDGE = "bridge"
 
