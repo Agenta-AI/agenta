@@ -119,6 +119,24 @@ def test_an_event_that_is_not_for_the_agent_is_accepted_and_not_stored(client, s
     assert service.recorded == []
 
 
+@pytest.mark.parametrize("registered, status_code", [(True, 413), (False, 404)])
+def test_a_body_that_is_too_large_is_refused(service, adapter, registered, status_code):
+    adapters = {"linear": adapter} if registered else {}
+    app = FastAPI()
+    app.include_router(
+        ChannelsIngressRouter(
+            channels_service=service,
+            adapter_registry=ChannelAdapterRegistry(adapters=adapters),
+        ).router,
+        prefix="/channels",
+    )
+    body = b"x" * (5 * 1024 * 1024 + 1)
+
+    response = TestClient(app).post("/channels/linear/events/", content=body)
+
+    assert response.status_code == status_code
+
+
 def test_the_stored_event_keeps_no_email_of_the_sender(client, service):
     service.connect()
 

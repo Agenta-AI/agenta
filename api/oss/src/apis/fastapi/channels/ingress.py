@@ -87,6 +87,8 @@ _EMBED_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _EMBED_BODY_OVERHEAD_BYTES = 64 * 1024
 # Each file becomes one attachment write in the worker; bound the count too.
 _EMBED_MAX_FILES = 10
+# An event holds the issue and its comments as text, never a file.
+_LINEAR_MAX_BODY_BYTES = 5 * 1024 * 1024
 _EPOCH = datetime.min.replace(tzinfo=timezone.utc)
 # Open widget streams per embed in this process. A stream holds a Redis
 # connection for as long as the visitor keeps it, which a request rate cannot bound.
@@ -667,6 +669,13 @@ class ChannelsIngressRouter:
     @intercept_exceptions()
     @handle_channel_adapter_exceptions()
     async def ingest_linear_event(self, request: Request) -> Any:
+        self.adapter_registry.get("linear")  # 404 before the body is read
+        # Anyone can call this route, and the signature needs the whole body.
+        if await _read_body_capped(request, _LINEAR_MAX_BODY_BYTES) is None:
+            return JSONResponse(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                content={"status": "error"},
+            )
         return await self._ingest(channel="linear", request=request)
 
     @intercept_exceptions()
