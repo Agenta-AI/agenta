@@ -2860,11 +2860,12 @@ def _expire_stored_login(secret_id: str) -> tuple[bool, str, dict]:
         text=True,
         timeout=120,
     )
-    row = [line for line in p.stdout.splitlines() if line.startswith("expired ")]
+    row = re.findall(r"^expired \d+ \d+$", p.stdout, re.M)
     steps["expire_stored"] = {"rc": p.returncode, "row": row[-1] if row else ""}
     if p.returncode != 0 or not row:
-        last = (p.stderr.strip().splitlines() or [""])[-1]
-        return False, f"the stored-login update failed: {sanitize(last, 200)}", steps
+        # Only the type of the error: its text can quote the login.
+        error = (p.stderr.strip().splitlines() or [""])[-1].split(":")[0]
+        return False, f"the stored-login update failed: {sanitize(error, 200)}", steps
     return True, "the stored login is now past its expiry", steps
 
 

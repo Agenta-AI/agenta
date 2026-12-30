@@ -176,6 +176,7 @@ uv run resources/qa_product.py --cell C4 --only burst --only crosstalk
 uv run resources/qa_product.py --cell C4 --only burst --burst-size 24         # more cold starts
 uv run resources/qa_product.py --cell C3 --only crosstalk --concurrency-everywhere  # local too
 uv run resources/test_qa_product_concurrency.py                               # offline tests
+uv run resources/test_expire_stored_login.py                                  # offline tests
 ```
 
 **Read a green burst honestly.** At an 8 percent per-cold-start fault rate, 8 runs miss the fault
