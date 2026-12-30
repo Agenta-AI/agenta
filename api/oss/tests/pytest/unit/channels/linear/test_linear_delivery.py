@@ -85,7 +85,7 @@ async def test_an_answer_is_a_response_and_its_receipt_reaches_the_session(
             "content": {"type": "response", "body": "**Done.** Which one next?"},
         }
     ]
-    assert receipt == {**f.LOCATOR, "activity_id": "activity-1"}
+    assert receipt == {**f.LOCATOR, "message_id": "activity-1"}
     # An activity cannot change, so the answer goes to the indicator's receipt.
     await _post(adapter, _answer("Next."), locator=receipt)
     assert linear.activities[1]["agentSessionId"] == "session"

@@ -307,7 +307,7 @@ async def test_a_stop_during_a_request_ends_the_session_and_closes_it(session):
     await session.ask(turn_id)
     session.shown()
     session.commands.cancel_current_turn.return_value = CancelAdmission(
-        command=None, execution_id=turn_id, accepted=True, was_waiting=True
+        command=None, execution_id=turn_id, accepted=True, was_parked=True
     )
 
     await session.prompt("stop", signal="stop")

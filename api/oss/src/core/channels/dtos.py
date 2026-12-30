@@ -626,8 +626,9 @@ class ChannelInboxEventProcessed(BaseModel):
     # embed's host page); shown to the model as provided, never verified
     context: Optional[Dict[str, Any]] = None
     # what the chat in Agenta shows for this message, where `content` is a text
-    # that the platform wrote for the agent (Linear's prompt for an issue)
-    display_text: Optional[str] = None
+    # that the platform wrote for the agent (Linear's prompt for an issue). It
+    # becomes the turn's `display_content` when one person wrote the turn.
+    display_content: Optional[str] = None
 
     @field_validator("content", "sender", "context", mode="after")
     @classmethod
@@ -682,7 +683,8 @@ class ChannelConnectionCreate(Slug, Header, Metadata):
     channel: str
     # derived, never taken from the caller — the service composes it from the
     # locator once verification discovers what it must, so a caller cannot
-    # know it and anything sent here is overwritten
+    # know it and anything sent here is overwritten. The service sets it only for
+    # a stored connection that gets new credentials (`verify_connection`).
     external_key: Optional[UUID] = None
     #
     # the plain, non-secret bucket: locator fields (Telegram's chat id, the

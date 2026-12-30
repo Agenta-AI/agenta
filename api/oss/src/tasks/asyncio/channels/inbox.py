@@ -599,7 +599,7 @@ class InboxDispatcher:
         if command == COMMAND_STOP:
             if not capabilities.rendering.controls.stop_shown:
                 return "Stopping the current run."
-            run_ends = result is not None and result.accepted and not result.was_waiting
+            run_ends = result is not None and result.accepted and not result.was_parked
             return None if run_ends else STOPPED_TEXT
         if command == COMMAND_SESSIONS:
             # `!use` adds a row that reuses a session, so count sessions, not rows.

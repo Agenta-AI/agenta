@@ -3014,8 +3014,8 @@ class ChannelsService:
             else:
                 own = processed.content
             content.extend(own)
-            if processed.display_text is not None:
-                words.append(processed.display_text)
+            if processed.display_content is not None:
+                words.append(processed.display_content)
             else:
                 words.extend(
                     part["text"]

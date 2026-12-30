@@ -799,18 +799,21 @@ export const ChannelManagePanel = ({
                                 {
                                     value: "own" as const,
                                     icon: <AppWindow />,
-                                    title: isSlack
-                                        ? t("channels.manage.useOwnApp")
-                                        : isWhatsApp
-                                          ? t("channels.manage.connectAnotherNumber")
-                                          : t("channels.manage.useOwnBot"),
+                                    title:
+                                        isSlack || isLinear
+                                            ? t("channels.manage.useOwnApp")
+                                            : isWhatsApp
+                                              ? t("channels.manage.connectAnotherNumber")
+                                              : t("channels.manage.useOwnBot"),
                                     desc: unassigned
                                         ? t(
                                               isSlack
                                                   ? "channels.manage.ownDescSlack"
                                                   : isWhatsApp
                                                     ? "channels.manage.ownDescWhatsApp"
-                                                    : "channels.manage.ownDescBot",
+                                                    : isLinear
+                                                      ? "channels.linear.ownDesc"
+                                                      : "channels.manage.ownDescBot",
                                               {agent: agentName},
                                           )
                                         : t(
@@ -818,7 +821,9 @@ export const ChannelManagePanel = ({
                                                   ? "channels.manage.keepDescSlack"
                                                   : isWhatsApp
                                                     ? "channels.manage.keepDescWhatsApp"
-                                                    : "channels.manage.keepDescBot",
+                                                    : isLinear
+                                                      ? "channels.linear.keepDesc"
+                                                      : "channels.manage.keepDescBot",
                                               {other: otherAgent, title, agent: agentName},
                                           ),
                                 },

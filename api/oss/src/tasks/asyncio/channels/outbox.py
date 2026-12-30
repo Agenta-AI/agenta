@@ -738,18 +738,13 @@ class ChannelsOutboxWorker:
         ) as held:
             if not held:
                 return
-            if capabilities.rendering.controls.progress_reopens:
-                # Another worker may have posted the end of this run.
-                first = (
-                    await self.channels_service.channels_dao.fetch_outbox_event_by_key(
-                        project_id=project_id,
-                        key=compose_outbox_key(
-                            thread_id=thread.id, turn_id=turn_id, item=0
-                        ),
-                    )
-                )
-                if first is not None and _holds_final(first):
-                    return
+            # Another worker may have posted the end of this run.
+            first = await self.channels_service.channels_dao.fetch_outbox_event_by_key(
+                project_id=project_id,
+                key=compose_outbox_key(thread_id=thread.id, turn_id=turn_id, item=0),
+            )
+            if first is not None and _holds_final(first):
+                return
             await asyncio.wait_for(
                 self.channels_service.adapter_registry.get(
                     connection.channel

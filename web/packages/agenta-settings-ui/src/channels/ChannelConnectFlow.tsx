@@ -368,7 +368,7 @@ export const ChannelConnectFlow = ({
     // Load the declared fields the first time the custom mode opens; the guard is a ref so
     // the effect does not cancel its own request.
     const setupRequested = useRef(false)
-    // Bumped by "Try again": WhatsApp, Discord and Teams have no method switch to re-run the load.
+    // Bumped by "Try again": WhatsApp, Discord, Teams and Linear have no method switch to re-run the load.
     const [setupAttempt, setSetupAttempt] = useState(0)
     // Linear's form is filled in with the agent; the Slack app is named in its own step.
     const formName = isLinear ? agentNameProp : undefined

@@ -159,7 +159,7 @@ export const ChannelPeopleSection = ({
         [actions, connectionId, listedKey],
     )
 
-    // Search as the owner types (Slack), and once on open for "wrote to the bot".
+    // Search as the owner types (Slack and Linear), and once on open for "wrote to the bot".
     useEffect(() => {
         if (!restricted) return
         if (!hasDirectory) {

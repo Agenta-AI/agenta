@@ -269,21 +269,21 @@ class LinearAdapter(ChannelAdapterInterface):
     ) -> Dict[str, Any]:
         """Post it, and return the locator with the id of the new activity."""
 
-        session_id = locator.get("agent_session_id")
-        if not session_id:
+        agent_session_id = locator.get("agent_session_id")
+        if not agent_session_id:
             raise ChannelLocatorIncomplete(
                 channel=self.channel, grain="reply", missing="agent_session_id"
             )
         data = await self._send(
             connection,
             query=_ACTIVITY_CREATE,
-            variables={"input": {"agentSessionId": session_id, **activity}},
+            variables={"input": {"agentSessionId": agent_session_id, **activity}},
         )
         created = (data.get("agentActivityCreate") or {}).get("agentActivity") or {}
         return {
             "linear_organization_id": locator.get("linear_organization_id"),
-            "agent_session_id": session_id,
-            "activity_id": created.get("id"),
+            "agent_session_id": agent_session_id,
+            "message_id": created.get("id"),
         }
 
     # --- people, discovery and history --- #

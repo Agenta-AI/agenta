@@ -387,6 +387,7 @@ The route answers 200 with the shared body. The other routes keep 202. Linear's 
 | `progress_reopens` | `rendering.controls` | A progress post changes the state of a finished or waiting session. |
 | `stop_shown` | `rendering.controls` | The platform itself shows that a stop was requested. |
 | `post_received`, `post_step` | adapter interface | The first activity and one tool step. Both are optional. |
+| `display_content` | `ChannelInboxEventProcessed` | What the chat in Agenta shows for a message, where the platform wrote the text for the agent. The field of the turn with the same role. |
 | `error` | `RenderPart` | The part tells the person that the run failed. |
 | `shown_at` | `ChannelPendingChoice` | When the platform accepted the approval message. `posted_at` is earlier. |
 | `written_at` | `ChannelInboxEvent`, computed | When the person wrote the message, at the latest. |

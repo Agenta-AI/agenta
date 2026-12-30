@@ -40,11 +40,14 @@ def _text(container: Dict[str, Any], key: str) -> str:
 
 
 def connection_locator(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    organization_id = _text(payload, "organizationId")
+    linear_organization_id = _text(payload, "organizationId")
     app_user_id = _text(payload, "appUserId")
-    if not organization_id or not app_user_id:
+    if not linear_organization_id or not app_user_id:
         return None
-    return {"linear_organization_id": organization_id, "app_user_id": app_user_id}
+    return {
+        "linear_organization_id": linear_organization_id,
+        "app_user_id": app_user_id,
+    }
 
 
 def _sender(user: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -84,33 +87,35 @@ def parse_event(payload: Dict[str, Any]) -> Optional[ChannelInboundEvent]:
     session = _object(payload, "agentSession")
     activity = _object(payload, "agentActivity")
     issue = _object(session, "issue")
-    organization_id = _text(payload, "organizationId")
-    session_id = _text(session, "id")
+    linear_organization_id = _text(payload, "organizationId")
+    agent_session_id = _text(session, "id")
     title = _title(issue)
     words = _text(_object(activity, "content"), "body")
-    display_text = None
+    display_content = None
 
     action = payload.get("action")
     if action == "created":
-        external_id = f"created:{session_id}"
+        external_id = f"created:{agent_session_id}"
         sender = _sender(_object(session, "creator"))
         # `promptContext` already holds the issue, the comments and the request.
         text = _text(payload, "promptContext") or "\n\n".join(
             part for part in (title, _text(issue, "description")) if part
         )
-        display_text = "\n".join(part for part in (title, words) if part) or None
+        display_content = "\n".join(part for part in (title, words) if part) or None
     elif action == "prompted":
         external_id = _text(activity, "id")
         sender = _sender(_object(activity, "user"))
         text = f"{COMMAND_SIGIL}stop" if activity.get("signal") == "stop" else words
     else:
         return None
-    if not (organization_id and session_id and external_id and sender and text):
+    if not (
+        linear_organization_id and agent_session_id and external_id and sender and text
+    ):
         return None
 
     locator = {
-        "linear_organization_id": organization_id,
-        "agent_session_id": session_id,
+        "linear_organization_id": linear_organization_id,
+        "agent_session_id": agent_session_id,
     }
     if title:
         locator["title"] = title
@@ -124,7 +129,7 @@ def parse_event(payload: Dict[str, Any]) -> Optional[ChannelInboundEvent]:
             sender=sender,
             sent_at=_sent_at(_text(activity, "createdAt")),
             message_ref=_text(activity, "id") or None,
-            display_text=display_text,
+            display_content=display_content,
         ),
         addressed=True,
     )

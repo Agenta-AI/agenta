@@ -277,12 +277,12 @@ async def test_a_stop_that_failed_is_retried():
     assert dispatch.log == []
 
 
-def _admission(*, accepted=True, was_waiting=False):
+def _admission(*, accepted=True, was_parked=None):
     return CancelAdmission(
         command=MagicMock(),
         execution_id="run",
         accepted=accepted,
-        was_waiting=was_waiting,
+        was_parked=was_parked,
     )
 
 
@@ -291,7 +291,7 @@ def _admission(*, accepted=True, was_waiting=False):
     [
         # The end of the stopped run posts its text, or "Stopped."
         (_admission(), []),
-        (_admission(was_waiting=True), ["Stopped."]),
+        (_admission(was_parked=True), ["Stopped."]),
         (_admission(accepted=False), ["Stopped."]),
         (None, ["Stopped."]),
     ],

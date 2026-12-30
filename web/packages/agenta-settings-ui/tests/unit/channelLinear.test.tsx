@@ -356,6 +356,18 @@ describe("A Linear connection", () => {
         )
     })
 
+    it("speaks of an app when the connection answers as another agent", async () => {
+        const client = fakeClient([LINEAR_ROW], [PRIVATE_SPACE])
+        const {agents} = await client.queryChannelAgents()
+        agents[0].data.references.application.id = "app-2"
+        client.queryChannelAgents.mockResolvedValue({agents})
+        show(client)
+        fireEvent.click(await screen.findByText("Linear"))
+        expect(await screen.findByText("Use your own app")).toBeTruthy()
+        expect(screen.getByText(/gets a Linear app of its own\./)).toBeTruthy()
+        expect(screen.queryByText(/\bbot\b/)).toBeNull()
+    })
+
     it("finds people in the workspace list, with no lookup by email", async () => {
         const client = fakeClient([LINEAR_ROW], [PRIVATE_SPACE], ["u-9"])
         await openConnection(client)
