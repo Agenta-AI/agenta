@@ -219,7 +219,6 @@ class ChannelsDAO(ChannelsDAOInterface):
                 #
                 connection=connection,
             )
-            connection_dbe.updated_at = func.clock_timestamp()
 
             await session.commit()
 
@@ -1020,16 +1019,11 @@ class ChannelsDAO(ChannelsDAOInterface):
         project_id: UUID,
         #
         event_id: UUID,
-        answered_interaction_id: Optional[str] = None,
     ) -> Optional[ChannelInboxEvent]:
         async with self.engine.session() as session:
-            stmt = (
-                select(ChannelInboxEventDBE)
-                .where(
-                    ChannelInboxEventDBE.project_id == project_id,
-                    ChannelInboxEventDBE.id == event_id,
-                )
-                .with_for_update()
+            stmt = select(ChannelInboxEventDBE).where(
+                ChannelInboxEventDBE.project_id == project_id,
+                ChannelInboxEventDBE.id == event_id,
             )
 
             result = await session.execute(stmt)
@@ -1042,11 +1036,6 @@ class ChannelsDAO(ChannelsDAOInterface):
             flags = dict(event_dbe.flags or {})
             if not flags.get("is_consumed"):
                 event_dbe.flags = {**flags, "is_consumed": True}
-                if answered_interaction_id is not None:
-                    event_dbe.data = {
-                        **event_dbe.data,
-                        "answered_interaction_id": answered_interaction_id,
-                    }
                 event_dbe.updated_at = datetime.now(timezone.utc)
 
                 await session.commit()
@@ -1545,59 +1534,15 @@ class ChannelsDAO(ChannelsDAOInterface):
         """The active threads under this key, whichever agent holds them, that
         have a pending choice. A typed answer carries no agent, so the agent that
         asked is found through the question it left open."""
-        return await self._fetch_threads(
-            ChannelThreadDBE.project_id == project_id,
-            ChannelThreadDBE.space_id == space_id,
-            ChannelThreadDBE.external_key == external_key,
-            _awaits_choice(),
-        )
-
-    async def fetch_threads_with_choice_since(
-        self,
-        *,
-        project_id: UUID,
-        #
-        space: ChannelSpace,
-        since: datetime,
-    ) -> List[ChannelThread]:
-        """A thread row changes only with its choice or when it closes, which is
-        what `since` reads."""
-        in_place = ChannelThreadDBE.space_id == space.id
-        if space.kind is not ChannelSpaceKind.PRIVATE:
-            in_place = ChannelThreadDBE.space_id.in_(
-                select(ChannelSpaceDBE.id)
-                .join(
-                    ChannelConnectionDBE,
-                    and_(
-                        ChannelConnectionDBE.project_id == ChannelSpaceDBE.project_id,
-                        ChannelConnectionDBE.id == ChannelSpaceDBE.connection_id,
-                    ),
-                )
-                .where(
-                    ChannelSpaceDBE.project_id == project_id,
-                    ChannelSpaceDBE.external_key == space.external_key,
-                    or_(
-                        and_(
-                            ChannelConnectionDBE.deleted_at.is_(None),
-                            ChannelConnectionDBE.flags["is_active"].astext == "true",
-                        ),
-                        # removed or switched off only since then
-                        ChannelConnectionDBE.deleted_at >= since,
-                        ChannelConnectionDBE.updated_at >= since,
-                    ),
-                )
-            )
-        return await self._fetch_threads(
-            ChannelThreadDBE.project_id == project_id,
-            in_place,
-            or_(_awaits_choice(), ChannelThreadDBE.updated_at >= since),
-        )
-
-    async def _fetch_threads(self, *conditions) -> List[ChannelThread]:
         async with self.engine.session() as session:
             stmt = (
                 select(ChannelThreadDBE)
-                .where(*conditions)
+                .where(
+                    ChannelThreadDBE.project_id == project_id,
+                    ChannelThreadDBE.space_id == space_id,
+                    ChannelThreadDBE.external_key == external_key,
+                    _awaits_choice(),
+                )
                 .order_by(ChannelThreadDBE.created_at.desc())
             )
             result = await session.execute(stmt)
@@ -1605,6 +1550,54 @@ class ChannelsDAO(ChannelsDAOInterface):
                 map_thread_dbe_to_dto(thread_dbe=thread_dbe)
                 for thread_dbe in result.scalars().all()
             ]
+
+    async def has_other_choice_since(
+        self,
+        *,
+        project_id: UUID,
+        #
+        thread: ChannelThread,
+        space: ChannelSpace,
+        thread_fields: Dict[str, Any],
+        since: datetime,
+    ) -> bool:
+        """A thread row changes only with its choice or when it closes, which is
+        what `since` reads."""
+        table = ChannelThreadDBE
+        if space.kind is ChannelSpaceKind.PRIVATE:
+            in_conversation = table.space_id == space.id
+        else:
+            locator = table.data["external_locator"]
+            in_conversation = and_(
+                table.space_id.in_(
+                    select(ChannelSpaceDBE.id).where(
+                        ChannelSpaceDBE.project_id == project_id,
+                        ChannelSpaceDBE.external_key == space.external_key,
+                    )
+                ),
+                or_(
+                    table.external_key == thread.external_key,
+                    and_(
+                        true(),
+                        *(
+                            locator[field].astext == str(value)
+                            for field, value in thread_fields.items()
+                        ),
+                    ),
+                ),
+            )
+        async with self.engine.session() as session:
+            result = await session.execute(
+                select(table.id)
+                .where(
+                    table.project_id == project_id,
+                    table.id != thread.id,
+                    in_conversation,
+                    or_(_awaits_choice(), table.updated_at >= since),
+                )
+                .limit(1)
+            )
+            return result.first() is not None
 
     async def query_threads(
         self,

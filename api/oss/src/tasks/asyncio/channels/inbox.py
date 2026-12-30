@@ -251,18 +251,9 @@ class InboxDispatcher:
         # here retries the task with nothing admitted yet, while a failure
         # after admission could only be logged, and the answer would reach
         # the agent again on the next mention. Idempotent on a retry.
-        if not await self.channels_service.mark_event_consumed(
-            project_id=project_id,
-            event_id=event.id,
-            answered_interaction_id=interaction_id,
-        ):
-            log.info(
-                "[INBOX DISPATCHER] event=%s was already used as another answer; "
-                "interaction=%s stays open",
-                event.id,
-                interaction_id,
-            )
-            return
+        await self.channels_service.mark_event_consumed(
+            project_id=project_id, event_id=event.id
+        )
         approved = (resolution.resolved_token or "").rsplit(":", 1)[-1] == "approve"
         # The decision only. An answer's `message` is replayed to the agent as
         # a user turn after the tool result, and here it could only ever be the

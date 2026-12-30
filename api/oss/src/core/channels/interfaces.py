@@ -551,18 +551,22 @@ class ChannelsDAOInterface(ABC):
         ...
 
     @abstractmethod
-    async def fetch_threads_with_choice_since(
+    async def has_other_choice_since(
         self,
         *,
         project_id: UUID,
         #
+        thread: ChannelThread,
         space: ChannelSpace,
+        thread_fields: Dict[str, Any],
         since: datetime,
-    ) -> List[ChannelThread]:
-        """The threads in this place that have a pending choice, or got, lost or
-        closed one since then. A shared place (not a DM) includes the same place
-        of the project's other active connections, such as a second Slack app in
-        the channel."""
+    ) -> bool:
+        """Does another thread of this conversation have a pending choice, or did
+        it get, lose or close one since then? A DM is one conversation. In a shared
+        place a thread belongs to it by its key, or by the `thread_fields` of its
+        locator (an agent with one session for each message has other keys). There,
+        the same place on the project's other connections counts too, such as a
+        second Slack app in the channel."""
         ...
 
     @abstractmethod
@@ -733,11 +737,9 @@ class ChannelsDAOInterface(ABC):
         project_id: UUID,
         #
         event_id: UUID,
-        answered_interaction_id: Optional[str] = None,
     ) -> Optional[ChannelInboxEvent]:
-        """Set flags.is_consumed: the event answered a parked interaction, or
-        came too late for one, and is never composed into a turn as
-        conversation. Idempotent: the first interaction stored stays."""
+        """Set flags.is_consumed: the event answered a parked interaction and
+        is never composed into a turn as conversation. Idempotent."""
         ...
 
     @abstractmethod

@@ -1,10 +1,8 @@
 """A typed "Approve" names no approval, so it may answer only an approval that was
 already open when the person wrote it. Real dispatcher, service and DAO on Postgres."""
 
-import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -15,6 +13,10 @@ from oss.src.core.channels.adapters.agenta.capabilities import (
 )
 from oss.src.core.channels.adapters.bridge.adapter import (
     _DEFAULT_CAPABILITIES as BRIDGE_CAPABILITIES,
+)
+from oss.src.core.channels.adapters.bridge.envelope import (
+    MESSAGE_RECEIVED_V1,
+    parse_inbound_envelope,
 )
 from oss.src.core.channels.adapters.discord.capabilities import (
     fetch_discord_capabilities,
@@ -38,6 +40,7 @@ from oss.src.core.channels.dtos import (
     ChannelInboxEventCreate,
     ChannelInboxEventData,
     ChannelInboxEventProcessed,
+    ChannelInboxEventQuery,
     ChannelPendingChoice,
     ChannelPendingChoiceItem,
     ChannelDeliveryState,
@@ -49,12 +52,9 @@ from oss.src.core.channels.dtos import (
 )
 from oss.src.core.channels.service import ChannelsService
 from oss.src.core.channels.utils import ChannelKeyGrain
-from oss.src.core.sessions.interactions.dtos import SessionInteractionStatus
-from oss.src.core.sessions.interactions.types import InteractionNotFound
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
 from oss.src.dbs.postgres.channels.dbes import (
     ChannelConnectionDBE,
-    ChannelInboxEventDBE,
     ChannelThreadDBE,
 )
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
@@ -101,17 +101,6 @@ class _Adapter(WellBehavedFakeAdapter):
 
     async def fetch_capabilities(self, *, connection=None):
         return self._declared
-
-
-class _Interactions:
-    def __init__(self, rows):
-        self.rows = rows
-
-    async def fetch_interaction(self, *, project_id, interaction_id):
-        row = self.rows.get(str(interaction_id))
-        if row is None:
-            raise InteractionNotFound(str(interaction_id))
-        return row
 
 
 class Chat:
@@ -181,13 +170,14 @@ class Chat:
         sender="U1",
         sent_at=None,
         quoted_ref=None,
+        external_id=None,
         addressed=False,
     ):
         return await self.dao.record_inbox_event(
             **self.project,
             event=ChannelInboxEventCreate(
                 connection_id=self.scope["connection_id"],
-                external_id=uuid.uuid4().hex,
+                external_id=external_id or uuid.uuid4().hex,
                 kind=kind,
                 origin=ChannelEventOrigin.PUSHED,
                 data=ChannelInboxEventData(
@@ -357,6 +347,62 @@ async def test_a_late_answer_does_not_approve_the_next_request(channels_scope, c
     assert chat.answers == [(second, True)]
 
 
+async def test_a_bridge_that_delivers_late_does_not_answer_the_next_request(
+    channels_scope,
+):
+    """The real bridge parser, with the time that the envelope carries."""
+    chat = await Chat(channels_scope, "bridge").start()
+    await chat.ask()
+    written = datetime.now(timezone.utc)
+    second = await chat.ask()
+    inbound = parse_inbound_envelope(
+        {
+            "type": MESSAGE_RECEIVED_V1,
+            "id": uuid.uuid4().hex,
+            "time": written.isoformat(),
+            "data": {
+                "space": {"locator": chat.locator, "type": "private"},
+                "sender": {"id": "U1"},
+                "content": [{"type": "text", "text": "Approve"}],
+            },
+        }
+    )
+    event = await chat.receive("Approve", sent_at=inbound.processed.sent_at)
+    await chat.process(event)
+    assert (chat.answers, chat.turns) == ([], [])
+    assert await chat.open_request() == second
+
+
+async def test_a_second_run_sees_the_same_times(channels_scope):
+    """The platform sends the event again: the stored one stays as it was."""
+    chat = await Chat(channels_scope).start()
+    first = await chat.receive("Approve", external_id="same")
+    again = await chat.receive("Approve", external_id="same")
+    [stored] = await chat.dao.query_inbox_events(
+        **chat.project, event=ChannelInboxEventQuery(external_id="same")
+    )
+    assert again is None
+    assert stored.written_at == first.written_at
+
+
+async def test_dropped_text_never_answers_on_a_second_run(channels_scope):
+    """Two agents wait, the text is dropped, one is answered with a button, and the
+    text runs again: only one request is open now."""
+    chat = await Chat(channels_scope).start()
+    first = await chat.ask()
+    chat.thread_id = await chat.second_agent_thread()
+    second = await chat.ask()
+    text = await chat.receive("Approve")
+    await chat.process(text)
+    await chat.process(
+        await chat.receive(f"{first}:approve", kind=ChannelEventKind.ACTION)
+    )
+
+    await chat.process(text)
+    assert (chat.answers, chat.turns) == ([(first, True)], [])
+    assert await chat.open_request() == second
+
+
 async def test_an_answer_the_platform_delivers_late_does_not_count(channels_scope):
     chat = await Chat(channels_scope).start()
     await chat.ask()
@@ -453,44 +499,6 @@ async def test_a_card_handled_again_keeps_the_time_it_was_first_shown(channels_s
     assert chat.answers == [(request, True)]
 
 
-async def test_one_event_is_claimed_for_one_request_only(channels_scope):
-    chat = await Chat(channels_scope).start()
-    event = await chat.receive("Approve")
-    async with chat.dao.engine.session() as session:
-        # another worker's claim, not committed yet
-        row = await session.get(
-            ChannelInboxEventDBE,
-            (chat.project["project_id"], event.id),
-            with_for_update=True,
-        )
-        row.flags = {**row.flags, "is_consumed": True}
-        row.data = {**row.data, "answered_interaction_id": "first"}
-        await session.flush()
-        claim = asyncio.create_task(
-            chat.service.mark_event_consumed(
-                **chat.project, event_id=event.id, answered_interaction_id="second"
-            )
-        )
-        await asyncio.sleep(0.5)
-        assert not claim.done()
-        await session.commit()
-    assert await claim is False
-
-
-async def test_an_event_claimed_meanwhile_does_not_answer(channels_scope):
-    chat = await Chat(channels_scope).start()
-    await chat.ask()
-    answer = await chat.receive("Approve")
-    await chat.service.mark_event_consumed(
-        **chat.project, event_id=answer.id, answered_interaction_id="another"
-    )
-    # the row as this worker read it before the other one claimed it
-    await chat.dispatcher.dispatch_event(
-        **chat.project, connection_id=chat.scope["connection_id"], event=answer
-    )
-    assert chat.answers == []
-
-
 async def test_an_answer_processed_twice_opens_no_turn(channels_scope):
     chat = await Chat(channels_scope).start()
     await chat.ask()
@@ -561,39 +569,6 @@ async def test_text_written_while_two_agents_waited_never_moves_to_the_other(
     assert await chat.open_request() == second
 
 
-@pytest.mark.parametrize(
-    "status, closed_after_the_text, counts",
-    [
-        (SessionInteractionStatus.pending, False, False),
-        (SessionInteractionStatus.responded, True, False),
-        (SessionInteractionStatus.responded, False, True),
-    ],
-)
-async def test_a_request_answered_in_agenta_does_not_block_the_other_agent(
-    channels_scope, status, closed_after_the_text, counts
-):
-    """The thread keeps a request that was answered in Agenta."""
-    chat = await Chat(channels_scope).start()
-    first = await chat.ask()
-    chat.thread_id = await chat.second_agent_thread()
-    second = await chat.ask()
-    closed_at = datetime.now(timezone.utc)
-    text = await chat.receive("Approve")
-    if closed_after_the_text:
-        closed_at = datetime.now(timezone.utc)
-    chat.service.interactions_service = _Interactions(
-        {
-            second: SimpleNamespace(
-                status=SessionInteractionStatus.pending, updated_at=None
-            ),
-            first: SimpleNamespace(status=status, updated_at=closed_at),
-        }
-    )
-    await chat.process(text)
-    assert chat.answers == ([(second, True)] if counts else [])
-    assert chat.turns == []
-
-
 @pytest.mark.parametrize("place", ["another connection", "one session per message"])
 async def test_another_agents_card_in_the_same_thread_counts_wherever_it_is_stored(
     channels_scope, place
@@ -634,7 +609,7 @@ async def test_another_agents_card_in_the_same_thread_counts_wherever_it_is_stor
 
 
 @pytest.mark.parametrize("how", ["archived", "switched off"])
-async def test_a_request_left_on_a_removed_connection_blocks_nothing(
+async def test_text_written_while_a_second_app_waited_does_not_answer_after_its_removal(
     channels_scope, how
 ):
     chat = await Chat(channels_scope, kind=ChannelSpaceKind.TOPIC).start()
@@ -651,13 +626,10 @@ async def test_a_request_left_on_a_removed_connection_blocks_nothing(
     else:
         await chat.service.deactivate_connection(**chat.project, connection_id=other)
 
-    # both waited when the person wrote this
     chat.thread_id = first_thread
     await chat.process(before)
     assert (chat.answers, chat.turns) == ([], [])
-
-    await chat.process(await chat.receive("Approve"))
-    assert chat.answers == [(request, True)]
+    assert await chat.open_request() == request
 
 
 async def test_a_request_of_another_project_is_never_read(channels_scope):
@@ -702,16 +674,14 @@ async def test_a_request_of_another_project_is_never_read(channels_scope):
             ),
         )
 
-        rows = await chat.dao.fetch_threads_with_choice_since(
-            **chat.project, space=space, since=datetime.now(timezone.utc)
-        )
-        assert [row.id for row in rows] == [thread.id]
-        rows = await chat.dao.fetch_threads_with_choice_since(
-            project_id=other_project,
-            space=other_space,
+        assert other_thread.data.pending_choice is not None
+        assert not await chat.dao.has_other_choice_since(
+            **chat.project,
+            thread=thread,
+            space=space,
+            thread_fields=chat.locator,
             since=datetime.now(timezone.utc),
         )
-        assert [row.id for row in rows] == [other_thread.id]
 
         await chat.process(await chat.receive("Approve"))
         assert chat.answers == [(request, True)]
@@ -761,50 +731,6 @@ async def test_a_late_stamp_never_brings_back_an_answered_or_replaced_card(
         accepted=True,
     )
     assert await chat.open_request() == current
-
-
-@pytest.mark.parametrize("deleted", ["older", "newer"])
-async def test_text_is_unclear_once_when_the_other_session_was_deleted(
-    channels_scope, deleted
-):
-    chat = await Chat(channels_scope).start()
-    requests = {"older": await chat.ask()}
-    chat.thread_id = await chat.second_agent_thread()
-    requests["newer"] = await chat.ask()
-    del requests[deleted]
-    [left] = requests.values()
-    chat.service.interactions_service = _Interactions(
-        {
-            left: SimpleNamespace(
-                status=SessionInteractionStatus.pending, updated_at=None
-            )
-        }
-    )
-    await chat.process(await chat.receive("Approve"))
-    assert (chat.answers, chat.turns) == ([], [])
-
-    await chat.process(await chat.receive("Approve"))
-    assert chat.answers == [(left, True)]
-
-
-async def test_the_newest_request_was_answered_in_agenta(channels_scope):
-    chat = await Chat(channels_scope).start()
-    first = await chat.ask()
-    chat.thread_id = await chat.second_agent_thread()
-    second = await chat.ask()
-    chat.service.interactions_service = _Interactions(
-        {
-            first: SimpleNamespace(
-                status=SessionInteractionStatus.pending, updated_at=None
-            ),
-            second: SimpleNamespace(
-                status=SessionInteractionStatus.responded,
-                updated_at=datetime.now(timezone.utc),
-            ),
-        }
-    )
-    await chat.process(await chat.receive("Approve"))
-    assert chat.answers == [(first, True)]
 
 
 async def test_text_written_before_a_switch_does_not_answer_the_old_session(

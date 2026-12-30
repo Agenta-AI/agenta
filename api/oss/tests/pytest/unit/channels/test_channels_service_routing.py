@@ -96,7 +96,7 @@ def _make_fake_dao():
     dao.count_grants = AsyncMock(return_value=0)
     dao.fetch_current_thread = AsyncMock(return_value=None)
     dao.fetch_threads_awaiting_choice = AsyncMock(return_value=[])
-    dao.fetch_threads_with_choice_since = AsyncMock(return_value=[])
+    dao.has_other_choice_since = AsyncMock(return_value=False)
     dao.fetch_active_thread = AsyncMock(return_value=None)
     dao.create_thread = AsyncMock()
     # resolve() attaches the event to its space before any refusal path
@@ -1553,7 +1553,7 @@ class TestTriggerGate:
             dao = _make_fake_dao()
             dao.fetch_space_by_key = AsyncMock(return_value=space)
             dao.fetch_threads_awaiting_choice = AsyncMock(return_value=[waiting])
-            dao.fetch_threads_with_choice_since = AsyncMock(return_value=[waiting])
+            dao.has_other_choice_since = AsyncMock(return_value=False)
             dao.fetch_agent = AsyncMock(return_value=agent)
             dao.fetch_current_thread = AsyncMock(return_value=waiting)
             service = _make_service(dao=dao, adapter=adapter)
@@ -1923,7 +1923,7 @@ class TestApprovalAnswers:
         dao.fetch_space_by_key = AsyncMock(return_value=space)
         dao.fetch_default_agent = AsyncMock(return_value=default_agent)
         dao.fetch_threads_awaiting_choice = AsyncMock(return_value=[waiting])
-        dao.fetch_threads_with_choice_since = AsyncMock(return_value=[waiting])
+        dao.has_other_choice_since = AsyncMock(return_value=False)
         dao.fetch_agent = AsyncMock(return_value=asking_agent)
         dao.fetch_current_thread = AsyncMock(return_value=waiting)
         service = _make_service(dao=dao, adapter=adapter)
@@ -2070,7 +2070,7 @@ class TestApprovalAnswers:
         dao.fetch_space_by_key = AsyncMock(return_value=space)
         dao.fetch_default_agent = AsyncMock(return_value=default_agent)
         dao.fetch_threads_awaiting_choice = AsyncMock(return_value=[waiting])
-        dao.fetch_threads_with_choice_since = AsyncMock(return_value=[waiting])
+        dao.has_other_choice_since = AsyncMock(return_value=False)
         dao.fetch_current_thread = AsyncMock(
             return_value=_active_thread(
                 space=space,

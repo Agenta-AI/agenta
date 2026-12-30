@@ -106,7 +106,7 @@ class InMemoryChannels:
         dao.fetch_current_thread = self._async(self._current_thread)
         dao.fetch_active_thread = self._async(self._current_thread)
         dao.fetch_threads_awaiting_choice = self._async(self._awaiting_choice)
-        dao.fetch_threads_with_choice_since = self._async(self._awaiting_choice)
+        dao.has_other_choice_since = self._async(lambda **kw: False)
         dao.create_thread = self._async(self._create_thread)
         dao.query_threads = self._async(lambda **kw: list(self.threads))
         dao.set_pending_choice = self._async(self._set_pending_choice)
@@ -250,16 +250,11 @@ class InMemoryChannels:
                 return self.triggers[index]
         return None
 
-    def _mark_consumed(self, *, project_id, event_id, answered_interaction_id=None):
+    def _mark_consumed(self, *, project_id, event_id):
         for index, event in enumerate(self.events):
             if event.id == event_id:
                 self.events[index] = event.model_copy(
-                    update={
-                        "flags": ChannelInboxEventFlags(is_consumed=True),
-                        "data": event.data.model_copy(
-                            update={"answered_interaction_id": answered_interaction_id}
-                        ),
-                    }
+                    update={"flags": ChannelInboxEventFlags(is_consumed=True)}
                 )
                 return self.events[index]
         return None

@@ -111,7 +111,7 @@ def _dao(*, agent, connection=None, grants=None, grant_count=0):
     dao.fetch_space_by_key = AsyncMock(return_value=None)
     dao.get_or_create_space = AsyncMock(side_effect=_get_or_create_space)
     dao.fetch_threads_awaiting_choice = AsyncMock(return_value=[])
-    dao.fetch_threads_with_choice_since = AsyncMock(return_value=[])
+    dao.has_other_choice_since = AsyncMock(return_value=False)
     dao.fetch_active_thread = AsyncMock(return_value=None)
     dao.fetch_agent_by_slug = AsyncMock(return_value=agent)
     dao.fetch_default_grant = AsyncMock(return_value=None)

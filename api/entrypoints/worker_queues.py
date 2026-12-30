@@ -408,9 +408,7 @@ def _build_triggers_broker() -> tuple[AsyncBroker, int]:
     return broker, 50  # max_async_tasks
 
 
-def _build_channels_service(
-    *, interactions_service: SessionInteractionsService
-) -> ChannelsService:
+def _build_channels_service() -> ChannelsService:
     transactions_engine = get_transactions_engine()
 
     # Backfill needs the connection's credential decrypted, hence a vault.
@@ -418,7 +416,6 @@ def _build_channels_service(
         channels_dao=ChannelsDAO(engine=transactions_engine),
         adapter_registry=build_channel_adapter_registry(),
         vault_service=VaultService(secrets_dao=SecretsDAO()),
-        interactions_service=interactions_service,
     )
 
 
@@ -536,9 +533,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
         ),
     )
 
-    channels_service = _build_channels_service(
-        interactions_service=interactions_dispatcher.interactions_service
-    )
+    channels_service = _build_channels_service()
     dispatcher = InboxDispatcher(
         channels_service=channels_service,
         run_admission=run_admission,

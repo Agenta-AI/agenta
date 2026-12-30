@@ -629,9 +629,6 @@ class ChannelInboxEventData(BaseModel):
     # the adapter's verdict on whether the message spoke to the bot (an
     # app_mention, a sigil): the trigger gate reads it at dispatch
     addressed: Optional[bool] = None
-    # the one interaction this event may answer, stored before the answer is sent
-    # on: a second run of the same event can never answer a newer one
-    answered_interaction_id: Optional[str] = None
     # raw:            Optional[Dict[str, Any]] = None
 
 

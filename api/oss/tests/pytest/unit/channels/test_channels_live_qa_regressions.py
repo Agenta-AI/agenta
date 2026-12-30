@@ -130,9 +130,7 @@ async def test_controls_are_removed_only_after_admission(fail_admission):
         )
     # marked before admission, so a failed mark retries with nothing admitted
     service.mark_event_consumed.assert_awaited_once_with(
-        project_id=args["project_id"],
-        event_id=args["event"].id,
-        answered_interaction_id=resolution.answered_interaction_id,
+        project_id=args["project_id"], event_id=args["event"].id
     )
 
 
