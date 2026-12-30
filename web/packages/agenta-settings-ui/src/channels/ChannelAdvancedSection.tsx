@@ -11,7 +11,7 @@ import {CaretRight} from "@phosphor-icons/react"
 import {errorMessage} from "./helpers"
 import type {
     ChannelBehaviorState,
-    ChannelPlatform,
+    PlacePlatform,
     ChannelSpace,
     ChannelReadableChannel,
     ChannelToolSettings,
@@ -62,7 +62,7 @@ const GROUP_KEYS: PlaceKeys = {
     noneCheckedRead: "channels.advanced.noGroupCheckedRead",
 }
 
-const PLACE_KEYS: Record<ChannelPlatform, PlaceKeys> = {
+const PLACE_KEYS: Record<PlacePlatform, PlaceKeys> = {
     slack: {
         answersIn: "channels.advanced.channelsAnswersIn",
         answersInHelp: "channels.advanced.answersInHelpSlack",
@@ -131,7 +131,7 @@ export interface ChannelAnswersInProps {
 }
 
 export interface ChannelAdvancedSectionProps {
-    platform: ChannelPlatform
+    platform: PlacePlatform
     connectionId: string
     actions: ChannelsActions
     /** The "Channels it answers in" row; left out where the agent answers only in DMs. */
@@ -153,7 +153,7 @@ const AnswersInRow = ({
     platform,
     answersIn,
 }: {
-    platform: ChannelPlatform
+    platform: PlacePlatform
     answersIn: ChannelAnswersInProps
 }) => {
     const t = useT(

@@ -51,12 +51,14 @@ const withAgentNames = (
         whatsapp: renameOrNull(connections.whatsapp),
         discord: renameOrNull(connections.discord),
         teams: renameOrNull(connections.teams),
+        linear: renameOrNull(connections.linear),
         agentConnections: connections.agentConnections && {
             slack: connections.agentConnections.slack.map(rename),
             telegram: connections.agentConnections.telegram.map(rename),
             whatsapp: connections.agentConnections.whatsapp.map(rename),
             discord: connections.agentConnections.discord.map(rename),
             teams: connections.agentConnections.teams.map(rename),
+            linear: connections.agentConnections.linear.map(rename),
         },
         allConnections: connections.allConnections?.map(rename),
     }
