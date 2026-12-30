@@ -14,6 +14,8 @@ export interface BannerAction {
     label: string
     onSelect: () => void
     busy?: boolean
+    /** Beside the spinner while it runs ("Retrying"). */
+    busyLabel?: string
 }
 
 export interface BannerProps {
@@ -85,6 +87,7 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                                 variant="ghost"
                                 size="sm"
                                 loading={action.busy}
+                                loadingLabel={action.busyLabel}
                                 onClick={action.onSelect}
                             >
                                 {action.label}

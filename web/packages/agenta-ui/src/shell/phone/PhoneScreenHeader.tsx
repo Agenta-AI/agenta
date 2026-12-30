@@ -56,11 +56,12 @@ export const PhoneScreenHeader = ({
             ) : null}
             <h1
                 data-slot="phone-screen-title"
-                className="m-0 min-w-0 truncate text-label font-medium leading-5 text-foreground"
+                // A search field in the title takes the whole row.
+                className="peer m-0 min-w-0 truncate text-label font-medium leading-5 text-foreground has-[input]:flex-1 has-[input]:overflow-visible"
             >
                 {title}
             </h1>
-            <div className="min-w-0 flex-1" />
+            <div className="min-w-0 flex-1 peer-has-[input]:hidden" />
             {trailing ? <div className="flex shrink-0 items-center gap-3">{trailing}</div> : null}
         </div>
     )

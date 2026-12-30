@@ -60,6 +60,8 @@ export interface PaneCrumb {
     key: string
     title: PaneCrumbTitle
     onSelect?: () => void
+    /** Before its name in the "…" menu. */
+    icon?: ReactNode
 }
 
 /** A header action. A narrow pane keeps the first one and moves the rest into the ··· menu. */

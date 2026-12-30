@@ -14,6 +14,8 @@ export interface PaneConfirmDialogProps {
     title: ReactNode
     description?: ReactNode
     confirmLabel: string
+    /** The action while it runs ("Deleting"). Default: a spinner over its name. */
+    busyLabel?: string
     /** Default: Cancel. For a question about cancelling ("Keep it"). */
     cancelLabel?: string
     tone?: "default" | "destructive"
@@ -31,6 +33,7 @@ export function PaneConfirmDialog({
     title,
     description,
     confirmLabel,
+    busyLabel,
     cancelLabel,
     tone = "default",
     onConfirm,
@@ -68,6 +71,7 @@ export function PaneConfirmDialog({
                     <LoadingButton
                         variant={tone === "destructive" ? "destructive" : "default"}
                         loading={busy}
+                        loadingLabel={busyLabel}
                         onClick={() => void confirm()}
                     >
                         {confirmLabel}

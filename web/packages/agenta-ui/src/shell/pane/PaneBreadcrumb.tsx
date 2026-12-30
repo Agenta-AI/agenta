@@ -104,6 +104,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
                                 <DropdownMenuContent align="start">
                                     {inMenu.map((item) => (
                                         <DropdownMenuItem key={item.key} onSelect={item.onSelect}>
+                                            {item.icon}
                                             <span className="min-w-0 truncate">
                                                 {crumbText(item.title) ?? t("ui.pane.loadingTitle")}
                                             </span>

@@ -28,7 +28,14 @@ export function LoadErrorBanner({
         <div ref={block}>
             <Banner
                 tone={tone}
-                actions={[{label: t("common.retry"), onSelect: onRetry, busy: retrying}]}
+                actions={[
+                    {
+                        label: t("common.retry"),
+                        busyLabel: t("common.retrying"),
+                        onSelect: onRetry,
+                        busy: retrying,
+                    },
+                ]}
             >
                 {text}
             </Banner>

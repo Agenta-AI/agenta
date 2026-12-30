@@ -18,6 +18,8 @@ export interface RowMenuItem {
     /** Off, and why, as a tooltip. */
     disabledReason?: string
     shortcut?: readonly string[]
+    /** Its value now ("Read"), muted at the end. */
+    detail?: string
     /** It opens one more list, not an action at once: a caret at its end. */
     opensPicker?: boolean
 }
@@ -43,6 +45,9 @@ export function RowMenuItems({
         >
             {item.icon}
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {item.detail ? (
+                <span className="text-meta text-muted-foreground">{item.detail}</span>
+            ) : null}
             {item.shortcut ? (
                 <DropdownMenuShortcut>{item.shortcut.join("")}</DropdownMenuShortcut>
             ) : null}
