@@ -65,6 +65,9 @@ class ChannelAdapterInterface(ABC):
         hand them back. Defaults to trivial success: a channel with nothing
         to verify verifies by declaring nothing.
 
+        `connection.external_key` is set only for a stored connection that gets
+        new credentials; `credentials` then holds only the ones that change.
+
         Called before any row is written; a raised exception here means
         nothing is stored. Where the platform's own setup call WRITES
         (Telegram's `setWebhook`, not built yet) the order has to invert —

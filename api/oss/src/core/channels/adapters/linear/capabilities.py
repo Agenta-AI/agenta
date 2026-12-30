@@ -7,10 +7,11 @@ from oss.src.core.channels.dtos import ChannelCapabilities
 #     and the thread. A second mention on the same issue is a new session.
 #   - A posted activity cannot change. The answer is a new activity, and the
 #     tools a run uses are shown as steps.
+COMMAND_SIGIL = "!"
 LINEAR_CAPABILITIES: dict = {
     "channel": "linear",
     "protocol": {"versions": ["0.1.0"]},
-    "addressing": {"sigils": {"command": "!"}},
+    "addressing": {"sigils": {"command": COMMAND_SIGIL}},
     "spaces": {"private": True},
     "conversation": {"units": ["thread"], "default": "thread"},
     "rendering": {

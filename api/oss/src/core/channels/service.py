@@ -240,6 +240,8 @@ class ChannelsService:
                 "webhook_secret": token_secrets.token_urlsafe(32),
             }
 
+        # The caller cannot claim a stored connection: the key is composed below.
+        connection.external_key = None
         discovered = await adapter.verify_connection(
             connection=connection,
             credentials=connection.credentials or {},

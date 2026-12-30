@@ -576,6 +576,7 @@ _REDACTED_CREDENTIAL_FIELDS = {
     "webhook_secret",
     "access_token",
     "app_secret",
+    "client_secret",
 }
 _REDACTED_VALUE = "[REDACTED]"
 
