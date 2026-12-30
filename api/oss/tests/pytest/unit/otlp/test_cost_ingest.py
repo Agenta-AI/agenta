@@ -405,6 +405,34 @@ def test_vercelai_v5_bedrock_generate_prices_the_cache_writes():
 
 
 @pytest.mark.parametrize(
+    "user_agent, prompt_cost",
+    [
+        # 10000 - 3000 at 3e-6, 3000 writes at 3.75e-6.
+        ("ai/6.0.0", 0.03225),
+        # 10000 at 3e-6 next to the writes.
+        ("ai/5.0.303", 0.04125),
+        (None, 0.04125),
+    ],
+)
+def test_vercelai_bedrock_input_without_details_includes_the_cache_in_v6(
+    user_agent, prompt_cost
+):
+    attributes = {
+        **BEDROCK_CALL,
+        "ai.operationId": "ai.generateText.doGenerate",
+        "ai.usage.promptTokens": 10000,
+        "ai.usage.completionTokens": 500,
+        "ai.response.providerMetadata": _bedrock_metadata(3000),
+    }
+    if user_agent is not None:
+        attributes["ai.request.headers.user-agent"] = user_agent
+
+    span = _ingest(attributes)
+
+    assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
+
+
+@pytest.mark.parametrize(
     "ttls, prompt_cost",
     [
         ({"1h": 3000}, 0.0336),
@@ -429,6 +457,26 @@ def test_vercelai_v6_bedrock_cache_writes_are_priced_at_their_ttl(ttls, prompt_c
     )
 
     assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
+
+
+@pytest.mark.parametrize("ttl", [[], {}, None, 1])
+def test_vercelai_bedrock_cache_writes_with_an_unknown_ttl_keep_the_default(ttl):
+    details = [{"inputTokens": 1000, "ttl": ttl}, {"inputTokens": 2000, "ttl": "1h"}]
+    span = _ingest(
+        {
+            **BEDROCK_CALL,
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.inputTokenDetails.cacheReadTokens": 2000,
+            "ai.usage.inputTokenDetails.cacheWriteTokens": 3000,
+            "ai.response.providerMetadata": dumps(
+                {"bedrock": {"usage": {"cacheDetails": details}}}
+            ),
+        }
+    )
+
+    assert _costs(span)["prompt"] == pytest.approx(0.02685)
 
 
 @pytest.mark.parametrize(

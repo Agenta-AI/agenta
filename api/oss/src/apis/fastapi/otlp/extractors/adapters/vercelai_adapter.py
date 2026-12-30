@@ -187,6 +187,9 @@ def _extract_bedrock_cache_metadata(
     unchanged and keeps the cache writes in `ai.response.providerMetadata.bedrock`; v6
     reports a total that includes the cache. v5 `generateText` puts the cache reads
     nowhere on the span, so those stay unknown.
+
+    v6 before 6.0.119 emits no `inputTokenDetails`. Its `generateText` spans are known by
+    their user agent; its `streamText` spans look the same as those of v5.
     """
     if span_attributes.get("ai.model.provider") != "amazon-bedrock":
         return
@@ -199,7 +202,7 @@ def _extract_bedrock_cache_metadata(
     # The marker covers all cache writes of the span, so a mix of both TTLs keeps the default.
     details = usage.get("cacheDetails")
     ttls = {
-        detail.get("ttl")
+        detail.get("ttl") if isinstance(detail.get("ttl"), str) else None
         for detail in (details if isinstance(details, list) else [])
         if isinstance(detail, dict)
         and _first_non_negative_int(detail.get("inputTokens"))
@@ -213,6 +216,11 @@ def _extract_bedrock_cache_metadata(
     cache_write = _first_non_negative_int(usage.get("cacheWriteInputTokens"))
     if cache_write:
         transformed["ag.metrics.unit.tokens.cache_creation"] = cache_write
+
+    user_agent = span_attributes.get("ai.request.headers.user-agent")
+    if isinstance(user_agent, str) and user_agent.startswith("ai/6."):
+        return
+
     if cache_write or transformed.get("ag.metrics.unit.tokens.cached"):
         transformed["ag.meta.usage.input_tokens_includes_cache"] = False
 
