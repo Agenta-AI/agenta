@@ -39,6 +39,7 @@ from oss.src.core.channels.dtos import (
     ChannelPendingChoice,
     ChannelPendingChoiceItem,
     ChannelSpaceKind,
+    ChannelThreadCreate,
 )
 from oss.src.core.channels.service import ChannelsService
 from oss.src.core.channels.utils import ChannelKeyGrain
@@ -175,6 +176,33 @@ class Chat:
                 ),
             ),
         )
+
+    async def second_agent_thread(self):
+        """Another agent's open conversation in the same place."""
+        agent = await self.dao.create_agent(
+            **self.project,
+            user_id=self.scope["user_id"],
+            agent=ChannelAgentCreate(
+                connection_id=self.scope["connection_id"],
+                slug="writer",
+                data=ChannelAgentData(
+                    references={"workflow_revision": {"id": str(uuid.uuid4())}}
+                ),
+            ),
+        )
+        [first] = await self.dao.query_threads(**self.project)
+        thread = await self.dao.create_thread(
+            **self.project,
+            user_id=None,
+            thread=ChannelThreadCreate(
+                space_id=first.space_id,
+                agent_id=agent.id,
+                external_key=first.external_key,
+                session_id=str(uuid.uuid4()),
+                data=first.data,
+            ),
+        )
+        return thread.id
 
     async def ask(self, interaction_id=None, *, shown=True):
         """What the outbox writes for an approval card, before and after the post."""
@@ -385,6 +413,30 @@ async def test_a_late_answer_of_another_person_in_a_group_does_not_count(
     await chat.process(late)
     assert (chat.answers, chat.turns) == ([], [])
     assert await chat.open_request() == second
+
+
+async def test_typed_text_answers_nothing_while_two_agents_wait(channels_scope):
+    chat = await Chat(channels_scope).start()
+    first = await chat.ask()
+    first_thread = chat.thread_id
+    chat.thread_id = await chat.second_agent_thread()
+    second = await chat.ask()
+
+    for text in ("Approve", "1"):
+        await chat.process(await chat.receive(text))
+    assert (chat.answers, chat.turns) == ([], [])
+
+    # a click names its card, also the older one
+    click = await chat.receive(f"{first}:approve", kind=ChannelEventKind.ACTION)
+    await chat.process(click)
+    assert chat.answers == [(first, True)]
+    chat.thread_id, second_thread = first_thread, chat.thread_id
+    assert await chat.pending() is None
+
+    # one is left, so typed text is clear again
+    chat.thread_id = second_thread
+    await chat.process(await chat.receive("Deny"))
+    assert chat.answers == [(first, True), (second, False)]
 
 
 async def test_a_click_on_an_old_card_does_not_count(channels_scope):

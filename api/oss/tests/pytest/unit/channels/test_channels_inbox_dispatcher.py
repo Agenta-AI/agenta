@@ -927,6 +927,7 @@ class TestCommandAcknowledgment:
         target.data.pending_choice = ChannelPendingChoice(
             choices=[ChannelPendingChoiceItem(label="Approve", token="row:approve")],
             posted_at=datetime.now(timezone.utc),
+            accepted_at=datetime.now(timezone.utc),
             interaction_id="row",
         )
         event, channels_service, dao, _ = self._use(
@@ -943,7 +944,10 @@ class TestCommandAcknowledgment:
         )
 
         created = dao.create_thread.call_args.kwargs["thread"]
-        assert created.data.pending_choice == target.data.pending_choice
+        reopened, before = created.data.pending_choice, target.data.pending_choice
+        assert reopened.interaction_id == before.interaction_id
+        # an answer typed before the switch was not for this card
+        assert reopened.accepted_at > before.accepted_at
 
     async def test_use_that_loses_a_race_to_a_new_message_says_so(self):
         """`create_thread` hands back the active row a concurrent message

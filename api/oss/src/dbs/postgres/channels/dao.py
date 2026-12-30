@@ -1522,16 +1522,16 @@ class ChannelsDAO(ChannelsDAOInterface):
                 return None
             return map_thread_dbe_to_dto(thread_dbe=thread_dbe)
 
-    async def fetch_thread_awaiting_choice(
+    async def fetch_threads_awaiting_choice(
         self,
         *,
         project_id: UUID,
         #
         space_id: UUID,
         external_key: Optional[UUID],
-    ) -> Optional[ChannelThread]:
-        """The active thread under this key, whichever agent holds it, that has
-        a pending choice. A typed answer carries no agent, so the agent that
+    ) -> List[ChannelThread]:
+        """The active threads under this key, whichever agent holds them, that
+        have a pending choice. A typed answer carries no agent, so the agent that
         asked is found through the question it left open."""
         async with self.engine.session() as session:
             stmt = (
@@ -1542,8 +1542,7 @@ class ChannelsDAO(ChannelsDAOInterface):
                     ChannelThreadDBE.external_key == external_key,
                     # JSON `null` passes a bare IS NOT NULL, and a cleared choice
                     # is written as JSON null; exclude it, and inactive rows,
-                    # BEFORE the limit, or a newer cleared/closed row can hide an
-                    # older thread that is genuinely still waiting.
+                    # or a newer cleared/closed row passes as one that waits.
                     # a cleared choice is stored as JSON null, which passes a
                     # bare IS NOT NULL; compare the text form, which `json`
                     # supports where `<>` on the json value itself does not.
@@ -1552,13 +1551,12 @@ class ChannelsDAO(ChannelsDAOInterface):
                     ChannelThreadDBE.flags["is_active"].astext == "true",
                 )
                 .order_by(ChannelThreadDBE.created_at.desc())
-                .limit(1)
             )
             result = await session.execute(stmt)
-            thread_dbe = result.scalars().first()
-            if not thread_dbe:
-                return None
-            return map_thread_dbe_to_dto(thread_dbe=thread_dbe)
+            return [
+                map_thread_dbe_to_dto(thread_dbe=thread_dbe)
+                for thread_dbe in result.scalars().all()
+            ]
 
     async def query_threads(
         self,

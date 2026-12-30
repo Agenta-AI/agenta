@@ -105,7 +105,7 @@ class InMemoryChannels:
         dao.count_grants = self._async(lambda **kw: 0)
         dao.fetch_current_thread = self._async(self._current_thread)
         dao.fetch_active_thread = self._async(self._current_thread)
-        dao.fetch_thread_awaiting_choice = self._async(self._awaiting_choice)
+        dao.fetch_threads_awaiting_choice = self._async(self._awaiting_choice)
         dao.create_thread = self._async(self._create_thread)
         dao.query_threads = self._async(lambda **kw: list(self.threads))
         dao.set_pending_choice = self._async(self._set_pending_choice)
@@ -149,10 +149,11 @@ class InMemoryChannels:
         return active[-1] if active else None
 
     def _awaiting_choice(self, **kw):
-        for thread in self.threads:
-            if thread.flags.is_active and thread.data.pending_choice is not None:
-                return thread
-        return None
+        return [
+            thread
+            for thread in self.threads
+            if thread.flags.is_active and thread.data.pending_choice is not None
+        ]
 
     def _create_thread(self, *, project_id, user_id, thread):
         row = ChannelThread(

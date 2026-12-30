@@ -538,16 +538,16 @@ class ChannelsDAOInterface(ABC):
         ...
 
     @abstractmethod
-    async def fetch_thread_awaiting_choice(
+    async def fetch_threads_awaiting_choice(
         self,
         *,
         project_id: UUID,
         #
         space_id: UUID,
         external_key: Optional[UUID],
-    ) -> Optional[ChannelThread]:
-        """The active thread under this key, whichever agent holds it, that
-        has a pending choice; None when nothing is waiting for an answer."""
+    ) -> List[ChannelThread]:
+        """The active threads under this key, one for each agent, that have a
+        pending choice, newest first."""
         ...
 
     @abstractmethod

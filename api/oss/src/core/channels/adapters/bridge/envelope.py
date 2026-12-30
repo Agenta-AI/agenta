@@ -4,6 +4,7 @@ sniffing -- a future `.v2` is a new type name beside this one, not a reshaped
 `.v1`.
 """
 
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from oss.src.core.channels.dtos import (
@@ -20,6 +21,15 @@ _SPACE_KIND_BY_WIRE = {
     "group": ChannelSpaceKind.GROUP,
     "topic": ChannelSpaceKind.TOPIC,
 }
+
+
+def _sent_at(value: Any) -> Optional[datetime]:
+    """CloudEvents `time`; None when it is missing, unreadable or has no zone."""
+    try:
+        moment = datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+    return moment if moment is not None and moment.tzinfo else None
 
 
 def parse_inbound_envelope(payload: Dict[str, Any]) -> Optional[ChannelInboundEvent]:
@@ -49,6 +59,7 @@ def parse_inbound_envelope(payload: Dict[str, Any]) -> Optional[ChannelInboundEv
         processed=ChannelInboxEventProcessed(
             content=content,
             sender=dict(sender),
+            sent_at=_sent_at(payload.get("time")),
         ),
         addressed=bool(data.get("addressed", False)),
     )

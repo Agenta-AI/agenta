@@ -196,6 +196,11 @@ Inbound:
 }
 ```
 
+`time` is when the person wrote the message, not when the bridge sent it. Keep it
+on a retry. A typed answer to an approval ("Approve" or "1") counts only if `time` is
+later than the moment when the bridge accepted the approval, so the bridge's clock must
+be correct. When `time` is missing, core uses its own arrival time.
+
 `addressed` is the bridge's answer to "was this a trigger or is it fill" (D9) —
 the bridge knows its own platform's addressing conventions; core does not.
 

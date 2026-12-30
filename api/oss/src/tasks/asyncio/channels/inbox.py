@@ -54,6 +54,7 @@ from oss.src.core.channels.dtos import (
     ChannelKeyGrain,
     ChannelOutboxEventCreate,
     ChannelOutboxEventData,
+    ChannelPendingChoice,
     ChannelRefusal,
     ChannelRefusalReason,
     ChannelResolution,
@@ -561,7 +562,7 @@ class InboxDispatcher:
                         # An open approval travels with the session it parks.
                         data=ChannelThreadData(
                             external_locator=current.data.external_locator,
-                            pending_choice=result.data.pending_choice,
+                            pending_choice=_reopened(result.data.pending_choice),
                         ),
                     ),
                 )
@@ -1566,6 +1567,16 @@ _OPT_IN_WORDS = {"START"}
 # Extensions the agent's tools expect where `mimetypes` picks a rarer one
 # (`.oga`) or none at all.
 _EXTENSIONS = {"audio/ogg": ".ogg", "audio/webm": ".webm"}
+
+
+def _reopened(
+    pending_choice: Optional[ChannelPendingChoice],
+) -> Optional[ChannelPendingChoice]:
+    """An approval that comes back with its session is open since now: an answer
+    typed before the switch was for another card."""
+    if pending_choice is None or pending_choice.accepted_at is None:
+        return pending_choice
+    return pending_choice.model_copy(update={"accepted_at": datetime.now(timezone.utc)})
 
 
 def _fallback_filename(

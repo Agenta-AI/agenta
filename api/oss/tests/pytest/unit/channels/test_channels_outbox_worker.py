@@ -343,7 +343,7 @@ class FakeChannelsDAO(ChannelsDAOInterface):
     async def fetch_current_thread(self, **kwargs):
         raise NotImplementedError
 
-    async def fetch_thread_awaiting_choice(self, **kwargs):
+    async def fetch_threads_awaiting_choice(self, **kwargs):
         raise NotImplementedError
 
     async def fetch_active_thread(self, **kwargs):

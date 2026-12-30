@@ -1,5 +1,7 @@
 from uuid import UUID
 
+from datetime import datetime, timezone
+
 from oss.src.core.channels.adapters.bridge.envelope import (
     build_delivery_command,
     parse_inbound_envelope,
@@ -58,6 +60,16 @@ def test_unknown_top_level_field_is_accepted_and_discarded():
 
     assert event is not None
     assert event.external_id == "wecom-msg-98234"
+
+
+def test_the_time_of_the_message_is_the_bridges_time():
+    sent_at = parse_inbound_envelope(WORKED_INBOUND).processed.sent_at
+    assert sent_at == datetime(2026, 7, 20, 10, tzinfo=timezone.utc)
+
+    # none, unreadable or without a zone: core uses its arrival time
+    for value in (None, "yesterday", "2026-07-20T10:00:00"):
+        event = parse_inbound_envelope({**WORKED_INBOUND, "time": value})
+        assert event.processed.sent_at is None
 
 
 def test_unrecognised_type_is_ignored_not_raised():

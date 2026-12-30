@@ -2398,7 +2398,7 @@ class ChannelsService:
                 ),
             )
 
-        agent = await self._agent_awaiting_answer(
+        agent, answers_one = await self._agent_awaiting_answer(
             project_id=project_id,
             space=space,
             event=event,
@@ -2565,12 +2565,13 @@ class ChannelsService:
                 allow_text=False,
             )
             is None
-            and not _written_after(event, pending_choice.accepted_at)
+            and not (answers_one and _written_after(event, pending_choice.accepted_at))
         ):
-            # The words name no card, and the person wrote them before this one
-            # was shown. Dropped: the approval stays open for a new answer.
+            # The words name no card. The person wrote them before this one was
+            # shown, or two agents wait for an answer in this thread. Dropped: the
+            # approval stays open for a new answer.
             log.info(
-                "[CHANNELS] event=%s is older than the open approval=%s; ignored",
+                "[CHANNELS] event=%s does not name the open approval=%s; ignored",
                 event.id,
                 pending_choice.interaction_id,
             )
@@ -2710,13 +2711,14 @@ class ChannelsService:
         space: ChannelSpace,
         event: ChannelInboxEvent,
         capabilities: ChannelCapabilities,
-    ) -> Optional[ChannelAgent]:
-        """The agent whose open question this message answers, if any. A typed
-        "Approve" carries no agent, and the default agent is the wrong one in a
-        room with several: the thread that holds the pending choice knows."""
+    ) -> Tuple[Optional[ChannelAgent], bool]:
+        """The agent whose open question this message answers, if any, and whether
+        it is the only one. A typed "Approve" carries no agent, and the default
+        agent is the wrong one in a room with several: the thread that holds the
+        pending choice knows."""
         candidate = _first_text(event.data.processed.content)
         if not candidate.strip():
-            return None
+            return None, False
         if space.kind is ChannelSpaceKind.PRIVATE:
             thread_key = space.external_key
         else:
@@ -2725,24 +2727,27 @@ class ChannelsService:
                     capabilities, ChannelKeyGrain.THREAD, event.data.external_locator
                 )
             except Exception:  # pylint: disable=broad-exception-caught
-                return None
-        waiting = await self.channels_dao.fetch_thread_awaiting_choice(
-            project_id=project_id,
-            space_id=space.id,
-            external_key=thread_key,
+                return None, False
+        waiting = [
+            thread
+            for thread in await self.channels_dao.fetch_threads_awaiting_choice(
+                project_id=project_id,
+                space_id=space.id,
+                external_key=thread_key,
+            )
+            if resolve_pending_choice(
+                pending_choice=thread.data.pending_choice,
+                candidate=candidate,
+                allow_text=event.kind is not ChannelEventKind.ACTION,
+            )
+            is not None
+        ]
+        if not waiting:
+            return None, False
+        agent = await self.channels_dao.fetch_agent(
+            project_id=project_id, agent_id=waiting[0].agent_id
         )
-        if waiting is None:
-            return None
-        token = resolve_pending_choice(
-            pending_choice=waiting.data.pending_choice,
-            candidate=candidate,
-            allow_text=event.kind is not ChannelEventKind.ACTION,
-        )
-        if token is None:
-            return None
-        return await self.channels_dao.fetch_agent(
-            project_id=project_id, agent_id=waiting.agent_id
-        )
+        return agent, len(waiting) == 1
 
     async def _agent_holding_thread(
         self,
