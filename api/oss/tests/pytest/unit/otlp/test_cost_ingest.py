@@ -345,3 +345,104 @@ def test_vercelai_anthropic_cache_writes_are_priced_at_their_ttl(
     )
 
     assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
+
+
+BEDROCK_CALL = {
+    "ai.model.id": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "ai.model.provider": "amazon-bedrock",
+}
+
+
+def _bedrock_metadata(writes, ttls=None):
+    usage = {"cacheWriteInputTokens": writes}
+    if ttls:
+        usage["cacheDetails"] = [
+            {"inputTokens": tokens, "ttl": ttl} for ttl, tokens in ttls.items()
+        ]
+    return dumps({"bedrock": {"usage": usage}})
+
+
+@pytest.mark.parametrize(
+    "reads, writes, prompt_cost",
+    [
+        # 5000 * 3e-6 + reads * 0.3e-6 + writes * 3.75e-6.
+        (2000, 3000, 0.02685),
+        (2000, 0, 0.0156),
+        (0, 3000, 0.02625),
+        (0, 0, 0.015),
+    ],
+)
+def test_vercelai_v5_bedrock_stream_prices_cache_outside_the_input_count(
+    reads, writes, prompt_cost
+):
+    span = _ingest(
+        {
+            **BEDROCK_CALL,
+            "ai.operationId": "ai.streamText.doStream",
+            "ai.usage.inputTokens": 5000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.cachedInputTokens": reads,
+            "ai.response.providerMetadata": _bedrock_metadata(writes),
+        }
+    )
+
+    assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
+
+
+def test_vercelai_v5_bedrock_generate_prices_the_cache_writes():
+    # This span has no cache read count at all, so only the writes can be priced.
+    span = _ingest(
+        {
+            **BEDROCK_CALL,
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.usage.promptTokens": 5000,
+            "ai.usage.completionTokens": 500,
+            "ai.response.providerMetadata": _bedrock_metadata(3000),
+        }
+    )
+
+    assert _costs(span)["prompt"] == pytest.approx(0.02625)
+
+
+@pytest.mark.parametrize(
+    "ttls, prompt_cost",
+    [
+        ({"1h": 3000}, 0.0336),
+        ({"5m": 3000}, 0.02685),
+        ({"5m": 0, "1h": 3000}, 0.0336),
+        # Both TTLs on one span: the default rate.
+        ({"5m": 1000, "1h": 2000}, 0.02685),
+    ],
+)
+def test_vercelai_v6_bedrock_cache_writes_are_priced_at_their_ttl(ttls, prompt_cost):
+    span = _ingest(
+        {
+            **BEDROCK_CALL,
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.cachedInputTokens": 2000,
+            "ai.usage.inputTokenDetails.cacheReadTokens": 2000,
+            "ai.usage.inputTokenDetails.cacheWriteTokens": 3000,
+            "ai.response.providerMetadata": _bedrock_metadata(3000, ttls),
+        }
+    )
+
+    assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
+
+
+@pytest.mark.parametrize(
+    "metadata", ["not json", "[]", '{"bedrock": 1}', '{"bedrock": {"usage": []}}']
+)
+def test_vercelai_bedrock_ignores_malformed_metadata(metadata):
+    span = _ingest(
+        {
+            **BEDROCK_CALL,
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.usage.promptTokens": 5000,
+            "ai.usage.completionTokens": 500,
+            "ai.response.providerMetadata": metadata,
+        }
+    )
+
+    assert _costs(span)["prompt"] == pytest.approx(0.015)

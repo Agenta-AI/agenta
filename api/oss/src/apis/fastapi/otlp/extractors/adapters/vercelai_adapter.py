@@ -176,6 +176,47 @@ def _extract_anthropic_cache_metadata(
     transformed["ag.meta.usage.input_tokens_includes_cache"] = False
 
 
+def _extract_bedrock_cache_metadata(
+    raw_metadata: Any,
+    transformed: Dict[str, Any],
+    span_attributes: Dict[str, Any],
+) -> None:
+    """Fill Bedrock cache writes, their TTL and the exclusivity marker.
+
+    Bedrock's `inputTokens` excludes both cache buckets. Vercel AI SDK v5 reports it
+    unchanged and keeps the cache writes in `ai.response.providerMetadata.bedrock`; v6
+    reports a total that includes the cache. v5 `generateText` puts the cache reads
+    nowhere on the span, so those stay unknown.
+    """
+    if span_attributes.get("ai.model.provider") != "amazon-bedrock":
+        return
+
+    provider_meta = _try_parse_json(raw_metadata)
+    bedrock = provider_meta.get("bedrock") if isinstance(provider_meta, dict) else None
+    usage = bedrock.get("usage") if isinstance(bedrock, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+
+    # The marker covers all cache writes of the span, so a mix of both TTLs keeps the default.
+    details = usage.get("cacheDetails")
+    ttls = {
+        detail.get("ttl")
+        for detail in (details if isinstance(details, list) else [])
+        if isinstance(detail, dict)
+        and _first_non_negative_int(detail.get("inputTokens"))
+    }
+    if ttls == {"1h"}:
+        transformed["ag.meta.usage.cache_write_ttl"] = "1h"
+
+    if any(k.startswith("ai.usage.inputTokenDetails.") for k in span_attributes):
+        return
+
+    cache_write = _first_non_negative_int(usage.get("cacheWriteInputTokens"))
+    if cache_write:
+        transformed["ag.metrics.unit.tokens.cache_creation"] = cache_write
+    if cache_write or transformed.get("ag.metrics.unit.tokens.cached"):
+        transformed["ag.meta.usage.input_tokens_includes_cache"] = False
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Dynamic mappings  (source_key → transform(value) -> (ag_key, ag_value))
 # These handle JSON parsing, value wrapping, and other transforms.
@@ -293,6 +334,11 @@ class VercelAIAdapter(BaseAdapter):
                 transformed_attributes,
                 bag.span_attributes,
                 features,
+            )
+            _extract_bedrock_cache_metadata(
+                bag.span_attributes.get("ai.response.providerMetadata"),
+                transformed_attributes,
+                bag.span_attributes,
             )
 
         if not has_vercelai_data:
