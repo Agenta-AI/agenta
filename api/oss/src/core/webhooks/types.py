@@ -21,9 +21,9 @@ WEBHOOK_MAX_RETRIES = 5
 WEBHOOK_TIMEOUT = 10.0  # seconds per request
 
 # Cache keys of a project's subscription list, in the namespace "webhooks". The dispatcher
-# fills the first one, with encrypted secrets. The second one is for a list without secrets
-# and header values: nothing fills it yet, but every write already clears it, so that two
-# releases can run side by side.
+# fills the second one, without secrets and header values. The dispatcher of the former
+# release fills the first one, with encrypted secrets: every write still clears it, so that
+# two releases can run side by side.
 SUBSCRIPTIONS_CACHE_KEY = "subscriptions"
 SUBSCRIPTIONS_WITHOUT_SECRETS_CACHE_KEY = "subscriptions_without_secrets"
 

@@ -125,17 +125,49 @@ webMobile:
 
 Do not use `agenta.apiInternalUrl` for this, because it also moves the runner to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
 
-## Data keys for stored secrets {#upgrading-data-keys}
+## Upgrading past 0.133.10: stored secrets move to data keys {#upgrading-data-keys}
 
-Agenta can encrypt the stored secrets of each organization with a data key of its own. The upgrade to the first version with this feature needs no action and changes no stored secret. To use data keys, or to protect them with Google Cloud KMS, see [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
+Agenta stores secrets such as LLM provider keys in encrypted form. From this version on, each organization has a data key that encrypts its secrets, and a master key encrypts the data keys. The master key comes from `AGENTA_CRYPT_KEY`, or from Google Cloud KMS if you set it up. See [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
 
-### Go back to a version without data keys {#downgrading-data-keys}
+The migration job moves the existing secrets. You enter no secret again. Before you upgrade:
 
-An older version cannot read the secrets that have a data key. Restore the old format before you install the older version:
+1. **Install 0.133.10 first, if you run an older version.** Wait until every container runs it, and then install this version. Containers of 0.133.10 read the moved secrets, so nothing fails during the upgrade. If you skip 0.133.10, the containers of the older version cannot read the moved secrets until they stop, and webhook deliveries that wait in the queue can be lost.
+2. **Back up the core database**, and keep the current value of `AGENTA_CRYPT_KEY` as long as you keep the backup.
+3. **Do not change `AGENTA_CRYPT_KEY` in the same upgrade.** To change it, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) before or after the upgrade.
 
-1. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `status`. If it shows `Data keys: 0` and you do not use KMS, continue with step 4.
-2. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
-3. Run `restore-old-format`, and then `status` again. It must show `Data keys: 0`.
+With `ALEMBIC_AUTO_MIGRATIONS=false`, the job moves nothing. Agenta still reads the old format, and each secret moves when somebody changes it. To move all of them, [run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `replace`.
+
+### The migration job reports secrets that did not move {#data-keys-not-moved}
+
+The upgrade goes on in these cases, and the next upgrade tries again:
+
+- **`secrets in the old format do not open with AGENTA_CRYPT_KEY`:** these secrets were stored with another key, or they are damaged. Agenta could not read them before the upgrade either. Enter them again in Agenta, or delete them.
+- **`This database server can write the keys to its log`:** the job does not send `AGENTA_CRYPT_KEY` to a server that can write it to its log. Turn off this logging, and run the command `replace`.
+
+### The migration job stops with `AGENTA_CRYPT_KEY opens nothing that is stored` {#data-keys-wrong-crypt-key}
+
+The value of `AGENTA_CRYPT_KEY` opens none of the stored secrets. The job changed no secret.
+
+- If the value is wrong, set the right one and upgrade again.
+- If you changed the value earlier and still have the former one, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key), and then upgrade again.
+- If you no longer have the former value, nobody can read these secrets. Back up the core database, delete the secrets, and run the upgrade again. Then enter the secrets again.
+
+  ```sql
+  BEGIN;
+  DELETE FROM secrets;
+  DELETE FROM secret_data_keys;
+  COMMIT;
+  ```
+
+### Go back to an older version {#downgrading-data-keys}
+
+**To 0.133.10:** install it. It reads the moved secrets. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file first (Helm: `alembic.autoMigrations: false`) if its migration job does not know the database schema and fails.
+
+**To a version before 0.133.10:** it cannot read secrets that have a data key. Restore the old format first, with the command of 0.133.10:
+
+1. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
+2. Install 0.133.10. Wait until every container runs it.
+3. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `restore-old-format`, and then `status`. It must show `Data keys: 0`. Only 0.133.10 has `restore-old-format`.
 4. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file (Helm: `alembic.autoMigrations: false`), and install the older version. Its migration job does not know the newer database schema and would fail. The schema can stay, because the older version ignores it.
 5. Remove the setting when you upgrade again.
 

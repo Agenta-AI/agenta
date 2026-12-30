@@ -35,10 +35,10 @@ Each numbered group is one pull request. Groups 1, 2 and 3 can be built at the s
 
 ## 5. Move every row (release two, after 1, 2 and 4)
 
-- [ ] 5.1 A write creates a missing data key by the rule of decision 4. Remove `restore-old-format`.
-- [ ] 5.2 Data migration for organizations with a readable row in the old format. It fails when no row opens. Tests: empty and wrong `AGENTA_CRYPT_KEY`, KMS set in the same deploy.
-- [ ] 5.3 The dispatcher sends the new message and uses a new cache key without a secret and without header values.
-- [ ] 5.4 Test with a pod of release one next to the moved rows. Update the release test tool that edits a secret row with SQL (`.agents/skills/agent-release-gate`).
+- [x] 5.1 A write creates a missing data key by the rule of decision 4. Remove `restore-old-format`.
+- [x] 5.2 Data migration for organizations with a readable row in the old format. It fails when no row opens. Tests: empty and wrong `AGENTA_CRYPT_KEY`, KMS set in the same deploy.
+- [x] 5.3 The dispatcher sends the new message and uses a new cache key without a secret and without header values.
+- [x] 5.4 Test with a pod of release one next to the moved rows. Update the release test tool that edits a secret row with SQL (`.agents/skills/agent-release-gate`).
 
 ## 6. Stop writing the old format (release three, after 5)
 

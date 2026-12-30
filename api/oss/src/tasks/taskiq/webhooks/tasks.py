@@ -1,10 +1,10 @@
 """Core webhook delivery logic invoked by the TaskIQ worker.
 
 Two messages reach the worker:
-  - `deliver_webhook`: URL, headers, encrypted secret and payload inline. The dispatcher
-    sends this one today.
   - `deliver_event`: only the subscription id and the event. The worker reads the
     subscription and its secret from Postgres when it sends.
+  - `deliver_webhook`: URL, headers, encrypted secret and payload inline. The dispatcher of
+    the former release sends this one, and the queue can still hold it during an upgrade.
 
 Only one write happens: a delivery record created on the final outcome.
 

@@ -119,7 +119,7 @@ class DataKeyRing:
         )
 
     @property
-    def writes_old_format(self) -> bool:
+    def accepts_old_format(self) -> bool:
         return self._local_accepted
 
     def _check_local_allowed(self, what: str, **place: Any) -> None:
@@ -207,25 +207,24 @@ class DataKeyRing:
 
     # -- a new data key --------------------------------------------------------------
 
-    def _master_key_for_new(
-        self, master_key_names: Sequence[str]
-    ) -> Optional[MasterKey]:
+    async def master_key_for_new(self, master_key_names: Sequence[str]) -> MasterKey:
+        """`master_key_names` are those of all data keys of this install. While local keys
+        are allowed next to KMS, only the command makes the first data key under KMS, so
+        that every process has the settings by then."""
         kms_names = _kms_names(master_key_names)
         self._check_kms_name(kms_names)
         if self._local_accepted and not kms_names:
-            return None
+            return await self._local_master_key()
         return self._kms
 
     async def new_data_key(
         self, *, organization_id: UUID, master_key_names: Sequence[str]
-    ) -> Optional[Tuple[WrappedDataKey, DataKey]]:
-        """A new data key, wrapped and checked, or None when the organization stays in the
-        old format. `master_key_names` are those of all data keys of this install.
+    ) -> Tuple[WrappedDataKey, DataKey]:
+        """A new data key, wrapped and checked. `master_key_names` as in
+        `master_key_for_new`.
 
         The caller stores it, and calls `remember` only after the commit."""
-        master_key = self._master_key_for_new(master_key_names)
-        if master_key is None:
-            return None
+        master_key = await self.master_key_for_new(master_key_names)
         return await self._wrap_new(master_key, organization_id=organization_id)
 
     async def master_key_for_replacement(self, *, local: bool) -> MasterKey:

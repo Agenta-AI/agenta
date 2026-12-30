@@ -265,7 +265,7 @@ async def test_with_kms_a_local_data_key_and_the_old_format_are_refused(refusals
     secret_id = uuid4()
     with pytest.raises(MasterKeyNotAccepted):
         world.ring.check_old_format_allowed(secret_ids=[secret_id])
-    assert not world.ring.writes_old_format
+    assert not world.ring.accepts_old_format
 
     data_key, old_value = refusals
     assert data_key["data_key_id"] == str(wrapped.id)
@@ -312,16 +312,16 @@ async def test_a_master_key_that_the_settings_do_not_name_is_never_called(
     assert world.kms.calls == []
 
 
-OLD_FORMAT, KMS, REFUSED = "old format", "kms", "refused"
+LOCAL, KMS, REFUSED = "local", "kms", "refused"
 
 
 @pytest.mark.parametrize(
     "with_kms, local_key_allowed, master_key_names, expected",
     [
-        (False, False, [], OLD_FORMAT),
-        (False, False, ["local:00"], OLD_FORMAT),
+        (False, False, [], LOCAL),
+        (False, False, ["local:00"], LOCAL),
         (False, False, [KMS_NAME], REFUSED),
-        (True, True, [], OLD_FORMAT),
+        (True, True, [], LOCAL),
         (True, True, [OTHER_KMS_NAME], REFUSED),
         (True, False, [OTHER_KMS_NAME], REFUSED),
         (True, True, [KMS_NAME, OTHER_KMS_NAME], KMS),
@@ -342,8 +342,11 @@ async def test_which_master_key_wraps_a_new_data_key(
     if expected == REFUSED:
         with pytest.raises(MasterKeyMisconfigured, match="AGENTA_SECRETS_KMS_KEY_NAME"):
             await new
-    elif expected == OLD_FORMAT:
-        assert await new is None
+    elif expected == LOCAL:
+        wrapped, data_key = await new
+        assert [wrapped.master_key_name] == await ring.local_master_key_names()
+        assert (await ring.unwrap(wrapped)).key == data_key.key
+        assert kms.calls == []
     else:
         wrapped, data_key = await new
         assert wrapped.master_key_name == KMS_NAME
@@ -468,9 +471,9 @@ async def test_the_process_reads_both_settings(monkeypatch):
         assert data_keys.get_data_key_ring() is ring
         return ring
 
-    assert ring(None, False).writes_old_format
-    assert ring(KMS_NAME, True).writes_old_format
+    assert ring(None, False).accepts_old_format
+    assert ring(KMS_NAME, True).accepts_old_format
     strict = ring(KMS_NAME, False)
-    assert not strict.writes_old_format and strict._kms.name == KMS_NAME
+    assert not strict.accepts_old_format and strict._kms.name == KMS_NAME
     with pytest.raises(MasterKeyMisconfigured):
         ring("not a key name", False)

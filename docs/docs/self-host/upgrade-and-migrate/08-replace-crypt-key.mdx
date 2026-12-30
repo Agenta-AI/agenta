@@ -165,7 +165,7 @@ Keep the former key in a safe place as long as you keep the backup. You need it 
 kubectl -n agenta delete secret agenta-former-crypt-key
 ```
 
-Every organization now has a data key. Before you install a version of Agenta without data keys, follow [Go back to a version without data keys](/self-host/upgrade-and-migrate/upgrading#downgrading-data-keys).
+Before you install a version of Agenta older than 0.133.10, follow [Go back to an older version](/self-host/upgrade-and-migrate/upgrading#downgrading-data-keys).
 
 :::note
 In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.

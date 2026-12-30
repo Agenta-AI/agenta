@@ -147,10 +147,15 @@ formats:
 
 - **Old format:** `AGENTA_CRYPT_KEY` encrypts the secret directly.
 - **New format:** the data key of the organization encrypts the secret, and a master key encrypts the
-  data key. An organization gets its first data key from [the command](#secret-data-keys-command)
-  below. With KMS, an organization without a data key also gets one with the next secret that somebody
-  adds or changes. While `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`, this starts only after the
-  command has created the first data key that KMS protects.
+  data key. New secrets use this format, and an organization gets its data key with its first secret.
+
+The migration job moves the secrets that are still in the old format. A secret that does not open with
+`AGENTA_CRYPT_KEY` stays as it is, and the job prints its id. See
+[the upgrade page](/self-host/upgrade-and-migrate/upgrading#upgrading-data-keys).
+
+While `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`, new data keys use the master key from
+`AGENTA_CRYPT_KEY` until [the command](#secret-data-keys-command) has created the first data key that
+KMS protects. After that, new data keys use KMS.
 
 | Env var | Default | Description |
 |---|---|---|
@@ -173,11 +178,10 @@ Docker Compose and Kubernetes.
 |---|---|
 | `status` | Counts the stored secrets for each format and each master key, and how many secrets in the old format are readable. Changes nothing. |
 | `replace` | Gives each organization a new data key and encrypts its secrets with it, also when the organization has a data key already. |
-| `restore-old-format` | Encrypts the secrets with `AGENTA_CRYPT_KEY` again and deletes the data keys. It does not run while `AGENTA_SECRETS_KMS_KEY_NAME` is set. |
 
 | Option | Description |
 |---|---|
-| `--organization <id>` | For `replace` and `restore-old-format`. Only this organization. Default: all. |
+| `--organization <id>` | For `replace`. Only this organization. Default: all. |
 | `--master-key local` | For `replace`. Use the master key from `AGENTA_CRYPT_KEY` although KMS is set. Needs `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`. |
 
 - Each organization changes in one transaction. Before it is saved, the command opens every secret and
@@ -194,7 +198,7 @@ Docker Compose and Kubernetes.
   move of its organization. Run `status` first. It works without this setting as
   soon as KMS protects a data key. Find out where the secrets come from. Set it to `true` only to move
   secrets that you expect, and remove it after the move.
-- To read or write the old format, the command sends `AGENTA_CRYPT_KEY` to PostgreSQL. It first turns off
+- To read the old format, the command sends `AGENTA_CRYPT_KEY` to PostgreSQL. It first turns off
   the logging of statement parameters for its own transaction, which needs a database superuser. If the
   database user cannot do this and the server logs parameters, the command stops. The organizations
   before this point are saved. Turn off this logging on the server, for example
