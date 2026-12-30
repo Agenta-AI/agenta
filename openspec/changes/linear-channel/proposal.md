@@ -6,7 +6,7 @@ Many software teams plan their work in Linear. Linear lets an app act as an agen
 
 Linear sends each event as an HTTP POST to one URL. The channels ingress already works this way: it checks the request, stores the event, enqueues a turn and answers at once (`_ingest`, `api/oss/src/apis/fastapi/channels/ingress.py`). So Linear needs a new adapter and a new route, and no new long-running process.
 
-Status: proposal, not built. The product questions D1, D7, D9 and D11 in `design.md` are decided. The design of the screens (AGE-4665) is approved: the setup is one page, an owner who is not a Linear admin gets a link for the admin, there are no switches for mentions and delegated issues, and people approve tools in Linear. Section 0 of `tasks.md` lists the Linear behavior that needs a test with a real install. The setup and the webhook messages are tested: the three values are enough, and no admin must approve an install. `tasks.md` lists what nobody tested. The shared parts can be built before that test, and the table in `tasks.md` gives the order.
+Status: proposal, not built. The product questions D1, D7, D9 and D11 in `design.md` are decided. The design of the screens (AGE-4665) is approved: the setup is one page, an owner who is not a Linear admin gets a link for the admin, there are no switches for mentions and delegated issues, and people approve tools in Linear. A test with a real Linear app is complete: the three values are enough, and no admin must approve an install. Section 0 of `tasks.md` has the results and lists what nobody tested. A table there gives the order of the build.
 
 ## What Changes
 
@@ -18,7 +18,7 @@ Status: proposal, not built. The product questions D1, D7, D9 and D11 in `design
 - While the agent works, the Linear session lists the name of each tool that it uses. It never lists the tool's input or output.
 - Tool approvals show as a question with Approve and Deny. The Stop control in Linear stops the run, also while it waits for an approval. A failed run shows as an error.
 - Agenta asks Linear for an app access token when it needs one and keeps it in memory. It stores no access token and renews nothing.
-- A typed "Approve" or "1" counts only for the approval that was open when the person wrote it. This closes a gap on every channel: today a late or repeated answer can approve a newer request. This fix ships in its own pull request, separate from Linear.
+- A typed "Approve" or "1" counts only for the one approval that the person could see when they wrote it. This closes a gap on every channel: today a late or repeated answer can approve a newer request. This fix ships in its own pull request, separate from Linear.
 - The other channels change too: Slack, Telegram, WhatsApp, Discord, Teams, the website chat, the bridge and the channel API. When the agent asks with a form, or waits for two approvals at once, they show one text in place of an approval card that cannot work: "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer, or ask the agent's owner." A turn that someone stops before it wrote text ends with "Stopped." in place of a failure message.
 
 ## Capabilities

@@ -60,10 +60,6 @@ The adapter SHALL post a single approval as an `elicitation` with the title, the
 - **WHEN** a person selects Approve
 - **THEN** the session SHALL show "Approve" as their message, and SHALL NOT show an ID
 
-#### Scenario: Time of the approval
-- **WHEN** Linear accepts the `elicitation`
-- **THEN** the receipt of the post SHALL hold the `createdAt` that Linear returned
-
 #### Scenario: Free text in place of an answer
 - **WHEN** a person writes "why do you need this?" while an approval is open
 - **THEN** the approval SHALL stay open, the session SHALL NOT show "Thinking…", the message SHALL wait in the queue, and a later "Approve" SHALL answer the approval

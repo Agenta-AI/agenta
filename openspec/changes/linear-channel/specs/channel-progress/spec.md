@@ -41,7 +41,7 @@ When a channel declares `rendering.controls.steps: true`, the outbox SHALL post 
 - **THEN** the turn and its answer SHALL NOT be affected
 
 ### Requirement: No progress after an answer or during a question
-On a channel that declares `steps: true`, a progress post is `post_received`, the turn-start indicator or a step. It SHALL NOT be posted after the answer, the failure or the question of its turn, and SHALL NOT be posted while a question is open. This SHALL hold when different workers handle the start and the end of the turn.
+On a channel that declares `steps: true`, a progress post is `post_received`, the turn-start indicator or a step. It SHALL NOT be posted after the answer, the failure or the question of its turn, and SHALL NOT be posted while a question is open. This SHALL hold across workers, as long as the shared lock is available.
 
 #### Scenario: Another worker posts the answer
 - **WHEN** worker A runs the step loop and worker B handles the end of the turn
@@ -56,23 +56,31 @@ On a channel that declares `steps: true`, a progress post is `post_received`, th
 - **THEN** no "Thinking…" SHALL be posted
 
 #### Scenario: Lock not available
-- **WHEN** the shared lock cannot be taken
+- **WHEN** the shared lock cannot be taken because Redis does not answer
 - **THEN** the progress post SHALL be dropped, and the answer SHALL still be posted
 
 ### Requirement: Answers that name no approval
-On every channel, a label or a number SHALL answer an approval only if it is the one open approval of the conversation, and only if the person wrote the answer later than the platform accepted that approval. If a time that the rule needs is missing, or both are equal, the answer SHALL NOT count. An answer with a choice token SHALL keep its exact match.
+On every channel, a label or a number SHALL answer an approval only if the person wrote it later than the platform accepted that approval, no other agent had an open question in the same conversation since then, and the message is no reply to another message. An answer that does not count SHALL be consumed and dropped, and the approval SHALL stay open. An answer with a choice token SHALL keep its exact match.
 
 #### Scenario: Late answer
-- **WHEN** a person wrote "Approve" before approval B was posted, and the event is processed after it
-- **THEN** B SHALL stay open, the event SHALL be consumed, nothing SHALL be posted, and the agent SHALL NOT get the text
+- **WHEN** a person wrote "Approve" before approval B was shown, and the event is processed after it
+- **THEN** B SHALL stay open, nothing SHALL be posted, and the agent SHALL NOT get the text
 
 #### Scenario: Two approvals in a row
 - **WHEN** a person approves A, the run continues and posts approval B
-- **THEN** only an answer that the person wrote after B was posted SHALL answer B
+- **THEN** only an answer that the person wrote after B was shown SHALL answer B
+
+#### Scenario: Two agents in one thread
+- **WHEN** two agents wait for an answer in one thread, and a person types "approve"
+- **THEN** both approvals SHALL stay open, and a click on a button SHALL still answer its own approval
+
+#### Scenario: Reply to an old request
+- **WHEN** a person replies to approval A with "approve" on a platform that names the quoted message, and B is open
+- **THEN** B SHALL stay open
 
 #### Scenario: Typed answer
-- **WHEN** an approval is open and a person types "approve", "Deny" or "1"
-- **THEN** it SHALL count as an answer under the same rule
+- **WHEN** one approval is open and a person types "approve", "Deny" or "1" after it was shown
+- **THEN** it SHALL count as the answer
 
 #### Scenario: Other text
 - **WHEN** an approval is open and a person types "yes, but only for this one"
@@ -83,18 +91,14 @@ On every channel, a label or a number SHALL answer an approval only if it is the
 - **THEN** it SHALL be a normal message to the agent, and SHALL approve no tool call
 
 ### Requirement: Time of an answer
-In Linear, the time of the answer and the time of the approval SHALL both come from Linear. On the other channels, the time of the answer SHALL be the earlier of the platform's time, when there is one, and the time when Agenta stored the event.
+The time of an answer SHALL be the earlier of the platform's time and the time when Agenta stored the event. The time of an approval SHALL be the time when the platform accepted it. If a time is missing or both are equal, the answer SHALL NOT count.
 
-#### Scenario: Delayed webhook in Linear
-- **WHEN** Linear delivers an "Approve" again after a failure, and a newer approval is open by then
-- **THEN** Agenta SHALL compare the time when the person wrote it, not the time when Agenta stored it, and SHALL NOT approve the newer one
-
-#### Scenario: Late delivery on another channel
-- **WHEN** the platform delivers an old "Approve" late, and gives the time when the person wrote it
-- **THEN** Agenta SHALL use that earlier time, and SHALL NOT approve a newer request
+#### Scenario: Late delivery
+- **WHEN** a platform delivers an old "Approve" late, or again after a failure, and a newer approval is open by then
+- **THEN** the newer approval SHALL stay open
 
 ### Requirement: One event answers one approval
-Before Agenta sends an answer on, it SHALL store on the event which approval the event answers. The event SHALL never answer another approval, also not on a retry or a second delivery.
+Before Agenta sends an answer on, it SHALL store on the event which approval the event answers. The event SHALL never answer another approval and SHALL never start a turn, also not on a retry or a second delivery.
 
 #### Scenario: Retry after a failure
 - **WHEN** the answer for A was admitted, the task failed after it, and approval B is open at the retry

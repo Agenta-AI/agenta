@@ -117,7 +117,7 @@ The prefilled form had no empty or wrong part, so the icon and the description w
 
 ## Goals / Non-Goals
 
-**Goals:** Let a team mention an Agenta agent in Linear and delegate issues to it. Use the existing ingress, inbox, outbox, approvals, access lists and credential storage. Keep the other channels as they are, apart from the text after a stop (D8), an answer to a closed approval (D8), the new secrets form (D5) and the text for a question that a chat cannot show (D10). Mahmoud decided D1, D7, D9 and D11 on 2026-12-28. In each table of options, the bold option is the chosen one.
+**Goals:** Let a team mention an Agenta agent in Linear and delegate issues to it. Use the existing ingress, inbox, outbox, approvals, access lists and credential storage. Keep the other channels as they are, apart from the text after a stop (D8), an answer to a closed approval (D8), the new secrets form (D5), the text for a question that a chat cannot show (D10) and the approval that a typed answer counts for (D16). Mahmoud decided D1, D7, D9 and D11 on 2026-12-28. In each table of options, the bold option is the chosen one.
 
 **Non-Goals:** No shared Linear app owned by Agenta. No files or images. No change of the issue's status, assignee or delegate. No Linear tools or Linear token for the agent. No history reads. No Linear plans, no links from the Linear session to Agenta, and no sessions that the agent starts. No form in Linear for `request_input`: the person gets a text that points to Agenta and to the agent's owner (D10).
 
@@ -277,7 +277,7 @@ The stop command needs three shared corrections, because no channel has used it 
 
 1. **A turn that waits for a person.** The queue already knows when the last turn of a session waits for an approval or an answer (`_has_pending_interaction`, `core/sessions/inputs/service.py:235`). The stop command uses the same test. If the turn waits, the command names that turn, as the Stop button does. After 30 minutes without activity, the watchdog releases the lock through which the cancel finds that turn. `SessionCommandsService` then cancels the open questions of the turn directly (`cancel_session_pending`, `core/sessions/interactions/service.py:195`) and also ends the turn (`settle_execution_killed`, `core/sessions/commands/service.py:2143`). Without the second call, the chat in Agenta would keep new messages in the queue. If no turn waits, the command cancels the running turn.
 2. **The old approval.** After a stop that worked, the thread forgets the approval. An answer that Agenta refuses because the approval is already closed is also forgotten and dropped. Today such an answer fails and is retried without a message to the person.
-3. **A repeated event.** The dispatcher marks the stop event as consumed after the cancel, and does nothing for a stop event that is already consumed. A second delivery then cannot stop a later run, and the agent does not read "!stop" as part of the next message.
+3. **A repeated event.** The cancel gets the time when the stop event was stored, and never reaches a turn that started later. The time is the same for a second delivery and for a retry after a failed write, so neither can stop a later run. The dispatcher marks the event as consumed after the cancel, so the agent does not read "!stop" as part of the next message.
 
 A running turn that is cancelled before it wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. A cancelled turn that wrote text posts that text, as today. After a stop during an approval, "Stopping the current run." is the last message, except in Linear.
 
@@ -306,20 +306,16 @@ How the second option works:
 - The Linear adapter sends an `action` with `action: "Using"` and `parameter: <label>`. It is not ephemeral, so the list stays in the session.
 - The label is the tool name in words, "search_issues" to "Search issues". It uses the rule of the approval title (`approval_label` and the prefix rule in `render.py`), moved into one helper, so a step and an approval give a tool the same name. Some harnesses put a whole command in the name. The approval must show that command, because a person decides on it. A step shows "a tool", so a command or a path never reaches the list.
 
-The step loop and the answer have one order. `on_turn_ended` stops the loop before it posts the answer (`stop_progress`, `outbox.py:651`). For steps, it also waits until a post that has started is finished. The list is a help, not a record, and these limits are accepted:
+The list is a help, not a record, and these limits are accepted:
 
 - A tool that starts in the last 2 seconds can be missing.
-- Steps stop after 20 minutes, the limit of the loop that exists (`outbox.py:82`). A much longer run can become stale in Linear until the answer arrives.
+- Steps stop after 20 minutes, the limit of the loop that exists (`outbox.py:82`).
 - Steps stop at the first approval, because the continued run has no turn-start event.
 
-**No progress after an answer or during a question.** The test showed that an `action` after a `response` makes a finished session active again, and that a `thought` during a question ends the wait for the person. So neither may happen, also when two workers handle one turn. Progress means `post_received`, the turn-start indicator and each step.
+**No progress after an answer or during a question.** The test showed that an `action` after a `response` makes a finished session active again, and that a `thought` during a question ends the wait for the person. Progress means `post_received`, the turn-start indicator and each step. `on_turn_ended` stops the step loop only in its own worker (`stop_progress`, `outbox.py:651`), and the dispatcher that calls `post_received` is another process. So on a channel with `steps: true`, one Redis lock for each conversation (`utils/locking.py`) covers both sides:
 
-- One lock for each conversation, shared by all workers, covers a progress post and the post of an answer, a failure or a question. `on_turn_ended` alone is not enough, because it stops only the loop in its own worker.
-- With the lock, a progress post first checks that the turn has no such final post and that no question is open. If it has one, the post is dropped.
-- The post of an answer waits for a progress post that has started. The timeout of a progress post is shorter than the lock, so an answer never waits for long.
-- If the lock is not available, progress is dropped. An answer is still posted.
-
-This applies to channels with `steps: true`. The other channels keep their behavior.
+- A progress post takes the lock and is dropped when it cannot. With the lock, it checks that its turn has no answer, failure or question yet, and that no question is open. Then it posts, with a timeout that is shorter than the lock.
+- An answer, a failure or a question waits for the lock and then posts. If Redis does not answer, it posts without the lock. A late step is then possible, but the answer is never lost.
 
 ### D10. How each message becomes an activity
 
@@ -390,6 +386,8 @@ The route answers 200 with the shared body. The other routes keep 202. Linear's 
 | `stop_shown` | `rendering.controls` | The platform itself shows that a stop was requested. |
 | `post_received`, `post_step` | adapter interface | The first activity and one tool step. Both are optional. |
 | `error` | `RenderPart` | The part tells the person that the run failed. |
+| `accepted_at` | `ChannelPendingChoice` | When the platform accepted the approval message. `posted_at` is earlier. |
+| `answered_interaction_id` | `ChannelInboxEventData` | The one approval that this event may answer. |
 
 ### D14. Disconnect
 
@@ -414,49 +412,37 @@ The setup is the variant without an approval of the [approved design](https://li
 
 ### D16. Which approval an answer counts for
 
-Linear shows the value of the selected option as the person's message. The value is therefore the label, "Approve" or "Deny", and not the choice token. The answer then no longer names its approval. Linear also sends a selected option and typed text in the same form, so Agenta cannot tell them apart.
+Linear shows the value of the selected option as the person's message. The value is therefore the label, "Approve" or "Deny", and not the choice token. The answer then names no approval. A selected option and typed text also arrive in the same form, so Agenta cannot tell them apart.
 
-Today `resolve_pending_choice` already accepts a typed label without case, or the number of the option. It uses the approval that is open when the event is processed. So a late "Approve" can answer a newer approval, on every channel. A retry can do the same, because the routing resolves the answer again.
+The same is true for typed text on the other channels: `resolve_pending_choice` accepts a label without case, or the number of the option, and uses the approval that is open when the event is processed. So the rule is shared. It ships in its own pull request, separate from Linear, and Linear adds nothing to it.
 
-The rule covers every channel. It covers answers that name no approval: a label or a number. An answer with a choice token, such as a click in Slack, keeps its exact match.
+The rule covers only approvals, and only answers that name none: a label or a number. An answer with a choice token, such as a click in Slack, keeps its exact match. A label or a number counts only when all of this is true:
 
-1. **One open approval.** The answer can count only for the one approval that is open in the conversation. When the turn waits for two approvals, no text answers them (D10).
-2. **Written after the approval was posted.** The answer counts only if the person wrote it later than the platform accepted the approval. The same time is not later.
-3. **One event, one approval.** Before Agenta sends the answer on, it stores on the event which approval the event answers. A retry can use only that approval. If that approval is closed, the retry does nothing.
-4. **Doubt means no approval.** If a time is missing, the answer does not count.
+1. **Written later than the approval was shown.** The time of the answer is `written_at`, the earlier of the platform's time (`sent_at`) and the time when Agenta stored the event. Where the platform gives no time, `sent_at` is the time of arrival. The time of the approval is `accepted_at`, a new field of `ChannelPendingChoice`. The database clock sets it when the platform has accepted the message. The same time is not later, and a missing time does not count.
+2. **No other agent waited.** No other agent had an open question in the same conversation when the person wrote, or since then. Otherwise the text does not say whom it answers.
+3. **No reply to another message.** Where the platform says which message a reply quotes, it must be the open approval.
+4. **One event, one approval.** Before Agenta sends the answer on, it stores on the event which approval the event answers. A second run of the event can answer only that approval, and it starts no turn.
 
-**What says that an approval is open.** Only the open approval that Agenta stored for the conversation. `agentSession.status` in the event does not say it: the status was `pending` while a question was open.
+`accepted_at` is not `posted_at`, which is set before the post. Until the post is accepted, a label or a number does not count.
 
-**The two times.**
+**An answer that does not count** is dropped: the event is consumed, nothing is posted, and the agent does not get the text. The approval stays open, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
 
-| Channel | Time of the answer | Time of the approval |
-| --- | --- | --- |
-| Linear | `agentActivity.createdAt` of the `prompted` event, in the field `sent_at` that exists | `createdAt` of the `elicitation` that `agentActivityCreate` returns |
-| Other channels | The earlier of two times: when the platform says that the person wrote it (`sent_at`), and when Agenta stored the event (`created_at`). Without `sent_at`, it is `created_at`. | The time when the platform accepted the message, by Agenta's clock |
+**Other text** joins the queue, and the approval stays open. When no approval is open, "Approve" is a normal message to the agent. It cannot approve a tool call.
 
-The time of the approval is a new field, `accepted_at`, in `ChannelPendingChoice`. It is not `posted_at`, which is the time of the outbox row and can be the start of the turn. Agenta stores the approval before it posts it, and adds `accepted_at` after the post. In between, a label or a number does not count.
+**In Linear,** `sent_at` is `agentActivity.createdAt`, which the test confirmed on the `prompted` events. An agent session belongs to one agent and Linear names no quoted message, so points 2 and 3 never apply there. The open approval that Agenta stored decides, never `agentSession.status`, which was `pending` while a question was open.
 
-On the other channels, the stored time alone is too new when the platform delivers an old answer late. The time of the platform alone can be wrong when its clock is ahead. The earlier time covers both cases.
-
-**Open:** some platforms give the time in whole seconds. An answer in the same second as the approval then looks older and does not count. The build checks if this drops normal quick answers. If it does, this part of the rule must change.
-
-The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The test confirmed `createdAt` on the `prompted` events of an option and of typed text. It is the time in Linear's API, so both times come from the same clock.
-
-**What the person sees when an answer does not count.** An approval is open, and the text matches one of its options, but the answer is too old or has no time. Agenta drops it, marks the event as consumed and posts nothing. The agent does not get it as text. The approval stays open, and it is the last entry in the session, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
-
-**Typed text.** "approve" or "deny" in any case, and "1" or "2", count as an answer, as on the other channels. Every other text joins the queue, and the approval stays open. When no approval is open, "Approve" is a normal message to the agent, as today. It cannot approve a tool call, because only an open approval can be answered.
+**Accepted limit: a very quick answer.** Some platforms give the time in whole seconds, so an answer in the first moments can look older than the approval and is dropped. In a calculation for platform calls of up to 1 second, an answer that was sent 2 seconds or more after the request always counted. Linear gives milliseconds.
 
 ## Risks / Trade-offs
 
 - **Secrets travel between two people when the owner is not a Linear admin.** D15 lists the choice. The guide tells them to use a password manager.
 - **The 10 second limit depends on the queue.** The first activity needs the queue, the routing and at most one token request. If the inbox queue is slow, Linear shows the agent as unresponsive, and the first activity recovers the session. Task 3.4 measures the time.
 - **A wrong signing secret is silent.** Linear has no check for it. The "nothing received yet" state names the cause.
-- **An answer names no approval.** Linear returns only the label. D16 has the rule. The time of the answer comes from the webhook, and the test confirmed it.
 - **Steps show tool names to everyone who can see the issue.** D9 lists the choice. Inputs and results never go out.
 - **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received. Linear repeats the comment of a mention inside this text, and Agenta does not change Linear's text.
 - **Text in an issue can try to instruct the agent.** This is the same as in every channel. The approval rules and the agent's own tool list are the limits.
 - **A cancelled turn says "Stopped." on every channel.** This replaces a wrong failure text.
-- **An open approval stays in Linear when someone answers it in Agenta.** Linear activities cannot be edited. A late answer in Linear with a choice token is ignored.
+- **An open approval stays in Linear when someone answers it in Agenta.** Linear activities cannot be edited. A later answer in Linear is dropped (D8, D16).
 
 ## Migration
 

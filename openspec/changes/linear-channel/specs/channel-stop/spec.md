@@ -29,7 +29,7 @@ After a stop that worked, and when an answer arrives for an approval that is alr
 - **THEN** nothing SHALL run a second time, and the next message in the conversation SHALL reach the agent as normal text
 
 ### Requirement: One stop per event
-The dispatcher SHALL mark a stop event as consumed after the cancel, and SHALL do nothing for a stop event that is already consumed.
+A stop SHALL reach only a turn that started before the stop event was stored, and SHALL forget only an approval that was posted before it. The stored time is the same for a retry and a repeated delivery. The dispatcher SHALL mark a stop event as consumed after the cancel.
 
 #### Scenario: Repeated delivery
 - **WHEN** the platform sends the same stop event again after an hour, while a new turn runs
