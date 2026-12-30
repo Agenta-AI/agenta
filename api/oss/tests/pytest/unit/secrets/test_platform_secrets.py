@@ -43,6 +43,7 @@ from oss.src.dbs.postgres.secrets.dao import (
     _LOAD_EFFECTIVE_SQL,
     SecretsDAO,
     _owner_filter,
+    _platform_filter,
 )
 from oss.src.dbs.postgres.secrets.mappings import (
     map_secrets_dbe_to_dto,
@@ -219,6 +220,8 @@ def test_mappings_refuse_platform_kind_without_value_in_message(kind):
 
 
 def test_owner_filter_and_load_effective_exclude_platform_kinds():
+    """The kind is compared as text: Postgres refuses a query that names an enum label it
+    does not have, and the Helm chart starts new pods before it runs the migrations."""
     owners = [
         (SecretOwner(kind=SecretOwnerKind.PROJECT, id=uuid4()), False),
         (
@@ -235,13 +238,18 @@ def test_owner_filter_and_load_effective_exclude_platform_kinds():
             for expr in _owner_filter(owner, shareable=shareable)
         ]
         assert any(
-            "secrets.kind IS NULL" in sql and "secrets.kind NOT IN" in sql
+            "secrets.kind IS NULL" in sql and "CAST(secrets.kind AS TEXT) NOT IN" in sql
             for sql in compiled
         ), (
             f"missing platform kind exclusion for {owner} shareable={shareable}: {compiled}"
         )
 
-    assert "s.kind NOT IN ('COMPOSIO_PROJECT')" in _LOAD_EFFECTIVE_SQL
+    assert "s.kind::text NOT IN ('COMPOSIO_PROJECT')" in _LOAD_EFFECTIVE_SQL
+
+    platform = _platform_filter(
+        organization_id=uuid4(), kind=SecretKind.COMPOSIO_PROJECT
+    )
+    assert "CAST(secrets.kind AS TEXT) =" in str(platform[-1].compile(dialect=dialect))
 
 
 @pytest.mark.parametrize(
@@ -396,6 +404,7 @@ def test_only_known_modules_name_the_secrets_table():
         # Asks only if there are rows.
         "oss/src/dbs/postgres/secrets/data_keys.py",
         "oss/src/dbs/postgres/secrets/dbes.py",
+        "oss/src/dbs/postgres/secrets/filters.py",
         "oss/src/dbs/postgres/secrets/mappings.py",
         "oss/src/dbs/postgres/webhooks/dao.py",
     }
