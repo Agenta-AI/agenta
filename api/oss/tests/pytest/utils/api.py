@@ -1,7 +1,7 @@
 import pytest
 import requests
 
-from utils.constants import BASE_TIMEOUT
+from utils.constants import ACCOUNT_TIMEOUT, BASE_TIMEOUT
 
 
 @pytest.fixture(scope="session")
@@ -16,7 +16,9 @@ def admin_api(ag_env):
 
     def _request(method: str, endpoint: str, **kwargs):
         url = f"{api_url}{endpoint}"
-        return session.request(method=method, url=url, timeout=BASE_TIMEOUT, **kwargs)
+        return session.request(
+            method=method, url=url, timeout=ACCOUNT_TIMEOUT, **kwargs
+        )
 
     yield _request
 
