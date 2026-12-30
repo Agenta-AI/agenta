@@ -36,6 +36,7 @@ BASE_VALUES = (
     "agenta.cryptKey=test-crypt-key",
     "agenta.adminKey=admin-test-test-test-test-test-test-test",
     "agenta.maintenanceKey=maintenance-test-test-test-test-test-test",
+    "agenta.secretTokenKey=secret-token-test-test-test-test-test",
     "agenta.servicesInternalKey=test-services-internal-key",
     "agenta.runnerToken=test-runner-token",
     "postgres.password=test-postgres-password",
@@ -46,7 +47,6 @@ BASE_VALUES = (
 SECTIONS = {
     "alembic": "alembic",
     "api": "api",
-    "cron": "cron",
     "runner": "agentRunner",
     "services": "services",
     "web-mobile": "webMobile",
@@ -55,8 +55,15 @@ SECTIONS = {
 }
 
 
+# The chart refuses a cron that has only an address that its scripts do not read.
+CRON_PRIVATE_URL = "cron.env.AGENTA_API_PRIVATE_URL=http://other-api:8001"
+
+
 def api_urls(*values: str) -> dict[str, list]:
-    """Render the chart. Return, for each workload, the value of every entry of the name."""
+    """Render the chart. Return, for each workload, the value of every entry of the name.
+
+    cron calls only the private port, so the chart must never give it this address.
+    """
     result = subprocess.run(
         [
             "helm",
@@ -82,6 +89,9 @@ def api_urls(*values: str) -> dict[str, list]:
                 for entry in container["env"]
                 if entry["name"] == NAME
             ]
+        elif component == "cron":
+            (container,) = doc["spec"]["template"]["spec"]["containers"]
+            assert NAME not in [entry["name"] for entry in container["env"]]
     return urls
 
 
@@ -99,10 +109,9 @@ def test_an_explicit_value_wins() -> None:
 
 
 def test_no_default_without_the_api_of_the_chart() -> None:
-    urls = api_urls("api.enabled=false")
+    # Without the api of the chart, cron needs the private address of another one.
+    urls = api_urls("api.enabled=false", CRON_PRIVATE_URL)
 
-    # The cron scripts have a default of their own that does not exist in a cluster.
-    assert urls.pop("cron") == [PUBLIC]
     assert urls and all(entries == [] for entries in urls.values()), urls
 
 
@@ -118,7 +127,7 @@ def test_no_default_for_services_with_a_runner_that_the_operator_names() -> None
     ):
         urls = api_urls(*values)
         assert urls["services"] == [], values
-        assert urls["web-mobile"] == urls["cron"] == [IN_CLUSTER], values
+        assert urls["web-mobile"] == [IN_CLUSTER], values
 
 
 def test_no_default_for_services_when_the_runner_pod_has_its_own() -> None:

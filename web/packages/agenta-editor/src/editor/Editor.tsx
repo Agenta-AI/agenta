@@ -15,7 +15,6 @@ import uiEditorCatalog from "@agenta/i18n/catalogs/ui.editor"
 import {createLogger} from "@agenta/shared/utils"
 import {Skeleton} from "@agenta/ui/ui"
 import {$createCodeNode, $isCodeNode} from "@lexical/code"
-import {$convertFromMarkdownString} from "@lexical/markdown"
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"
 import {LexicalExtensionComposer} from "@lexical/react/LexicalExtensionComposer"
 import {mergeRegister} from "@lexical/utils"
@@ -61,11 +60,11 @@ import {$isCodeBlockNode} from "./plugins/code/nodes/CodeBlockNode"
 import {$getEditorCodeAsString} from "./plugins/code/utils/editorCodeUtils"
 import {$getLineCount} from "./plugins/code/utils/segmentUtils"
 import {
+    $convertFromMarkdownStringCustom,
     $convertToMarkdownStringCustom,
     PLAYGROUND_TRANSFORMERS,
 } from "./plugins/markdown/assets/transformers"
 import {ON_CHANGE_COMMAND} from "./plugins/markdown/commands"
-import {stripBackslashEscapes} from "./plugins/markdown/utils/textCleanup"
 import {
     TokenBehaviorExtension,
     TokenBehaviorCoreExtension,
@@ -304,7 +303,7 @@ const EditorInner = forwardRef<HTMLDivElement, EditorProps>(
                                 const tokens: unknown[] = [] // Extract tokens if needed
                                 const result = {
                                     value: "", // Omit this for now
-                                    textContent: stripBackslashEscapes(markdown),
+                                    textContent: markdown,
                                     tokens,
                                 }
 
@@ -594,7 +593,7 @@ const EditorInner = forwardRef<HTMLDivElement, EditorProps>(
                                 root.clear().append(codeNode)
                                 setMarkdownView(true)
                             } else {
-                                $convertFromMarkdownString(
+                                $convertFromMarkdownStringCustom(
                                     hydrateWithRemoteContent,
                                     PLAYGROUND_TRANSFORMERS,
                                     undefined,

@@ -19,6 +19,8 @@ const querySessions = vi.hoisted(() => vi.fn())
 const queryInteractions = vi.hoisted(() => vi.fn())
 
 vi.mock("@agenta/entities/session", () => ({
+    MAX_SESSION_IDS_PER_QUERY: 500,
+    SESSION_IDLE_POLL_MS: 60_000,
     querySessions: (...args: unknown[]) => querySessions(...args),
     querySessionsFlatPage: vi.fn(async () => ({count: 0, sessions: [], windowing: {}})),
     queryInteractions: (...args: unknown[]) => queryInteractions(...args),

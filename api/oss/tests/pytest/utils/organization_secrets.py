@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
+    EffectiveSecrets,
     CreateSecretDTO,
     SecretOwner,
     SecretResponseDTO,
@@ -323,6 +324,9 @@ class InMemorySecretsDAO:
             organization=organization,
         )
 
+    async def open_effective(self, *, project_id, entry):
+        return await open_plain_effective(self, project_id=project_id, entry=entry)
+
     # organization operations ------------------------------------------------------
 
     def _with_selected(self, row: SecretResponseDTO) -> SecretResponseDTO:
@@ -436,3 +440,13 @@ async def load_effective_from_list(self, *, project_id):
         owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=project_id)
     )
     return CachedEffectiveSecrets(project_id=project_id, secrets=list(secrets or []))
+
+
+async def open_plain_effective(self, *, project_id, entry):
+    """`open_effective` for the in-memory fakes, which hold plain rows only."""
+    return EffectiveSecrets(
+        project_id=project_id,
+        organization_id=entry.organization_id,
+        secrets=list(entry.secrets),
+        organization=list(entry.organization),
+    )

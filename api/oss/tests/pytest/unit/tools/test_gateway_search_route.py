@@ -22,6 +22,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from oss.tests.pytest.utils.composio import organization_scope, projects_for
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.core.tools import service as service_module
 from oss.src.core.tools.dtos import (
@@ -91,7 +92,9 @@ class FakeSearchProvider:
         # the case every test but the drift ones cares about.
         self.catalog: Optional[List[ToolCatalogAction]] = None
 
-    async def search_capabilities(self, *, use_cases, user_id, toolkits=None):
+    async def search_capabilities(
+        self, *, use_cases, user_id, scope=None, toolkits=None
+    ):
         self.calls.append(
             {"use_cases": use_cases, "user_id": user_id, "toolkits": toolkits}
         )
@@ -488,10 +491,12 @@ async def test_the_outbound_provider_request_carries_the_toolkit_filter(monkeypa
     from oss.src.core.tools.providers.composio.adapter import ComposioToolsAdapter
 
     adapter = object.__new__(ComposioToolsAdapter)
+
+    adapter.projects = projects_for()
     captured: Dict[str, Any] = {}
     fixture = json.loads(FIXTURE.read_text())
 
-    async def _post(path, *, json=None):
+    async def _post(path, *, json=None, api_key=None):
         captured["path"] = path
         captured["json"] = json
         return fixture
@@ -499,8 +504,9 @@ async def test_the_outbound_provider_request_carries_the_toolkit_filter(monkeypa
     monkeypatch.setattr(adapter, "_post", _post)
 
     await adapter.search_capabilities(
+        scope=organization_scope(),
         use_cases=["post a message"],
-        user_id="proj-1",
+        user_id="00000000-0000-7000-8000-000000000001",
         toolkits=["slack"],
     )
 
@@ -515,16 +521,22 @@ async def test_an_unscoped_search_sends_no_toolkit_key(monkeypatch):
     from oss.src.core.tools.providers.composio.adapter import ComposioToolsAdapter
 
     adapter = object.__new__(ComposioToolsAdapter)
+
+    adapter.projects = projects_for()
     captured: Dict[str, Any] = {}
     fixture = json.loads(FIXTURE.read_text())
 
-    async def _post(path, *, json=None):
+    async def _post(path, *, json=None, api_key=None):
         captured["json"] = json
         return fixture
 
     monkeypatch.setattr(adapter, "_post", _post)
 
-    await adapter.search_capabilities(use_cases=["post a message"], user_id="proj-1")
+    await adapter.search_capabilities(
+        scope=organization_scope(),
+        use_cases=["post a message"],
+        user_id="00000000-0000-7000-8000-000000000001",
+    )
 
     assert captured["json"]["arguments"]["queries"] == [{"use_case": "post a message"}]
 
@@ -549,11 +561,15 @@ async def test_the_provider_biases_a_search_towards_the_toolkit():
     """
     from oss.src.core.tools.providers.composio.adapter import ComposioToolsAdapter
 
-    adapter = ComposioToolsAdapter(api_key=os.environ["COMPOSIO_API_KEY"])
+    adapter = ComposioToolsAdapter(
+        api_key=os.environ["COMPOSIO_API_KEY"],
+        projects=projects_for(shared_api_key=os.environ["COMPOSIO_API_KEY"]),
+    )
     try:
         result = await adapter.search_capabilities(
+            scope=organization_scope(),
             use_cases=["send a message"],
-            user_id="pytest-toolkit-scope",
+            user_id="00000000-0000-7000-8000-00000000f00d",
             toolkits=["slack"],
         )
     finally:

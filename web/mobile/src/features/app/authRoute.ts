@@ -8,7 +8,7 @@ export type SessionVerdict = "ok" | "unauthenticated" | "unknown"
 /** The OIDC callback completes the sign-in itself; forwarding out of it would abort the exchange. */
 const isCallbackRoute = (pathname: string) => pathname.startsWith("/auth/callback")
 
-const isAuthRoute = (pathname: string) => pathname.startsWith("/auth")
+export const isAuthRoute = (pathname: string) => pathname.startsWith("/auth")
 
 /** A reset link is for whoever holds it, signed in or not; the page must not move them. */
 const isResetPasswordRoute = (pathname: string) => pathname.startsWith("/auth/reset-password")

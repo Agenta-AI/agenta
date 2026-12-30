@@ -78,6 +78,7 @@ from oss.src.core.tracing.service import TracingService
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
 from oss.src.core.mounts.service import MountsService
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.mounts.dao import MountsDAO
 from oss.src.dbs.postgres.blobs.dao import BlobsDAO
 from oss.src.dbs.postgres.environments.dbes import (
@@ -141,6 +142,7 @@ from oss.src.tasks.asyncio.triggers.dispatcher import TriggersDispatcher
 from oss.src.tasks.taskiq.channels.inbox_worker import ChannelsInboxWorker
 from oss.src.tasks.taskiq.sessions.interactions_worker import InteractionsWorker
 from oss.src.tasks.taskiq.triggers.worker import TriggersWorker
+from oss.src.tasks.taskiq.webhooks.broker import WebhooksRedisStreamBroker
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
 from oss.src.utils.env import env
 from oss.src.utils.helpers import validate_required_env_vars, warn_deprecated_env_vars
@@ -312,7 +314,7 @@ def _build_session_starts_service(
 
 
 def _build_webhooks_broker() -> tuple[AsyncBroker, int]:
-    broker = TrimOnAckRedisStreamBroker(
+    broker = WebhooksRedisStreamBroker(
         url=env.redis.uri_durable,
         queue_name="queues:webhooks",
         consumer_group_name="worker-webhooks",
@@ -779,6 +781,7 @@ async def main_async() -> int:
         )
 
         validate_cloud_license()
+        await check_data_keys(workload="worker-queues")
         bootstrap_entitlements_services()
 
         bootstrap_access()

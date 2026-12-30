@@ -14,7 +14,16 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from supertokens_python.recipe.session.asyncio import get_session
-from jwt import encode, decode, DecodeError, ExpiredSignatureError, InvalidTokenError
+from jwt import (
+    encode,
+    decode,
+    get_unverified_header,
+    DecodeError,
+    ExpiredSignatureError,
+    InvalidAlgorithmError,
+    InvalidSignatureError,
+    InvalidTokenError,
+)
 from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
@@ -60,6 +69,7 @@ from oss.src.core.access.dtos import (
     RequestCredentialKind,
     RunAuthority,
     RunContext,
+    RunDeadline,
     RunEnvelope,
     RunOrigin,
     RunSender,
@@ -247,6 +257,10 @@ _INVITATION_POLICY_ROUTE_RE = re.compile(
 )
 
 _SECRET_KEY = env.agenta.auth_key
+_SECRET_TOKEN_KEY = env.agenta.secret_token_key
+# The key id (`kid`) in the header of a token signed with AGENTA_SECRET_TOKEN_KEY. A token
+# without a key id is signed with AGENTA_AUTH_KEY.
+_SECRET_TOKEN_KEY_ID = "secret-token-1"
 _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
 # reject a token minted a moment "in the future". Tolerate that much drift on `iat` and `exp`.
@@ -259,6 +273,37 @@ def _configured_secret_key() -> Optional[str]:
     if is_unconfigured_key(_SECRET_KEY):
         return None
     return _SECRET_KEY
+
+
+def _secret_token_keys() -> Dict[Optional[str], str]:
+    """The key of each key id. `None` is a token without a key id."""
+    return {None: _SECRET_KEY, _SECRET_TOKEN_KEY_ID: _SECRET_TOKEN_KEY}
+
+
+class _SigningKeyUnavailable(DecodeError):
+    """The key id of a token selects no usable key. `reason` is a fixed literal for the
+    log: the caller chooses the key id, so the log never shows it."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _verification_key(secret_token: str) -> str:
+    """The one key that may verify this token, chosen by the key id in its header.
+
+    The header is not verified here: it only selects the key, and the signature must then
+    match that key. Raises `_SigningKeyUnavailable`, a `DecodeError`, for a key id that is
+    not in the table and for a key that is not configured.
+    """
+    # PyJWT refuses a `kid` that is not a string, so `None` means that there is none.
+    key_id = get_unverified_header(secret_token).get("kid")
+    keys = _secret_token_keys()
+    if key_id not in keys:
+        raise _SigningKeyUnavailable("signing_key_id_unknown")
+    if is_unconfigured_key(keys[key_id]):
+        raise _SigningKeyUnavailable("signing_key_not_configured")
+    return keys[key_id]
 
 
 # A grant ADDS one capability to an otherwise general-purpose token, instead of
@@ -700,14 +745,13 @@ def _run_deadline_at_from_claim(value: Any) -> Optional[int]:
     return value
 
 
-def run_deadline_at_of_request(request: Request) -> Optional[int]:
-    """The run credential deadline of the presenting run credential (its
-    `run_deadline_at` claim, Unix seconds). None for a caller that is not a run
-    credential, and for a credential minted before the claim existed. Every route that
-    signs a token from the caller's run credential passes this value on unchanged."""
+def run_deadline_of_request(request: Request) -> Optional[RunDeadline]:
+    """The deadline and the key id of the presenting run credential. None only for a
+    caller that is not a run credential. Every route that signs a token from the caller's
+    run credential passes this value on unchanged."""
 
-    value = getattr(request.state, "run_deadline_at", None)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
+    value = getattr(request.state, "run_deadline", None)
+    return value if isinstance(value, RunDeadline) else None
 
 
 def _run_session_id_from_claim(value: Any) -> Optional[str]:
@@ -1514,7 +1558,7 @@ async def verify_bearer_token(
                 project_id=project_id,
             ),
             # A first mint: the caller is a browser session, not a run credential.
-            run_deadline_at=None,
+            run_deadline=None,
         )
 
         state = {
@@ -1755,13 +1799,9 @@ async def verify_secret_token(
     secret_token: str,
 ):
     try:
-        secret_key = _configured_secret_key()
-        if not secret_key:
-            raise UnauthorizedException()
-
         auth_context = decode(
             jwt=secret_token,
-            key=secret_key,
+            key=_verification_key(secret_token),
             algorithms=["HS256"],
             leeway=_SECRET_LEEWAY,
             # The audience decides which routes accept the token, so this middleware
@@ -1869,7 +1909,7 @@ async def verify_secret_token(
                 "Secret token carries an invalid run configuration digest."
             ) from exc
         try:
-            request.state.run_deadline_at = _run_deadline_at_from_claim(
+            run_deadline_at = _run_deadline_at_from_claim(
                 auth_context.get("run_deadline_at")
             )
         except ValueError as exc:
@@ -1879,8 +1919,8 @@ async def verify_secret_token(
         # The expiry check above allows `_SECRET_LEEWAY` for clock drift. The run
         # credential deadline allows none: at the deadline the run's next call is refused.
         if (
-            request.state.run_deadline_at is not None
-            and datetime.now(timezone.utc).timestamp() >= request.state.run_deadline_at
+            run_deadline_at is not None
+            and datetime.now(timezone.utc).timestamp() >= run_deadline_at
         ):
             log.warn(
                 "[auth] secret token unauthorized",
@@ -1890,6 +1930,14 @@ async def verify_secret_token(
                 **_verified_holder_fields(auth_context),
             )
             raise UnauthorizedException(reason="expired_signature")
+        # A credential from before the deadline claim gets its deadline now, and keeps its
+        # key like every other run credential.
+        request.state.run_deadline = RunDeadline(
+            at=run_deadline_at
+            or int(datetime.now(timezone.utc).timestamp())
+            + env.run_credential.deadline_seconds,
+            signing_key_id=get_unverified_header(secret_token).get("kid"),
+        )
         request.state.gateway_platform_run = (
             audience == GATEWAY_TOKEN_AUDIENCE
             and auth_context.get("gateway_platform_run") is True
@@ -1922,6 +1970,28 @@ async def verify_secret_token(
         )
 
         raise UnauthorizedException(reason="expired_signature") from exc
+
+    except (
+        _SigningKeyUnavailable,
+        InvalidSignatureError,
+        InvalidAlgorithmError,
+    ) as exc:
+        # A caller can cause each of these. They can also mean that the containers of this
+        # install hold different signing keys, hence warning.
+        if isinstance(exc, _SigningKeyUnavailable):
+            reason = exc.reason
+        elif isinstance(exc, InvalidSignatureError):
+            reason = "invalid_signature"
+        else:
+            reason = "invalid_algorithm"
+        log.warn(
+            "[auth] secret token unauthorized",
+            path=client_text(request.scope.get("path") or "", 256),
+            method=request.method,
+            reason=reason,
+        )
+
+        raise UnauthorizedException(reason="invalid_token") from exc
 
     except DecodeError as exc:
         log.debug(
@@ -1960,12 +2030,9 @@ def _signature_verified_claims(secret_token: str) -> dict:
     Empty when the signature does not verify. Never feeds a decision.
     """
     try:
-        key = _configured_secret_key()
-        if not key:
-            return {}
         return decode(
             jwt=secret_token,
-            key=key,
+            key=_verification_key(secret_token),
             algorithms=["HS256"],
             options={"verify_exp": False, "verify_iat": False, "verify_aud": False},
         )
@@ -2015,7 +2082,6 @@ def _expired_seconds_ago(secret_token: str) -> Optional[int]:
     try:
         claims = decode(
             jwt=secret_token,
-            key=_SECRET_KEY,
             algorithms=["HS256"],
             options={"verify_signature": False, "verify_exp": False},
         )
@@ -2050,7 +2116,7 @@ async def sign_secret_token(
     expires_in: Optional[int] = None,
     *,
     envelope: RunEnvelope,
-    run_deadline_at: Optional[int],
+    run_deadline: Optional[RunDeadline],
     run_accounts: Optional[List[dict]] = None,
     run_agent_id: Optional[UUID] = None,
     run_session_id: Optional[str] = None,
@@ -2058,11 +2124,12 @@ async def sign_secret_token(
 ):
     """Mint a secret token. `expires_in` overrides the default lifetime, in seconds.
 
-    `run_deadline_at` is the run credential deadline (Unix seconds), and every caller
-    must state it. `None` is a first mint: the token starts a run, and its deadline is now
-    plus `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS`. A caller that signs from a run
-    credential (a renewal, a gateway credential, a child run) passes
-    `run_deadline_at_of_request(request)`, so the deadline never moves. The token never
+    `run_deadline` is the run credential deadline and the key of the run, and every caller
+    must state it. `None` is a first mint: the token starts a run, its deadline is now
+    plus `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS`, and AGENTA_SECRET_TOKEN_KEY signs it. A
+    caller that signs from a run credential (a renewal, a gateway credential, a child run)
+    passes `run_deadline_of_request(request)`, so the deadline never moves and the run
+    keeps its key. A run that AGENTA_AUTH_KEY signed stays on that key. The token never
     expires after its deadline, and a token whose deadline has passed is not signed: the
     caller gets 401 `expired_signature`.
 
@@ -2113,14 +2180,17 @@ async def sign_secret_token(
         # The verifier refuses such a token (invalid_token); refuse to mint it.
         raise ValueError("The run envelope names another organization or project.")
 
-    _run_deadline_at_from_claim(run_deadline_at)
-
     _issued_at = int(datetime.now(timezone.utc).timestamp())
-    _run_deadline_at = (
-        _issued_at + env.run_credential.deadline_seconds
-        if run_deadline_at is None
-        else run_deadline_at
-    )
+    if run_deadline is None:
+        run_deadline = RunDeadline(
+            at=_issued_at + env.run_credential.deadline_seconds,
+            signing_key_id=_SECRET_TOKEN_KEY_ID,
+        )
+    elif not isinstance(run_deadline, RunDeadline):
+        raise ValueError(
+            "A secret token needs a RunDeadline, or None for a first mint."
+        )
+    _run_deadline_at = run_deadline.at
     if _run_deadline_at <= _issued_at:
         # The verifier already refuses a run credential at its deadline. The signer does
         # not rely on it: whoever reaches it with a deadline that has passed gets no token.
@@ -2137,8 +2207,8 @@ async def sign_secret_token(
         raise RunCredentialDeadlineReached(reason="expired_signature")
 
     try:
-        secret_key = _configured_secret_key()
-        if not secret_key:
+        secret_key = _secret_token_keys()[run_deadline.signing_key_id]
+        if is_unconfigured_key(secret_key):
             raise InternalServerErrorException()
 
         # A non-positive override is not a shorter life, it is an already-dead token; fall
@@ -2200,6 +2270,9 @@ async def sign_secret_token(
             payload=auth_context,
             key=secret_key,
             algorithm="HS256",
+            headers={"kid": run_deadline.signing_key_id}
+            if run_deadline.signing_key_id
+            else None,
         )
 
         return secret_token

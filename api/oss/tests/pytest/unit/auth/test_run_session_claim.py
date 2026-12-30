@@ -44,6 +44,7 @@ def _request() -> Request:
 @pytest.fixture(autouse=True)
 def signing_key(monkeypatch):
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
 def _envelope():
@@ -61,7 +62,7 @@ def _payload(token: str) -> dict:
 
 async def test_the_claim_survives_sign_and_verify():
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -75,7 +76,7 @@ async def test_the_claim_survives_sign_and_verify():
 
 async def test_a_credential_minted_before_the_claim_still_verifies():
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -91,7 +92,7 @@ async def test_a_credential_minted_before_the_claim_still_verifies():
 @pytest.mark.parametrize("forged", [7, "", ["sess-1"]])
 async def test_a_malformed_claim_refuses_the_credential(forged):
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -300,7 +301,7 @@ async def test_a_renewed_token_has_the_same_session_and_agent(world):
     envelope = world.envelope(world.ana)
     agent_id = uuid4()
     first = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=str(world.ana),
         project_id=str(world.world.project_id),
         organization_id=str(world.world.organization_id),
@@ -316,7 +317,7 @@ async def test_a_renewed_token_has_the_same_session_and_agent(world):
 
         router = AccessRouter()
         renewed = await auth.sign_secret_token(
-            run_deadline_at=auth.run_deadline_at_of_request(request),
+            run_deadline=auth.run_deadline_of_request(request),
             user_id=str(world.ana),
             project_id=str(world.world.project_id),
             organization_id=str(world.world.organization_id),

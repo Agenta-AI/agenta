@@ -91,6 +91,7 @@ async def _prepare(envelope):
         user_id=envelope.authority.principal.id,
         request=WorkflowServiceRequest.model_validate(INLINE_REQUEST),
         envelope=envelope,
+        run_deadline=None,
     )
 
 
@@ -127,6 +128,7 @@ async def test_every_form_of_the_agent_uri_needs_the_edit_permission(
                 }
             ),
             envelope=envelope,
+            run_deadline=None,
         )
 
 
@@ -259,6 +261,7 @@ async def test_a_second_prepare_of_one_request_signs_again(monkeypatch):
             user_id=envelope.authority.principal.id,
             request=request,
             envelope=envelope,
+            run_deadline=None,
         )
         digests.append(
             workflows_service.sign_secret_token.await_args.kwargs[
@@ -281,6 +284,7 @@ async def test_ids_that_are_not_the_revisions_own_get_no_digest(monkeypatch):
             user_id=envelope.authority.principal.id,
             request=request,
             envelope=envelope,
+            run_deadline=None,
         )
         kwargs = workflows_service.sign_secret_token.await_args.kwargs
         assert kwargs["run_configuration_digest"] is None

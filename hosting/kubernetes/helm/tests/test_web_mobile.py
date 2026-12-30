@@ -34,6 +34,8 @@ BASE_ARGS = [
     "--set",
     "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
+    "agenta.secretTokenKey=test-secret-token-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
     "agenta.runnerToken=test-runner-token",
@@ -168,6 +170,8 @@ def main() -> int:
             "api.enabled=false",
             "--set",
             "services.enabled=false",
+            "--set",
+            "cron.enabled=false",
         ]
     )
     assert component(mobile_only_docs, "Deployment", "web-mobile")

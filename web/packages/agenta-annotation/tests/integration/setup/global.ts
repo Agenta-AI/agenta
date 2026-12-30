@@ -7,7 +7,7 @@
  *
  * Required env vars (load from deployment config, never hardcode):
  *   AGENTA_API_URL   — base URL of a running Agenta instance (e.g. http://localhost/api)
- *   AGENTA_AUTH_KEY  — admin access key (AGENTA_AUTH_KEY in the deployment .env)
+ *   AGENTA_ADMIN_KEY — admin access key (AGENTA_ADMIN_KEY in the deployment .env)
  */
 
 import {randomUUID} from "crypto"
@@ -23,9 +23,9 @@ interface CreateAccountsResponse {
 
 export async function setup() {
     const apiUrl = process.env.AGENTA_API_URL
-    const authKey = process.env.AGENTA_AUTH_KEY
+    const adminKey = process.env.AGENTA_ADMIN_KEY
 
-    if (!apiUrl || !authKey) {
+    if (!apiUrl || !adminKey) {
         // Clear any credentials left over from a previous run, otherwise
         // helpers/env.ts would still report hasBackend=true and the suite would
         // hit a stale project/backend instead of skipping.
@@ -33,11 +33,11 @@ export async function setup() {
         delete process.env.AGENTA_TEST_PROJECT_ID
         delete process.env.NEXT_PUBLIC_AGENTA_API_URL
         console.warn(
-            "\n[integration] AGENTA_API_URL or AGENTA_AUTH_KEY not set." +
+            "\n[integration] AGENTA_API_URL or AGENTA_ADMIN_KEY not set." +
                 "\n[integration] All integration tests will be skipped." +
                 "\n[integration] Pass an env file to the runner, e.g.:" +
                 "\n[integration]   AGENTA_API_URL=http://localhost/api \\" +
-                "\n[integration]   AGENTA_AUTH_KEY=<admin key> \\" +
+                "\n[integration]   AGENTA_ADMIN_KEY=<admin key> \\" +
                 "\n[integration]   pnpm run test:integration\n",
         )
         return
@@ -57,7 +57,7 @@ export async function setup() {
         signal: AbortSignal.timeout(30_000),
         headers: {
             "Content-Type": "application/json",
-            Authorization: `Access ${authKey}`,
+            Authorization: `Access ${adminKey}`,
         },
         body: JSON.stringify({
             accounts: {

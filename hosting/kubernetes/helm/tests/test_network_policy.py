@@ -32,7 +32,7 @@ from test_notes_default_secrets import REAL_KEY_ARGS, render_notes
 
 CHART_DIR = Path(__file__).resolve().parents[1]
 GUARD_RANGES = (
-    CHART_DIR.parents[2] / "services/runner/src/tools/ssrf-guard-ranges.generated.json"
+    CHART_DIR.parents[2] / "services/runner/src/tools/outbound_blocked_ranges.json"
 )
 RELEASE = "netpol-chart-test"
 FULLNAME = f"{RELEASE}-agenta"
@@ -46,6 +46,7 @@ BASE_VALUES = {
         "cryptKey": "test-crypt-key",
         "adminKey": "test-admin-key-0123456789abcdef0123",  # gitleaks:allow
         "maintenanceKey": "test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+        "secretTokenKey": "test-secret-token-key-0123456789abcdef",  # gitleaks:allow
         "servicesInternalKey": "test-services-internal-key",
         "runnerToken": "test-runner-token",
     },
@@ -64,7 +65,7 @@ CALLERS = {
     "services": (80, ["api", "worker-queues", "worker-streams"]),
     "api": (
         8000,
-        ["services", "runner", "cron", "web-mobile", "seaweedfs", "test-connection"],
+        ["services", "runner", "web-mobile", "seaweedfs", "test-connection"],
     ),
     "web-mobile": (3000, ["test-connection"]),
 }
@@ -332,7 +333,11 @@ def test_a_port_without_a_number_stops_the_render() -> None:
 
 
 def guard_ranges() -> list[str]:
-    return json.loads(GUARD_RANGES.read_text())["ipv4"]
+    table = json.loads(GUARD_RANGES.read_text())
+    ranges = [*table["blocked"], *table["metadata"]]
+    ipv4 = [ipaddress.ip_network(cidr) for cidr in ranges if ":" not in cidr]
+    # The chart lists neighbouring ranges as one.
+    return [str(network) for network in ipaddress.collapse_addresses(ipv4)]
 
 
 def test_egress_policies() -> None:

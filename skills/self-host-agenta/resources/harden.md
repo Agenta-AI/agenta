@@ -13,7 +13,9 @@ the script that generates the keys of the file store.
 Two of these cannot be changed freely later:
 
 - Postgres applies its user and password only when it creates its data volume.
-- `AGENTA_CRYPT_KEY` encrypts stored secrets. A new value makes the stored ones unreadable.
+- `AGENTA_CRYPT_KEY` protects the stored secrets. After a change, they are unreadable until a command
+  encrypts them again, and the command needs the former value. Follow
+  https://agenta.ai/docs/self-host/upgrade-and-migrate/replace-crypt-key.md.
 
 ## 2. Keep the internal ports on loopback
 

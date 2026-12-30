@@ -50,19 +50,26 @@ The adapter SHALL post a message part that has `error: true` as an `error` activ
 - **THEN** the session SHALL show an `error` with "The agent run failed and produced no answer. Check the session in Agenta."
 
 ### Requirement: Tool approvals
-The adapter SHALL post a single approval as an `elicitation` with the title, the explanation and the redacted details of the call, and with the `select` signal and the options "Approve" and "Deny". The `value` of each option SHALL be its choice token.
+The adapter SHALL post a single approval as an `elicitation` with the title, the explanation and the redacted details of the call, and with the `select` signal and the options "Approve" and "Deny". The `value` of each option SHALL be the same word as its label, because Linear shows the value as the person's message.
 
 #### Scenario: Answer with a choice
-- **WHEN** a person selects Approve and Linear returns the value or the label
+- **WHEN** a person selects Approve and Linear returns "Approve"
 - **THEN** the approval SHALL be answered once, the session SHALL show "Thinking…", and the turn SHALL continue
 
-#### Scenario: Old choice
-- **WHEN** a choice token arrives for an approval that is no longer open
-- **THEN** Agenta SHALL ignore it and SHALL NOT send it to the agent as text
+#### Scenario: What the person sees
+- **WHEN** a person selects Approve
+- **THEN** the session SHALL show "Approve" as their message, and SHALL NOT show an ID
 
 #### Scenario: Free text in place of an answer
 - **WHEN** a person writes "why do you need this?" while an approval is open
 - **THEN** the approval SHALL stay open, the session SHALL NOT show "Thinking…", the message SHALL wait in the queue, and a later "Approve" SHALL answer the approval
+
+### Requirement: Session state
+Linear SHALL declare `progress_reopens: true`, so that the rule of `channel-progress` keeps a `thought` or an `action` out of a finished or waiting session.
+
+#### Scenario: Finished session
+- **WHEN** the agent posted its answer
+- **THEN** no later activity of the same run SHALL make the Linear session active again
 
 ### Requirement: API errors
 The adapter SHALL map a GraphQL error to the status code that the shared delivery rules use, also when the HTTP status is 200: 401 for authentication, 429 for `RATELIMITED`, 400 for an invalid or forbidden request, and 500 for the rest.

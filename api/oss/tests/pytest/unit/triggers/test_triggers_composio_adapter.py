@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
+from oss.tests.pytest.utils.composio import projects_for, scope_for
 from oss.src.core.triggers.exceptions import AdapterError
 from oss.src.core.triggers.providers.composio.adapter import (
     ComposioTriggersAdapter,
@@ -22,6 +23,7 @@ def _status_error(status_code):
 
 def _adapter_with_delete_error(error):
     adapter = object.__new__(ComposioTriggersAdapter)
+    adapter.projects = projects_for()
     adapter._delete = AsyncMock(side_effect=error)
     return adapter
 
@@ -29,7 +31,7 @@ def _adapter_with_delete_error(error):
 async def test_delete_subscription_accepts_provider_404_as_already_absent():
     adapter = _adapter_with_delete_error(_status_error(404))
 
-    await adapter.delete_subscription(trigger_id="ti_absent")
+    await adapter.delete_subscription(trigger_id="ti_absent", scope=scope_for())
 
 
 @pytest.mark.parametrize(
@@ -46,13 +48,15 @@ async def test_delete_subscription_propagates_transient_provider_failure(error):
     adapter = _adapter_with_delete_error(error)
 
     with pytest.raises(AdapterError) as exc_info:
-        await adapter.delete_subscription(trigger_id="ti_live")
+        await adapter.delete_subscription(trigger_id="ti_live", scope=scope_for())
 
     assert exc_info.value.operation == "delete_subscription"
 
 
 def _adapter_with_webhooks(items):
     adapter = object.__new__(ComposioTriggersAdapter)
+    adapter.api_key = "shared-composio-key"
+    adapter.projects = projects_for()
     adapter._get = AsyncMock(return_value={"items": items})
     adapter._client = AsyncMock()
     return adapter
@@ -64,7 +68,7 @@ async def test_ensure_webhook_subscription_returns_existing_secret_and_url():
     )
 
     registration = await adapter.ensure_webhook_subscription(
-        webhook_url="https://b.example.org/hook"
+        webhook_url="https://b.example.org/hook", scope=None
     )
 
     assert registration.secret == "whsec_1"
@@ -74,6 +78,7 @@ async def test_ensure_webhook_subscription_returns_existing_secret_and_url():
 
 def _adapter_with_patch_error(error):
     adapter = object.__new__(ComposioTriggersAdapter)
+    adapter.projects = projects_for()
     adapter._patch = AsyncMock(side_effect=error)
     return adapter
 
@@ -81,14 +86,18 @@ def _adapter_with_patch_error(error):
 async def test_set_subscription_status_accepts_provider_409_as_already_in_state():
     adapter = _adapter_with_patch_error(_status_error(409))
 
-    await adapter.set_subscription_status(trigger_id="ti_live", enabled=True)
+    await adapter.set_subscription_status(
+        trigger_id="ti_live", enabled=True, scope=scope_for()
+    )
 
 
 async def test_set_subscription_status_propagates_other_provider_failures():
     adapter = _adapter_with_patch_error(_status_error(500))
 
     with pytest.raises(AdapterError) as exc_info:
-        await adapter.set_subscription_status(trigger_id="ti_live", enabled=False)
+        await adapter.set_subscription_status(
+            trigger_id="ti_live", enabled=False, scope=scope_for()
+        )
 
     assert exc_info.value.operation == "set_subscription_status"
 

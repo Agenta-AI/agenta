@@ -3,6 +3,11 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import httpx
+from agenta.sdk.utils.net import (
+    custom_provider_egress_allowed,
+    default_egress_allowed,
+    tenant_client,
+)
 
 from oss.src.core.providers.adapters import get_adapter, supported_kinds
 from oss.src.core.providers.dtos import (
@@ -35,6 +40,8 @@ class ProviderProbeService:
         timeout: float = PROBE_TIMEOUT_SECONDS,
         transport: Optional[httpx.AsyncBaseTransport] = None,
     ):
+        if isinstance(transport, httpx.AsyncHTTPTransport):
+            raise ValueError("the probe opens its own connections")
         self.timeout = timeout
         self.transport = transport
 
@@ -52,11 +59,19 @@ class ProviderProbeService:
 
         # No retries: a probe is a user-facing button, and a second attempt against a
         # rejecting provider only slows the answer down.
-        async with httpx.AsyncClient(
-            timeout=self.timeout,
-            transport=self.transport,
-            follow_redirects=False,
-        ) as client:
+        client_context = (
+            httpx.AsyncClient(
+                timeout=self.timeout, transport=self.transport, trust_env=False
+            )
+            if self.transport is not None
+            else tenant_client(
+                timeout=self.timeout,
+                policy=custom_provider_egress_allowed
+                if kind in {"custom", "azure"}
+                else default_egress_allowed,
+            )
+        )
+        async with client_context as client:
             try:
                 # httpx's timeout is per request, and an adapter may issue several (OpenRouter
                 # proves the key, then lists models), so the budget is applied to the whole

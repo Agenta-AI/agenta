@@ -93,10 +93,9 @@ NOTE: networkPolicy.ingressControllerFrom is empty, so the api port {{ include "
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
 
 NOTE: ingress.enabled=true assumes a cluster-installed Ingress controller.
-The example values default to Traefik v3 with a StripPrefix Middleware
-(see `extraObjects` in the example values file) so /api and /services
-are routed correctly. If you use a different controller, replace the
-class + annotations and provide an equivalent path-rewrite mechanism.
+The default ingress.className is traefik. If you use a different controller,
+set its class and annotations. No path rewrite is needed: the API and services
+accept requests with and without the /api and /services prefixes.
 {{- end }}
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
 
@@ -143,6 +142,7 @@ Ensure it contains the following keys:
   Required:
     - AGENTA_AUTH_KEY
     - AGENTA_MAINTENANCE_KEY
+    - AGENTA_SECRET_TOKEN_KEY
     - AGENTA_CRYPT_KEY
     - AGENTA_SERVICES_INTERNAL_KEY
     - AGENTA_RUNNER_TOKEN          # unless agentRunner.auth.tokenSecretRef is set
@@ -163,6 +163,8 @@ Ensure it contains the following keys:
     - REDIS_DURABLE_PASSWORD        # if bundled redis has a password
     - SENDGRID_API_KEY              # email
     - COMPOSIO_API_KEY              # composio
+    - COMPOSIO_ORG_API_KEY          # composio, one project per organization; also set
+                                    # composio.orgApiKey to any value to turn it on
     - CLOUDFLARE_TURNSTILE_SECRET_KEY
     - LOOPS_API_KEY
     - DAYTONA_API_KEY
@@ -191,6 +193,7 @@ IMPORTANT: Required credentials must be set in your values file:
     authKey: "<your-auth-key>"
     adminKey: "<your-admin-key>"
     maintenanceKey: "<your-maintenance-key>"
+    secretTokenKey: "<your-secret-token-key>"
     cryptKey: "<your-crypt-key>"
     servicesInternalKey: "<your-services-internal-key>"
     runnerToken: "<your-runner-token>"

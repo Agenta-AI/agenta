@@ -123,6 +123,7 @@ describe("Daytona Secret planning", () => {
     "AGENTA_AUTH_KEY",
     "AGENTA_ADMIN_KEY",
     "AGENTA_MAINTENANCE_KEY",
+    "AGENTA_SECRET_TOKEN_KEY",
   ])("rejects the reserved credential binding %s", (name) => {
     assert.throws(
       () =>

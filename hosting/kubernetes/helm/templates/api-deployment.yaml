@@ -81,7 +81,7 @@ spec:
     spec:
       enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ include "agenta.serviceAccountName" . }}
+      serviceAccountName: {{ include "agenta.workloadServiceAccountName" (dict "ctx" . "component" "api") }}
       {{- /* The default covers the preStop delay (10 s), the gunicorn drain and a margin, so
              the kubelet does not send KILL while a stream is still finishing. */}}
       {{- if hasKey $api "terminationGracePeriodSeconds" }}
@@ -145,6 +145,9 @@ spec:
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.servicesInternalEnv" .)) | nindent 12 }}
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.privatePortEnv" .)) | nindent 12 }}
+            {{- with include "agenta.composioProjectsEnv" . }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" $ "component" "api" "env" .) | nindent 12 }}
+            {{- end }}
             - name: SCRIPT_NAME
               value: "/api"
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.agentRunner.servicesEnv" .)) | nindent 12 }}

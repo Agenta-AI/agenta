@@ -182,7 +182,7 @@ describe("Add a per-person entry as another account", () => {
 
     it("adds a per-person entry next to the shared one and names the shared one", async () => {
         const adding = await mount([workEntry()], true)
-        expect(document.body.textContent).toContain("Everyone uses their own Gmail account.")
+        expect(document.body.textContent).toContain("Each person connects their own Gmail account.")
         await click(personalButton())
 
         expect(adding.onAddAccount).not.toHaveBeenCalled()
@@ -209,6 +209,8 @@ describe("Add a per-person entry as another account", () => {
     it("is not offered when personal accounts are off", async () => {
         await mount([workEntry()])
         expect(personalButton()).toBeUndefined()
-        expect(document.body.textContent).not.toContain("Everyone uses their own Gmail account.")
+        expect(document.body.textContent).not.toContain(
+            "Each person connects their own Gmail account.",
+        )
     })
 })

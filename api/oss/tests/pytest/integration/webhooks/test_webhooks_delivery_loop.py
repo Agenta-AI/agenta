@@ -1,6 +1,7 @@
 """Webhook deliveries through the real dispatcher, queue, worker loop and database.
 
-Only the HTTP call to the receiver is replaced. Needs a reachable Redis at
+Only the HTTP call to the receiver is replaced. Every test runs with a secret in the old
+format and with one in the new format. Needs a reachable Redis at
 `REDIS_URI_DURABLE` (or `REDIS_URI`); skipped without one. Each test uses its own queue.
 """
 
@@ -9,29 +10,34 @@ import hashlib
 import hmac
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from redis.asyncio import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 from taskiq.receiver import Receiver
+
+from agenta.sdk.utils.net import EgressRefused
 
 from oss.src.core.events.dtos import Event
 from oss.src.core.events.types import EventType, RequestType
+from oss.src.core.secrets.dtos import SecretOwner
+from oss.src.core.secrets.enums import SecretKind, SecretOwnerKind
+from oss.src.core.secrets.sealing import KEY_BYTES, DataKey, close_value
 from oss.src.core.secrets.services import VaultService
-from oss.src.core.secrets.types import (
-    SecretNotReadable,
-    SecretTemporarilyNotReadable,
-)
+from oss.src.core.secrets.types import MasterKeyUnavailable, SecretDoesNotOpen
 from oss.src.core.secrets.headers import (
     MaskedHeaderValueError,
     mask_header_values,
 )
 from oss.src.core.webhooks import delivery as delivery_module
-from oss.src.core.webhooks.delivery import SECRET_NOT_READABLE_ERROR
+from oss.src.core.webhooks.delivery import (
+    SECRET_NOT_READABLE_ERROR,
+    make_delivery_id,
+    subscription_context,
+)
 from oss.src.core.webhooks.exceptions import (
     WebhookAuthorizationSecretRequiredError,
     WebhookSecretNotReadableError,
@@ -45,30 +51,33 @@ from oss.src.core.webhooks.types import (
 )
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
-from oss.src.tasks.asyncio.webhooks.dispatcher import (
-    WebhookDispatchError,
-    WebhooksDispatcher,
-)
+from oss.src.tasks.asyncio.webhooks.dispatcher import WebhooksDispatcher
 from oss.src.tasks.taskiq.shared.broker import (
     ProducerOnlyRedisStreamBroker,
-    TrimOnAckRedisStreamBroker,
 )
-from oss.src.tasks.taskiq.webhooks import tasks
+from oss.src.tasks.taskiq.webhooks import retries, tasks
+from oss.src.tasks.taskiq.webhooks import worker as worker_module
+from oss.src.tasks.taskiq.webhooks.broker import WebhooksRedisStreamBroker
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
 from oss.src.utils import caching
+from oss.src.utils.crypting import encrypt
 from oss.src.utils.env import env
+from oss.tests.pytest.utils.data_keys import add_local_data_key, as_former_release
 
 pytestmark = pytest.mark.integration
 
 FORMER_URL = "https://former.example.com/hook"
 NEW_URL = "https://new.example.com/hook"
 CONSUMER_GROUP = "worker-webhooks"
+RETRY_DELAYS = (0.01, 0.02, 0.03, 0.04, 0.05)
 
 
 class _Pipeline:
     """The two processes of a delivery: a producer with the dispatcher, and a worker."""
 
-    def __init__(self, *, scope, redis, queue_name):
+    def __init__(self, *, scope, redis, queue_name, data_key):
+        # None: the organization stores its secrets in the old format.
+        self.data_key = data_key
         self.project_id = scope["project_id"]
         self.user_id = scope["user_id"]
         self.engine = scope["engine"]
@@ -77,22 +86,30 @@ class _Pipeline:
         self.dao = WebhooksDAO(engine=self.engine)
         self.service = WebhooksService(
             webhooks_dao=self.dao,
-            vault_service=VaultService(secrets_dao=SecretsDAO(engine=self.engine)),
+            vault_service=VaultService(
+                secrets_dao=as_former_release(SecretsDAO(engine=self.engine))
+            ),
         )
         self.sent: list = []
+        # What the receiver does with each request, in order: a status code, or an error
+        # to raise. It accepts every request after the last one.
+        self.answers: list = []
         self.producer = ProducerOnlyRedisStreamBroker(
-            url=env.redis.uri_durable, queue_name=queue_name
+            url=env.redis.uri_durable, queue_name=queue_name, maxlen=1000
         )
         self.tasks = WebhooksWorker(broker=self.producer, webhooks_dao=self.dao)
         self.dispatcher = WebhooksDispatcher(
-            subscriptions_dao=self.dao, deliver_task=self.tasks.deliver_webhook
+            subscriptions_dao=self.dao, deliver_task=self.tasks.deliver_event
         )
 
     async def send(self, *, url, payload_json, headers, **_kwargs):
         self.sent.append(
             SimpleNamespace(url=url, payload_json=payload_json, headers=headers)
         )
-        return httpx.Response(200, text="ok")
+        answer = self.answers.pop(0) if self.answers else 200
+        if isinstance(answer, Exception):
+            raise answer
+        return httpx.Response(answer, text="ok")
 
     async def subscribe(self, *, url=FORMER_URL, secret, auth_mode="authorization"):
         created = await self.service.create_subscription(
@@ -106,6 +123,12 @@ class _Pipeline:
                 secret=secret,
             ),
         )
+        async with self.engine.session() as session:
+            data_key_id = await session.scalar(
+                text("SELECT data_key_id FROM secrets WHERE id = :id"),
+                {"id": created.secret_id},
+            )
+        assert data_key_id == (self.data_key.id if self.data_key else None)
         return created
 
     async def edit(self, subscription_id, *, url, secret=None, headers=None):
@@ -122,15 +145,40 @@ class _Pipeline:
             ),
         )
 
-    async def damage_secret(self, subscription):
+    async def store_value(self, subscription, value, *, right_key=True):
+        """Replace the stored value, in the format of the organization."""
+        if self.data_key is None:
+            statement = "UPDATE secrets SET data = pgp_sym_encrypt(:value, :key) "
+            values = {
+                "value": value,
+                "key": env.agenta.crypt_key if right_key else "another key",
+            }
+        else:
+            data_key = self.data_key
+            if not right_key:
+                data_key = DataKey(
+                    id=data_key.id,
+                    organization_id=data_key.organization_id,
+                    key=bytes(KEY_BYTES),
+                )
+            statement = "UPDATE secrets SET data = :value "
+            values = {
+                "value": close_value(
+                    data_key=data_key,
+                    secret_id=subscription.secret_id,
+                    owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=self.project_id),
+                    kind=SecretKind.WEBHOOK_PROVIDER,
+                    value=value,
+                )
+            }
         async with self.engine.session() as session:
             await session.execute(
-                text(
-                    "UPDATE secrets SET data = pgp_sym_encrypt('{}', 'another key') "
-                    "WHERE id = :id"
-                ),
-                {"id": subscription.secret_id},
+                text(statement + "WHERE id = :id"),
+                {**values, "id": subscription.secret_id},
             )
+
+    async def damage_secret(self, subscription):
+        await self.store_value(subscription, "{}", right_key=False)
 
     async def dispatch(self, event):
         await self.dispatcher.dispatch(
@@ -150,12 +198,36 @@ class _Pipeline:
             event=event.model_dump(mode="json", exclude_none=True),
         )
 
+    async def queue_former_message(self, subscription, event, *, encrypted_secret=None):
+        """The message of the former release, which carries the address and the secret."""
+        await self.tasks.deliver_webhook.kiq(
+            project_id=str(self.project_id),
+            delivery_id=str(
+                make_delivery_id(
+                    event_id=event.event_id, subscription_id=subscription.id
+                )
+            ),
+            subscription_id=str(subscription.id),
+            event_id=str(event.event_id),
+            url=str(subscription.data.url),
+            headers=subscription.data.headers or {},
+            payload_fields=subscription.data.payload_fields,
+            auth_mode=subscription.data.auth_mode,
+            event_type=event.event_type.value,
+            subscription=subscription_context(subscription),
+            event=event.model_dump(mode="json", exclude_none=True),
+            encrypted_secret=encrypted_secret or encrypt(subscription.secret),
+        )
+
     async def run_worker(self):
-        """The production worker loop, until the queue is empty."""
-        broker = TrimOnAckRedisStreamBroker(
+        """The production worker loop, until no delivery is queued or waits for a try."""
+        client_name = f"worker-{uuid4().hex}"
+        broker = WebhooksRedisStreamBroker(
             url=env.redis.uri_durable,
             queue_name=self.queue_name,
             consumer_group_name=CONSUMER_GROUP,
+            client_name=client_name,
+            maxlen=1000,
         )
         WebhooksWorker(broker=broker, webhooks_dao=self.dao)
         broker.is_worker_process = True
@@ -165,13 +237,26 @@ class _Pipeline:
         try:
             async with asyncio.timeout(15):
                 # An entry leaves the queue only when its task has ended.
-                while await self.redis.xlen(self.queue_name):
+                while await self.unfinished():
                     await asyncio.sleep(0.02)
         finally:
             stop.set()
             loop.cancel()
             await asyncio.gather(loop, return_exceptions=True)
             await broker.shutdown()
+            # Until Redis notices the closed connection, its blocked read still takes the
+            # next message, and the next worker of the test never sees it.
+            async with asyncio.timeout(5):
+                while client_name in [
+                    client["name"] for client in await self.redis.client_list()
+                ]:
+                    await asyncio.sleep(0.01)
+
+    async def unfinished(self) -> int:
+        async with self.redis.pipeline(transaction=True) as transaction:
+            transaction.xlen(self.queue_name)
+            transaction.zcard(self.tasks.retries.key)
+            return sum(await transaction.execute())
 
     async def deliveries(self):
         rows = await self.dao.query_deliveries(project_id=self.project_id)
@@ -182,13 +267,13 @@ class _Pipeline:
             caching.pack(
                 namespace="webhooks",
                 project_id=str(self.project_id),
-                key="subscriptions",
+                key="subscriptions_without_secrets",
             )
         )
 
 
-@pytest.fixture
-async def pipeline(secrets_scope, monkeypatch):  # noqa: F811
+@pytest.fixture(params=["old format", "new format"])
+async def pipeline(request, secrets_scope, monkeypatch):  # noqa: F811
     if not env.redis.uri_durable or not env.redis.uri_volatile:
         pytest.skip("no Redis configured")
     redis = Redis.from_url(env.redis.uri_durable, socket_connect_timeout=0.5)
@@ -206,9 +291,23 @@ async def pipeline(secrets_scope, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
         delivery_module, "resolve_validated_webhook_ip", lambda url: "93.184.216.34"
     )
-    monkeypatch.setattr(tasks, "SECRET_RETRY_DELAYS", (0.01, 0.01, 0.01))
+    monkeypatch.setattr(worker_module, "WEBHOOK_RETRY_DELAYS", RETRY_DELAYS)
+    monkeypatch.setattr(retries, "POLL_INTERVAL", 0.01)
+
+    data_key = None
+    if request.param == "new format":
+        engine = secrets_scope["engine"]
+        async with engine.session() as session:
+            organization_id = await session.scalar(
+                text("SELECT organization_id FROM projects WHERE id = :id"),
+                {"id": secrets_scope["project_id"]},
+            )
+        data_key = await add_local_data_key(
+            engine, organization_id=organization_id, crypt_key=env.agenta.crypt_key
+        )
 
     result = _Pipeline(
+        data_key=data_key,
         scope=secrets_scope,
         redis=redis,
         queue_name=f"test:webhooks:{uuid4().hex}",
@@ -220,7 +319,7 @@ async def pipeline(secrets_scope, monkeypatch):  # noqa: F811
     await result.producer.startup()
     yield result
     await result.producer.shutdown()
-    await redis.delete(result.queue_name)
+    await redis.delete(result.queue_name, result.tasks.retries.key)
     await redis.aclose()
     await redis_cache.aclose()
 
@@ -282,58 +381,31 @@ def break_secret(request, pipeline, monkeypatch):
     """Make the secret of one subscription unreadable, in both ways."""
 
     async def apply(subscription):
-        counter = SimpleNamespace(tries=0, expected_tries=1 + 3)
+        counter = SimpleNamespace(tries=0, expected_tries=1 + 5)
         value = subscription.secret
         open_secret = WebhooksDAO._open_secret
         if request.param == "does_not_open":
             await pipeline.damage_secret(subscription)
             counter.expected_tries = 1
 
-        async def _open(session, stored):
+        async def _open(self, *stored, **caller):
             try:
-                opened = await open_secret(session, stored)
-            except SecretNotReadable:
+                opened = await open_secret(self, *stored, **caller)
+            except SecretDoesNotOpen:
                 counter.tries += 1
                 raise
             if opened != value:
                 return opened
             counter.tries += 1
-            raise SecretTemporarilyNotReadable()
+            raise MasterKeyUnavailable()
 
-        monkeypatch.setattr(WebhooksDAO, "_open_secret", staticmethod(_open))
+        monkeypatch.setattr(WebhooksDAO, "_open_secret", _open)
         return counter
 
     return apply
 
 
-async def test_todays_message_delivers_to_the_others_and_records_the_unreadable_one(
-    pipeline, break_secret, caplog
-):
-    good = await pipeline.subscribe(secret="good-secret")
-    broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
-    await break_secret(broken)
-    event = _event()
-
-    await pipeline.dispatch(event)
-    await pipeline.run_worker()
-
-    assert [(sent.url, sent.headers["Authorization"]) for sent in pipeline.sent] == [
-        (FORMER_URL, "good-secret")
-    ]
-    deliveries = await pipeline.deliveries()
-    assert deliveries[good.id].status.message == "success"
-    assert deliveries[broken.id].status.message == "failed"
-    assert deliveries[broken.id].data.error == SECRET_NOT_READABLE_ERROR
-    assert str(deliveries[broken.id].data.url) == NEW_URL
-    assert deliveries[broken.id].event_id == event.event_id
-    assert _refusals(
-        caplog, "does not open", pipeline.project_id, broken.id, event.event_id
-    )
-    # The unreadable secret is not cached as "no secret".
-    assert await pipeline.cached_subscriptions() is None
-
-
-async def test_the_new_message_delivers_to_the_others_and_records_the_unreadable_one(
+async def test_an_event_reaches_the_others_and_records_the_unreadable_one(
     pipeline, break_secret, caplog
 ):
     good = await pipeline.subscribe(secret="good-secret")
@@ -341,8 +413,7 @@ async def test_the_new_message_delivers_to_the_others_and_records_the_unreadable
     counter = await break_secret(broken)
     event = _event()
 
-    await pipeline.queue_event(broken, event)
-    await pipeline.queue_event(good, event)
+    await pipeline.dispatch(event)
     await pipeline.run_worker()
 
     assert [(sent.url, sent.headers["Authorization"]) for sent in pipeline.sent] == [
@@ -359,25 +430,46 @@ async def test_the_new_message_delivers_to_the_others_and_records_the_unreadable
 
 
 async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
-    pipeline, monkeypatch
+    pipeline, recorded, monkeypatch
 ):
     subscription = await pipeline.subscribe(secret="slow-secret")
     open_secret = WebhooksDAO._open_secret
     tries = []
 
-    async def _open(session, stored):
+    async def _open(self, *stored, **caller):
         tries.append(1)
         if len(tries) < 3:
-            raise SecretTemporarilyNotReadable()
-        return await open_secret(session, stored)
+            raise MasterKeyUnavailable()
+        return await open_secret(self, *stored, **caller)
 
-    monkeypatch.setattr(WebhooksDAO, "_open_secret", staticmethod(_open))
+    monkeypatch.setattr(WebhooksDAO, "_open_secret", _open)
 
     await pipeline.queue_event(subscription, _event())
     await pipeline.run_worker()
 
     assert len(tries) == 3
+    assert recorded == ["retrying", "retrying", "success"]
     assert [sent.headers["Authorization"] for sent in pipeline.sent] == ["slow-secret"]
+    assert (await pipeline.deliveries())[subscription.id].status.message == "success"
+
+
+async def test_the_worker_sends_when_the_database_answers_on_a_later_try(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="signing-secret")
+    read = WebhooksDAO.fetch_subscription_with_secret
+    failures = [ConnectionRefusedError(), TimeoutError()]
+
+    async def fails_twice(self, **kwargs):
+        if failures:
+            raise failures.pop()
+        return await read(self, **kwargs)
+
+    monkeypatch.setattr(WebhooksDAO, "fetch_subscription_with_secret", fails_twice)
+    await pipeline.queue_event(subscription, _event())
+    await pipeline.run_worker()
+
+    assert not failures and len(pipeline.sent) == 1
     assert (await pipeline.deliveries())[subscription.id].status.message == "success"
 
 
@@ -387,15 +479,15 @@ async def test_both_messages_send_the_same_request(pipeline):
     )
     event = _event()
 
+    await pipeline.queue_former_message(subscription, event)
+    await pipeline.run_worker()
     await pipeline.dispatch(event)
     await pipeline.run_worker()
-    await pipeline.queue_event(subscription, event)
-    await pipeline.run_worker()
 
-    today, new = pipeline.sent
-    assert today.url == new.url == FORMER_URL
-    assert today.payload_json == new.payload_json
-    for sent in (today, new):
+    former, new = pipeline.sent
+    assert former.url == new.url == FORMER_URL
+    assert former.payload_json == new.payload_json
+    for sent in (former, new):
         fields = dict(
             part.split("=", 1)
             for part in sent.headers.pop("X-Agenta-Signature").split(",")
@@ -407,7 +499,7 @@ async def test_both_messages_send_the_same_request(pipeline):
         ).hexdigest()
         assert fields["v1"] == expected
     # The delivery id included, so a receiver can drop a repeated delivery.
-    assert today.headers == new.headers
+    assert former.headers == new.headers
     assert new.headers["X-Stored"] == "header-value"
 
 
@@ -416,13 +508,27 @@ async def test_the_parameters_of_the_new_message_hold_no_secret_and_no_header_va
 ):
     subscription = await pipeline.subscribe(secret="signing-secret")
 
-    await pipeline.queue_event(subscription, _event())
+    await pipeline.dispatch(_event())
 
     ((_, fields),) = await pipeline.redis.xrange(pipeline.queue_name)
     message = b"".join(fields.values())
     assert str(subscription.id).encode() in message
     for hidden in (b"signing-secret", b"header-value", b"secret", b"example.com"):
         assert hidden not in message
+
+
+async def test_the_cache_holds_no_secret_no_header_value_and_no_address(pipeline):
+    subscription = await pipeline.subscribe(secret="signing-secret")
+    await pipeline.dispatch(_event())
+
+    cached = (await pipeline.cached_subscriptions()).decode()
+    assert str(subscription.id) in cached
+    assert "signing-secret" not in cached and "header-value" not in cached
+    assert '"secret":"' not in cached and "http" not in cached
+
+    # An edit clears it, so the next event sees the new types and state.
+    await pipeline.edit(subscription.id, url=NEW_URL, secret="new-secret")
+    assert await pipeline.cached_subscriptions() is None
 
 
 async def test_a_subscription_is_not_read_from_another_project(pipeline, other_project):
@@ -475,29 +581,6 @@ async def test_the_secret_of_another_project_is_not_read(
     assert _refusals(
         caplog, "is not in its project", pipeline.project_id, subscription.id
     )
-
-
-@pytest.mark.parametrize(
-    "refused", [("create_delivery",), ("create_delivery", "fetch_subscription")]
-)
-async def test_a_failure_record_that_is_not_written_fails_the_dispatch(
-    pipeline, monkeypatch, refused
-):
-    good = await pipeline.subscribe(secret="good-secret")
-    broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
-    await pipeline.damage_secret(broken)
-
-    async def _refuse(**_kwargs):
-        raise RuntimeError("no database")
-
-    with monkeypatch.context() as patched:
-        for method in refused:
-            patched.setattr(pipeline.dao, method, _refuse)
-        with pytest.raises(WebhookDispatchError):
-            await pipeline.dispatch(_event())
-    await pipeline.run_worker()
-
-    assert list(await pipeline.deliveries()) == [good.id]
 
 
 async def test_address_and_secret_changed_while_the_new_message_waits(pipeline):
@@ -628,18 +711,7 @@ async def test_a_value_of_another_shape_stops_only_its_own_subscription(
     ):
         broken = await pipeline.subscribe(secret="broken-secret", url=NEW_URL)
         changed.append(broken.id)
-        async with pipeline.engine.session() as session:
-            await session.execute(
-                text(
-                    "UPDATE secrets SET data = pgp_sym_encrypt(:value, :key) "
-                    "WHERE id = :id"
-                ),
-                {
-                    "value": value,
-                    "key": env.agenta.crypt_key,
-                    "id": broken.secret_id,
-                },
-            )
+        await pipeline.store_value(broken, value)
 
     await pipeline.dispatch(_event())
     await pipeline.run_worker()
@@ -680,11 +752,6 @@ async def test_a_subscription_whose_secret_was_deleted_gets_no_request(
 
     await pipeline.dispatch(event)
     await pipeline.run_worker()
-    assert await pipeline.deliveries() == {}
-    assert _refusals(caplog, "no secret resolved", *names)
-
-    await pipeline.queue_event(subscription, event)
-    await pipeline.run_worker()
 
     assert pipeline.sent == []
     delivery = (await pipeline.deliveries())[subscription.id]
@@ -706,7 +773,7 @@ async def test_a_deleted_subscription_gets_nothing(pipeline, caplog):
         project_id=pipeline.project_id,
         subscription_id=subscription.id,
         event=_event().model_dump(mode="json"),
-        retry_count=0,
+        schedule_retry=None,
         dao=pipeline.dao,
     )
 
@@ -770,40 +837,11 @@ async def test_an_event_type_removed_while_the_new_message_waits(
     assert delivery.status.message == message
 
 
-async def test_a_subscription_deleted_before_its_failure_record_is_no_failure(
-    pipeline, monkeypatch
-):
-    broken = await pipeline.subscribe(secret="broken-secret")
-    await pipeline.damage_secret(broken)
-    create_delivery = pipeline.dao.create_delivery
-
-    async def _delete_first(**kwargs):
-        await pipeline.service.delete_subscription(
-            project_id=pipeline.project_id, subscription_id=broken.id
-        )
-        return await create_delivery(**kwargs)
-
-    monkeypatch.setattr(pipeline.dao, "create_delivery", _delete_first)
-
-    await pipeline.dispatch(_event())
-
-    assert await pipeline.deliveries() == {}
-
-
-async def test_todays_message_with_a_secret_that_does_not_open(pipeline, caplog):
+async def test_the_former_message_with_a_secret_that_does_not_open(pipeline, caplog):
     subscription = await pipeline.subscribe(secret="former-secret")
     event = _event()
-    await pipeline.tasks.deliver_webhook.kiq(
-        project_id=str(pipeline.project_id),
-        delivery_id=str(uuid4()),
-        subscription_id=str(subscription.id),
-        event_id=str(event.event_id),
-        url=FORMER_URL,
-        headers={},
-        event_type=event.event_type.value,
-        subscription={},
-        event={},
-        encrypted_secret="not-a-ciphertext",
+    await pipeline.queue_former_message(
+        subscription, event, encrypted_secret="not-a-ciphertext"
     )
 
     await pipeline.run_worker()
@@ -815,23 +853,6 @@ async def test_todays_message_with_a_secret_that_does_not_open(pipeline, caplog)
     assert _refusals(
         caplog, "does not open", pipeline.project_id, subscription.id, event.event_id
     )
-
-
-async def test_a_cached_secret_that_does_not_open_is_read_from_the_database(pipeline):
-    subscription = await pipeline.subscribe(secret="stored-secret")
-    await caching.set_cache(
-        namespace="webhooks",
-        project_id=str(pipeline.project_id),
-        key="subscriptions",
-        value=[subscription.model_copy(update={"secret": "not-a-ciphertext"})],
-    )
-
-    await pipeline.dispatch(_event())
-    await pipeline.run_worker()
-
-    assert [sent.headers["Authorization"] for sent in pipeline.sent] == [
-        "stored-secret"
-    ]
 
 
 async def test_a_test_delivery_refuses_an_unreadable_secret(
@@ -859,27 +880,15 @@ async def test_a_test_delivery_refuses_an_unreadable_secret(
 
 
 async def test_an_error_while_opening_names_neither_the_key_nor_the_value(pipeline):
-    async with pipeline.engine.session() as session:
-        with pytest.raises(SecretNotReadable) as raised:
-            await WebhooksDAO._open_secret(session, b"damaged-bytes")
-        await session.rollback()
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    await pipeline.damage_secret(subscription)
 
-    assert not isinstance(raised.value, SecretTemporarilyNotReadable)
-    assert raised.value.__suppress_context__
-    assert env.agenta.crypt_key not in str(raised.value)
+    with pytest.raises(WebhookSecretNotReadableError) as raised:
+        await pipeline.dao.fetch_subscription_with_secret(
+            project_id=pipeline.project_id, subscription_id=subscription.id
+        )
 
-
-async def test_another_database_error_while_opening_is_temporary():
-    error = DBAPIError(
-        "SELECT pgp_sym_decrypt($1, $2)",
-        ("value", env.agenta.crypt_key),
-        SimpleNamespace(sqlstate="57P01"),
-    )
-    session = SimpleNamespace(scalar=AsyncMock(side_effect=error))
-
-    with pytest.raises(SecretTemporarilyNotReadable) as raised:
-        await WebhooksDAO._open_secret(session, b"stored")
-
+    assert not raised.value.temporary
     assert raised.value.__suppress_context__
     assert env.agenta.crypt_key not in str(raised.value)
 
@@ -890,3 +899,331 @@ def test_the_delivery_id_did_not_change():
         event_id=UUID("00000000-0000-0000-0000-000000000001"),
         subscription_id=UUID("00000000-0000-0000-0000-000000000002"),
     ) == UUID("1e928257-6506-5001-bf99-f8fa19075d5f")
+
+
+@pytest.fixture
+def recorded(pipeline, monkeypatch):
+    """The status of every record written, in order."""
+    statuses = []
+    create_delivery = pipeline.dao.create_delivery
+
+    async def _create_delivery(**kwargs):
+        statuses.append(kwargs["delivery"].status.message)
+        return await create_delivery(**kwargs)
+
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _create_delivery)
+    return statuses
+
+
+async def test_a_delivery_is_sent_again_until_the_receiver_accepts_it(
+    pipeline, recorded
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [
+        503,
+        httpx.ReadTimeout("no answer"),
+        httpx.ConnectError("refused"),
+    ]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 4
+    assert len({sent.headers["Idempotency-Key"] for sent in pipeline.sent}) == 1
+    assert len({sent.payload_json for sent in pipeline.sent}) == 1
+    assert recorded == ["retrying", "retrying", "retrying", "success"]
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert str(delivery.id) == pipeline.sent[0].headers["Idempotency-Key"]
+    assert delivery.status.message == "success"
+    assert delivery.data.error is None
+
+
+@pytest.mark.parametrize(
+    "answer, code",
+    [
+        (500, "500"),
+        (httpx.ReadTimeout("no answer"), "0"),
+        (httpx.ConnectError("refused"), "0"),
+    ],
+)
+async def test_the_last_try_records_one_failure(
+    pipeline, recorded, monkeypatch, answer, code
+):
+    add = retries.WebhookRetries.add
+    delays = []
+
+    async def _add(self, *, delay, **kwargs):
+        delays.append(delay)
+        await add(self, delay=delay, **kwargs)
+
+    monkeypatch.setattr(retries.WebhookRetries, "add", _add)
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [answer] * 20
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 6
+    assert recorded == ["retrying"] * 5 + ["failed"]
+    assert delays == list(RETRY_DELAYS)
+    rows = await pipeline.dao.query_deliveries(project_id=pipeline.project_id)
+    assert [(row.subscription_id, row.status.code) for row in rows] == [
+        (subscription.id, code)
+    ]
+
+
+@pytest.mark.parametrize("answer", [302, 400, 404, 429])
+async def test_an_answer_that_is_no_server_error_is_final(pipeline, recorded, answer):
+    await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [answer]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 1
+    assert recorded == ["failed"]
+
+
+async def test_a_refused_address_is_final(pipeline, recorded, monkeypatch):
+    def _refuse(url):
+        raise ValueError("Webhook URL resolves to a blocked IP range.")
+
+    await pipeline.subscribe(secret="stored-secret")
+    monkeypatch.setattr(delivery_module, "resolve_validated_webhook_ip", _refuse)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert pipeline.sent == []
+    assert recorded == ["failed"]
+
+
+@pytest.mark.parametrize(
+    "answers, records",
+    [
+        ([EgressRefused("blocked_address")], ["failed"]),
+        ([503, EgressRefused("blocked_address")], ["retrying", "failed"]),
+        # The lookups of one try. A lookup that never works is final too.
+        ([EgressRefused("lookup_failed")] * 6, ["failed"]),
+    ],
+)
+async def test_an_address_refused_by_the_connection_is_never_sent_again(
+    pipeline, recorded, answers, records
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = list(answers)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == len(answers)
+    assert recorded == records
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.code == "400"
+    assert delivery.data.error == str(answers[-1])
+
+
+@pytest.mark.parametrize("message", ["queue_event", "queue_former_message"])
+async def test_a_waiting_try_holds_no_secret_no_header_value_and_no_address(
+    pipeline, recorded, monkeypatch, message
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    zadd = Redis.zadd
+    entries = []
+
+    async def _zadd(self, name, mapping, **kwargs):
+        entries.extend(mapping)
+        return await zadd(self, name, mapping, **kwargs)
+
+    monkeypatch.setattr(Redis, "zadd", _zadd)
+    pipeline.answers = [503]
+
+    await getattr(pipeline, message)(subscription, _event())
+    await pipeline.run_worker()
+
+    assert recorded == ["retrying", "success"]
+    assert len({sent.headers["Idempotency-Key"] for sent in pipeline.sent}) == 1
+    (entry,) = entries
+    assert str(subscription.id).encode() in entry
+    for hidden in (b"stored-secret", b"header-value", b"secret", b"example.com"):
+        assert hidden not in entry
+
+
+async def test_a_delivered_event_is_not_sent_again_when_its_record_fails(
+    pipeline, monkeypatch
+):
+    async def _refuse(**_kwargs):
+        raise RuntimeError("the database is gone")
+
+    await pipeline.subscribe(secret="stored-secret")
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _refuse)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 1
+
+
+async def test_a_failed_record_loses_no_try_and_shows_no_header(
+    pipeline, monkeypatch, caplog
+):
+    async def _refuse(**kwargs):
+        raise RuntimeError(f"the database refused {kwargs['delivery']}")
+
+    await pipeline.subscribe(secret="stored-secret")
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _refuse)
+    pipeline.answers = [500]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 2
+    assert "The delivery record was not written: RuntimeError" in caplog.text
+    assert "header-value" not in caplog.text
+
+
+async def test_a_new_try_waits_for_the_record_of_the_try_before(pipeline, monkeypatch):
+    await pipeline.subscribe(secret="stored-secret")
+    create_delivery = pipeline.dao.create_delivery
+    waiting = []
+
+    async def _create_delivery(**kwargs):
+        waiting.append(await pipeline.redis.zcard(pipeline.tasks.retries.key))
+        return await create_delivery(**kwargs)
+
+    monkeypatch.setattr(pipeline.dao, "create_delivery", _create_delivery)
+    pipeline.answers = [500, 500]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert waiting == [0, 0, 0]
+
+
+async def test_a_try_that_redis_refuses_is_stored_later(pipeline, monkeypatch):
+    zadd = Redis.zadd
+    refusals = [RedisConnectionError("gone"), RedisConnectionError("gone")]
+
+    async def _zadd(self, *args, **kwargs):
+        if refusals:
+            raise refusals.pop()
+        return await zadd(self, *args, **kwargs)
+
+    monkeypatch.setattr(Redis, "zadd", _zadd)
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    pipeline.answers = [500]
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 2
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.message == "success"
+
+
+@pytest.mark.parametrize("moment", ["sending", "storing the next try"])
+async def test_a_delivery_that_is_cancelled_stays_in_the_queue(
+    pipeline, monkeypatch, moment
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    reached = asyncio.Event()
+
+    async def _never_ends(*_args, **_kwargs):
+        reached.set()
+        await asyncio.Event().wait()
+
+    if moment == "sending":
+        monkeypatch.setattr(tasks, "send_webhook_request", _never_ends)
+    else:
+        pipeline.answers = [500]
+        monkeypatch.setattr(Redis, "zadd", _never_ends)
+    await pipeline.queue_event(subscription, _event())
+    before = asyncio.all_tasks()
+
+    worker = asyncio.create_task(pipeline.run_worker())
+    await asyncio.wait_for(reached.wait(), timeout=10)
+    # What asyncio.run does when the worker process ends after an error.
+    running = asyncio.all_tasks() - before
+    for task in running:
+        task.cancel()
+    await asyncio.gather(worker, *running, return_exceptions=True)
+
+    pending = await pipeline.redis.xpending(pipeline.queue_name, CONSUMER_GROUP)
+    assert pending["pending"] == 1
+    assert await pipeline.redis.xlen(pipeline.queue_name) == 1
+
+
+async def test_a_new_try_survives_a_failed_read_of_the_subscription(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    fetch = pipeline.dao.fetch_subscription_with_secret
+    reads = []
+
+    async def _fetch(**kwargs):
+        reads.append(1)
+        if len(reads) == 1:
+            raise RuntimeError("the database is gone")
+        return await fetch(**kwargs)
+
+    pipeline.answers = [500]
+    await pipeline.dispatch(_event())
+    monkeypatch.setattr(pipeline.dao, "fetch_subscription_with_secret", _fetch)
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 2
+    delivery = (await pipeline.deliveries())[subscription.id]
+    assert delivery.status.message == "success"
+
+
+@pytest.mark.parametrize(
+    "change, urls, status",
+    [
+        ("edit", [FORMER_URL, NEW_URL], "success"),
+        ("stop", [FORMER_URL], "skipped"),
+        ("delete", [FORMER_URL], None),
+    ],
+)
+async def test_a_new_try_follows_the_subscription_as_it_is_then(
+    pipeline, monkeypatch, change, urls, status
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    ids = dict(project_id=pipeline.project_id, subscription_id=subscription.id)
+    send = pipeline.send
+
+    async def _change_then_fail(**kwargs):
+        if not pipeline.sent:
+            pipeline.answers = [500]
+            if change == "edit":
+                await pipeline.edit(subscription.id, url=NEW_URL, secret="new-secret")
+            elif change == "stop":
+                await pipeline.service.set_subscription_active(
+                    **ids, user_id=pipeline.user_id, is_active=False
+                )
+            else:
+                await pipeline.service.delete_subscription(**ids)
+        return await send(**kwargs)
+
+    monkeypatch.setattr(tasks, "send_webhook_request", _change_then_fail)
+
+    await pipeline.dispatch(_event())
+    await pipeline.run_worker()
+
+    assert [sent.url for sent in pipeline.sent] == urls
+    delivery = (await pipeline.deliveries()).get(subscription.id)
+    assert (delivery and delivery.status.message) == status
+
+
+async def test_a_try_waits_until_it_is_due_and_is_queued_once(pipeline):
+    waiting = pipeline.tasks.retries
+    entry = dict(task_name="webhooks.deliver_event", kwargs={}, retry_count=1)
+    await waiting.add(task_id="due", delay=-1, **entry)
+    # The same try, planned again.
+    await waiting.add(task_id="due", delay=-1, **entry)
+    await waiting.add(task_id="later", delay=60, **entry)
+
+    moved = await asyncio.gather(*(waiting.move_due() for _ in range(5)))
+
+    assert sum(moved) == 1
+    assert await pipeline.redis.xlen(pipeline.queue_name) == 1
+    assert await pipeline.redis.zcard(waiting.key) == 1

@@ -110,6 +110,7 @@ AWS_SESSION_TOKEN_KEYS = frozenset({"aws_session_token", "AWS_SESSION_TOKEN"})
 # form of its credential at all.
 DATA_CREDENTIAL_FIELDS: Dict[str, Tuple[str, ...]] = {
     "subscription_provider": ("login", "login_attempt"),
+    "composio_project": ("api_key",),
 }
 
 

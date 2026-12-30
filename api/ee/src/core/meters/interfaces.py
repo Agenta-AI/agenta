@@ -19,13 +19,26 @@ class MetersDAOInterface:
         """
         raise NotImplementedError
 
+    async def claim(
+        self,
+        *,
+        meter: MeterDTO,
+    ) -> bool:
+        """
+        Save `meter.value` as `reporting`, the value the next event reports up to.
+
+        :return: False when the row's `synced` changed since `meter` was read, or when another
+            event is pending. The caller must not send.
+        """
+        raise NotImplementedError
+
     async def bump(
         self,
         meters: list[MeterDTO],
         synced_read: Optional[dict] = None,
     ) -> None:
         """
-        Update the 'synced' field for the given list of meters.
+        Update the 'synced' field for the given list of meters, and clear 'reporting'.
 
         :param meters: A list of MeterDTO objects containing the details of meters to update.
         :param synced_read: Optional map meter id -> the `synced` value the caller read;

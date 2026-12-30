@@ -52,6 +52,7 @@ def _request() -> Request:
 @pytest.fixture
 def signing_key(monkeypatch):
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
 @pytest.fixture
@@ -66,7 +67,7 @@ async def test_the_claim_survives_sign_verify_and_re_mint(signing_key):
     claim = [{"item_key": GMAIL, "gateway_connection_id": connection_id}]
     envelope = envelope_for_claims(user_id=U, project_id=P, organization_id=O)
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -83,7 +84,7 @@ async def test_the_claim_survives_sign_verify_and_re_mint(signing_key):
     assert run_accounts(request) == claim
 
     plain = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -98,7 +99,7 @@ async def test_the_claim_survives_sign_verify_and_re_mint(signing_key):
 async def test_a_token_with_a_malformed_claim_is_refused(signing_key):
     envelope = envelope_for_claims(user_id=U, project_id=P, organization_id=O)
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -271,7 +272,7 @@ async def test_leaving_an_organization_ends_the_persons_accounts():
     async def no_invalidate(**kwargs):
         return None
 
-    service._invalidate_organization = no_invalidate
+    service.invalidate_organization = no_invalidate
     service.set_member_removed_hook(
         AccountsLifecycle(
             vault_service=_Vault(), connections_service=_Connections()

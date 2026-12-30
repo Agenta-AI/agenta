@@ -116,9 +116,10 @@ async def _create_for(dao, owner, slug, *, is_valid: bool = True):
 
 
 async def _sign_in(dao, owner, slug):
-    return await dao.activate_connection_by_provider_id(
+    activation = await dao.activate_connection_by_provider_id(
         project_id=None, provider_connection_id=f"ca_{slug}", owner=owner
     )
+    return activation.connection if activation else None
 
 
 async def _defaults(dao, owner):

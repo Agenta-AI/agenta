@@ -1,10 +1,11 @@
 import {$generateNodesFromDOM} from "@lexical/html"
-import {$convertFromMarkdownString} from "@lexical/markdown"
 import DOMPurify from "dompurify"
 import {$createParagraphNode, $createTextNode, $getRoot, type LexicalEditor} from "lexical"
 import {Parser, marked} from "marked"
 
-import {PLAYGROUND_TRANSFORMERS} from "../assets/transformers"
+import {$convertFromMarkdownStringCustom, PLAYGROUND_TRANSFORMERS} from "../assets/transformers"
+
+import {$restoreEscapes, protectEscapes} from "./literalImport"
 
 const MARKDOWN_TOKEN_CHUNK_CHAR_THRESHOLD = 20_000
 const MARKDOWN_TOKEN_CHUNK_LINE_THRESHOLD = 400
@@ -93,13 +94,13 @@ export function $importMarkdownWithHtmlBatches(editor: LexicalEditor, markdown: 
     }
 
     if (typeof DOMParser === "undefined") {
-        $convertFromMarkdownString(markdown, PLAYGROUND_TRANSFORMERS, undefined, true)
+        $convertFromMarkdownStringCustom(markdown, PLAYGROUND_TRANSFORMERS, undefined, true)
         return
     }
 
     try {
         const parser = new DOMParser()
-        const tokenBatches = batchMarkdownTokens(markdown)
+        const tokenBatches = batchMarkdownTokens(protectEscapes(markdown))
 
         for (const tokenBatch of tokenBatches) {
             const html = DOMPurify.sanitize(Parser.parse(tokenBatch))
@@ -110,9 +111,10 @@ export function $importMarkdownWithHtmlBatches(editor: LexicalEditor, markdown: 
                 root.append(...nodes)
             }
         }
+        $restoreEscapes(root)
     } catch {
         root.clear()
-        $convertFromMarkdownString(markdown, PLAYGROUND_TRANSFORMERS, undefined, true)
+        $convertFromMarkdownStringCustom(markdown, PLAYGROUND_TRANSFORMERS, undefined, true)
         return
     }
 

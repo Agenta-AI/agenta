@@ -1,4 +1,4 @@
-from typing import List, Dict, Optional
+from typing import Dict, List, Optional
 from uuid import UUID
 import os
 import sys
@@ -251,8 +251,26 @@ def validate_unsandboxed_code_setting():
     )
 
 
-PRIVATE_PORT_KEY_MIN_LENGTH = 32
+_KEY_MIN_LENGTH = 32
 _LIVE_STRIPE_KEY_PREFIXES = ("sk_live_", "rk_live_")
+
+
+def _weak_key_problem(value: str) -> Optional[str]:
+    if value != value.strip():
+        # A request header never carries the surrounding space.
+        return "must not start or end with white space"
+    if len(value) < _KEY_MIN_LENGTH:
+        return f"must have at least {_KEY_MIN_LENGTH} characters"
+    return None
+
+
+def _shared_platform_keys() -> dict[str, Optional[str]]:
+    return {
+        "AGENTA_AUTH_KEY": env.agenta.auth_key,
+        "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
+        "AGENTA_SERVICES_INTERNAL_KEY": env.agenta.services_internal_key,
+        "AGENTA_RUNNER_TOKEN": env.runner.token,
+    }
 
 
 def validate_private_port_keys():
@@ -273,21 +291,9 @@ def validate_private_port_keys():
                 f"{name} is required and must not use the placeholder "
                 f"(`{PLACEHOLDER_KEY}`)."
             )
-        elif value != value.strip():
-            # A request header never carries the surrounding space, so the key could
-            # not be used.
-            problems.append(f"{name} must not start or end with white space.")
-        elif len(value) < PRIVATE_PORT_KEY_MIN_LENGTH:
-            problems.append(
-                f"{name} must have at least {PRIVATE_PORT_KEY_MIN_LENGTH} characters."
-            )
+        elif problem := _weak_key_problem(value):
+            problems.append(f"{name} {problem}.")
 
-    others = {
-        "AGENTA_AUTH_KEY": env.agenta.auth_key,
-        "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
-        "AGENTA_SERVICES_INTERNAL_KEY": env.agenta.services_internal_key,
-        "AGENTA_RUNNER_TOKEN": env.runner.token,
-    }
     configured = {
         name: value for name, value in keys.items() if not is_unconfigured_key(value)
     }
@@ -296,7 +302,7 @@ def validate_private_port_keys():
             "AGENTA_ADMIN_KEY and AGENTA_MAINTENANCE_KEY must be different values."
         )
     for name, value in configured.items():
-        for other_name, other_value in others.items():
+        for other_name, other_value in _shared_platform_keys().items():
             if value == other_value:
                 problems.append(f"{name} must not have the value of {other_name}.")
 
@@ -325,6 +331,44 @@ def validate_private_port_keys():
             + " AGENTA_ADMIN_KEY opens the admin routes and AGENTA_MAINTENANCE_KEY "
             "opens the routes of the scheduled jobs, both on the private port. Create "
             "a new value for each with `openssl rand -hex 32`; do not reuse the value "
+            "of another key."
+        )
+
+
+def _validate_secret_token_key():
+    """Stop startup when AGENTA_SECRET_TOKEN_KEY is missing, a placeholder, weak or
+    reused. The messages name variables, never values.
+
+    It compares only the keys this process has: the workers do not hold the keys of the
+    private port. The object store and the SuperTokens core hold some of these keys too.
+    """
+    key = env.agenta.secret_token_key
+
+    problems = []
+    if not key.strip():
+        problems.append("it is required")
+    elif key.strip() == PLACEHOLDER_KEY:
+        problems.append(f"it must not use the placeholder (`{PLACEHOLDER_KEY}`)")
+    elif problem := _weak_key_problem(key):
+        problems.append(f"it {problem}")
+    others = _shared_platform_keys() | {
+        "AGENTA_ADMIN_KEY": env.agenta.admin_key,
+        "AGENTA_MAINTENANCE_KEY": env.agenta.maintenance_key,
+        "AGENTA_STORE_ACCESS_KEY": env.store.access_key,
+        "AGENTA_STORE_SECRET_KEY": env.store.secret_key,
+        "AGENTA_STORE_SIGNING_KEY": env.store.signing_key,
+        "SUPERTOKENS_API_KEY": env.supertokens.api_key,
+    }
+    problems += [
+        f"it must not have the value of {name}"
+        for name, value in others.items()
+        if not is_unconfigured_key(value) and value.strip() == key.strip()
+    ]
+
+    if problems:
+        raise RuntimeError(
+            f"AGENTA_SECRET_TOKEN_KEY is not valid: {'; '.join(problems)}. "
+            "Create a new value with `openssl rand -hex 32` and do not reuse the value "
             "of another key."
         )
 
@@ -444,12 +488,14 @@ def validate_required_env_vars():
         noun = "value" if len(invalid_keys) == 1 else "distinct values"
         raise RuntimeError(
             f"{names} {verb} required and must not use the placeholder (`{PLACEHOLDER_KEY}`). "
-            "AGENTA_AUTH_KEY protects admin endpoints and signs internal tokens; "
+            "AGENTA_AUTH_KEY protects admin endpoints and signs the internal tokens of runs "
+            "that started before the upgrade to AGENTA_SECRET_TOKEN_KEY; "
             "AGENTA_CRYPT_KEY encrypts stored secrets. "
             f"Set {names} to strong {noun} before starting Agenta, "
             "for example generated with `openssl rand -hex 32`."
         )
 
+    _validate_secret_token_key()
     _validate_bundled_store_keys()
     validate_services_internal_url()
 

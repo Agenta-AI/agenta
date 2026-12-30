@@ -39,7 +39,7 @@ import {
     type LexicalEditor,
 } from "lexical"
 
-import {computeDiff} from "../../../utils/diffUtils"
+import {computeDiff} from "../../../utils/computeDiff"
 import {$createCodeBlockNode} from "../nodes/CodeBlockNode"
 import {CodeBlockNode} from "../nodes/CodeBlockNode"
 import {$createCodeLineNode} from "../nodes/CodeLineNode"

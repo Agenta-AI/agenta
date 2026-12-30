@@ -405,7 +405,6 @@ class MCPServerProbe:
                     "content-type": "application/json",
                     "accept": "application/json, text/event-stream",
                 },
-                extensions=target.extensions,
             )
             response = await client.send(request, stream=True)
             try:
@@ -670,7 +669,6 @@ class MCPServerProbe:
                     "GET",
                     target.url,
                     headers={**target.headers, "accept": "text/event-stream"},
-                    extensions=target.extensions,
                 )
                 response = await client.send(request, stream=True)
                 await response.aclose()

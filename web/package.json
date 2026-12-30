@@ -1,6 +1,6 @@
 {
     "name": "agenta-web",
-    "version": "0.133.10",
+    "version": "0.133.11",
     "workspaces": [
         "mobile",
         "tests",

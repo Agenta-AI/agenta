@@ -7,7 +7,7 @@
  * downstream consumers can import everything from one place
  * (`@agenta/entities/gatewayTool`) without reaching into the api-client.
  *
- * Two small helpers (`isConnectionActive`, `isConnectionValid`) bridge the
+ * Small helpers (`isConnectionActive`, `isConnectionValid`, ...) bridge the
  * gap between Fern's loosely-typed `ToolConnection.flags`
  * (`Record<string, LabelJsonOutput | null>`) and the boolean values the
  * backend actually puts in it.
@@ -126,6 +126,11 @@ export function isConnectionActive(connection: ToolConnection | null | undefined
 
 export function isConnectionValid(connection: ToolConnection | null | undefined): boolean {
     return readConnectionFlag(connection, "is_valid") ?? false
+}
+
+/** The connection must be linked again before it can be used. */
+export function connectionNeedsReconnect(connection: ToolConnection | null | undefined): boolean {
+    return readConnectionFlag(connection, "needs_reconnect") ?? false
 }
 
 /** The caller's default for its integration. */

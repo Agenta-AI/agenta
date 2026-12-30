@@ -7,6 +7,7 @@
  * re-mints a Secret and returns it under `credentials`, so it doubles as a refresh.
  */
 
+import { fetchApi } from "../tools/api-fetch.ts";
 import { trimBase, trustedApiBase } from "../apiBase.ts";
 
 function log(msg: string): void {
@@ -29,7 +30,7 @@ export async function refreshCredential(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const url = `${apiBase}/access/permissions/check?action=run_service&resource_type=service`;
-    const res = await fetch(url, {
+    const res = await fetchApi(url, {
       headers: { authorization },
       signal: controller.signal,
     });

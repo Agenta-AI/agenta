@@ -7,7 +7,7 @@
  *
  * Required env vars (load from deployment config, never hardcode):
  *   AGENTA_API_URL   — base URL of a running Agenta instance (e.g. http://localhost/api)
- *   AGENTA_AUTH_KEY  — admin access key (AGENTA_AUTH_KEY in the deployment .env)
+ *   AGENTA_ADMIN_KEY — admin access key (AGENTA_ADMIN_KEY in the deployment .env)
  *
  * Optional:
  *   AGENTA_TEST_TRACE_SPAN_ID — a real span ID for server-fetch trace tests
@@ -26,11 +26,11 @@ interface CreateAccountsResponse {
 
 export async function setup() {
     const apiUrl = process.env.AGENTA_API_URL
-    const authKey = process.env.AGENTA_AUTH_KEY
+    const adminKey = process.env.AGENTA_ADMIN_KEY
 
-    if (!apiUrl || !authKey) {
+    if (!apiUrl || !adminKey) {
         console.warn(
-            "\n[integration] AGENTA_API_URL or AGENTA_AUTH_KEY not set." +
+            "\n[integration] AGENTA_API_URL or AGENTA_ADMIN_KEY not set." +
                 "\n[integration] All integration tests will be skipped." +
                 "\n[integration] Pass an env file to the runner: " +
                 "run-tests.ts --layer integration --env-file <path>.\n",
@@ -49,7 +49,7 @@ export async function setup() {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
-            Authorization: `Access ${authKey}`,
+            Authorization: `Access ${adminKey}`,
         },
         body: JSON.stringify({
             accounts: {

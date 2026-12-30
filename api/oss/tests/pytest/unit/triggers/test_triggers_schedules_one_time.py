@@ -226,7 +226,7 @@ class TestOneTimePass:
         assert due_by == _RUN_AT - timedelta(minutes=1)
 
     async def test_the_tick_time_adds_the_whole_interval(self):
-        # A 5-minute cron sends trigger_datetime=10:30 as timestamp=10:25.
+        # A window of 5 minutes that starts at 10:25 ends at 10:30.
         service, dao = _service()
 
         await service.refresh_schedules(

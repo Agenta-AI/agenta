@@ -333,6 +333,42 @@ false
 {{- end }}
 {{- end }}
 
+{{/* "true" when each workload runs as its own ServiceAccount, else empty. */}}
+{{- define "agenta.serviceAccount.perWorkload" -}}
+{{- if eq (toString (default dict .Values.serviceAccount).perWorkload) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   ServiceAccount name of one workload: the shared name, or with
+   serviceAccount.perWorkload the shared name plus the component.
+
+   Pass a dict with "ctx" (the root context) and "component" (the
+   app.kubernetes.io/component label of the workload).
+   ================================================================ */}}
+{{- define "agenta.workloadServiceAccountName" -}}
+{{- include "agenta.serviceAccountName" .ctx -}}
+{{- if include "agenta.serviceAccount.perWorkload" .ctx -}}-{{ .component }}{{- end -}}
+{{- end -}}
+
+{{/* ================================================================
+   The workloads that serviceAccount.perWorkload covers: the key under
+   serviceAccount.workloads, and the component label.
+   ================================================================ */}}
+{{- define "agenta.serviceAccount.workloads" -}}
+agentRunner: runner
+alembic: alembic
+api: api
+cron: cron
+redisDurable: redis-durable
+redisVolatile: redis-volatile
+seaweedfs: seaweedfs
+services: services
+supertokens: supertokens
+webMobile: web-mobile
+workerQueues: worker-queues
+workerStreams: worker-streams
+{{- end -}}
+
 {{/* ================================================================
    Agenta edition
    ================================================================ */}}
@@ -1074,11 +1110,12 @@ failureThreshold: 3
 
 {{/* The env list `env` without the entries that the operator sets for `component` in `env` or
    `extraEnv`. The rule covers AGENTA_API_INTERNAL_URL. Other names keep the chart's entry, and
-   the operator's entry comes after it. */}}
+   the operator's entry comes after it. cron never gets AGENTA_API_INTERNAL_URL from the chart:
+   it calls only the private port. */}}
 {{- define "agenta.withoutOperatorEntries" -}}
 {{- $kept := list -}}
 {{- range $entry := (default list (.env | fromYamlArray)) -}}
-{{- if not (and (eq (toString $entry.name) "AGENTA_API_INTERNAL_URL") (include "agenta.operatorSetsEnv" (dict "ctx" $.ctx "component" $.component "name" $entry.name))) -}}
+{{- if not (and (eq (toString $entry.name) "AGENTA_API_INTERNAL_URL") (or (eq $.component "cron") (include "agenta.operatorSetsEnv" (dict "ctx" $.ctx "component" $.component "name" $entry.name)))) -}}
 {{- $kept = append $kept $entry -}}
 {{- end -}}
 {{- end -}}
@@ -1118,6 +1155,25 @@ failureThreshold: 3
 {{- else if eq (include "agenta.services.enabled" .) "true" -}}
 {{- printf "http://%s-services:%v" (include "agenta.fullname" .) (include "agenta.services.port" .) -}}
 {{- end -}}
+{{- end }}
+
+{{/* The Composio settings that only the API gets: with the organization key the API makes one
+     Composio project for each organization. Not optional: when an existing Secret lacks the
+     key, the API must not start with the shared project instead. */}}
+{{- define "agenta.composioProjectsEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $composio := default dict $values.composio -}}
+{{- if $composio.orgApiKey }}
+- name: COMPOSIO_ORG_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: COMPOSIO_ORG_API_KEY
+{{- end }}
+{{- if $composio.projectKeyAllowedIps }}
+- name: COMPOSIO_PROJECT_KEY_ALLOWED_IPS
+  value: {{ $composio.projectKeyAllowedIps | quote }}
+{{- end }}
 {{- end }}
 
 {{/* ================================================================
@@ -1347,6 +1403,18 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   The key of the maintenance routes. The api checks it, and the cron
+   jobs send it. Rendered into those two Deployments only.
+   ================================================================ */}}
+{{- define "agenta.maintenanceKeyEnv" -}}
+- name: AGENTA_MAINTENANCE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_MAINTENANCE_KEY
+{{- end }}
+
+{{/* ================================================================
    The private port settings of the api container: the port number and
    the two keys. Rendered into the api Deployment ONLY.
    ================================================================ */}}
@@ -1363,11 +1431,7 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.adminKeySecretName" . }}
       key: AGENTA_ADMIN_KEY
-- name: AGENTA_MAINTENANCE_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "agenta.secretName" . }}
-      key: AGENTA_MAINTENANCE_KEY
+{{ include "agenta.maintenanceKeyEnv" . }}
 {{- end }}
 
 {{/* ================================================================
@@ -1418,6 +1482,11 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_AUTH_KEY
+- name: AGENTA_SECRET_TOKEN_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_SECRET_TOKEN_KEY
 - name: AGENTA_CRYPT_KEY
   valueFrom:
     secretKeyRef:
@@ -1772,6 +1841,17 @@ failureThreshold: 3
 {{- if $unsandboxedCode }}
 - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
   value: {{ $unsandboxedCode | quote }}
+{{- end }}
+{{- /* The master key of the stored secrets. In commonEnv, because the API, the workers and the
+     migration job must agree on it: one that has another value refuses to start or cannot open
+     the secrets. */}}
+{{- with $agenta.secretsKmsKeyName }}
+- name: AGENTA_SECRETS_KMS_KEY_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- if $agenta.secretsLocalKeyAllowed }}
+- name: AGENTA_SECRETS_LOCAL_KEY_ALLOWED
+  value: "true"
 {{- end }}
 {{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
      the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}
@@ -2250,12 +2330,13 @@ failureThreshold: 3
 {{- dict
   "core" (list
     "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY"
-    "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
+    "AGENTA_SECRET_TOKEN_KEY" "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
     "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
     "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
     "AGENTA_STORE_JWT_PRIVATE_KEY" "AGENTA_AI_SERVICES_API_KEY"
     "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY" "SENDGRID_API_KEY" "SMTP_PASSWORD" "LOOPS_API_KEY"
-    "COMPOSIO_API_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" "DAYTONA_API_KEY"
+    "COMPOSIO_API_KEY" "COMPOSIO_ORG_API_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY"
+    "DAYTONA_API_KEY"
     "REDIS_DURABLE_CA_CERT")
   "providers" (list
     "ALEPHALPHA_API_KEY" "ANTHROPIC_API_KEY" "ANYSCALE_API_KEY" "COHERE_API_KEY"
@@ -2481,7 +2562,7 @@ api:
   port: {{ include "agenta.api.port" . }}
   portValue: api.port
   {{- /* seaweedfs: it reads the signing keys of the store tokens. */}}
-  callers: [services, runner, cron, web-mobile, seaweedfs, test-connection]
+  callers: [services, runner, web-mobile, seaweedfs, test-connection]
   sources: ingressControllerFrom
 api-private:
   component: api
@@ -2528,7 +2609,7 @@ web-mobile:
 
 {{- /* The ranges that the internet rule of the egress policies always leaves out
        (networkPolicy.egress.extraBlockedCidrs adds to them): the IPv4 list
-       of services/runner/src/tools/ssrf-guard-ranges.generated.json, which the runner's
+       of services/runner/src/tools/outbound_blocked_ranges.json, which the runner's
        outbound address guard uses, and a platform address on Azure. A chart cannot read a
        file outside its directory, so tests/test_network_policy.py compares the two lists. */ -}}
 {{- define "agenta.networkPolicy.defaultBlockedCidrs" -}}

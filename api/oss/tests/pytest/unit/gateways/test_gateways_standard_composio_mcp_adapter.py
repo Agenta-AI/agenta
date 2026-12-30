@@ -179,3 +179,29 @@ async def test_rejects_non_https_capability_url():
             headers={},
         )
     assert excinfo.value.detail == "session creation returned no valid HTTPS MCP URL"
+
+
+@pytest.mark.asyncio
+async def test_session_url_checks_the_connected_address(monkeypatch):
+    from unittest.mock import AsyncMock
+    from agenta.sdk.utils.net import EgressRefused
+
+    adapter = StandardComposioMCPAdapter()
+    monkeypatch.setattr(
+        adapter,
+        "_create_session",
+        AsyncMock(return_value=("https://mcp.example/session", {})),
+    )
+    answers = iter(["93.184.216.34", "127.0.0.1"])
+    monkeypatch.setattr(
+        "socket.getaddrinfo", lambda *_: [(None, None, None, None, (next(answers), 0))]
+    )
+    with pytest.raises(MCPUpstreamError) as error:
+        await adapter.relay(
+            route=MCPResolvedRoute(url="composio://standard", project_id=uuid4()),
+            auth=_auth(),
+            context=MCPCallContext(method="tools/list"),
+            body=b"{}",
+            headers={},
+        )
+    assert isinstance(error.value.__cause__, EgressRefused)

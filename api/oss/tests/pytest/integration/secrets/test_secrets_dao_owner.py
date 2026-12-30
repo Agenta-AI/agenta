@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 
-from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.dtos import CreateSecretDTO, SecretOwner, UpdateSecretDTO
 from oss.src.core.secrets.enums import SecretAvailability, SecretOwnerKind
 from oss.src.core.secrets.types import (
@@ -18,6 +18,7 @@ from oss.src.core.secrets.types import (
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.utils.env import env
+from oss.tests.pytest.utils.data_keys import as_former_release
 from oss.tests.pytest.utils.membership_seed import (
     delete_seeded_organization,
     seed_organization,
@@ -43,7 +44,7 @@ def _create(**kwargs) -> CreateSecretDTO:
 
 @pytest.fixture(autouse=True)
 def _key():
-    with set_data_encryption_key(data_encryption_key=env.agenta.crypt_key):
+    with set_crypt_key(crypt_key=env.agenta.crypt_key):
         yield
 
 
@@ -103,7 +104,7 @@ async def test_user_owner_is_refused_in_m5(org):
         )
 
 
-async def test_load_effective_is_one_statement(org):
+async def test_load_effective_is_one_statement_and_one_for_old_values(org):
     seeded, _ = org
     dao = SecretsDAO()
     project_id = seeded.project_ids[0]
@@ -114,8 +115,9 @@ async def test_load_effective_is_one_statement(org):
     assert empty.organization_id == seeded.organization_id
     assert empty.secrets == [] and empty.organization == []
 
-    own = await dao.create(owner=_project(project_id), create_secret_dto=_create())
-    shared = await dao.create(
+    former = as_former_release(SecretsDAO())
+    own = await former.create(owner=_project(project_id), create_secret_dto=_create())
+    shared = await former.create(
         owner=_organization(seeded.organization_id),
         create_secret_dto=_create(slug=f"org-{uuid4().hex[:8]}"),
         availability=SecretAvailability.ALL_PROJECTS,
@@ -124,7 +126,8 @@ async def test_load_effective_is_one_statement(org):
     )
     with count_statements(get_transactions_engine()) as statements:
         entry = await dao.load_effective(project_id=project_id)
-    assert len(statements) == 1
+    # Postgres decrypts the values in the old format in a second one.
+    assert len(statements) == 2
     assert [s.id for s in entry.secrets] == [own.id]
     assert [s.id for s in entry.organization] == [shared.id]
     assert entry.organization[0].selected_project_ids is None

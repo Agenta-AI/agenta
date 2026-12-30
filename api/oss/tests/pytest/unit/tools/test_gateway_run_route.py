@@ -117,7 +117,7 @@ class FakeProvider:
         self.list_versions.append(toolkit_version)
         return self.catalog
 
-    async def execute(self, *, request):
+    async def execute(self, *, request, scope=None):
         self.requests.append(request)
         return self.response
 
@@ -640,7 +640,7 @@ async def test_a_raised_provider_failure_reaches_the_model(
             "boom", request=response.request, response=response
         )
 
-    async def _raise(*, request):
+    async def _raise(*, request, scope=None):
         raise error
 
     provider.execute = _raise

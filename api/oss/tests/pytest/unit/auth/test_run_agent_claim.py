@@ -34,6 +34,7 @@ def _request() -> Request:
 @pytest.fixture(autouse=True)
 def signing_key(monkeypatch):
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
 def _envelope():
@@ -43,7 +44,7 @@ def _envelope():
 async def test_the_claim_survives_sign_and_verify():
     agent_id = uuid4()
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -57,7 +58,7 @@ async def test_the_claim_survives_sign_and_verify():
 
 async def test_a_credential_without_the_claim_names_no_agent():
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -75,7 +76,7 @@ async def test_a_credential_without_the_claim_names_no_agent():
 
 async def test_a_malformed_claim_refuses_the_credential():
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,

@@ -194,7 +194,7 @@ async def test_initiate_for_a_person_stores_no_project_and_signs_the_owner(
     captured = {}
 
     class _Adapter:
-        async def initiate_connection(self, *, request):
+        async def initiate_connection(self, *, request, scope):
             captured["request"] = request
             return SimpleNamespace(
                 connection_data={"connected_account_id": "ca_1"},
