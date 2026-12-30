@@ -50,19 +50,17 @@ export const BottomSheet = ({
                     aria-hidden
                     className="absolute left-1/2 top-2 h-1 w-8 -translate-x-1/2 rounded-round bg-border"
                 />
-                <div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-6">
+                <div className="flex shrink-0 items-center gap-2 px-5 pb-2 pt-6">
                     {onBack ? (
                         <SidebarIconButton
                             label={t("common.back")}
                             onClick={onBack}
-                            className="-mx-1"
+                            className="ag-sb-sheet-back"
                         >
                             <CaretLeftIcon />
                         </SidebarIconButton>
                     ) : null}
-                    <SheetTitle className="ag-sb-sheet-title min-w-0 truncate text-subtitle">
-                        {title}
-                    </SheetTitle>
+                    <SheetTitle className="ag-sb-sheet-title min-w-0 truncate">{title}</SheetTitle>
                     {titleNote}
                 </div>
                 <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-[calc(8px+env(safe-area-inset-bottom))]">

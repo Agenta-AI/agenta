@@ -21,6 +21,7 @@ import {FailureLine, LoadingList, LoadingRows, NoteLine} from "./ListLines"
 import {isModifiedClick, RowLink} from "./RowLink"
 import {SessionRow} from "./SessionRow"
 import {SidebarIconButton} from "./SidebarIconButton"
+import {useSidebarView} from "./view"
 
 /** A session with the sessions it started: they move as one. */
 const toBranches = (rows: readonly SidebarSessionItem[]): SidebarSessionItem[][] => {
@@ -33,39 +34,45 @@ const toBranches = (rows: readonly SidebarSessionItem[]): SidebarSessionItem[][]
     return branches
 }
 
-/** The list's own control where this heading is on top, the way in, then New session at the edge. */
-const GroupActions = ({group}: {group: SidebarListGroup}) => (
-    <>
-        <ListActionSlot />
-        {group.enter ? (
-            <SidebarIconButton
-                label={group.enter.label}
-                tooltip={false}
-                onClick={group.enter.onClick}
-            >
-                <ArrowsOutLineVerticalIcon />
-            </SidebarIconButton>
-        ) : null}
-        {group.add ? (
-            <SidebarIconButton
-                label={group.add.label}
-                tooltip={false}
-                className="ag-sb-edge"
-                asChild
-            >
-                <Link
-                    href={group.add.link}
-                    prefetch={false}
-                    onClick={(event) => {
-                        if (!isModifiedClick(event)) group.add?.onClick?.(event)
-                    }}
+/**
+ * The list's own control where this heading is on top, the way in, then New session at the edge.
+ * On a phone the header has the first, and the name is the second.
+ */
+const GroupActions = ({group}: {group: SidebarListGroup}) => {
+    const phone = useSidebarView().surface === "phone"
+    return (
+        <>
+            {phone ? null : <ListActionSlot />}
+            {group.enter && !phone ? (
+                <SidebarIconButton
+                    label={group.enter.label}
+                    tooltip={false}
+                    onClick={group.enter.onClick}
                 >
-                    <PlusIcon />
-                </Link>
-            </SidebarIconButton>
-        ) : null}
-    </>
-)
+                    <ArrowsOutLineVerticalIcon />
+                </SidebarIconButton>
+            ) : null}
+            {group.add ? (
+                <SidebarIconButton
+                    label={group.add.label}
+                    tooltip={false}
+                    className="ag-sb-edge"
+                    asChild
+                >
+                    <Link
+                        href={group.add.link}
+                        prefetch={false}
+                        onClick={(event) => {
+                            if (!isModifiedClick(event)) group.add?.onClick?.(event)
+                        }}
+                    >
+                        <PlusIcon />
+                    </Link>
+                </SidebarIconButton>
+            ) : null}
+        </>
+    )
+}
 
 /** A root and the sessions it started. Rows that come later, from its caret, grow into place. */
 const Branch = ({
@@ -106,6 +113,7 @@ const SessionGroup = ({group, selectedKey}: {group: SidebarListGroup; selectedKe
                 mark={group.mark}
                 open={open}
                 onToggle={group.onToggle}
+                enter={group.enter}
                 actions={<GroupActions group={group} />}
             />
             <HeightCollapse open={open} fold lazy>
@@ -177,7 +185,7 @@ const ListBody = ({
         case "empty":
             return null
         case "no-match":
-            return <NoteLine text={state.text} className="pr-16" />
+            return <NoteLine text={state.text} className="ag-sb-beside-action" />
         case "failed":
             return <FailureLine {...state} />
         case "ready":
@@ -205,7 +213,9 @@ export const SessionList = ({
     selectedKey?: string
 }) => {
     const t = useT(sidebarCatalog)
-    const {state, action} = section
+    const {state} = section
+    // On a phone it is in the header.
+    const action = useSidebarView().surface === "phone" ? undefined : section.action
     if (state.kind === "empty") return null
     return (
         <GlideArea
@@ -214,7 +224,7 @@ export const SessionList = ({
             className="ag-sb-sessions pb-2"
             data-action-on={action?.active || undefined}
         >
-            {state.kind === "loading" || state.kind === "no-match" ? (
+            {action && (state.kind === "loading" || state.kind === "no-match") ? (
                 <div className="ag-sb-list-line">
                     <ListActionSlot />
                 </div>

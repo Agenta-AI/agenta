@@ -35,7 +35,7 @@ import {ScrollArea} from "./ScrollArea"
 import {SessionList} from "./SessionList"
 import {SidebarErrorBoundary} from "./SidebarErrorBoundary"
 import {SidebarToaster} from "./SidebarToaster"
-import {SidebarViewContext} from "./view"
+import {HeaderToolsContext, SidebarViewContext} from "./view"
 
 /** Longer than the width's transition: ends a toggle whose transition never reports its end. */
 const SETTLE_MS = 420
@@ -124,8 +124,9 @@ export const SidebarShell = ({
     const setWidth = useSetAtom(sidebarWidthAtom)
     const {shown, moving, settle} = useCollapseMotion(collapsed)
     const shortWindow = useWindowMatch(SHORT_WINDOW_QUERY)
-    const short = surface === "phone" || shortWindow
-    const touch = useIsTouch() || surface === "phone"
+    const phone = surface === "phone"
+    const short = phone || shortWindow
+    const touch = useIsTouch() || phone
 
     const view = useMemo(
         () => ({collapsed: shown, surface, short, onDismiss}),
@@ -154,12 +155,20 @@ export const SidebarShell = ({
     const underBack = captioned && docked && !shown
     const pagesBox = cn(
         "flex flex-col",
-        captioned ? "pb-3" : "gap-0.5",
-        captioned && (underBack ? "gap-3" : "gap-4"),
+        captioned ? "pb-3" : "gap-[var(--sb-gap)]",
+        captioned && (underBack ? "gap-3" : phone ? "gap-5" : "gap-4"),
         captioned && shown && "pt-0.5",
     )
     const sessions =
         list && !shown ? <SessionList section={list} selectedKey={selectedKey} /> : null
+    // With no session there is nothing to find; a list that failed has nothing to filter.
+    const tools =
+        phone && list && list.state.kind !== "empty" ? (
+            <>
+                {list.search}
+                {list.state.kind === "failed" ? null : list.action?.button}
+            </>
+        ) : null
     const {header: Header, footer: Footer} = scope
     // Settings has only pages and scrolls them; so does a short window, with the sessions.
     const oneScroller = short || !list || shown
@@ -218,7 +227,7 @@ export const SidebarShell = ({
                         className={cn(
                             "relative flex h-full w-full flex-col transition-opacity duration-fast motion-reduce:transition-none group-data-[snap]/rail:w-[var(--ag-snap-w)]",
                             moving && collapsed && "opacity-0",
-                            surface === "phone" &&
+                            phone &&
                                 "pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]",
                             enterFrom && `ag-sb-slide-${enterFrom}`,
                         )}
@@ -233,7 +242,9 @@ export const SidebarShell = ({
                                 />
                             }
                         >
-                            <Header {...view} />
+                            <HeaderToolsContext.Provider value={tools}>
+                                <Header {...view} />
+                            </HeaderToolsContext.Provider>
                             {oneScroller ? (
                                 <ScrollArea
                                     onReachEnd={list?.onReachEnd}
@@ -243,11 +254,16 @@ export const SidebarShell = ({
                                     {/* A margin, not the scroller's padding: a stuck heading would stop under that. */}
                                     <nav
                                         aria-label={t("sidebar.pages")}
-                                        className={cn(!underBack && "mt-1", pagesBox)}
+                                        className={cn(
+                                            !underBack && (phone ? "mt-2" : "mt-1"),
+                                            pagesBox,
+                                        )}
                                     >
                                         {pages}
                                     </nav>
-                                    {sessions ? <div className="pt-4">{sessions}</div> : null}
+                                    {sessions ? (
+                                        <div className={phone ? "pt-5" : "pt-4"}>{sessions}</div>
+                                    ) : null}
                                 </ScrollArea>
                             ) : (
                                 <>
@@ -268,7 +284,7 @@ export const SidebarShell = ({
                                 </>
                             )}
                             <Footer {...view} />
-                            {shown ? null : <SidebarToaster place="footer" />}
+                            {shown ? null : <SidebarToaster place={phone ? "phone" : "footer"} />}
                         </SidebarErrorBoundary>
                     </div>
                 </aside>

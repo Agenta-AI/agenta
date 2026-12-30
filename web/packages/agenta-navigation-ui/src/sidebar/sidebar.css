@@ -3,9 +3,18 @@
 
 .ag-sb {
     --sb-row: 28px;
+    /* Between two rows. */
+    --sb-gap: 2px;
     --sb-action-gap: 0;
+    --sb-icon: 16px;
+    --sb-icon-gap: 8px;
+    /* Inside a row, and from the sidebar's edge to its icons and texts. */
+    --sb-pad: 8px;
+    --sb-edge: 16px;
+    /* The first line of a session tree, in its row. */
+    --sb-tree-x: 14px;
 }
-.ag-sb[data-touch="true"]:not([data-surface="docked"]) {
+.ag-sb[data-surface="tablet"][data-touch="true"] {
     --sb-row: 44px;
     --sb-action-gap: 8px;
 }
@@ -42,7 +51,8 @@
 .ag-sb-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    /* A menu stands outside the sidebar. */
+    gap: var(--sb-gap, 2px);
 }
 
 /* ── Rows ─────────────────────────────────────────────────────────────── */
@@ -505,9 +515,6 @@
 .ag-sb-menu [data-drag-source] {
     opacity: 0.4;
 }
-.ag-sb-sheet .ag-sb-item {
-    height: 44px;
-}
 
 /* A panel that replaces another slides 4px. */
 .ag-sb-slide-end {
@@ -684,6 +691,15 @@
     height: 28px;
 }
 
+.ag-sb-row[data-danger="true"][data-danger] {
+    --sb-row-icon: currentColor;
+    color: var(--destructive);
+}
+/* The list's own control stands at the end of this line. */
+.ag-sb-beside-action {
+    padding-right: 64px;
+}
+
 /* A page that starts something (New session) has the line of a button. The line takes 1px of the
    padding, so its icon and name stay in the column of the pages. */
 .ag-sb-row[data-button="true"] {
@@ -765,10 +781,10 @@
     }
 }
 /* Lower than the pages, so it reads as a button; the tap area has their height. */
-.ag-sb[data-touch="true"]:not([data-surface="docked"]) .ag-sb-row[data-button="true"] {
+.ag-sb[data-surface="tablet"][data-touch="true"] .ag-sb-row[data-button="true"] {
     height: 36px;
 }
-.ag-sb[data-touch="true"]:not([data-surface="docked"])
+.ag-sb[data-surface="tablet"][data-touch="true"]
     .ag-sb-row[data-button="true"]
     > .ag-sb-row-main::after {
     content: "";
@@ -776,7 +792,7 @@
     inset: -6px -1px;
 }
 /* The tap area grows, the button does not. */
-:is(.ag-sb[data-touch="true"], .ag-sb-sheet) {
+.ag-sb[data-touch="true"] {
     .ag-sb-tap {
         position: relative;
     }
@@ -798,71 +814,6 @@
     .ag-sb-row .ag-sb-branch .ag-sb-tap::after {
         inset: -10px -8px -10px -12px;
     }
-}
-
-/* ── Phone ────────────────────────────────────────────────────────────── */
-/* 16px keeps the page from zooming in on a field. */
-:is(.ag-sb[data-surface="phone"], .ag-sb-sheet) input {
-    font-size: 16px;
-}
-.ag-sb[data-surface="phone"] .ag-sb-rename {
-    height: 32px;
-}
-.ag-sb[data-surface="phone"] .ag-sb-toast {
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    min-height: 44px;
-}
-/* The search stays while the rows under it scroll. */
-.ag-sb-sheet .ag-sb-search {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    height: 44px;
-    margin: 0 0 2px;
-    padding: 0 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--popover);
-    box-shadow: 0 0 0 4px var(--popover);
-}
-.ag-sb-sheet .ag-sb-search:focus-within {
-    border-color: var(--ring);
-}
-.ag-sb-sheet .ag-sb-search input {
-    outline: none;
-    box-shadow: none;
-}
-.ag-sb-sheet .ag-sb-separator {
-    margin-inline: 0;
-}
-/* The question before a delete stands at the bottom edge. */
-@media (max-width: 767.98px) {
-    [data-slot="alert-dialog-positioner"]:has(> .ag-sb-delete) {
-        align-items: flex-end;
-        padding: 0;
-    }
-    .ag-sb-delete {
-        max-width: none;
-        padding-bottom: calc(16px + env(safe-area-inset-bottom));
-        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    }
-    .ag-sb-delete[data-state="open"] {
-        animation: var(--animate-sheet-in-bottom);
-        animation-duration: var(--duration-slow);
-    }
-    .ag-sb-delete [data-slot="alert-dialog-footer"] {
-        flex-direction: row;
-        justify-content: flex-end;
-    }
-    .ag-sb-delete button {
-        height: 44px;
-    }
-}
-:is(.ag-sb-phone, .ag-sb-sheet)[data-state="open"] {
-    animation-duration: var(--duration-slow);
-}
-:is(.ag-sb-phone, .ag-sb-sheet)[data-state="closed"] {
-    animation-timing-function: ease-in;
 }
 
 /* ── Optical alignment ────────────────────────────────────────────────── */
@@ -887,8 +838,7 @@
 .ag-sb-note,
 .ag-sb-failure > span,
 .ag-sb-toast > span,
-.ag-sb-search input,
-.ag-sb-sheet-title {
+.ag-sb-search input {
     translate: 0 -0.85px;
 }
 /* 13px text straight in a button has no box of its own: the padding moves it, and a spinner stays. */
@@ -923,28 +873,6 @@
 .ag-sb-search > svg {
     margin: 0 1px;
 }
-.ag-sb-sheet .ag-sb-search > svg {
-    margin-left: 0;
-}
-.ag-sb-sheet .ag-sb-find {
-    /* The field stands at the edge, where a round corner would cut its line. */
-    border-radius: 0;
-}
-.ag-sb-sheet .ag-sb-find [data-slot="command-input-wrapper"] {
-    padding: 0;
-}
-.ag-sb-sheet .ag-sb-find [data-slot="command-input-wrapper"] svg {
-    color: var(--muted-foreground);
-}
-.ag-sb-sheet .ag-sb-find [data-slot="command-input-wrapper"] > div {
-    padding-left: 8px;
-}
-/* At the sheet's edge a ring around the field would be cut: the line itself changes. */
-.ag-sb-sheet .ag-sb-find [data-slot="command-input-wrapper"] > div:focus-within {
-    outline: none;
-    box-shadow: inset 0 0 0 1px var(--ring);
-}
-
 @media (prefers-reduced-motion: reduce) {
     .ag-sb-glide,
     .ag-sb-name,

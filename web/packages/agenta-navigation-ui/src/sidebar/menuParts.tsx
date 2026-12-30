@@ -40,7 +40,7 @@ export interface MenuItemProps {
     onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }
 
-/** One row of a menu: 32px beside a pointer, 44px in a sheet. */
+/** One row of a menu: 32px beside a pointer, 44px in a sheet. Sizes in a sheet: `phone.css`. */
 export const MenuItem = ({
     icon,
     label,
@@ -117,7 +117,9 @@ export const MenuSeparator = () => (
 )
 
 export const MenuCaption = ({children}: {children: ReactNode}) => (
-    <div className="px-2 pb-1 pt-2 text-meta text-muted-foreground">{children}</div>
+    <div className="ag-sb-menu-caption px-2 pb-1 pt-2 text-meta text-muted-foreground">
+        {children}
+    </div>
 )
 
 /** One line where rows would be. */

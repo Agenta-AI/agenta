@@ -8,6 +8,7 @@ import type {
     SidebarScope,
     SidebarSection,
     SidebarSelection,
+    SidebarView,
 } from "@agenta/navigation/sidebar"
 import {
     getSettingsSidebarIcon,
@@ -17,12 +18,14 @@ import {
     type SettingsScopeKey,
     type SettingsTabKey,
 } from "@agenta/settings"
+import {SignOutIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
 import {isProjectPath, projectSwitchUrl} from "@/lib/context"
 import {withMobileSettingsLabels} from "@/lib/integrationsCopy"
 
+import {useLogout} from "../auth/useLogout"
 import {lastNonSettingsPathAtom} from "../nav/lastNonSettingsPath"
 import {settingsTabQuery} from "../settings/settingsTabQuery"
 import {
@@ -44,6 +47,14 @@ const TITLES: Partial<Record<SettingsTabKey, CatalogKey<typeof sidebarCatalog>>>
     mcpEndpoints: "sidebar.settings.mcps",
 }
 
+const LOG_OUT = "log-out"
+
+/** A phone has the account first: its project sheet has no account of its own. */
+const PHONE_SCOPES = [
+    ...SETTINGS_SCOPES.filter(({key}) => key === "personal"),
+    ...SETTINGS_SCOPES.filter(({key}) => key !== "personal"),
+]
+
 /** Settings takes the sidebar over: its pages in four groups. */
 export const createSettingsScope = (workspaceId: string, projectId: string): SidebarScope => {
     const place = sidebarPlace(workspaceId, projectId)
@@ -52,10 +63,12 @@ export const createSettingsScope = (workspaceId: string, projectId: string): Sid
 
     const useSelection = (): SidebarSelection => {
         const router = useRouter()
+        const logout = useLogout()
         return {
             mode: "controlled",
             selectedKey: useActiveSettingsTab(),
             onSelect: (key) => {
+                if (key === LOG_OUT) return void logout()
                 if (!isSettingsTabKey(key)) return
                 // A drive has a page of its own, so a tab is a page change from there.
                 if (isDrivePagePath(router.pathname)) {
@@ -71,7 +84,7 @@ export const createSettingsScope = (workspaceId: string, projectId: string): Sid
         }
     }
 
-    const useSections = (): SidebarSection[] => {
+    const useSections = ({surface}: SidebarView): SidebarSection[] => {
         const t = useT(sidebarCatalog)
         const tNav = useT(navigationCatalog)
         const access = useMobileSettingsAccess()
@@ -94,13 +107,27 @@ export const createSettingsScope = (workspaceId: string, projectId: string): Sid
                 }
                 pages.set(scope, [...(pages.get(scope) ?? []), page])
             }
-            return SETTINGS_SCOPES.flatMap(({key, titleKey}): SidebarSection[] => {
-                const items = pages.get(key)
-                if (!items) return []
-                const title = key === "personal" ? t("sidebar.settings.account") : tNav(titleKey)
-                return [{kind: "pages", key: `settings-${key}`, title, items}]
-            })
-        }, [access, pending, t, tNav])
+            const phone = surface === "phone"
+            if (phone)
+                pages.set("personal", [
+                    ...(pages.get("personal") ?? []),
+                    {
+                        key: LOG_OUT,
+                        title: t("sidebar.project.logout"),
+                        icon: <SignOutIcon size={16} />,
+                        danger: true,
+                    },
+                ])
+            return (phone ? PHONE_SCOPES : SETTINGS_SCOPES).flatMap(
+                ({key, titleKey}): SidebarSection[] => {
+                    const items = pages.get(key)
+                    if (!items) return []
+                    const title =
+                        key === "personal" ? t("sidebar.settings.account") : tNav(titleKey)
+                    return [{kind: "pages", key: `settings-${key}`, title, items}]
+                },
+            )
+        }, [access, pending, surface, t, tNav])
     }
 
     const Header = () => {
@@ -111,7 +138,12 @@ export const createSettingsScope = (workspaceId: string, projectId: string): Sid
             : isProjectPath(lastPath)
               ? projectSwitchUrl(lastPath, {workspaceId, projectId})
               : lastPath
-        return <InnerHeader back={{label: t("sidebar.page.home"), link}} />
+        return (
+            <InnerHeader
+                back={{label: t("sidebar.page.home"), link}}
+                title={t("sidebar.page.settings")}
+            />
+        )
     }
 
     return {

@@ -13,19 +13,31 @@ import {
     SwitchList,
     type SwitchEntry,
     type SwitchState,
+    useSidebarView,
 } from "@agenta/navigation-ui/sidebar"
 import {CaretRightIcon, FolderSimpleIcon} from "@agenta/ui/icons"
 import {themeIcon, useThemeMode, useThemeOptions} from "@agenta/ui/theme"
-import {BuildingsIcon, PlusIcon, SignOutIcon} from "@phosphor-icons/react"
+import {
+    BuildingsIcon,
+    ChatCircleIcon,
+    PlusIcon,
+    QuestionIcon,
+    SignOutIcon,
+} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
 import {useLogout} from "../auth/useLogout"
 import {useOrganizationProjects} from "../nav/useOrganizationProjects"
 import {switchSettingsContext} from "../settings/switchContext"
+import {toggleLiveChat} from "../support/crispChat"
+import {useLiveChatEnabled} from "../support/useLiveChatEnabled"
 
+import {CreditsItem} from "./CreditsRow"
+import {HelpPanel} from "./HelpMenu"
 import type {SidebarPlace} from "./place"
 import {SIDEBAR_FEATURES} from "./sidebarFeatures"
+import {useAppVersion} from "./useAppVersion"
 
 /** Opens from a menu row, so its code and text load on first use. */
 const CreateProjectDialog = dynamic(
@@ -43,6 +55,8 @@ type Panel =
           /** Back from the organizations. */ returned: boolean
       }
     | {kind: "organizations"}
+    /** On a phone. */
+    | {kind: "help"}
 const HOME_PANEL: Panel = {kind: "projects", organization: null, returned: false}
 
 const ThemeChoice = () => {
@@ -64,6 +78,65 @@ const ThemeChoice = () => {
     )
 }
 
+/** The theme and the way out. On a phone Settings has both. */
+const AccountItems = () => {
+    const t = useT(sidebarCatalog)
+    const logout = useLogout()
+    return (
+        <>
+            {SIDEBAR_FEATURES.theme ? <ThemeChoice /> : null}
+            <MenuSeparator />
+            <MenuItem
+                icon={<SignOutIcon size={16} />}
+                label={t("sidebar.project.logout")}
+                danger
+                onSelect={() => void logout()}
+            />
+        </>
+    )
+}
+
+/** What the footer of a wider sidebar has: a phone keeps only Settings there. */
+const SupportItems = ({
+    place: {projectId, projectURL},
+    onHelp,
+}: {
+    place: SidebarPlace
+    onHelp: () => void
+}) => {
+    const t = useT(sidebarCatalog)
+    const version = useAppVersion()
+    const liveChat = useLiveChatEnabled(SIDEBAR_FEATURES.liveChat ? projectId : "")
+    return (
+        <>
+            <MenuSeparator />
+            <CreditsItem projectId={projectId} projectURL={projectURL} />
+            {SIDEBAR_FEATURES.liveChat && liveChat ? (
+                <MenuItem
+                    icon={<ChatCircleIcon size={16} />}
+                    label={t("sidebar.liveChat")}
+                    onSelect={toggleLiveChat}
+                />
+            ) : null}
+            {SIDEBAR_FEATURES.help ? (
+                <MenuItem
+                    icon={<QuestionIcon size={16} />}
+                    label={t("sidebar.help.title")}
+                    end={
+                        SIDEBAR_FEATURES.version ? (
+                            <span className="ag-sb-item-value font-normal text-muted-foreground">
+                                {version}
+                            </span>
+                        ) : undefined
+                    }
+                    keepOpen
+                    onSelect={onHelp}
+                />
+            ) : null}
+        </>
+    )
+}
+
 /** The project's name, for the rows and buttons that open the menu. */
 export const useProjectName = ({workspaceId, projectId}: SidebarPlace) => {
     const t = useT(sidebarCatalog)
@@ -71,7 +144,7 @@ export const useProjectName = ({workspaceId, projectId}: SidebarPlace) => {
     return currentProject?.project_name ?? t("sidebar.project.select")
 }
 
-/** The project, organization, theme and account menu, from the header, the footer or the rail. */
+/** The project and organization menu, with the account or, on a phone, with credits and help. */
 export const ProjectMenu = ({
     place,
     trigger,
@@ -84,7 +157,7 @@ export const ProjectMenu = ({
     const t = useT(sidebarCatalog)
     const {workspaceId, projectId} = place
     const router = useRouter()
-    const logout = useLogout()
+    const phone = useSidebarView().surface === "phone"
     const {query, groups, currentGroup} = useOrganizationProjects(workspaceId, projectId)
     const [open, setOpen] = useState(false)
     const [panel, setPanel] = useState<Panel>(HOME_PANEL)
@@ -209,33 +282,32 @@ export const ProjectMenu = ({
                     setCreating(true)
                 }}
             />
-            {SIDEBAR_FEATURES.theme ? <ThemeChoice /> : null}
-            <MenuSeparator />
-            <MenuItem
-                icon={<SignOutIcon size={16} />}
-                label={t("sidebar.project.logout")}
-                danger
-                onSelect={() => void logout()}
-            />
+            {phone ? (
+                <SupportItems place={place} onHelp={() => setPanel({kind: "help"})} />
+            ) : (
+                <AccountItems />
+            )}
         </MenuPanel>
     )
+
+    const shown = {
+        projects: {title: projectName, content: projects},
+        organizations: {title: t("sidebar.project.organizations"), content: organizations},
+        help: {title: t("sidebar.help.title"), content: <HelpPanel />},
+    }[panel.kind]
 
     return (
         <>
             <SidebarMenu
                 open={open}
                 onOpenChange={onOpenChange}
-                title={
-                    panel.kind === "organizations"
-                        ? t("sidebar.project.organizations")
-                        : projectName
-                }
+                title={shown.title}
                 onBack={panel.kind === "organizations" ? () => back() : undefined}
                 trigger={trigger}
                 side={side}
                 sideOffset={side && MENU_GAP[side]}
             >
-                {panel.kind === "organizations" ? organizations : projects}
+                {shown.content}
             </SidebarMenu>
             {createUsed ? (
                 <CreateProjectDialog place={place} open={creating} onOpenChange={setCreating} />

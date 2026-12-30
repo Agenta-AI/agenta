@@ -9,14 +9,24 @@ import {useToggleSidebar} from "./useToggleSidebar"
 /** The top of a sidebar inside the app: the way back, then the name of what is open. */
 export const InnerHeader = ({
     back,
+    title,
     children,
 }: {
     back: {label: string; link: string; onClick?: () => void}
-    /** The name row. Settings has none. */
+    /** What is open, where a phone's header has no name row to show it. */
+    title?: string
+    /** The name row, on a phone beside the way back. Settings has none. */
     children?: ReactNode
 }) => {
-    const {collapsed} = useSidebarView()
+    const {collapsed, surface} = useSidebarView()
     const onToggle = useToggleSidebar()
+    if (surface === "phone")
+        return (
+            <SidebarHeader onToggle={onToggle}>
+                <BackLink {...back} />
+                {children ?? <span className="ag-sb-header-title truncate">{title}</span>}
+            </SidebarHeader>
+        )
     if (collapsed)
         return (
             <>

@@ -23,7 +23,7 @@ import {MenuGroups} from "./menuParts"
 import {sessionRenameAtom} from "./rename"
 import {RenameField} from "./RenameField"
 import {RowLink} from "./RowLink"
-import {SessionMarkIcon, useSessionMarkText} from "./SessionMarkIcon"
+import {SessionMarkGlyph, SessionMarkIcon, useSessionMarkText} from "./SessionMarkIcon"
 import {SidebarIconButton} from "./SidebarIconButton"
 import {LEVEL_WITH_ROW, MenuPanel, SidebarMenu} from "./SidebarMenu"
 import {TREE_STEP, TreeLines} from "./TreeLines"
@@ -79,6 +79,9 @@ export const SessionRow = memo(function SessionRow({
     // A closed root stands for the running session inside it.
     const hiddenRuns = Boolean(tree?.row.collapsed && tree.row.talkHidden)
     const mark = session.mark ?? (hiddenRuns ? "running" : undefined)
+    // A phone has one button: the state takes the place of the dots.
+    const phone = surface === "phone"
+    const actions = t("sidebar.sessionActions")
 
     const openAt = (point: Point | null) => {
         anchor.current = point
@@ -198,17 +201,17 @@ export const SessionRow = memo(function SessionRow({
                         </SidebarIconButton>
                     </span>
                 ) : null}
-                {mark ? <SessionMarkIcon mark={mark} /> : null}
+                {mark && !phone ? <SessionMarkIcon mark={mark} /> : null}
                 <span className="ag-sb-kebab ag-sb-reveal">
                     <SidebarIconButton
                         ref={kebab}
-                        label={t("sidebar.sessionActions")}
+                        label={phone && mark ? `${actions}. ${markText(mark)}` : actions}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
                         aria-controls={menuId}
                         onClick={() => openAt(row.current)}
                     >
-                        <DotsIcon />
+                        {phone && mark ? <SessionMarkGlyph mark={mark} size={16} /> : <DotsIcon />}
                     </SidebarIconButton>
                 </span>
             </span>
@@ -219,8 +222,8 @@ export const SessionRow = memo(function SessionRow({
                 title={session.title}
                 titleNote={
                     mark ? (
-                        <span className="ml-1 flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
-                            <SessionMarkIcon mark={mark} />
+                        <span className="ag-sb-sheet-note flex shrink-0 items-center text-muted-foreground">
+                            <SessionMarkGlyph mark={mark} size={16} />
                             {markText(mark)}
                         </span>
                     ) : null

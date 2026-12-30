@@ -32,6 +32,7 @@ import {PAGE} from "./pageKeys"
 import {sidebarPlace, type SidebarPlace} from "./place"
 import {ProjectMenu, useProjectName} from "./ProjectMenu"
 import {openSessionId} from "./routeSession"
+import {SearchButton} from "./SearchButton"
 import {sessionRowKey} from "./sessionKeys"
 import {SIDEBAR_FEATURES} from "./sidebarFeatures"
 import {SidebarFooter} from "./SidebarFooter"
@@ -47,6 +48,7 @@ const SHORT_PAGES = 3
 
 const NOTHING_MISSING = atom(false)
 const NO_ACTION = () => ({})
+const SEARCH = SIDEBAR_FEATURES.searchEverything ? <SearchButton scope="everything" /> : null
 
 const FilterButton = () => {
     // The filter lists agents by id; picking one is its own business.
@@ -146,6 +148,7 @@ export const createMainScope = (workspaceId: string, projectId: string): Sidebar
             openId: openSessionId(query),
             paging: "scroll",
             button,
+            search: SEARCH,
             headingActions: useHeadingActions(place),
         })
         return useMemo(

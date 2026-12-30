@@ -168,7 +168,7 @@ const SearchBody = ({
     }
     const row = (entry: SearchEntry, value: string) => (
         <CommandItem key={value} value={value} className={ROW} onSelect={() => pick(entry)}>
-            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
+            <span className="ag-sb-find-icon flex size-4 shrink-0 items-center justify-center text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
                 {entry.icon}
             </span>
             <span className="min-w-0 truncate">
@@ -253,9 +253,7 @@ export const SearchWindow = (props: SearchWindowProps) => {
     if (phone)
         return (
             <BottomSheet open onOpenChange={onOpenChange} title={title}>
-                <div data-part-size="phone">
-                    <SearchBody {...props} phone />
-                </div>
+                <SearchBody {...props} phone />
             </BottomSheet>
         )
     return (

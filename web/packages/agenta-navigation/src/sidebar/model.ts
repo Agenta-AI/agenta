@@ -28,12 +28,14 @@ export interface SidebarPage {
     button?: boolean
     /** Quiet text at the end of the row (the version). */
     suffix?: ReactNode
-    /** A control at the end of the row that shows on hover, focus and touch. */
+    /** A control at the end of the row that shows on hover, focus and touch. A phone has none. */
     action?: ReactNode
     /** Controls at the end of the row that always show. */
     trailing?: ReactNode
     /** Icon rail: a menu that opens on hover, in place of the tooltip. */
     flyout?: {className: string; content: ReactNode}
+    /** Red: it ends something. */
+    danger?: boolean
     /** Its data still loads: the row holds a placeholder bar in place of the name. */
     pending?: boolean
 }
@@ -149,6 +151,8 @@ export interface SidebarListSection {
     /** The list's own control on the first heading's line: the filter, or search. It shows on
      * hover and focus, and always while `active` (a filter is on). */
     action?: {button: ReactNode; active: boolean}
+    /** On a phone the header has search, then the list's own control. */
+    search?: ReactNode
     /** Scrolled near the end: load the next page. */
     onReachEnd?: () => void
 }
@@ -159,7 +163,7 @@ export type SidebarSelection =
     | {mode: "route"; pinnedKey?: string}
     | {mode: "controlled"; selectedKey: string; onSelect: (key: string) => void}
 
-/** Where the sidebar shows: beside the page, over it on a tablet, or as the whole phone window. */
+/** Where the sidebar shows: beside the page, over it on a tablet, or over most of it on a phone. */
 export type SidebarSurface = "docked" | "tablet" | "phone"
 
 export interface SidebarView {

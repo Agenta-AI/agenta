@@ -8,7 +8,10 @@ const LINE = "flex min-h-7 items-center gap-1 text-body-sm text-muted-foreground
 
 /** One quiet sentence where rows would be. */
 export const NoteLine = ({text, className}: {text: string; className?: string}) => (
-    <p role="status" className={cn("ag-sb-note ag-sb-fade m-0 px-4", LINE, className)}>
+    <p
+        role="status"
+        className={cn("ag-sb-note ag-sb-fade m-0 px-[var(--sb-edge)]", LINE, className)}
+    >
         {text}
     </p>
 )
@@ -22,7 +25,10 @@ export const FailureLine = ({
 }: SidebarFailure & {className?: string}) => {
     const t = useT(sidebarCatalog)
     return (
-        <div role="alert" className={cn("ag-sb-failure ag-sb-fade px-4", LINE, className)}>
+        <div
+            role="alert"
+            className={cn("ag-sb-failure ag-sb-fade px-[var(--sb-edge)]", LINE, className)}
+        >
             <span className="min-w-0 flex-1">{text}</span>
             <LoadingButton
                 variant="ghost"
@@ -49,9 +55,12 @@ export const LoadingList = ({icons}: {icons: boolean}) => {
         <div role="status" aria-label={t("sidebar.loading")} className="ag-sb-wait">
             {FIRST_LOAD.map((group) => (
                 <div key={group.heading} className="ag-sb-group">
-                    <div className="mx-4 mb-0.5 flex h-[var(--sb-row)] items-center gap-2">
+                    <div className="mx-[var(--sb-edge)] mb-[var(--sb-gap)] flex h-[var(--sb-row)] items-center gap-[var(--sb-icon-gap)]">
                         {icons ? (
-                            <SkeletonBlock active className="size-4 shrink-0 rounded-sm" />
+                            <SkeletonBlock
+                                active
+                                className="size-[var(--sb-icon)] shrink-0 rounded-sm"
+                            />
                         ) : null}
                         <SkeletonBlock active className={cn("h-2 rounded-xs", group.heading)} />
                     </div>
@@ -66,7 +75,7 @@ export const LoadingList = ({icons}: {icons: boolean}) => {
 export const LoadingRows = ({widths = FIRST_LOAD[0].rows}: {widths?: readonly string[]}) => (
     <div className="ag-sb-list">
         {widths.map((width) => (
-            <div key={width} className="mx-4 flex h-[var(--sb-row)] items-center">
+            <div key={width} className="mx-[var(--sb-edge)] flex h-[var(--sb-row)] items-center">
                 <SkeletonBlock active className={cn("h-3 rounded-xs", width)} />
             </div>
         ))}

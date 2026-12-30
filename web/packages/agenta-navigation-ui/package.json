@@ -14,7 +14,8 @@
     "exports": {
         ".": "./src/index.ts",
         "./sidebar": "./src/sidebar/index.ts",
-        "./sidebar.css": "./src/sidebar/sidebar.css"
+        "./sidebar.css": "./src/sidebar/sidebar.css",
+        "./sidebar-phone.css": "./src/sidebar/phone.css"
     },
     "dependencies": {
         "@agenta/i18n": "workspace:../agenta-i18n",

@@ -6,6 +6,7 @@ import {
     FailureLine,
     GLIDE_ROW,
     GlideArea,
+    MenuItem,
     RowLink,
     useSidebarView,
 } from "@agenta/navigation-ui/sidebar"
@@ -70,6 +71,8 @@ const Credits = ({projectId, projectURL}: {projectId: string; projectURL: string
     }, [answered, data, setShownBefore])
 
     const content = () => {
+        // A phone shows the row only while credits are short.
+        if (surface === "phone" && alert !== "low" && alert !== "empty") return null
         if (!wallet.data) {
             if (wallet.isError)
                 return (
@@ -156,6 +159,31 @@ const Credits = ({projectId, projectURL}: {projectId: string; projectURL: string
     }
     return <div ref={box}>{content()}</div>
 }
+
+const CreditsMenuItem = ({projectId, projectURL}: {projectId: string; projectURL: string}) => {
+    const t = useT(sidebarCatalog)
+    const {data} = useWalletSummary(projectId)
+    if (data?.mode !== "enforce") return null
+    return (
+        <MenuItem
+            icon={<CoinsIcon size={16} />}
+            label={t("sidebar.credits.title")}
+            link={`${projectURL}/settings?tab=credits`}
+            end={
+                <span className="ag-sb-item-value font-normal tabular-nums text-muted-foreground">
+                    {t("sidebar.credits.of", {
+                        remaining: formatCreditsShort(Math.max(0, data.spendable_musd ?? 0)),
+                        total: formatCreditsShort(data.active_credit_total_musd ?? 0),
+                    })}
+                </span>
+            }
+        />
+    )
+}
+
+/** The credits in a phone's project sheet. */
+export const CreditsItem = (props: {projectId: string; projectURL: string}) =>
+    SIDEBAR_FEATURES.credits && isWalletsEnabled() ? <CreditsMenuItem {...props} /> : null
 
 /** What is left of the organization's credits. Off, or on the icon rail, it asks for nothing. */
 export const CreditsRow = (props: {projectId: string; projectURL: string}) => {

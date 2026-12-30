@@ -40,6 +40,7 @@ const useWindowPlace = (ref: RefObject<HTMLButtonElement | null>, docked: boolea
     }, [docked, ref])
 }
 
+/** Live chat, with what is unread. On a phone it is there only then; the project's sheet has the rest. */
 export const LiveChatButton = () => {
     const t = useT(sidebarCatalog)
     const {collapsed, surface} = useSidebarView()
@@ -51,6 +52,7 @@ export const LiveChatButton = () => {
         void loadLiveChat().catch(() => undefined)
     }, [])
     const waiting = unread > 0 && !open
+    if (surface === "phone" && !waiting) return null
     return (
         <SidebarIconButton
             ref={ref}

@@ -7,6 +7,7 @@
 @import "@agenta/ui/design/theme.tailwind.css";
 @import "@agenta/auth-ui/auth.css";
 @import "@agenta/navigation-ui/sidebar.css";
+@import "@agenta/navigation-ui/sidebar-phone.css";
 /* Kept only for the `--ag-*` hue presets and hex shims that have no design-system equivalent
    (tag, type, env and chart hues, `--ag-c-*`, `--ag-rgba-*`, `--ag-zinc-*`). Every `--ag-*` name
    that does have one is re-pointed at the new theme in the legacy block below. */
