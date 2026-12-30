@@ -1087,6 +1087,29 @@ async def test_one_answer_closes_a_request_that_use_brought_back(channels_scope,
     assert (chat.answers, chat.turns) == ([(request, True)], [])
 
 
+async def test_a_click_does_nothing_while_the_agent_is_off(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    await chat.start_new_conversation()
+    [agent] = await chat.dao.query_agents(**chat.project)
+
+    for is_active, answers in ((False, []), (True, [(request, True)])):
+        await chat.dao.edit_agent(
+            **chat.project,
+            user_id=chat.scope["user_id"],
+            agent=ChannelAgentEdit(
+                id=agent.id,
+                slug=agent.slug,
+                data=agent.data,
+                flags=agent.flags.model_copy(update={"is_active": is_active}),
+            ),
+        )
+        await chat.process(
+            await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+        )
+        assert chat.answers == answers
+
+
 async def test_a_click_follows_the_place_rules_of_the_agent_that_asked(
     channels_scope, refusals
 ):
