@@ -216,7 +216,7 @@ async def test_session_url_checks_the_connected_address(monkeypatch):
     from unittest.mock import AsyncMock
     from agenta.sdk.utils.net import EgressRefused
 
-    adapter = ComposioMCPAdapter(api_key="test")
+    adapter = ComposioMCPAdapter(projects=projects_for(shared_api_key="test"))
     monkeypatch.setattr(
         adapter,
         "_create_session",
