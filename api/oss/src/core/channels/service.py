@@ -2412,14 +2412,8 @@ class ChannelsService:
             )
             if agent is None:
                 # Deleted: no other agent's people list may stand in for its own.
-                log.info(
-                    "[CHANNELS] event=%s refused (agent_deleted): project=%s "
-                    "sender=%s space=%s agent=%s addressed=False",
-                    event.id,
-                    project_id,
-                    _sender_id(event),
-                    space.id,
-                    clicked.agent_id,
+                _log_refusal(
+                    "agent_deleted", project_id, event, space, clicked.agent_id
                 )
                 return ChannelRouting()
         else:
@@ -2459,6 +2453,7 @@ class ChannelsService:
         # off (it would come back as context when the binding is turned on).
         if agent is not None and not agent.data.audience.admits(_sender_id(event)):
             if not answers_here:
+                _log_refusal("off", project_id, event, space, agent.id)
                 return ChannelRouting()
             return self._refusal(
                 project_id=project_id,
@@ -2479,6 +2474,8 @@ class ChannelsService:
         )
 
         if not answers_here:
+            if agent is not None:
+                _log_refusal("off", project_id, event, space, agent.id)
             return ChannelRouting()
 
         matching_grants = await self.channels_dao.query_matching_grants(
@@ -2715,17 +2712,7 @@ class ChannelsService:
             resolved_token=None,
             capabilities=capabilities,
         )
-        log.info(
-            "[CHANNELS] event=%s refused (%s): project=%s sender=%s space=%s "
-            "agent=%s addressed=%s",
-            event.id,
-            reason.value,
-            project_id,
-            sender_id,
-            space.id,
-            agent.id,
-            addressed,
-        )
+        _log_refusal(reason.value, project_id, event, space, agent.id)
         if not addressed or sender_id is None:
             return ChannelRouting()
         return ChannelRouting(
@@ -3423,6 +3410,24 @@ def _installation_senders(senders: Optional[List[str]]) -> Dict[str, Any]:
 
 def _present(*ids: Optional[UUID]) -> List[UUID]:
     return [artifact_id for artifact_id in ids if artifact_id is not None]
+
+
+def _log_refusal(
+    reason: str,
+    project_id: UUID,
+    event: ChannelInboxEvent,
+    space: ChannelSpace,
+    agent_id: UUID,
+) -> None:
+    log.info(
+        "[CHANNELS] event=%s refused (%s): project=%s sender=%s space=%s agent=%s",
+        event.id,
+        reason,
+        project_id,
+        _sender_id(event),
+        space.id,
+        agent_id,
+    )
 
 
 def _sender_id(event: ChannelInboxEvent) -> Optional[str]:

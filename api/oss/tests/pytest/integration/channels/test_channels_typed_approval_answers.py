@@ -1087,7 +1087,7 @@ async def test_one_answer_closes_a_request_that_use_brought_back(channels_scope,
     assert (chat.answers, chat.turns) == ([(request, True)], [])
 
 
-async def test_a_click_does_nothing_while_the_agent_is_off(channels_scope):
+async def test_a_click_does_nothing_while_the_agent_is_off(channels_scope, refusals):
     chat = await Chat(channels_scope).start()
     request = await chat.ask()
     await chat.start_new_conversation()
@@ -1108,6 +1108,11 @@ async def test_a_click_does_nothing_while_the_agent_is_off(channels_scope):
             await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
         )
         assert chat.answers == answers
+
+    [line] = refusals
+    assert "(off)" in line
+    for value in (chat.project["project_id"], "U1", chat.space_id, agent.id):
+        assert str(value) in line
 
 
 async def test_a_click_follows_the_place_rules_of_the_agent_that_asked(
