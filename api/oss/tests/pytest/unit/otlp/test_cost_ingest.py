@@ -171,6 +171,60 @@ def test_openllmetry_span_with_current_genai_usage_keys_is_priced():
     assert _costs(span)["total"] == pytest.approx(0.003)
 
 
+@pytest.mark.parametrize(
+    "tier, prompt_cost, completion_cost",
+    [
+        # gpt-5-mini: input 2.5e-7, output 2e-6; flex is half of that, priority 1.8 times.
+        ("flex", 0.00125, 0.001),
+        ("priority", 0.0045, 0.0036),
+        ("default", 0.0025, 0.002),
+        ("unknown", 0.0025, 0.002),
+        (None, 0.0025, 0.002),
+    ],
+)
+@pytest.mark.parametrize("source", ["openllmetry", "vercelai"])
+def test_openai_calls_are_priced_at_their_service_tier(
+    source, tier, prompt_cost, completion_cost
+):
+    if source == "openllmetry":
+        attributes = {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.request.model": "gpt-5-mini",
+            "gen_ai.usage.input_tokens": 10000,
+            "gen_ai.usage.output_tokens": 1000,
+        }
+        if tier is not None:
+            attributes["openai.response.service_tier"] = tier
+    else:
+        attributes = {
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.model.id": "gpt-5-mini",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 1000,
+            "ai.response.providerMetadata": dumps({"openai": {"serviceTier": tier}}),
+        }
+
+    span = _ingest(attributes)
+
+    assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
+    assert _costs(span)["completion"] == pytest.approx(completion_cost)
+
+
+def test_service_tier_without_its_own_price_uses_the_standard_rate():
+    span = _ingest(
+        {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.request.model": "gpt-4-turbo",
+            "gen_ai.usage.input_tokens": 1000,
+            "gen_ai.usage.output_tokens": 100,
+            "openai.response.service_tier": "flex",
+        }
+    )
+
+    # 1000 input at 1e-5, 100 output at 3e-5.
+    assert _costs(span)["total"] == pytest.approx(0.013)
+
+
 @pytest.mark.parametrize("marker", [True, "true"])
 def test_custom_connection_span_is_not_priced_from_the_public_list(marker):
     span = _ingest(

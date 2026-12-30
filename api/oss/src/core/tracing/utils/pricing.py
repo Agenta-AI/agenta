@@ -172,12 +172,16 @@ def price_tokens(
     cache_read_tokens: int = 0,
     cache_write_tokens: int = 0,
     one_hour_cache_writes: bool = False,
+    service_tier: Optional[str] = None,
 ) -> Tuple[float, float]:
     """(prompt cost, completion cost) in USD, with litellm's inclusive prompt count.
 
     Cache writes are priced at litellm's 5-minute rate unless `one_hour_cache_writes`
-    says they used Anthropic's 1-hour TTL, which bills higher.
+    says they used Anthropic's 1-hour TTL, which bills higher. A `service_tier` without
+    its own price for the model is priced at the standard rate.
     """
+    tier_kwargs = {"service_tier": service_tier} if service_tier else {}
+
     if one_hour_cache_writes and cache_write_tokens:
         # litellm prices the 1-hour rate only from a usage object's TTL split.
         usage = Usage(
@@ -193,7 +197,9 @@ def price_tokens(
                 ),
             ),
         )
-        return cost_calculator.cost_per_token(model=model, usage_object=usage)
+        return cost_calculator.cost_per_token(
+            model=model, usage_object=usage, **tier_kwargs
+        )
 
     # Cache kwargs only when non-zero, so an uncached span keeps the legacy call shape.
     cache_kwargs = {}
@@ -207,4 +213,5 @@ def price_tokens(
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
         **cache_kwargs,
+        **tier_kwargs,
     )

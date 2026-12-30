@@ -25,6 +25,15 @@ def _try_parse_json(value: Any) -> Any:
     return value
 
 
+def _openai_service_tier(raw_metadata: Any) -> Optional[Tuple[str, Any]]:
+    """The tier OpenAI served the call with, from `ai.response.providerMetadata`."""
+    provider_meta = _try_parse_json(raw_metadata)
+    openai = provider_meta.get("openai") if isinstance(provider_meta, dict) else None
+    tier = openai.get("serviceTier") if isinstance(openai, dict) else None
+
+    return ("ag.meta.response.service_tier", tier) if isinstance(tier, str) else None
+
+
 # Operation ID -> node type mapping. The `.do*` spans are the single model calls, which
 # are priced. Their parent span repeats the usage of all its steps, so it stays a task.
 OPERATION_TYPE_MAP: Dict[str, str] = {
@@ -227,6 +236,8 @@ VERCELAI_ATTRIBUTES_DYNAMIC: List[
         "ai.operationId",
         lambda v: ("ag.type.node", OPERATION_TYPE_MAP.get(v, "task")) if v else None,
     ),
+    # Provider metadata → OpenAI service tier
+    ("ai.response.providerMetadata", _openai_service_tier),
     # Telemetry metadata — user and session
     (
         "ai.telemetry.metadata.userId",
