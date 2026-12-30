@@ -15,6 +15,7 @@ import {
     splitTemplate,
     templateSelectors,
 } from "../../src/gatewayTrigger/core/eventMessageTemplate"
+import {renderMessagePreview} from "../../src/gatewayTrigger/core/eventPreview"
 
 describe("splitTemplate", () => {
     it("splits literal + token runs and maps dot paths to $ selectors", () => {
@@ -128,6 +129,19 @@ describe("parseMessageTemplate round-trips", () => {
         const compiled = compileMessageTemplate("{}", template, true, "messages")
         expect(parseMessageTemplate(compiled, true, "messages")).toBe(template)
     })
+
+    it.each(["/summarize ticket ", "$100 bounty for "])(
+        "round-trips the literal prefix %s alongside a pointer",
+        (prefix) => {
+            const template = prefix + "{{/event/attributes/title}}"
+            const input = compileMessageTemplate("{}", template, true, "messages")
+            const stored = parseMessageTemplate(input, true, "messages")
+            expect(stored).toBe(template)
+            expect(renderMessagePreview(stored ?? "", {attributes: {title: "Ticket"}}, false)).toBe(
+                prefix + "Ticket",
+            )
+        },
+    )
 
     it("round-trips a bracket selector with a quoted key", () => {
         const template = 'Look at {{event.attributes["a.b"]}}'
