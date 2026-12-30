@@ -43,8 +43,6 @@ OPERATION_TYPE_MAP: Dict[str, str] = {
     "ai.embedMany.doEmbed": "embedding",
 }
 
-EMBEDDING_CALL_OPERATIONS = ("ai.embed.doEmbed", "ai.embedMany.doEmbed")
-
 
 # ──────────────────────────────────────────────────────────────────────
 # Exact key-to-key mappings  (source_key → ag_key)
@@ -289,9 +287,9 @@ class VercelAIAdapter(BaseAdapter):
 
         # `ai.embed` and `ai.embedMany` are embedding spans too and repeat the usage of their
         # calls, so the tokens are read from the calls only.
-        if bag.span_attributes.get("ai.operationId") in EMBEDDING_CALL_OPERATIONS:
+        if str(bag.span_attributes.get("ai.operationId")).endswith(".doEmbed"):
             tokens = _first_non_negative_int(bag.span_attributes.get("ai.usage.tokens"))
-            if tokens:
+            if tokens is not None:
                 transformed_attributes["ag.metrics.unit.tokens.prompt"] = tokens
 
         # The parent span carries the metadata of its last step only, next to the usage of
