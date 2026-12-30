@@ -2,8 +2,8 @@
 # requires-python = ">=3.10"
 # dependencies = ["httpx>=0.27", "pytest>=8"]
 # ///
-"""The expiry step of the `refresh` journey reads a whole stored login. Its evidence must hold
-the version and the expiry only.
+"""Two steps of the subscription journeys read a whole login. Their evidence must hold no part
+of it.
 
     uv run test_expire_stored_login.py
 """
@@ -47,6 +47,30 @@ def test_a_failure_gives_only_the_type_of_the_error(monkeypatch, code):
     ok, reason, _ = _expire(monkeypatch, code=code, out=TOKEN, err=err)
     assert not ok
     assert reason == "the stored-login update failed: ValueError"
+
+
+@pytest.mark.parametrize("line", ["{} is not valid", "{}: not valid", "{}"])
+def test_an_error_line_without_a_type_is_left_out(monkeypatch, line):
+    _, reason, _ = _expire(monkeypatch, code=1, err=line.format(TOKEN))
+    assert reason.endswith("exit code 1")
+
+
+def test_the_output_of_the_hook_is_left_out(monkeypatch):
+    monkeypatch.setattr(
+        qa_product, "SUBSCRIPTION_EXPIRE_CMD", f"echo {TOKEN}; echo {TOKEN} >&2"
+    )
+    ok, reason, steps = qa_product._expire_stored_login("secret-id")
+    assert ok and steps == {"expire_hook": {"rc": 0}}
+    assert TOKEN not in reason
+
+
+def test_a_runner_copy_that_does_not_parse_is_not_quoted(monkeypatch):
+    err = f'undefined:1\n{{"access": "{TOKEN}\nSyntaxError: Unterminated string'
+    monkeypatch.setattr(qa_product, "_docker", lambda *_: (1, "", err))
+    assert qa_product._break_local_login("auth.json", "expire") == (
+        False,
+        "exit code 1",
+    )
 
 
 def test_a_missing_row_is_named(monkeypatch):

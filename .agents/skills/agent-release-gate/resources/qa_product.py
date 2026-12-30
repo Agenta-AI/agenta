@@ -2784,6 +2784,7 @@ def _docker(container: str, argv: list, timeout: float = 60.0) -> tuple[int, str
 # service reads and writes the row, so this works for every storage format and master key, keeps
 # `login_version`, and clears the API's cached vault read. It prints the version and the new
 # expiry, and nothing else: no token and no key ever reaches this driver's output. Test use only.
+_NO_SECRET_ROW = "no secret row with this id"
 _EXPIRE_PY = """
 import asyncio, os
 from uuid import UUID
@@ -2836,10 +2837,8 @@ def _expire_stored_login(secret_id: str) -> tuple[bool, str, dict]:
     if SUBSCRIPTION_EXPIRE_CMD:
         cmd = SUBSCRIPTION_EXPIRE_CMD.replace("{secret_id}", secret_id)
         p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=180)
-        steps["expire_hook"] = {
-            "rc": p.returncode,
-            "out": (p.stdout + p.stderr)[-300:],
-        }
+        # Without its output, which can quote the login.
+        steps["expire_hook"] = {"rc": p.returncode}
         return p.returncode == 0, "the expire hook ran", steps
     past = int(time.time() - 3600) * 1000
     p = subprocess.run(
@@ -2863,9 +2862,11 @@ def _expire_stored_login(secret_id: str) -> tuple[bool, str, dict]:
     row = re.findall(r"^expired \d+ \d+$", p.stdout, re.M)
     steps["expire_stored"] = {"rc": p.returncode, "row": row[-1] if row else ""}
     if p.returncode != 0 or not row:
-        # Only the type of the error: its text can quote the login.
-        error = (p.stderr.strip().splitlines() or [""])[-1].split(":")[0]
-        return False, f"the stored-login update failed: {sanitize(error, 200)}", steps
+        # Only a known text or the type of the error: any other text can quote the login.
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        known = re.match(rf"{_NO_SECRET_ROW}$|[\w.]*(?:Error|Exception)(?=: )", last)
+        error = known[0] if known else f"exit code {p.returncode}"
+        return False, f"the stored-login update failed: {error}", steps
     return True, "the stored login is now past its expiry", steps
 
 
@@ -2887,8 +2888,9 @@ def _break_local_login(
     argv = ["node", "-e", _BREAK_LOGIN_JS, path, mode]
     if version is not None:
         argv += [str(version), str(generation)]
-    rc, out, err = _docker(RUNNER_CONTAINER, argv)
-    return rc == 0, out or err[:200]
+    rc, out, _ = _docker(RUNNER_CONTAINER, argv)
+    # Without the error text, because Node quotes the file that it cannot parse.
+    return rc == 0, out if rc == 0 else f"exit code {rc}"
 
 
 def _hosted_turn_pair(cell: dict, label: str) -> dict:
