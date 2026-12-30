@@ -188,8 +188,11 @@ Linear shows both secrets again on the app's page, so "Copy both again" is corre
 | `error` | Message |
 | --- | --- |
 | `invalid_secret`, `invalid_client` | "Linear rejected this client ID or client secret." and the rest of that text |
+| `invalid_client`, only in the form for new secrets | "This app no longer exists in Linear. Connect a new app." |
 | `unauthorized_client` | "Turn on client credentials for this app in Linear, then try again." |
 | Any other value | "Could not check these values with Linear. Try again." |
+
+In the form for new secrets, the client ID is fixed and it worked before, so `invalid_client` means that the app is gone. In the first setup, the cause can also be a client ID with a typing error, and nobody tested that error. So the first setup keeps the general text.
 
 The error for refused scopes is not known, because the test did not see it. If Linear names the scopes, for example with the standard value `invalid_scope`, the text for the agent scopes applies.
 

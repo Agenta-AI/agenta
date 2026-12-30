@@ -63,8 +63,12 @@ The Linear capability declaration SHALL declare three required fields in this or
 - **THEN** the connection SHALL be stored as active and verified, with "Acme" as the workspace name
 
 #### Scenario: Wrong client ID or secret
-- **WHEN** Linear answers the token request with `invalid_secret` or `invalid_client`
+- **WHEN** Linear answers the token request with `invalid_secret`, or with `invalid_client` in the first setup
 - **THEN** the error SHALL be "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear."
+
+#### Scenario: New secret for a deleted app
+- **WHEN** a user enters a new client secret for an existing connection, and Linear answers with `invalid_client`
+- **THEN** the error SHALL be "This app no longer exists in Linear. Connect a new app.", and Agenta SHALL store nothing
 
 #### Scenario: Client credentials turned off
 - **WHEN** Linear answers the token request with `unauthorized_client`
