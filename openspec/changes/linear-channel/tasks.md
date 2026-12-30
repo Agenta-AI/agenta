@@ -9,8 +9,9 @@ The table below gives the order. Section 3 needs section 2. Section 4 needs the 
 | First part, in its own pull request | 1.1, 1.4, 1.8, 2.1 to 2.10, 4.4 | Shared code and documented facts. |
 | Now | 1.2, 1.3, 1.7, 3.1 to 3.3, 3.6, 3.7, 4.1 to 4.3, 4.5 | Part 1 of the install test answered them. In 1.3 and 3.3, an error that is not known yet gets the general handling, until 0.3 and 0.9 are complete. |
 | After the separate pull request for approval answers | 3.5 | It uses the shared rule of D16. Approvals in 3.1 are complete only with it. |
-| After part 2 of the test | 1.5 | It needs the raw payloads of 0.4. |
-| After the tasks above | 1.6 and 1.9 after 1.5, 3.4 after 3.3, 3.5 and 3.6, section 5 last | They need the finished adapter. |
+| Now, the first part of 1.5 | 1.5: the signature, the locator and `created` | The payloads are recorded. Test data must be invented. |
+| After the `prompted` events of 0.4 | 1.5: `prompted`, and 3.5 | Their payload is not confirmed. |
+| After the tasks above | 1.6 and 1.9 after all of 1.5, 3.4 after 3.3, 3.5 and 3.6, section 5 last | They need the finished adapter. |
 
 Do not show Linear in the product before section 5 passes. The registry entry of 1.6 and the platform list of 4.1 make it visible.
 
@@ -21,21 +22,21 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [x] 0.1 Create an app through the prefilled link and request a client credentials token with no browser install. Result: 200 with the four scopes. The app user can be mentioned and delegated to. There is no install button, and no install is necessary. A second token request works, and the older token still works.
 - [ ] 0.2 Record what the prefilled link fills in. Result: client credentials, the webhook address and `AgentSessionEvent` work, and Linear shows both secrets again. Still open: the name rule for capital letters and for a word such as "Linearity", the icon and the description in the form, and the address of the page where an admin changes the teams.
 - [ ] 0.3 Record the errors of the token request. Result: a wrong secret gives 400 with `invalid_secret`. Still open: the errors for client credentials that are off and for refused scopes, what a member who is not an admin sees, and the roles on Enterprise.
-- [ ] 0.4 Record the raw payloads of `created` after a mention, a delegation, a mention in a document or a project, and a delegation by an automation. Check `creator`, `promptContext` and the place of the body in `prompted`.
+- [ ] 0.4 Record the raw payloads. Result for `created` after a mention and after a delegation: complete, see the table in the design. **Not confirmed: the `prompted` event** for a selected option, typed text and a stop, with the place of the body, the `signal` and `createdAt`. The shape of `guidance` is also open.
 - [x] 0.5 Answer a `select` with an option, then with free text. Result: the body holds the option's value, and the person sees it as their message. The value is therefore the label (D16).
 - [x] 0.6 Press Stop in a running session and in a session that waits for an answer. Result: a prompt with `signal: stop` and the body "stop". A `response` completes the session.
-- [ ] 0.7 Answer the first delivery with 500. Record the `webhookTimestamp` and the IDs of the second one. Check that 202 is a failed delivery.
+- [x] 0.7 Answer the first delivery with 500, and another one with 202. Result: after the 500, a retry came after 60 seconds with the same `Linear-Delivery`, session and activity, and with a new `webhookTimestamp`. After the 202, no retry came in 7.5 minutes. The route answers 200.
 - [x] 0.8 Wait before the first activity and between two activities. Result: the API shows `pending` after 15 seconds and `active` after 31 minutes. An `action` after a `response`, and a `thought` during an `elicitation`, make the session `active` again (D9). What the screen shows after 15 seconds is not recorded.
 - [ ] 0.9 Delete the app, rotate the client secret, and remove a team from the app. Record the error of the next token request and of the next API call, and if a deleted app and a wrong client secret give different errors. Check that a token request after a removal does not add the agent again.
 - [ ] 0.10 Mention one agent from another agent's answer. Record whether a session starts and whether `creator` is empty.
 - [x] 0.11 Check that `read` lists the workspace's members. Result: it does, and `app` marks the app users.
-- [ ] 0.12 Write the results into the design, and correct the specs and the tasks. Part 1 is complete. After part 2: the payloads, the `createdAt` of the webhook (D16) and the retries. After the last checks: the errors of 0.3 and 0.9.
+- [ ] 0.12 Write the results into the design, and correct the specs and the tasks. Part 1 and the `created` events of part 2 are complete. Next: the `prompted` events and their `createdAt` (D16). After the last checks: the errors of 0.3 and 0.9.
 
 **Not covered by the prepared install test.** Nobody has tested these points. Do not read them as facts. They do not block a first build.
 
 - 0.3: what a member who is not an admin sees, and the roles on Enterprise.
 - 0.4: a mention in a document or a project, and a delegation by an automation.
-- 0.7: the second and third retries of a failed delivery, after 1 hour and 6 hours.
+- 0.7: the second and third retries of a failed delivery, after 1 hour and 6 hours. A retry after a 202 that comes later than 7.5 minutes.
 - 0.10: a mention of one agent in the answer of another agent.
 
 ## 1. Connection and inbound (backend)

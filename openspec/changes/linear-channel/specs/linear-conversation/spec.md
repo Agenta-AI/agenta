@@ -36,7 +36,7 @@ The adapter SHALL select the connection by `organizationId` and `appUserId` from
 The `external_id` SHALL be `created:<agent session id>` for a `created` event and the agent activity ID for a `prompted` event.
 
 #### Scenario: Linear sends an event again
-- **WHEN** Linear sends the same event again after a minute or after 6 hours
+- **WHEN** Linear sends the same event again after a minute or after 6 hours, with a new `webhookTimestamp` and a new signature
 - **THEN** Agenta SHALL answer 200, and the agent SHALL NOT run a second time for it
 
 ### Requirement: One session, one conversation
@@ -55,11 +55,15 @@ Each Linear agent session SHALL be one private space, keyed on `linear_organizat
 - **THEN** it SHALL be a new conversation
 
 ### Requirement: Text for the agent
-For a `created` event the agent SHALL receive `promptContext`, or the issue's title and description when `promptContext` is empty. For a `prompted` event it SHALL receive the body of the activity.
+For a `created` event the agent SHALL receive `promptContext` alone, or the issue's title and description when `promptContext` is empty. Agenta SHALL NOT add `comment`, `previousComments` or the body of the activity, because `promptContext` already holds them. For a `prompted` event it SHALL receive the body of the activity.
 
 #### Scenario: Delegated issue
 - **WHEN** a person delegates the issue "ENG-12 Fix the login error"
 - **THEN** the agent SHALL receive the issue, its comments and the workspace's guidance as Linear formats them, and the space SHALL be named "ENG-12 Fix the login error"
+
+#### Scenario: Mention in a comment
+- **WHEN** a person mentions the agent in a comment, and the event holds the comment in `comment`, `previousComments` and `promptContext`
+- **THEN** the agent SHALL receive the text of `promptContext` once, and nothing from the other two fields
 
 ### Requirement: Sender
 The sender SHALL be `agentSession.creator` for a `created` event and `agentActivity.user` for a `prompted` event, with the Linear user ID, the name and the platform "Linear". For a `prompted` event, `sent_at` SHALL be the `createdAt` of the activity.

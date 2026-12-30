@@ -46,7 +46,7 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | Fact | Source |
 | --- | --- |
 | The webhook must be answered within 5 seconds. After `created`, the agent must send an activity or update its external URL within 10 seconds, or Linear marks the session unresponsive. | agent interaction |
-| A delivery fails when the answer is not HTTP 200 or takes more than 5 seconds. Linear tries again after 1 minute, 1 hour and 6 hours, and can disable a webhook that keeps failing. An admin must then enable it by hand. | webhooks |
+| A delivery fails when the answer is not HTTP 200 or takes more than 5 seconds. Linear tries again after 1 minute, 1 hour and 6 hours, and can disable a webhook that keeps failing. An admin must then enable it by hand. The test confirmed the first retry after a 500, but it saw no retry after a 202. | webhooks |
 | `Linear-Signature` is the hex HMAC-SHA256 of the raw body with the webhook signing secret. The signed body has `webhookTimestamp`. | webhooks |
 | An `AgentSessionEvent` has `action` (`created` or `prompted`), `organizationId`, `appUserId`, `oauthClientId`, `agentSession`, `agentActivity`, `promptContext`, `previousComments` and `guidance`. `promptContext` is only on `created`. | SDK types |
 | `agentSession.creator` is the responsible person. It is the person who started the session, or the issue's assignee when an automation delegated the issue. It is empty when an agent started the session. | SDK types |
@@ -81,6 +81,22 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | 15 seconds with no activity | The API shows `pending`, and the next `thought` makes the session `active` |
 | 31 minutes with no activity | The API still shows `active`, not `stale` |
 | The list of users | It holds members and app users. `app` marks the app users. |
+
+**Results of part 2, on 2026-12-30.** A receiver recorded five deliveries of `created` events: three mentions, one retry and one delegation. **No `prompted` event was recorded yet.** Its payload is not confirmed. This covers a selected option, typed text and a stop.
+
+| Observed | Result |
+| --- | --- |
+| Signature | Correct on all five, over the raw body |
+| `oauthClientId` | The same as the client ID that the owner copies |
+| Time from the start of the session to the delivery | 0.6 to 1.3 seconds |
+| `agentActivity` on `created` | Present, with the content type `prompt`, an ID, `createdAt` and the user. `sentAt` is empty. |
+| `agentSession.creator` | The person, for a mention and for a delegation |
+| A mention | `commentId` and `comment` are present. The same comment is also in `previousComments`, and two times in `promptContext`: in the thread and in the request. |
+| A delegation | `commentId`, `comment` and `previousComments` are empty. The request in `promptContext` is "Work on" and a link to the issue. An older comment on the issue is there as another thread. |
+| Answer 500 | Linear tried again after 60 seconds. The body has the same session, activity and `createdAt`, and the header `Linear-Delivery` is the same. `webhookTimestamp` and the signature are new. |
+| Answer 202 | No retry in the 7.5 minutes before the read. A later retry is not excluded. |
+| `guidance` | Empty, so its shape is not confirmed |
+| The status of the delegated issue | The tester saw that Linear itself moved it to "In Progress" |
 
 ## Goals / Non-Goals
 
@@ -313,18 +329,18 @@ Linear advises agents to move a delegated issue to the first "started" status wh
 
 | Option | Trade-off |
 | --- | --- |
-| **Agenta does not change the issue** | No surprise on a board. A delegated issue can stay in "Todo" while the agent works, although the session shows the work. An agent with a Linear tool can move the issue if its instructions say so. |
+| **Agenta does not change the issue** | No surprise on a board. In the test, Linear itself moved a delegated issue to "In Progress". Where Linear does not do this, the issue can stay in "Todo" while the agent works, although the session shows the work. An agent with a Linear tool can move the issue if its instructions say so. |
 | Agenta moves a delegated issue to the first "started" status | The board is correct, as Linear advises. Agenta writes to the customer's issues, also when the person only asked a question by delegation. It needs two more calls and rules for teams with special workflows. |
 
 ### D12. One route, found by workspace and app user
 
-`connection_locator` reads `organizationId` and `appUserId` from the body. Both are in every agent session event, and Agenta learns both during setup. The connection key is `linear_organization_id` and `app_user_id`. The key does not use `oauthClientId`, because no Linear page says whether it is the client ID that the user copies or another ID of the app.
+`connection_locator` reads `organizationId` and `appUserId` from the body. Both are in every agent session event, and Agenta learns both during setup. The connection key is `linear_organization_id` and `app_user_id`. The test showed that `oauthClientId` is the client ID that the user copies. The key does not need it, because the workspace and the app user already name one connection.
 
 The claim only selects the connection. The signature with that connection's signing secret decides. `verify_signature` then returns the `app_user_id`.
 
-Agenta does not refuse old requests by `webhookTimestamp`. Linear advises a limit of one minute, which protects against a replay. In Agenta a replay has the same signed ID. The unique claims stop a second turn, and the consumed mark of D8 stops a second cancel. An approval can be answered only once. A limit could also refuse Linear's own second try, if the retry keeps the first timestamp.
+Agenta does not refuse old requests by `webhookTimestamp`. Linear advises a limit of one minute, which protects against a replay. In Agenta a replay has the same signed ID. The unique claims stop a second turn, and the consumed mark of D8 stops a second cancel. An approval can be answered only once. A retry has a new `webhookTimestamp`, so a limit would not refuse it. It would also add no protection that the unique IDs do not give, so there is none.
 
-The route answers 200 with the shared body. The other routes keep 202.
+The route answers 200 with the shared body. The other routes keep 202. Linear's page asks for 200, and the test did not show that 202 is enough.
 
 ### D13. Names in each layer
 
@@ -393,7 +409,7 @@ On the other channels, the stored time alone is too new when the platform delive
 
 **Open:** some platforms give the time in whole seconds. An answer in the same second as the approval then looks older and does not count. The build checks if this drops normal quick answers. If it does, this part of the rule must change.
 
-The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The type file of Linear's SDK lists `createdAt`, and part 2 of the install test confirms it.
+The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The activity in a `created` event holds `createdAt`, also after a retry. A `prompted` event was not recorded yet, so this time is not confirmed for an answer.
 
 **What the person sees when an answer does not count.** An approval is open, and the text matches one of its options, but the answer is too old or has no time. Agenta drops it, marks the event as consumed and posts nothing. The agent does not get it as text. The approval stays open, and it is the last entry in the session, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
 
@@ -406,7 +422,7 @@ The Linear adapter returns the time in the receipt of the post. Linear does not 
 - **A wrong signing secret is silent.** Linear has no check for it. The "nothing received yet" state names the cause.
 - **An answer names no approval.** Linear returns only the label. D16 has the rule. If a webhook of Linear holds no `createdAt`, a label cannot approve anything in Linear, and the rule must be designed again.
 - **Steps show tool names to everyone who can see the issue.** D9 lists the choice. Inputs and results never go out.
-- **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received.
+- **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received. Linear repeats the comment of a mention inside this text, and Agenta does not change Linear's text.
 - **Text in an issue can try to instruct the agent.** This is the same as in every channel. The approval rules and the agent's own tool list are the limits.
 - **A cancelled turn says "Stopped." on every channel.** This replaces a wrong failure text.
 - **An open approval stays in Linear when someone answers it in Agenta.** Linear activities cannot be edited. A late answer in Linear with a choice token is ignored.
