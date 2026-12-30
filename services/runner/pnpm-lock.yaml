@@ -26,7 +26,7 @@ overrides:
   qs@<6.16.0: ^6.16.0
   shell-quote@<1.11.0: ^1.11.0
   source-map-js@<1.2.2: ^1.2.2
-  tar: 8.0.0
+  tar: 8.1.9
   undici: 8.12.4
   ws@>=8 <8.23.0: 8.23.0
   zod@<4.6.6: 4.6.6
@@ -113,8 +113,8 @@ importers:
         specifier: 0.4.2
         version: 0.4.2(patch_hash=d4d0c486c8044de070b627310a72d74f3f3a409a715f5287b8e65aec495c954d)(@daytona/sdk@0.198.0(ws@8.23.0))(zod@4.6.7)
       tar:
-        specifier: 8.0.0
-        version: 8.0.0
+        specifier: 8.1.9
+        version: 8.1.9
       undici:
         specifier: 8.12.4
         version: 8.12.4
@@ -2472,8 +2472,8 @@ packages:
     resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
     engines: {node: '>=8'}
 
-  tar@8.0.0:
-    resolution: {integrity: sha512-tpXKQS/jFJRDHsrSWBJf4SFCS7R2L/l7yDlujqDVMtb/Vafxcix6pbpHRjAsWUC0MwUfgjo+LYcYwQEpxbGV5Q==}
+  tar@8.1.9:
+    resolution: {integrity: sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==}
     engines: {node: '>=22'}
 
   tinybench@2.9.0:
@@ -3299,7 +3299,7 @@ snapshots:
       pathe: 2.0.3
       shell-quote: 1.12.0
       socket.io-client: 4.8.3
-      tar: 8.0.0
+      tar: 8.1.9
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -5344,7 +5344,7 @@ snapshots:
     dependencies:
       has-flag: 4.0.0
 
-  tar@8.0.0: {}
+  tar@8.1.9: {}
 
   tinybench@2.9.0: {}
 
