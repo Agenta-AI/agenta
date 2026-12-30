@@ -8,7 +8,7 @@ import traceback
 from uuid import uuid4
 
 import pytest
-from asyncpg import InvalidPasswordError
+from asyncpg import InvalidPasswordError, TooManyConnectionsError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
@@ -376,7 +376,12 @@ async def test_an_upgrade_goes_on_when_not_every_secret_moves(world, move, monke
         output = await move()
     assert "Not every stored secret moved" in output and "parameters" in output
 
-    for error in (SecretStorageError(), TimeoutError(), ConnectionRefusedError()):
+    for error in (
+        SecretStorageError(),
+        TimeoutError(),
+        ConnectionRefusedError(),
+        TooManyConnectionsError(CRYPT_KEY),
+    ):
 
         async def fails(*_args, _error=error, **_keys):
             raise _error
@@ -910,6 +915,22 @@ async def test_the_command_turns_the_log_of_parameters_off(world, name):
     async with world.engine.transaction() as connection:
         await _set(connection, name, logs)
         await _set(connection, "log_statement", "all")
+        await replacement_module._log_no_parameters(connection)
+        value = await connection.execute(
+            text("SELECT current_setting(:name)"), {"name": name}
+        )
+        assert value.scalar_one() == silent
+
+
+@pytest.mark.parametrize(
+    "name", [name for name in LOGGING if name.endswith("on_error") or "debug" in name]
+)
+async def test_every_user_can_turn_these_logs_off(world, name):
+    """So the check that refuses does not read them."""
+    logs, silent = LOGGING[name]
+    async with world.engine.transaction() as connection:
+        await _set(connection, name, logs)
+        await connection.execute(text("SET LOCAL ROLE pg_monitor"))
         await replacement_module._log_no_parameters(connection)
         value = await connection.execute(
             text("SELECT current_setting(:name)"), {"name": name}

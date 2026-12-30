@@ -43,6 +43,6 @@ Each numbered group is one pull request. Groups 1, 2 and 3 can be built at the s
 ## 6. Stop writing the old format (release three, after 5)
 
 - [ ] 6.1 The data migration once more.
-- [ ] 6.2 Remove the old writer from `src`, the old webhook message, and the cache entry of a plain row. Older migrations get a frozen copy of `PGPString`.
+- [ ] 6.2 Remove the old writer from `src`, the old webhook message, the clearing of the two webhook cache keys of release one, and the cache entry of a plain row. Older migrations get a frozen copy of `PGPString`.
 - [ ] 6.3 The API warns at start with the count of rows in the old format.
 - [ ] 6.4 Tests: a new install runs all migrations, a row in the old format after the migration is readable and moves at its next write, no query in `api/*/src` except the old reader gets `AGENTA_CRYPT_KEY`.

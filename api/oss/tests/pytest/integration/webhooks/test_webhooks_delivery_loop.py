@@ -273,7 +273,7 @@ async def pipeline(request, secrets_scope, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
         delivery_module, "resolve_validated_webhook_ip", lambda url: "93.184.216.34"
     )
-    monkeypatch.setattr(tasks, "SECRET_RETRY_DELAYS", (0.01, 0.01, 0.01))
+    monkeypatch.setattr(tasks, "READ_RETRY_DELAYS", (0.01, 0.01, 0.01))
 
     data_key = None
     if request.param == "new format":
@@ -430,6 +430,26 @@ async def test_the_worker_sends_when_the_secret_opens_on_a_later_try(
 
     assert len(tries) == 3
     assert [sent.headers["Authorization"] for sent in pipeline.sent] == ["slow-secret"]
+    assert (await pipeline.deliveries())[subscription.id].status.message == "success"
+
+
+async def test_the_worker_sends_when_the_database_answers_on_a_later_try(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="signing-secret")
+    read = WebhooksDAO.fetch_subscription_with_secret
+    failures = [ConnectionRefusedError(), TimeoutError()]
+
+    async def fails_twice(self, **kwargs):
+        if failures:
+            raise failures.pop()
+        return await read(self, **kwargs)
+
+    monkeypatch.setattr(WebhooksDAO, "fetch_subscription_with_secret", fails_twice)
+    await pipeline.queue_event(subscription, _event())
+    await pipeline.run_worker()
+
+    assert not failures and len(pipeline.sent) == 1
     assert (await pipeline.deliveries())[subscription.id].status.message == "success"
 
 

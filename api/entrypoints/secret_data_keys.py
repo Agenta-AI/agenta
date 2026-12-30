@@ -126,7 +126,7 @@ async def move_old_format(*, ring: DataKeyRing, engine) -> None:
             return
     except (DatabaseLogsParameters, SecretStorageError) as error:
         print(error)
-    except (SQLAlchemyError, OSError) as error:
+    except (SQLAlchemyError, PostgresError, OSError) as error:
         # Only the type: the text of a database error can quote parameters.
         print(f"The database connection failed: {type(error).__name__}")
     print(
