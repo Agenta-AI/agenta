@@ -14,6 +14,10 @@ const LAYER_SELECTOR = [
     ".ant-popover",
 ].join(", ")
 
+/** `AlertDialog modal={false}` leaves the page usable: it owns only the keys pressed in it. */
+const leavesKeys = (element: Element): boolean =>
+    element.hasAttribute("data-live-alert") && !element.contains(document.activeElement)
+
 /** `checkVisibility` is the honest answer. jsdom does not implement it, and computed display is
  * per-element, so the fallback walks the ancestors: a card is hidden when its PANE is. */
 const isVisible = (element: Element): boolean => {
@@ -38,6 +42,7 @@ export const isOverlayOpen = (within?: Element | null): boolean => {
     if (typeof document === "undefined") return false
     for (const element of document.querySelectorAll(LAYER_SELECTOR)) {
         if (within && element.contains(within)) continue
+        if (leavesKeys(element)) continue
         if (isVisible(element)) return true
     }
     return false

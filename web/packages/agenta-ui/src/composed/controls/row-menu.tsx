@@ -18,6 +18,8 @@ export interface RowMenuItem {
     /** Off, and why, as a tooltip. */
     disabledReason?: string
     shortcut?: readonly string[]
+    /** It moves the focus (to a name field), so it runs once the menu has closed. */
+    takesFocus?: boolean
     /** Its value now ("Read"), muted at the end. */
     detail?: string
     /** It opens one more list, not an action at once: a caret at its end. */
@@ -41,6 +43,7 @@ export function RowMenuItems({
             aria-description={item.disabledReason}
             variant={item.tone}
             disabled={Boolean(disabledReason ?? item.disabledReason)}
+            takesFocus={item.takesFocus}
             onSelect={item.onSelect}
         >
             {item.icon}

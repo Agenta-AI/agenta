@@ -28,6 +28,7 @@ const DESCRIPTION = "text-label font-normal leading-5.5"
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
     open,
+    modal,
     onClose,
     title,
     description,
@@ -39,7 +40,9 @@ export function PaneDialog({
     testId,
 }: {
     open: boolean
-    /** Escape, a click outside, or a swipe down. */
+    /** False, for a question that comes by itself: what is beside the pane stays usable. */
+    modal?: boolean
+    /** Escape, a click outside, or a swipe down. Not modal: Escape in the pane, or the swipe. */
     onClose: () => void
     title: ReactNode
     description?: ReactNode
@@ -61,7 +64,11 @@ export function PaneDialog({
     const {handle, className, ref: dialog, ...sheet} = usePaneSheet({phone, onClose})
     useSteadyTop(dialog, {gap: FAILURE_GAP, sheet: phone})
     return (
-        <AlertDialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
+        <AlertDialog
+            open={open}
+            modal={modal}
+            onOpenChange={(next) => (next ? undefined : onClose())}
+        >
             <AlertDialogContent
                 {...sheet}
                 ref={dialog}

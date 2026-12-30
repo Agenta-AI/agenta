@@ -20,8 +20,16 @@ import {closeWithEscape, isTouchSheet, SheetDrag} from "./use-sheet-drag"
 // mounted; the timeline reset keeps the menu's own animation on the document clock.
 const MENU_MOTION = "ag-overlay-motion [animation-timeline:auto]"
 
+/** Holds the pick that waits for the open menu to close. */
+const AfterCloseContext = React.createContext<React.RefObject<(() => void) | null> | null>(null)
+
 function DropdownMenu(props: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-    return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+    const afterClose = React.useRef<(() => void) | null>(null)
+    return (
+        <AfterCloseContext.Provider value={afterClose}>
+            <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+        </AfterCloseContext.Provider>
+    )
 }
 
 function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
@@ -50,6 +58,7 @@ function DropdownMenuContent({
     className,
     sideOffset = 4,
     container,
+    onCloseAutoFocus,
     children,
     ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
@@ -57,6 +66,7 @@ function DropdownMenuContent({
     container?: HTMLElement | null
 }) {
     const lift = useLiftScope()
+    const afterClose = React.useContext(AfterCloseContext)
     return (
         <DropdownMenuPrimitive.Portal container={container}>
             <DropdownMenuPrimitive.Content
@@ -70,6 +80,13 @@ function DropdownMenuContent({
                     MENU_MOTION,
                     className,
                 )}
+                onCloseAutoFocus={(event) => {
+                    const run = afterClose?.current
+                    if (!afterClose || !run) return onCloseAutoFocus?.(event)
+                    afterClose.current = null
+                    event.preventDefault()
+                    run()
+                }}
                 {...props}
             >
                 <MenuGlide />
@@ -86,11 +103,16 @@ function DropdownMenuItem({
     className,
     inset,
     variant = "default",
+    takesFocus = false,
+    onSelect,
     ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
     inset?: boolean
     variant?: "default" | "destructive"
+    /** It moves the focus (to a name field), so it runs once the menu has closed. */
+    takesFocus?: boolean
 }) {
+    const afterClose = React.useContext(AfterCloseContext)
     return (
         <DropdownMenuPrimitive.Item
             data-slot="dropdown-menu-item"
@@ -103,6 +125,10 @@ function DropdownMenuItem({
                     "text-destructive [&[data-highlighted]]:bg-destructive/10 [&[data-highlighted]]:text-destructive [&_svg]:text-destructive",
                 className,
             )}
+            onSelect={(event) => {
+                if (takesFocus && afterClose) afterClose.current = () => onSelect?.(event)
+                else onSelect?.(event)
+            }}
             {...props}
         />
     )
