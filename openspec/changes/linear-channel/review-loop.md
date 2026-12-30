@@ -1,13 +1,13 @@
 <!-- review-loop: design=54e57cf694a3 lenses=simplify,naming -->
 
-**Review loop result** for the design, reviewed at `96344209ed`, 3 rounds. This is a new loop after the install test. An earlier loop of 4 rounds reviewed the first version.
+**Review loop result** for the design, reviewed at `7a4f97d151`, 4 rounds. This is a new loop after the install test. Round 4 was one extra round, because the text changed after round 3. An earlier loop of 4 rounds reviewed the first version.
 
-| Lens | Round 1 | Round 2 | Round 3 |
-| --- | --- | --- | --- |
-| Simplify | Medium | Low | Low |
-| Naming | Medium | Medium | Medium |
+| Lens | Round 1 | Round 2 | Round 3 | Round 4 |
+| --- | --- | --- | --- | --- |
+| Simplify | Medium | Low | Low | Low |
+| Naming | Medium | Medium | Medium | Low |
 
-The two naming findings of round 3 are fixed in the text, and no round has checked these fixes yet. Codex and the second reviewer read the design and the code of the first build part and of the pull request for approval answers.
+Round 4 had no findings. It checked the text as it is now. Codex and the second reviewer read the design and the code of the first build part and of the pull request for approval answers.
 
 **Fixed in round 1:** a separate field for the order of progress posts (`progress_reopens`), a separate capability for approval answers, the "Thinking…" after an approval, the place where another agent waits, an answer to a closed approval, and a requirement for `stop_shown`.
 
