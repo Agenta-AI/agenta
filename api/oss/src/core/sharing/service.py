@@ -237,6 +237,9 @@ class SharingService(ResourcePolicyInterface):
                 principal=principal, context=context, project_id=project_id
             )
             and _binding_creator(principal) == policy.owner_user_id
+            and await self._is_active(
+                user_id=policy.owner_user_id, project_id=project_id
+            )
             and await self._runs_private_agent_listing(
                 principal=principal,
                 project_id=project_id,
@@ -427,6 +430,9 @@ class SharingService(ResourcePolicyInterface):
             action == Permission.RUN_WORKFLOWS
             and _is_channel_turn(principal, context)
             and _binding_creator(principal) == policy.owner_user_id
+            and await self._is_active(
+                user_id=policy.owner_user_id, project_id=project_id
+            )
         ):
             return None
         return DecisionReason.RESOURCE_DENIED
@@ -470,6 +476,7 @@ class SharingService(ResourcePolicyInterface):
             and principal.kind == PrincipalKind.INSTALLATION
             and access.channel_binding_id == principal.id
             and _binding_creator(principal) == owner
+            and await self._is_active(user_id=owner, project_id=project_id)
         ):
             # S3: the channel session of a private agent belongs to the agent's owner;
             # the session's own channel binding, created by that owner, reads, runs and

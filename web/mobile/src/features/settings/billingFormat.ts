@@ -4,7 +4,7 @@ import type {BillingPlanOption, BillingSubscription} from "@agenta/settings-ui"
 
 const t = createT(billingBillingFormatCatalog)
 
-export const CONTACT_URL = "https://cal.com/mahmoud-mabrouk-ogzgey/demo"
+export const CONTACT_URL = "https://agenta.ai/book-a-call"
 
 /** The tier out of a plan slug: `cloud_v0_pro` and a bare `pro` both read "pro". */
 export const planName = (plan?: string | null) => (plan ? (plan.split("_").pop() ?? plan) : null)
