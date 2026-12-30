@@ -496,10 +496,9 @@ class ChannelsOutboxWorker:
         await self.channels_service.set_pending_choice(
             project_id=project_id,
             thread_id=thread.id,
-            pending_choice=pending_choice.model_copy(
-                update={"accepted_at": datetime.now(timezone.utc)}
-            ),
+            pending_choice=pending_choice,
             expected_interaction_id=pending_choice.interaction_id,
+            accepted=True,
         )
 
     async def _signal_native(

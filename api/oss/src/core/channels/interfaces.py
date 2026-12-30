@@ -545,9 +545,11 @@ class ChannelsDAOInterface(ABC):
         #
         space_id: UUID,
         external_key: Optional[UUID],
+        changed_since: Optional[datetime] = None,
     ) -> List[ChannelThread]:
         """The active threads under this key, one for each agent, that have a
-        pending choice, newest first."""
+        pending choice, newest first. With `changed_since`, also the threads that
+        got, lost or closed one since then."""
         ...
 
     @abstractmethod
@@ -586,8 +588,11 @@ class ChannelsDAOInterface(ABC):
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
+        accepted: bool = False,
     ) -> Optional[ChannelThread]:
         """Overwrite the thread's single pending-choice slot, in place.
+        `accepted` stamps `accepted_at` with the database clock; the same card
+        handled again keeps its first stamp.
 
         Same "update in place by id, never insert" shape as close_thread. A
         newer choice replaces this field wholesale — that wholesale

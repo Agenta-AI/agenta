@@ -353,8 +353,18 @@ class FakeChannelsDAO(ChannelsDAOInterface):
         raise NotImplementedError
 
     async def set_pending_choice(
-        self, *, project_id, thread_id, pending_choice, expected_interaction_id=None
+        self,
+        *,
+        project_id,
+        thread_id,
+        pending_choice,
+        expected_interaction_id=None,
+        accepted=False,
     ):
+        if accepted:
+            pending_choice = pending_choice.model_copy(
+                update={"accepted_at": datetime.now(timezone.utc)}
+            )
         thread = self.threads.get(thread_id)
         if thread is None:
             return None

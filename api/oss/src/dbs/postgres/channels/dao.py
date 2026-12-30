@@ -1529,10 +1529,13 @@ class ChannelsDAO(ChannelsDAOInterface):
         #
         space_id: UUID,
         external_key: Optional[UUID],
+        changed_since: Optional[datetime] = None,
     ) -> List[ChannelThread]:
         """The active threads under this key, whichever agent holds them, that
         have a pending choice. A typed answer carries no agent, so the agent that
-        asked is found through the question it left open."""
+        asked is found through the question it left open. A thread row changes
+        only with its choice or when it closes, which is what `changed_since`
+        reads."""
         async with self.engine.session() as session:
             stmt = (
                 select(ChannelThreadDBE)
@@ -1540,15 +1543,21 @@ class ChannelsDAO(ChannelsDAOInterface):
                     ChannelThreadDBE.project_id == project_id,
                     ChannelThreadDBE.space_id == space_id,
                     ChannelThreadDBE.external_key == external_key,
-                    # JSON `null` passes a bare IS NOT NULL, and a cleared choice
-                    # is written as JSON null; exclude it, and inactive rows,
-                    # or a newer cleared/closed row passes as one that waits.
-                    # a cleared choice is stored as JSON null, which passes a
-                    # bare IS NOT NULL; compare the text form, which `json`
-                    # supports where `<>` on the json value itself does not.
-                    ChannelThreadDBE.data["pending_choice"].astext.isnot(None),
-                    ChannelThreadDBE.data["pending_choice"].astext != "null",
-                    ChannelThreadDBE.flags["is_active"].astext == "true",
+                    or_(
+                        # a cleared choice is stored as JSON null, which passes a
+                        # bare IS NOT NULL; compare the text form, which `json`
+                        # supports where `<>` on the json value itself does not.
+                        and_(
+                            ChannelThreadDBE.data["pending_choice"].astext.isnot(None),
+                            ChannelThreadDBE.data["pending_choice"].astext != "null",
+                            ChannelThreadDBE.flags["is_active"].astext == "true",
+                        ),
+                        *(
+                            [ChannelThreadDBE.updated_at >= changed_since]
+                            if changed_since is not None
+                            else []
+                        ),
+                    ),
                 )
                 .order_by(ChannelThreadDBE.created_at.desc())
             )
@@ -1627,7 +1636,7 @@ class ChannelsDAO(ChannelsDAOInterface):
             flags = dict(thread_dbe.flags or {})
             flags["is_active"] = False
             thread_dbe.flags = flags
-            thread_dbe.updated_at = datetime.now(timezone.utc)
+            thread_dbe.updated_at = func.clock_timestamp()
             thread_dbe.updated_by_id = user_id
 
             await session.commit()
@@ -1644,6 +1653,7 @@ class ChannelsDAO(ChannelsDAOInterface):
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
+        accepted: bool = False,
     ) -> Optional[ChannelThread]:
         async with self.engine.session() as session:
             stmt = (
@@ -1672,6 +1682,8 @@ class ChannelsDAO(ChannelsDAOInterface):
             data["pending_choice"] = (
                 pending_choice.model_dump(mode="json") if pending_choice else None
             )
+            # The clock that stamps an inbox event's arrival, so the two compare.
+            now = (await session.execute(select(func.clock_timestamp()))).scalar_one()
             if (
                 pending_choice is not None
                 and pending_choice.interaction_id is not None
@@ -1680,8 +1692,10 @@ class ChannelsDAO(ChannelsDAOInterface):
             ):
                 # the same card, handled again: it was in the chat since then
                 data["pending_choice"]["accepted_at"] = stored["accepted_at"]
+            elif pending_choice is not None and accepted:
+                data["pending_choice"]["accepted_at"] = now.isoformat()
             thread_dbe.data = data
-            thread_dbe.updated_at = datetime.now(timezone.utc)
+            thread_dbe.updated_at = now
 
             await session.commit()
 

@@ -4,6 +4,7 @@ already open when the person wrote it. Real dispatcher, service and DAO on Postg
 import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -43,7 +44,10 @@ from oss.src.core.channels.dtos import (
 )
 from oss.src.core.channels.service import ChannelsService
 from oss.src.core.channels.utils import ChannelKeyGrain
+from oss.src.core.sessions.interactions.dtos import SessionInteractionStatus
+from oss.src.core.sessions.interactions.types import InteractionNotFound
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
+from oss.src.dbs.postgres.channels.dbes import ChannelInboxEventDBE
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
 from oss.tests.pytest.unit.channels.contract.fakes import WellBehavedFakeAdapter
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
@@ -88,6 +92,17 @@ class _Adapter(WellBehavedFakeAdapter):
 
     async def fetch_capabilities(self, *, connection=None):
         return self._declared
+
+
+class _Interactions:
+    def __init__(self, rows):
+        self.rows = rows
+
+    async def fetch_interaction(self, *, project_id, interaction_id):
+        row = self.rows.get(str(interaction_id))
+        if row is None:
+            raise InteractionNotFound(str(interaction_id))
+        return row
 
 
 class Chat:
@@ -207,21 +222,23 @@ class Chat:
     async def ask(self, interaction_id=None, *, shown=True):
         """What the outbox writes for an approval card, before and after the post."""
         interaction_id = interaction_id or str(uuid.uuid4())
-        await self.service.set_pending_choice(
-            **self.project,
-            thread_id=self.thread_id,
-            pending_choice=ChannelPendingChoice(
-                choices=[
-                    ChannelPendingChoiceItem(
-                        label=label, token=f"{interaction_id}:{label.lower()}"
-                    )
-                    for label in ("Approve", "Deny")
-                ],
-                posted_at=datetime.now(timezone.utc),
-                accepted_at=datetime.now(timezone.utc) if shown else None,
-                interaction_id=interaction_id,
-            ),
+        pending_choice = ChannelPendingChoice(
+            choices=[
+                ChannelPendingChoiceItem(
+                    label=label, token=f"{interaction_id}:{label.lower()}"
+                )
+                for label in ("Approve", "Deny")
+            ],
+            posted_at=datetime.now(timezone.utc),
+            interaction_id=interaction_id,
         )
+        for accepted in (False, True) if shown else (False,):
+            await self.service.set_pending_choice(
+                **self.project,
+                thread_id=self.thread_id,
+                pending_choice=pending_choice,
+                accepted=accepted,
+            )
         return interaction_id
 
     async def pending(self):
@@ -360,15 +377,25 @@ async def test_a_card_handled_again_keeps_the_time_it_was_first_shown(channels_s
 async def test_one_event_is_claimed_for_one_request_only(channels_scope):
     chat = await Chat(channels_scope).start()
     event = await chat.receive("Approve")
-    claims = await asyncio.gather(
-        *(
-            chat.service.mark_event_consumed(
-                **chat.project, event_id=event.id, answered_interaction_id=request
-            )
-            for request in ("first", "second")
+    async with chat.dao.engine.session() as session:
+        # another worker's claim, not committed yet
+        row = await session.get(
+            ChannelInboxEventDBE,
+            (chat.project["project_id"], event.id),
+            with_for_update=True,
         )
-    )
-    assert sorted(claims) == [False, True]
+        row.flags = {**row.flags, "is_consumed": True}
+        row.data = {**row.data, "answered_interaction_id": "first"}
+        await session.flush()
+        claim = asyncio.create_task(
+            chat.service.mark_event_consumed(
+                **chat.project, event_id=event.id, answered_interaction_id="second"
+            )
+        )
+        await asyncio.sleep(0.5)
+        assert not claim.done()
+        await session.commit()
+    assert await claim is False
 
 
 async def test_an_event_claimed_meanwhile_does_not_answer(channels_scope):
@@ -433,10 +460,113 @@ async def test_typed_text_answers_nothing_while_two_agents_wait(channels_scope):
     chat.thread_id, second_thread = first_thread, chat.thread_id
     assert await chat.pending() is None
 
-    # one is left, so typed text is clear again
+    # one is left, so new typed text is clear again
     chat.thread_id = second_thread
     await chat.process(await chat.receive("Deny"))
     assert chat.answers == [(first, True), (second, False)]
+
+
+async def test_text_written_while_two_agents_waited_never_moves_to_the_other(
+    channels_scope,
+):
+    chat = await Chat(channels_scope).start()
+    first = await chat.ask()
+    chat.thread_id = await chat.second_agent_thread()
+    second = await chat.ask()
+    late = await chat.receive("Approve")
+    click = await chat.receive(f"{first}:approve", kind=ChannelEventKind.ACTION)
+    await chat.process(click)
+
+    await chat.process(late)
+    assert chat.answers == [(first, True)]
+    assert await chat.open_request() == second
+
+
+@pytest.mark.parametrize(
+    "status, closed_after_the_text, counts",
+    [
+        (SessionInteractionStatus.pending, False, False),
+        (SessionInteractionStatus.responded, True, False),
+        (SessionInteractionStatus.responded, False, True),
+        (None, False, True),  # deleted with its session
+    ],
+)
+async def test_a_request_answered_in_agenta_does_not_block_the_other_agent(
+    channels_scope, status, closed_after_the_text, counts
+):
+    """The thread keeps a request that was answered in Agenta."""
+    chat = await Chat(channels_scope).start()
+    first = await chat.ask()
+    chat.thread_id = await chat.second_agent_thread()
+    second = await chat.ask()
+    closed_at = datetime.now(timezone.utc)
+    text = await chat.receive("Approve")
+    if closed_after_the_text:
+        closed_at = datetime.now(timezone.utc)
+    chat.service.interactions_service = _Interactions(
+        {
+            second: SimpleNamespace(
+                status=SessionInteractionStatus.pending, updated_at=None
+            ),
+            **(
+                {first: SimpleNamespace(status=status, updated_at=closed_at)}
+                if status
+                else {}
+            ),
+        }
+    )
+    await chat.process(text)
+    assert chat.answers == ([(second, True)] if counts else [])
+    assert chat.turns == []
+
+
+async def test_the_newest_request_was_answered_in_agenta(channels_scope):
+    chat = await Chat(channels_scope).start()
+    first = await chat.ask()
+    chat.thread_id = await chat.second_agent_thread()
+    second = await chat.ask()
+    chat.service.interactions_service = _Interactions(
+        {
+            first: SimpleNamespace(
+                status=SessionInteractionStatus.pending, updated_at=None
+            ),
+            second: SimpleNamespace(
+                status=SessionInteractionStatus.responded,
+                updated_at=datetime.now(timezone.utc),
+            ),
+        }
+    )
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(first, True)]
+
+
+async def test_text_written_before_a_switch_does_not_answer_the_old_session(
+    channels_scope,
+):
+    """`!use` closes the thread and opens one with the old session's request."""
+    chat = await Chat(channels_scope).start()
+    old = await chat.ask()
+    pending = await chat.pending()
+    text = await chat.receive("Approve")
+    current = chat.thread_id
+    await chat.service.close_thread(**chat.project, user_id=None, thread_id=current)
+    [closed] = await chat.dao.query_threads(**chat.project)
+    await chat.dao.create_thread(
+        **chat.project,
+        user_id=None,
+        thread=ChannelThreadCreate(
+            space_id=closed.space_id,
+            agent_id=closed.agent_id,
+            external_key=closed.external_key,
+            session_id=str(uuid.uuid4()),
+            data=closed.data.model_copy(update={"pending_choice": pending}),
+        ),
+    )
+    await chat.process(text)
+    assert chat.answers == []
+
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(old, True)]
 
 
 async def test_a_click_on_an_old_card_does_not_count(channels_scope):

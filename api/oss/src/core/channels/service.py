@@ -99,6 +99,8 @@ from oss.src.core.secrets.dtos import (
     UpdateSecretPayloadDTO,
 )
 from oss.src.core.secrets.enums import ChannelSecretKind, SecretKind
+from oss.src.core.sessions.interactions.dtos import SessionInteractionStatus
+from oss.src.core.sessions.interactions.types import InteractionNotFound
 from oss.src.core.shared.dtos import Header, Reference, Status, Windowing
 from oss.src.core.shared.exceptions import EntityCreationConflict
 from oss.src.core.sharing.types import SharedItemNotFound
@@ -108,6 +110,7 @@ from oss.src.utils.logging import get_module_logger
 if TYPE_CHECKING:
     from oss.src.core.channels.adapters.registry import ChannelAdapterRegistry
     from oss.src.core.secrets.services import VaultService
+    from oss.src.core.sessions.interactions.service import SessionInteractionsService
     from oss.src.core.workflows.service import WorkflowsService
 
 log = get_module_logger(__name__)
@@ -125,6 +128,7 @@ class ChannelsService:
         adapter_registry: "ChannelAdapterRegistry",
         vault_service: Optional["VaultService"] = None,
         workflows_service: Optional["WorkflowsService"] = None,
+        interactions_service: Optional["SessionInteractionsService"] = None,
     ) -> None:
         self.channels_dao = channels_dao
         self.adapter_registry = adapter_registry
@@ -136,6 +140,9 @@ class ChannelsService:
         # resolve the agent the binding runs (the activation guard). Without it, such a
         # write fails closed.
         self.workflows_service = workflows_service
+        # Tells which of several approvals in one place are still open. Without it
+        # each stored one counts as open, so typed text answers none of them.
+        self.interactions_service = interactions_service
         # Refuses binding an agent whose model needs setup. Set at wiring.
         self.needs_setup_guard: Optional[Any] = None
         # The `channels.inbox.dispatch` task. Set at wiring, because the inbox
@@ -2156,8 +2163,10 @@ class ChannelsService:
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
+        accepted: bool = False,
     ) -> Optional[ChannelThread]:
         """Overwrite the thread's single pending-choice slot; None clears it.
+        `accepted` stamps the card as shown in the chat since now.
 
         The one write path for the slot, so the dispatchers never reach the
         DAO directly: the outbox sets a card's choice here, the inbox clears
@@ -2171,6 +2180,7 @@ class ChannelsService:
                 if expected_interaction_id is not None
                 else {}
             ),
+            **({"accepted": True} if accepted else {}),
         )
 
     # --- capability + policy: adapter reads, no persistence --------------- #
@@ -2398,7 +2408,7 @@ class ChannelsService:
                 ),
             )
 
-        agent, answers_one = await self._agent_awaiting_answer(
+        agent, is_only_question = await self._agent_awaiting_answer(
             project_id=project_id,
             space=space,
             event=event,
@@ -2554,22 +2564,22 @@ class ChannelsService:
             log.info("[CHANNELS] event=%s was already used as an answer", event.id)
             return ChannelRouting()
 
-        if (
+        # A click carries its card's own token. Typed text names no card, so it
+        # answers only what the person could mean: a card that was in the chat
+        # before they wrote, while no other agent's card was open here.
+        is_typed_answer = (
             resolved_token is not None
             and pending_choice is not None
             and pending_choice.interaction_id is not None
-            # a click carries its card's own token, so it needs no time check
-            and resolve_pending_choice(
-                pending_choice=pending_choice,
-                candidate=_first_text(event.data.processed.content),
-                allow_text=False,
-            )
-            is None
-            and not (answers_one and _written_after(event, pending_choice.accepted_at))
+            and _first_text(event.data.processed.content).strip() != resolved_token
+        )
+        if is_typed_answer and (
+            event.written_at is None
+            or pending_choice.accepted_at is None
+            or event.written_at <= pending_choice.accepted_at
+            or not is_only_question
         ):
-            # The words name no card. The person wrote them before this one was
-            # shown, or two agents wait for an answer in this thread. Dropped: the
-            # approval stays open for a new answer.
+            # Dropped: the approval stays open for a new answer.
             log.info(
                 "[CHANNELS] event=%s does not name the open approval=%s; ignored",
                 event.id,
@@ -2713,9 +2723,9 @@ class ChannelsService:
         capabilities: ChannelCapabilities,
     ) -> Tuple[Optional[ChannelAgent], bool]:
         """The agent whose open question this message answers, if any, and whether
-        it is the only one. A typed "Approve" carries no agent, and the default
-        agent is the wrong one in a room with several: the thread that holds the
-        pending choice knows."""
+        no other question was open here since the person wrote. A typed "Approve"
+        carries no agent, and the default agent is the wrong one in a room with
+        several: the thread that holds the pending choice knows."""
         candidate = _first_text(event.data.processed.content)
         if not candidate.strip():
             return None, False
@@ -2728,26 +2738,70 @@ class ChannelsService:
                 )
             except Exception:  # pylint: disable=broad-exception-caught
                 return None, False
-        waiting = [
+        threads = await self.channels_dao.fetch_threads_awaiting_choice(
+            project_id=project_id,
+            space_id=space.id,
+            external_key=thread_key,
+            changed_since=event.written_at,
+        )
+        matching = [
             thread
-            for thread in await self.channels_dao.fetch_threads_awaiting_choice(
-                project_id=project_id,
-                space_id=space.id,
-                external_key=thread_key,
-            )
-            if resolve_pending_choice(
+            for thread in threads
+            if thread.flags.is_active
+            and resolve_pending_choice(
                 pending_choice=thread.data.pending_choice,
                 candidate=candidate,
                 allow_text=event.kind is not ChannelEventKind.ACTION,
             )
             is not None
         ]
-        if not waiting:
+        if not matching:
             return None, False
+        asked = matching[0]
+        was_open = {}
+        if len(threads) > 1:
+            for thread in threads:
+                was_open[thread.id] = await self._was_open_since(
+                    project_id=project_id, thread=thread, moment=event.written_at
+                )
+            asked = next((t for t in matching if was_open[t.id]), asked)
         agent = await self.channels_dao.fetch_agent(
-            project_id=project_id, agent_id=waiting[0].agent_id
+            project_id=project_id, agent_id=asked.agent_id
         )
-        return agent, len(waiting) == 1
+        return agent, not any(
+            is_open for id_, is_open in was_open.items() if id_ != asked.id
+        )
+
+    async def _was_open_since(
+        self,
+        *,
+        project_id: UUID,
+        thread: ChannelThread,
+        moment: Optional[datetime],
+    ) -> bool:
+        """Did this thread have an open question at `moment` or later? A thread
+        keeps an approval that was answered in Agenta, so its session is asked."""
+        if moment is None or (
+            thread.updated_at is not None and thread.updated_at >= moment
+        ):
+            return True
+        pending_choice = thread.data.pending_choice
+        if pending_choice is None or not thread.flags.is_active:
+            return False
+        if pending_choice.interaction_id is None or self.interactions_service is None:
+            return True
+        try:
+            interaction = await self.interactions_service.fetch_interaction(
+                project_id=project_id,
+                interaction_id=UUID(pending_choice.interaction_id),
+            )
+        except InteractionNotFound:
+            return False  # gone with its session
+        return (
+            interaction.status is SessionInteractionStatus.pending
+            or interaction.updated_at is None
+            or interaction.updated_at >= moment
+        )
 
     async def _agent_holding_thread(
         self,
@@ -3414,16 +3468,6 @@ def resolve_pending_choice(
             return pending_choice.choices[index].token
 
     return None
-
-
-def _written_after(event: ChannelInboxEvent, moment: Optional[datetime]) -> bool:
-    """Did the person write this later than `moment`? The earlier of the
-    platform's time and our arrival time counts: a message can reach us late, and
-    a platform's clock can be ahead. `sent_at` is the arrival time on a channel
-    that gives none. A missing time is a no."""
-    if moment is None or event.sent_at is None or event.created_at is None:
-        return False
-    return min(event.sent_at, event.created_at) > moment
 
 
 def _is_trigger(

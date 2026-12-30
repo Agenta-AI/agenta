@@ -1464,6 +1464,7 @@ channels_service = ChannelsService(
     # Resolves the agent a binding runs, so an active binding never names a private
     # agent.
     workflows_service=workflows_service,
+    interactions_service=interactions_service,
 )
 
 channels_identity_dao = ChannelIdentityDAO(engine=_transactions_engine)

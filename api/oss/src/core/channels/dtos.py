@@ -988,6 +988,14 @@ class ChannelInboxEvent(Identifier, Lifecycle):
     data: ChannelInboxEventData
     flags: ChannelInboxEventFlags = Field(default_factory=ChannelInboxEventFlags)
 
+    @property
+    def written_at(self) -> Optional[datetime]:
+        """When the person wrote it, at the latest: a message can reach us late,
+        and a platform's clock can be ahead. None when a time is missing."""
+        if self.sent_at is None or self.created_at is None:
+            return None
+        return min(self.sent_at, self.created_at)
+
 
 class ChannelInboxEventCreate(BaseModel):
     connection_id: UUID
