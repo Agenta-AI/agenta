@@ -9,9 +9,10 @@ import {
     ItemHeroSkeleton,
     ListGroupSkeleton,
 } from "@agenta/ui/composed"
+import {HammerIcon, WrenchIcon} from "@agenta/ui/icons"
 import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 import {useViewTitle} from "@agenta/ui/view-stack"
-import {CubeIcon, HammerIcon, WrenchIcon} from "@phosphor-icons/react"
+import {CubeIcon} from "@phosphor-icons/react"
 
 import type {AdvancedPartKey} from "../agentConfigScope"
 import {OwnToolsSkeleton} from "../ToolPermissionBody"

@@ -61,7 +61,11 @@ export function PermissionPolicySelect({
                 variant={variant === "field" ? "default" : "ghost"}
                 size={row ? "sm" : "default"}
                 className={cn(
-                    variant === "group" && ["w-full rounded-md px-2", PART.row[1], PART.rowTitle],
+                    variant === "group" && [
+                        "w-full rounded-md px-2 [--lift:var(--lift-body)]",
+                        PART.row[1],
+                        PART.rowTitle,
+                    ],
                     row &&
                         "h-control-sm w-auto gap-2 px-2 text-label font-medium leading-5 focus-ring hover:bg-accent disabled:hover:bg-transparent",
                     tone === "destructive" &&

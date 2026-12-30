@@ -1,5 +1,5 @@
 import {IconTile, ListRow, type RowBadge} from "@agenta/ui/composed"
-import {SlidersHorizontalIcon} from "@phosphor-icons/react"
+import {SlidersHorizontalIcon} from "@agenta/ui/icons"
 
 import type {AgentTemplateT, ModelHarness, SectionResult} from "./types"
 

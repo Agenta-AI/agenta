@@ -8,8 +8,9 @@ import {
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import {EmptyBlock, ListGroup, ListRow, ListRowSkeleton, LoadErrorRow} from "@agenta/ui/composed"
+import {CheckIcon, MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
-import {ArrowRightIcon, CheckIcon, Lightning, MagnifyingGlass} from "@phosphor-icons/react"
+import {ArrowRightIcon, Lightning} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useLoadAtEnd} from "../useLoadAtEnd"

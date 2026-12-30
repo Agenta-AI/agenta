@@ -4,9 +4,9 @@ import {useState} from "react"
 import {useToolCatalogCategories} from "@agenta/entities/gatewayTool"
 import {useT} from "@agenta/i18n"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
+import {CaretDownIcon, FunnelIcon} from "@agenta/ui/icons"
 import {PaneSearchMenu} from "@agenta/ui/pane"
 import {cn, selectTriggerVariants, SkeletonBlock} from "@agenta/ui/ui"
-import {CaretDownIcon, FunnelIcon} from "@phosphor-icons/react"
 
 import {categoryLabel, type CategorySelection} from "./integrationCatalogFilters"
 

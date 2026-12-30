@@ -4,7 +4,11 @@ import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {timeAgo} from "@agenta/shared/utils"
 import {agentIconForId} from "@agenta/ui/agent-icon"
-import {DotsIcon} from "@agenta/ui/icons"
+import {
+    DotsIcon,
+    PencilSimpleIcon as PencilSimple,
+    SlidersHorizontalIcon as SlidersHorizontal,
+} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -13,7 +17,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Archive, PencilSimple, Rocket, SlidersHorizontal} from "@phosphor-icons/react"
+import {Archive, Rocket} from "@phosphor-icons/react"
 
 import {useAgentIconChrome} from "./agentIcon"
 import {Tip} from "./Tip"

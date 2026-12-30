@@ -11,7 +11,8 @@ import {
     ListGroupSkeleton,
     LoadErrorBanner,
 } from "@agenta/ui/composed"
-import {HashIcon, PaperPlaneTiltIcon, UsersThreeIcon} from "@phosphor-icons/react"
+import {PaperPlaneTiltIcon} from "@agenta/ui/icons"
+import {HashIcon, UsersThreeIcon} from "@phosphor-icons/react"
 
 import {hasChannels} from "./helpers"
 import {LabelledBlock, placeName, SwitchRow} from "./manage/parts"

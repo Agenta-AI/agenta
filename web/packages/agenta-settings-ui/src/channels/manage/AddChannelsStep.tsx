@@ -10,9 +10,10 @@ import {
     LoadingButton,
     type ListRowEnd,
 } from "@agenta/ui/composed"
+import {MagnifyingGlassIcon} from "@agenta/ui/icons"
 import {PaneFooter} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
-import {HashIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
+import {HashIcon} from "@phosphor-icons/react"
 
 import type {ChannelSpaceCandidate} from "../types"
 

@@ -9,6 +9,7 @@ import {cva, type VariantProps} from "class-variance-authority"
 import {cn} from "../foundation/utils/cn"
 
 import {Button} from "./button"
+import {useLiftScope} from "./lift-scope"
 import {useOpenerFocus} from "./use-opener-focus"
 import {SheetDrag} from "./use-sheet-drag"
 
@@ -142,11 +143,13 @@ function SheetContent({
         overlayClassName?: string
     }) {
     const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const lift = useLiftScope()
     return (
         <SheetPortal container={container}>
             <SheetOverlay className={overlayClassName} />
             <SheetPrimitive.Content
                 data-slot="sheet-content"
+                {...lift}
                 data-side={side}
                 className={cn(sheetVariants({side}), className)}
                 {...props}

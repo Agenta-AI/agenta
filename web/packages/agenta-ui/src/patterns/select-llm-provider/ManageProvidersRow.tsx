@@ -4,6 +4,7 @@ import uiLlmProviderCatalog from "@agenta/i18n/catalogs/ui.llmProvider"
 import {Cpu} from "@phosphor-icons/react"
 import clsx from "clsx"
 
+import {LIFT} from "../../foundation/utils/lift"
 import {MENU_ITEM} from "../../primitives/menu-item"
 
 /**
@@ -32,7 +33,7 @@ export const ManageProvidersButton = ({onClick, disabled}: ManageProvidersRowPro
             )}
         >
             <Cpu aria-hidden className="text-muted-foreground" />
-            {t("ui.llmProvider.manageProviders")}
+            <span className={LIFT.label}>{t("ui.llmProvider.manageProviders")}</span>
         </button>
     )
 }

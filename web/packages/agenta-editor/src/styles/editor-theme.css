@@ -680,120 +680,6 @@ pre::-webkit-scrollbar-thumb {
 }
 
 /* ------------------------------------------------------------------------- *
- * Document look (skill editor): opt in with `md-doc` on an ancestor of `md-prose`.
- * ------------------------------------------------------------------------- */
-.md-doc .md-prose .agenta-shared-editor {
-    padding: 9px 10px;
-}
-.md-doc .md-prose .editor-input:not(.markdown-view) {
-    font-size: var(--text-body-sm);
-    line-height: var(--text-body-sm--line-height);
-}
-.md-doc .md-prose .editor-paragraph {
-    margin: 0 0 12px;
-    line-height: inherit;
-}
-/* A placeholder can hold a short example on several lines. */
-.md-doc .md-prose .editor-placeholder {
-    font-size: var(--text-body-sm);
-    line-height: var(--text-body-sm--line-height);
-    white-space: pre-line;
-}
-/* An empty document keeps a full line, so the caret is as tall as the text (not the 8px gap line). */
-.md-doc
-    .md-prose
-    .editor-input:not(.markdown-view)
-    > .editor-paragraph:only-child:has(> br:only-child) {
-    line-height: inherit;
-}
-/* H1 18px, H2 15px, H3 the body size; all at 600. */
-.md-doc .md-prose .editor-heading-h1,
-.md-doc .md-prose .editor-heading-h2,
-.md-doc .md-prose .editor-heading-h3 {
-    color: var(--foreground);
-    font-weight: 600;
-    font-size: var(--text-body-sm);
-    line-height: var(--text-body--line-height);
-    margin: 16px 0 4px;
-}
-.md-doc .md-prose .editor-heading-h1 {
-    font-size: 18px;
-    line-height: 26px;
-    margin-top: 0;
-}
-.md-doc .md-prose .editor-heading-h2 {
-    font-size: 15px;
-}
-.md-doc .md-prose .editor-heading-h3 {
-    margin: 12px 0 4px;
-}
-.md-doc .md-prose .editor-list-ol,
-.md-doc .md-prose .editor-list-ul {
-    margin: 0 0 12px;
-    padding-left: 16px;
-}
-.md-doc .md-prose .editor-list-item {
-    margin: 0;
-}
-.md-doc .md-prose .editor-quote {
-    margin: 0 0 12px;
-    padding: 0 0 0 12px;
-    border-left: 1px solid var(--border-strong);
-    border-radius: 0;
-    background: transparent;
-    color: var(--muted-foreground);
-    font-size: inherit;
-    font-style: normal;
-}
-.md-doc .md-prose .editor-text-code {
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    padding: 1px 4px;
-    border-radius: var(--radius-sm);
-    background: var(--muted);
-    border: 0;
-}
-.md-doc .md-prose .editor-input:not(.markdown-view) .editor-code {
-    border: 0;
-    border-radius: var(--radius-lg);
-    background: var(--muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    line-height: var(--text-code--line-height);
-    margin: 0 0 12px;
-}
-.md-doc .md-prose .editor-link {
-    color: var(--link);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-/* Rows, not a grid: 36px rows split by quiet dividers, no header fill, no row hover. */
-.md-doc .md-prose .editor-table {
-    border-collapse: collapse;
-    border: 0;
-    margin: 0 0 12px;
-    font-size: var(--text-body-sm);
-    line-height: var(--text-body-sm--line-height);
-}
-.md-doc .md-prose .editor-tableCell {
-    border: 0;
-    border-bottom: 1px solid var(--border-muted);
-    padding: 8px 12px;
-    background: transparent;
-}
-.md-doc .md-prose tr:last-child > .editor-tableCell {
-    border-bottom: 0;
-}
-.md-doc .md-prose .editor-tableCellHeader {
-    background: transparent;
-    color: var(--muted-foreground);
-    font-weight: 500;
-}
-.md-doc .md-prose .editor-tableCell .editor-paragraph {
-    margin: 0;
-}
-
-/* ------------------------------------------------------------------------- *
  * Document prose ("Option B — comfortable")
  *
  * Scoped to the Markdown document editors (Instructions / Skill) via the
@@ -1005,12 +891,12 @@ pre::-webkit-scrollbar-thumb {
     margin-top: 0;
 }
 /* A blank line next to a heading adds no gap: the heading's own margins set it (SPACE-01). */
-:is(.md-prose-panel, .md-doc)
+.md-prose-panel
     .md-prose
     .editor-input:not(.markdown-view)
     > :is(h1, h2, h3, h4, h5, h6)
     + .editor-paragraph:has(> br:only-child),
-:is(.md-prose-panel, .md-doc)
+.md-prose-panel
     .md-prose
     .editor-input:not(.markdown-view)
     > .editor-paragraph:has(> br:only-child):has(+ :is(h1, h2, h3, h4, h5, h6)) {
@@ -1045,6 +931,14 @@ pre::-webkit-scrollbar-thumb {
 .md-prose-panel .md-prose .editor-placeholder::first-line {
     font-size: 18px;
     font-weight: 600;
+}
+/* In a bordered box in a form: less room around the text, and a placeholder of one size. */
+.md-prose-panel.md-prose-field .md-prose .agenta-shared-editor {
+    padding: 12px 12px 16px;
+}
+.md-prose-panel.md-prose-field .md-prose .editor-placeholder::first-line {
+    font-size: var(--text-body);
+    font-weight: 400;
 }
 
 /* The import keeps each source line as its own paragraph: lines with no blank line between them

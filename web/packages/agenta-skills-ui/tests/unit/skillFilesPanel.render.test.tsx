@@ -13,7 +13,7 @@ import {SkillFilesPanel} from "../../src/SkillFilesPanel"
 import {SkillPaneEditor} from "../../src/SkillPaneEditor"
 import {useSkillFiles} from "../../src/useSkillFiles"
 
-import {press, render, type, until} from "./domHelpers"
+import {press, render, type, until, untilFocused} from "./domHelpers"
 
 const FILES: SkillFile[] = [
     {path: "a.md", content: "A"},
@@ -111,10 +111,12 @@ it("New file from the + menu keeps its name field once the menu has closed", asy
     const menu = document.querySelector('[role="menu"]')
     const end = Object.assign(new Event("animationend", {bubbles: true}), {animationName: "closed"})
     await act(async () => menu?.dispatchEvent(end))
+    await until(() => !menu?.isConnected)
+    await untilFocused("File path")
+    // The closed menu does not take it back.
     await later()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
-    expect(menu?.isConnected).toBe(false)
     expect(document.activeElement?.getAttribute("aria-label")).toBe("File path")
 })
 
@@ -170,8 +172,7 @@ it.each(["scripts/notes.md", "scripts/notes.txt"])(
                 .querySelector('input[aria-label="File path"]')
                 ?.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
         })
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 60)))
+        await untilFocused(path)
         expect(document.activeElement?.tagName).toBe("TEXTAREA")
-        expect(document.activeElement?.getAttribute("aria-label")).toBe(path)
     },
 )

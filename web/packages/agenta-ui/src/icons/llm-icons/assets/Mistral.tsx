@@ -5,7 +5,8 @@ const Mistral = ({...props}: IconProps) => {
         <svg
             width="100%"
             height="100%"
-            viewBox="0 0 32 32"
+            // The marks sit up and left in the drawing: moved to the middle.
+            viewBox="-0.43 -0.37 32 32"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
             {...props}

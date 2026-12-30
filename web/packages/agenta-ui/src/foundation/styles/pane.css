@@ -188,3 +188,90 @@
         transition: opacity 120ms ease-in !important;
     }
 }
+
+/* ── Optical alignment ──────────────────────────────────────────────────
+   Kit controls in a pane (`data-pane`) and in what it opens (`data-lift`). Inter sits low in its
+   line box, so centred text looks low beside an icon: `--lift-*` is that distance per text size.
+   The pane's own parts use the same values through `LIFT` (foundation/utils/lift.ts); icons that
+   are off-centre in their box are corrected in "@agenta/ui/icons". */
+
+/* Text straight in a button or a menu row has no box of its own: the padding moves it. The icon
+   beside it gets the same room above, so it stays in the middle, and no control changes its size. */
+:is([data-pane], [data-lift])
+    [data-variant][data-size]:not([data-size^="icon"], [data-variant="link"]) {
+    --lift: var(--lift-label);
+    padding-bottom: calc(2 * var(--lift));
+}
+:is([data-pane], [data-lift])
+    [data-variant][data-size="xs"]:not([data-size^="icon"], [data-variant="link"]) {
+    --lift: var(--lift-meta);
+}
+/* The small button in a field has 13px text. */
+:is([data-pane], [data-lift])
+    [data-slot="input-group-addon"]
+    [data-variant][data-size="xs"]:not([data-size^="icon"], [data-variant="link"]) {
+    --lift: var(--lift-label);
+}
+:is([data-pane], [data-lift])
+    [data-variant][data-size]:not([data-size^="icon"], [data-variant="link"])
+    > :is(svg, span:has(> svg, > span > svg)) {
+    margin-top: calc(2 * var(--lift));
+}
+[data-lift]
+    :is(
+        [data-slot="dropdown-menu-item"],
+        [data-slot="dropdown-menu-sub-trigger"],
+        [data-slot="dropdown-menu-checkbox-item"],
+        [data-slot="dropdown-menu-radio-item"],
+        [data-slot="combobox-item"],
+        [data-slot="command-item"],
+        [data-slot="select-item"]:not([aria-describedby])
+    ) {
+    padding-block: calc(4px - var(--lift-label)) calc(4px + var(--lift-label));
+}
+[data-lift]
+    :is(
+        [data-slot="dropdown-menu-item"],
+        [data-slot="dropdown-menu-sub-trigger"],
+        [data-slot="combobox-item"],
+        [data-slot="command-item"],
+        [data-slot="select-item"]:not([aria-describedby])
+    )
+    > :is(svg, [data-slot="icon-tile"]) {
+    margin-top: calc(2 * var(--lift-label));
+}
+
+/* 13px text in a box of its own: the value of a select, a segment, the title of a phone screen,
+   and the words beside a checkbox. `--lift` on the control says another text size. */
+:is([data-pane], [data-lift])
+    :is(
+        [data-slot="select-value"],
+        [data-slot="phone-screen-title"],
+        [data-slot="segmented-item"] > span,
+        label > [data-slot="checkbox"] + span
+    ) {
+    translate: 0 calc(-1 * var(--lift, var(--lift-label)));
+}
+
+/* What is typed. */
+:is([data-pane], [data-lift])
+    :is(
+        input:is([data-slot="input"], [data-slot="input-group-control"]),
+        [data-slot="input-affix"] input
+    ) {
+    padding-bottom: calc(2 * var(--lift-label));
+}
+
+/* The "?" of a field comes down to its label. */
+:is([data-pane], [data-lift]) [data-slot="field-label-row"] [data-slot="field-help"] {
+    translate: 0 var(--lift-label);
+}
+
+/* 11px in a badge sits 0.5px low. The capitals of a Mark are already in its middle. */
+:is([data-pane], [data-lift]) [data-slot="badge"]:not(:has(svg)) {
+    padding-bottom: 1px;
+}
+
+[data-lift][data-slot="tooltip-content"] {
+    padding-block: calc(6px - var(--lift-meta)) calc(6px + var(--lift-meta));
+}

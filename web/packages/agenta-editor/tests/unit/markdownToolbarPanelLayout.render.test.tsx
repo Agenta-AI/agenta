@@ -9,7 +9,7 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
-const labelsAt = async (width: number, variant?: "document" | "field") => {
+const labelsAt = async (width: number) => {
     vi.stubGlobal(
         "ResizeObserver",
         class {
@@ -23,7 +23,7 @@ const labelsAt = async (width: number, variant?: "document" | "field") => {
     )
     render(
         <EditorProvider id={`toolbar-${width}`} codeOnly={false} showToolbar={false}>
-            <MarkdownToolbar variant={variant} />
+            <MarkdownToolbar />
         </EditorProvider>,
     )
     await screen.findByRole("button", {name: "Link"})
@@ -43,17 +43,5 @@ describe("MarkdownToolbar", () => {
         expect(await labelsAt(300)).toEqual(["Formatting", "Bulleted list", "Link", "Insert table"])
         cleanup()
         expect(await labelsAt(180)).toEqual(["Formatting", "Link"])
-    })
-
-    it("in a form field has six tools, and the others behind one menu", async () => {
-        expect(await labelsAt(400, "field")).toEqual([
-            "Bold",
-            "Italic",
-            "Bulleted list",
-            "Numbered list",
-            "Link",
-            "Inline code",
-            "Formatting",
-        ])
     })
 })

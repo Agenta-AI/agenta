@@ -9,7 +9,7 @@ vi.mock("@agenta/entity-ui/drill-in", async () => (await import("./drillInMock")
 import {EMPTY_SKILL_DRAFT} from "../../src/skillDraft"
 import {SkillEditor} from "../../src/SkillEditor"
 
-import {button, press, render, type, until} from "./domHelpers"
+import {button, press, render, type, until, untilFocused} from "./domHelpers"
 
 const WINDOW_WIDTH = 900
 const later = () => act(async () => new Promise((resolve) => setTimeout(resolve, 80)))
@@ -69,6 +69,8 @@ it.each(["notes.md", "notes.txt"])("a new file wins over the button: %s", async 
             .querySelector('input[aria-label="File path"]')
             ?.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
     })
+    await untilFocused(path)
+    // The button does not take it back.
     await later()
     expect(document.activeElement?.outerHTML).toContain(`aria-label="${path}"`)
     expect(document.activeElement?.tagName).toBe("TEXTAREA")
@@ -82,6 +84,5 @@ it("a close with no new file gives the focus back to the button", async () => {
             new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}),
         )
     })
-    await later()
-    expect(document.activeElement).toBe(toggle)
+    await until(() => document.activeElement === toggle)
 })

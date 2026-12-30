@@ -27,6 +27,7 @@ import {
     useTranscriptAutoScroll,
     type TranscriptHost,
 } from "@agenta/chat/transcript"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {fetchSessionRecordsAtom, isSessionFresh, localSessionsAtom} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
@@ -64,7 +65,9 @@ import {useAgentVisibilityRecheck} from "./useAgentVisibilityRecheck"
 import {useApprovalActions} from "./useApprovalActions"
 import {useChatAccess} from "./useChatAccess"
 import {useChildSessionsView} from "./useChildSessionsView"
+import {useComposerPrefill} from "./useComposerPrefill"
 import {useLeaveHeldTask} from "./useLeaveHeldTask"
+import {usePrefillInNewSession} from "./usePrefillInNewSession"
 import {useReferenceToolDisplays} from "./useReferenceToolDisplays"
 import {useRunResuming} from "./useRunResuming"
 import {useSessionHeader} from "./useSessionHeader"
@@ -190,6 +193,15 @@ export const ChatScreen = ({
     if (unreachable || access.blocked) lastAgentIdRef.current = null
     const heldAgentId = resolvedAgentId ?? lastAgentIdRef.current
     useReferenceToolDisplays(heldEntityId)
+    // "Create with AI" in the Configuration writes here, or in a new session where the reader
+    // cannot write in this one.
+    const composerRef = useRef<RichChatInputHandle | null>(null)
+    useComposerPrefill(composerRef, access.canSend)
+    usePrefillInNewSession({
+        agentId: heldAgentId,
+        base: `/w/${workspaceId}/p/${projectId}`,
+        enabled: !access.canSend && !access.accessPending,
+    })
     // Only a FIRST load has nothing to hold — that is the one time a spinner is honest.
     const showLoading = resolving && !heldEntityId
     const liveness = useLivenessPoll(projectId)
@@ -259,6 +271,7 @@ export const ChatScreen = ({
             canSend={access.canSend}
             accessPending={access.accessPending}
             onMessagesChanged={onChildMessages}
+            inputRef={composerRef}
         />
     ) : (
         <ReplayScreen

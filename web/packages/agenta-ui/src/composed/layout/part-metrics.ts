@@ -1,3 +1,5 @@
+const THIN_RING = "shadow-[0_0_0_var(--border-w-thin)_var(--border)]"
+
 /** Sizes of rows and labels in the pane. The bar, header, body and footer are in `pane-metrics.ts`. */
 export const PART = {
     /** The label over a group: 24px, 13/18 medium. */
@@ -20,12 +22,14 @@ export const PART = {
     rowPreview: "mt-0.5 text-label font-normal leading-5",
     /** The place of a loading Mark. */
     mark: "size-6 rounded-sm",
-    /** A half-pixel line around a group. It is a ring, so it takes no room from the rows. */
-    group: "overflow-hidden rounded-md shadow-[0_0_0_0.5px_var(--border)]",
-    /** The half-pixel line between two rows (`data-group-row`), also when each is in a fold. */
+    /** The thin line around a group. It is a ring, so it takes no room from the rows. */
+    group: `overflow-hidden rounded-md ${THIN_RING}`,
+    /** The same line for a frame that is not a group. */
+    ring: THIN_RING,
+    /** The thin line between two rows (`data-group-row`), also when each is in a fold. */
     rowLines: [
-        "[&>[data-group-row]+[data-group-row]]:border-t-[0.5px] [&>[data-group-row]+[data-group-row]]:border-solid [&>[data-group-row]+[data-group-row]]:border-border",
-        "[&>[data-fold]+[data-fold]>[data-group-row]]:border-t-[0.5px] [&>[data-fold]+[data-fold]>[data-group-row]]:border-solid [&>[data-fold]+[data-fold]>[data-group-row]]:border-border",
+        "[&>[data-group-row]+[data-group-row]]:border-t-[length:var(--border-w-thin)] [&>[data-group-row]+[data-group-row]]:border-solid [&>[data-group-row]+[data-group-row]]:border-border",
+        "[&>[data-fold]+[data-fold]>[data-group-row]]:border-t-[length:var(--border-w-thin)] [&>[data-fold]+[data-fold]>[data-group-row]]:border-solid [&>[data-fold]+[data-fold]>[data-group-row]]:border-border",
     ].join(" "),
     /** Between a label and its group. */
     labelGap: "gap-1.5",

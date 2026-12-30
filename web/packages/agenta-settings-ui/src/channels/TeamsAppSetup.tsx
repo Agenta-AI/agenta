@@ -3,7 +3,7 @@ import {useState} from "react"
 import {useT} from "@agenta/i18n"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 import {GroupLabel, LoadErrorBanner} from "@agenta/ui/composed"
-import {DownloadSimple} from "@phosphor-icons/react"
+import {DownloadSimpleIcon as DownloadSimple} from "@agenta/ui/icons"
 
 import {CopyField} from "./CopyField"
 import {downloadSetupDocument} from "./helpers"

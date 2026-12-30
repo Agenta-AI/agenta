@@ -11,6 +11,7 @@ import type {OrganizationSecretProjects} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import organizationProjectsCatalog from "@agenta/i18n/catalogs/entityUi.organizationProjects"
 import {ChoiceSwitch} from "@agenta/ui/composed"
+import {CheckIcon as Check} from "@agenta/ui/icons"
 import {
     Button,
     Command,
@@ -24,14 +25,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@agenta/ui/ui"
-import {
-    ArrowSquareOut,
-    CaretUpDown,
-    Check,
-    LockSimple,
-    WarningCircle,
-    X,
-} from "@phosphor-icons/react"
+import {ArrowSquareOut, CaretUpDown, LockSimple, WarningCircle, X} from "@phosphor-icons/react"
 
 /**
  * What the admin may do about projects in this deployment. `pending` is EE while the plan's

@@ -18,6 +18,7 @@ import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {Tag} from "@agenta/ui/components/presentational"
 import {InputAffix} from "@agenta/ui/composed"
+import {MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {
     Badge,
     Button,
@@ -27,7 +28,7 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from "@agenta/ui/ui"
-import {MagnifyingGlass, Plus, X} from "@phosphor-icons/react"
+import {Plus, X} from "@phosphor-icons/react"
 
 import {useFieldsDetection} from "./FieldsDetectionContext"
 

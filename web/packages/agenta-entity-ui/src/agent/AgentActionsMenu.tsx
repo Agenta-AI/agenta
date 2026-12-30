@@ -2,7 +2,12 @@ import type {Ref} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
-import {DotsIcon} from "@agenta/ui/icons"
+import {
+    DotsIcon,
+    DownloadSimpleIcon as DownloadSimple,
+    PencilSimpleIcon as PencilSimple,
+    SlidersHorizontalIcon as SlidersHorizontal,
+} from "@agenta/ui/icons"
 import {
     cn,
     DropdownMenu,
@@ -16,10 +21,7 @@ import {
     Broadcast,
     Copy,
     ArrowCounterClockwise,
-    DownloadSimple,
-    PencilSimple,
     Rocket,
-    SlidersHorizontal,
     TextAlignLeft,
 } from "@phosphor-icons/react"
 

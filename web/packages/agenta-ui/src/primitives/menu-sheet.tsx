@@ -4,6 +4,7 @@ import * as SheetPrimitive from "@radix-ui/react-dialog"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useLiftScope} from "./lift-scope"
 import {useOpenerFocus} from "./use-opener-focus"
 import {SheetDrag} from "./use-sheet-drag"
 
@@ -34,6 +35,7 @@ export function MenuSheet({
 }: MenuSheetProps) {
     const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
 
+    const lift = useLiftScope()
     return (
         <SheetPrimitive.Root open={open} onOpenChange={onOpenChange}>
             <SheetPrimitive.Portal>
@@ -43,6 +45,7 @@ export function MenuSheet({
                 />
                 <SheetPrimitive.Content
                     data-slot="menu-sheet"
+                    {...lift}
                     aria-describedby={undefined}
                     {...focusHandlers}
                     onEscapeKeyDown={onEscapeKeyDown}

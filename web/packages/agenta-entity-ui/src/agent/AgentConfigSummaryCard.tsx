@@ -8,15 +8,9 @@ import {
     PanelSection,
 } from "@agenta/ui/components/presentational"
 import {IconTile, ListRow} from "@agenta/ui/composed"
-import {SkillIcon} from "@agenta/ui/icons"
+import {SkillIcon, WrenchIcon} from "@agenta/ui/icons"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {
-    CpuIcon,
-    FileTextIcon,
-    HardDrivesIcon,
-    ShieldCheckIcon,
-    WrenchIcon,
-} from "@phosphor-icons/react"
+import {CpuIcon, FileTextIcon, HardDrivesIcon, ShieldCheckIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {mdPreview} from "../DrillInView/SchemaControls/agentTemplate/itemDescriptors"

@@ -24,18 +24,16 @@ import {useDrillInUI} from "@agenta/editor/drill-in"
 import {createT, useT} from "@agenta/i18n"
 import toolSelectorCatalog from "@agenta/i18n/catalogs/entityUi.toolSelector"
 import {EmptyState, InputAffix} from "@agenta/ui/composed"
+import {
+    CaretRightIcon as CaretRight,
+    CheckIcon as Check,
+    GraphIcon,
+    MagnifyingGlassIcon as MagnifyingGlass,
+    WrenchIcon as Wrench,
+} from "@agenta/ui/icons"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
 import {Button, GlideList, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
-import {
-    CaretRight,
-    Check,
-    Code,
-    GraphIcon,
-    MagnifyingGlass,
-    Plugs,
-    Plus,
-    Wrench,
-} from "@phosphor-icons/react"
+import {Code, Plugs, Plus} from "@phosphor-icons/react"
 import clsx from "clsx"
 
 import {TOOL_PROVIDERS_META, TOOL_SPECS, type ToolObj} from "./toolUtils"

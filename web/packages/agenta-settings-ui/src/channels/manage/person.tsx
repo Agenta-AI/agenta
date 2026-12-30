@@ -1,5 +1,5 @@
 import {IconTile} from "@agenta/ui/composed"
-import {RobotIcon} from "@phosphor-icons/react"
+import {RobotIcon} from "@agenta/ui/icons"
 
 import type {ChannelAudiencePerson} from "../types"
 

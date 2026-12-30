@@ -1,15 +1,8 @@
 import {useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import type {RowMenuItem} from "@agenta/ui/composed"
-import {
-    ArrowClockwise,
-    ClockCounterClockwise,
-    PencilSimple,
-    Play,
-    Power,
-    Prohibit,
-    Trash,
-} from "@phosphor-icons/react"
+import {PencilSimpleIcon as PencilSimple, TrashIcon as Trash} from "@agenta/ui/icons"
+import {ArrowClockwise, ClockCounterClockwise, Play, Power, Prohibit} from "@phosphor-icons/react"
 
 import type {Automation} from "../automationModel"
 

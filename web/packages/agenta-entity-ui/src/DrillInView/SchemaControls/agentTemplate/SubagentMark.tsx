@@ -1,6 +1,6 @@
 import {agentIconChrome, type AgentIconSelection} from "@agenta/ui/agent-icon"
+import {RobotIcon as Robot} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
-import {Robot} from "@phosphor-icons/react"
 
 /** The agent's own icon and tile color, or a grey robot. 24px in a row, 40px on its view. */
 export const SubagentMark = ({

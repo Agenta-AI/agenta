@@ -3,8 +3,9 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {GroupLabel, LoadingButton} from "@agenta/ui/composed"
+import {CheckIcon as Check} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
-import {Check, Copy} from "@phosphor-icons/react"
+import {Copy} from "@phosphor-icons/react"
 
 import {useCopied} from "./CopyField"
 

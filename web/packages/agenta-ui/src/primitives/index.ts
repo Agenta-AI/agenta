@@ -109,6 +109,7 @@ export {
     DialogDescription,
 } from "./dialog"
 export {DialogScope, useDialogScope} from "./dialog-scope"
+export {LiftScope, useLiftScope} from "./lift-scope"
 export {
     Command,
     CommandDialog,

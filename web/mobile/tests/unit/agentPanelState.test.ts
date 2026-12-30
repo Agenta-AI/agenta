@@ -22,7 +22,12 @@ describe("agent panel state", () => {
         ).toEqual(DEFAULT_PANEL_STATE)
         expect(
             parsePanelState(JSON.stringify({content: "builder", width: 9999, configTab: "access"})),
-        ).toEqual({content: "builder", width: 2400, configTab: "access", closedTabs: []})
+        ).toEqual({
+            content: "builder",
+            width: 2400,
+            configTab: "access",
+            openTabs: ["configuration"],
+        })
     })
 
     it("closes on the open content's icon and swaps on another", () => {

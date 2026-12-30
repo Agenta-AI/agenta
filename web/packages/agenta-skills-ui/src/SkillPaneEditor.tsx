@@ -173,7 +173,6 @@ export function SkillPaneEditor({
                                 onChange={files.set}
                                 readOnly={off}
                                 showMissing={showMissing}
-                                reserveError={isNew && !phone}
                                 size={size}
                             />
                             {showFiles && phone && draft.files.length > 0 ? (

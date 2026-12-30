@@ -4,10 +4,10 @@ import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {EmptyBlock, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {usePaneSheet} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 import {cn, Dialog, DialogContent, DialogTitle} from "@agenta/ui/ui"
-import {MagnifyingGlass} from "@phosphor-icons/react"
 
 import {ActionChip} from "./ActionChipRow"
 import {CATEGORY_LABELS, filterIdeas, IDEA_CATEGORIES, IDEAS} from "./ideas"
@@ -148,7 +148,7 @@ export const MoreIdeasDialog = ({
                                         type="button"
                                         data-testid="builder-idea"
                                         onClick={() => onPick(entry.prompt)}
-                                        className="focus-ring flex h-full min-h-11 cursor-pointer flex-col rounded-md border-0 bg-transparent px-0 py-1.75 text-left [font-family:inherit] sm:px-3 sm:py-2.5 sm:shadow-[0_0_0_0.5px_var(--border)] sm:hover:bg-accent"
+                                        className="focus-ring flex h-full min-h-11 cursor-pointer flex-col rounded-md border-0 bg-transparent px-0 py-1.75 text-left [font-family:inherit] sm:px-3 sm:py-2.5 sm:shadow-[0_0_0_var(--border-w-thin)_var(--border)] sm:hover:bg-accent"
                                     >
                                         <span className="text-body leading-5 text-foreground sm:text-label sm:font-medium sm:leading-5">
                                             {entry.title}

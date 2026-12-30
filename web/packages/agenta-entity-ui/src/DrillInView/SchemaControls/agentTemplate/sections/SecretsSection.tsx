@@ -34,8 +34,8 @@ import {
     type ListRowAction,
     type RowBadge,
 } from "@agenta/ui/composed"
+import {TrashIcon as Trash, VaultIcon as Vault} from "@agenta/ui/icons"
 import {PaneConfirmDialog, useScopeBadge} from "@agenta/ui/pane"
-import {Trash, Vault} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {RemoveSecretDialog} from "../../../../secret/RemoveSecretDialog"

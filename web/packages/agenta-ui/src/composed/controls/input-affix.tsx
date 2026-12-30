@@ -2,9 +2,10 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {CircleNotch, Eye, EyeSlash, MagnifyingGlass, X} from "@phosphor-icons/react"
+import {CircleNotch, Eye, EyeSlash, X} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {MagnifyingGlassIcon as MagnifyingGlass} from "../../icons/centred-icons"
 import {type InputProps, Textarea, type TextareaProps, inputVariants} from "../../primitives/input"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 

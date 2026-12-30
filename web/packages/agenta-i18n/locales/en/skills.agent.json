@@ -16,7 +16,7 @@
     "new": "New",
     "ways": "Ways to start a skill",
     "aiTitle": "Create with AI",
-    "aiHint": "Describe it, and the Builder drafts it.",
+    "aiHint": "Describe it, and the agent drafts it.",
     "aiPrompt": "I want a skill that",
     "uploadOver": "Drop to upload the skill",
     "reading": "Reading {{name}}",
