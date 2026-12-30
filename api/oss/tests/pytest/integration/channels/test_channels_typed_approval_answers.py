@@ -1,8 +1,9 @@
 """A typed "Approve" names no approval, so it may answer only an approval that was
 already open when the person wrote it. Real dispatcher, service and DAO on Postgres."""
 
+import asyncio
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -56,9 +57,16 @@ CAPABILITIES = {
     "whatsapp": fetch_whatsapp_capabilities,
     "embed": fetch_embed_capabilities,
     "agenta": fetch_agenta_capabilities,
-    # a bridge declares its own address fields on the connection
+    # a bridge declares its address fields and its threads on the connection;
+    # by default each message is its own conversation, with no open approval
     "bridge": lambda: BRIDGE_CAPABILITIES.model_copy(
         update={
+            "conversation": BRIDGE_CAPABILITIES.conversation.model_copy(
+                update={
+                    "units": [ChannelKeyGrain.THREAD],
+                    "default": ChannelKeyGrain.THREAD,
+                }
+            ),
             "identity": BRIDGE_CAPABILITIES.identity.model_copy(
                 update={
                     "keys": {
@@ -66,7 +74,7 @@ CAPABILITIES = {
                         ChannelKeyGrain.THREAD: ["thread_id"],
                     }
                 }
-            )
+            ),
         }
     ),
 }
@@ -168,9 +176,9 @@ class Chat:
             ),
         )
 
-    async def ask(self, *, shown=True):
+    async def ask(self, interaction_id=None, *, shown=True):
         """What the outbox writes for an approval card, before and after the post."""
-        interaction_id = str(uuid.uuid4())
+        interaction_id = interaction_id or str(uuid.uuid4())
         await self.service.set_pending_choice(
             **self.project,
             thread_id=self.thread_id,
@@ -188,13 +196,16 @@ class Chat:
         )
         return interaction_id
 
-    async def open_request(self):
+    async def pending(self):
         [thread] = [
             thread
             for thread in await self.dao.query_threads(**self.project)
             if thread.id == self.thread_id
         ]
-        pending = thread.data.pending_choice
+        return thread.data.pending_choice
+
+    async def open_request(self):
+        pending = await self.pending()
         return pending.interaction_id if pending else None
 
     async def process(self, event):
@@ -206,18 +217,20 @@ class Chat:
         )
 
 
-@pytest.mark.parametrize("text", ["Approve", "1"])
 @pytest.mark.parametrize("channel", CAPABILITIES)
-async def test_a_late_answer_does_not_approve_the_next_request(
-    channels_scope, channel, text
-):
+async def test_a_late_answer_does_not_approve_the_next_request(channels_scope, channel):
     chat = await Chat(channels_scope, channel).start()
     await chat.ask()
-    late = await chat.receive(text)
+    late = [await chat.receive(text) for text in ("Approve", "1")]
     # the first request was answered in Agenta, and the run asked again
     second = await chat.ask()
-    await chat.process(late)
-    assert (second, True) not in chat.answers
+    for event in late:
+        await chat.process(event)
+    assert (chat.answers, chat.turns) == ([], [])
+    assert await chat.open_request() == second
+
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(second, True)]
 
 
 async def test_an_answer_the_platform_delivers_late_does_not_count(channels_scope):
@@ -226,7 +239,8 @@ async def test_an_answer_the_platform_delivers_late_does_not_count(channels_scop
     written = datetime.now(timezone.utc)
     second = await chat.ask()
     await chat.process(await chat.receive("Approve", sent_at=written))
-    assert (second, True) not in chat.answers
+    assert (chat.answers, chat.turns) == ([], [])
+    assert await chat.open_request() == second
 
 
 async def test_a_repeated_answer_approves_only_its_own_request(channels_scope):
@@ -284,6 +298,65 @@ async def test_a_lost_answer_reaches_its_own_request_on_the_second_run(channels_
     assert chat.answers == [(request, True)]
 
 
+async def test_the_time_of_the_answer_must_be_later_than_the_card(channels_scope):
+    chat = await Chat(channels_scope).start()
+    await chat.ask()
+    shown_at = (await chat.pending()).accepted_at
+    await chat.process(await chat.receive("Approve", sent_at=shown_at))
+    assert chat.answers == []
+
+
+async def test_a_platform_clock_that_is_ahead_does_not_make_an_answer_newer(
+    channels_scope,
+):
+    chat = await Chat(channels_scope).start()
+    await chat.ask()
+    late = await chat.receive(
+        "Approve", sent_at=datetime.now(timezone.utc) + timedelta(hours=1)
+    )
+    await chat.ask()
+    await chat.process(late)
+    assert chat.answers == []
+
+
+async def test_a_card_handled_again_keeps_the_time_it_was_first_shown(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    answer = await chat.receive("Approve")
+    await chat.ask(request, shown=False)
+    await chat.ask(request)
+    await chat.process(answer)
+    assert chat.answers == [(request, True)]
+
+
+async def test_one_event_is_claimed_for_one_request_only(channels_scope):
+    chat = await Chat(channels_scope).start()
+    event = await chat.receive("Approve")
+    claims = await asyncio.gather(
+        *(
+            chat.service.mark_event_consumed(
+                **chat.project, event_id=event.id, answered_interaction_id=request
+            )
+            for request in ("first", "second")
+        )
+    )
+    assert sorted(claims) == [False, True]
+
+
+async def test_an_event_claimed_meanwhile_does_not_answer(channels_scope):
+    chat = await Chat(channels_scope).start()
+    await chat.ask()
+    answer = await chat.receive("Approve")
+    await chat.service.mark_event_consumed(
+        **chat.project, event_id=answer.id, answered_interaction_id="another"
+    )
+    # the row as this worker read it before the other one claimed it
+    await chat.dispatcher.dispatch_event(
+        **chat.project, connection_id=chat.scope["connection_id"], event=answer
+    )
+    assert chat.answers == []
+
+
 async def test_an_answer_processed_twice_opens_no_turn(channels_scope):
     chat = await Chat(channels_scope).start()
     await chat.ask()
@@ -310,7 +383,8 @@ async def test_a_late_answer_of_another_person_in_a_group_does_not_count(
     late = await chat.receive("approve", sender="U2")
     second = await chat.ask()
     await chat.process(late)
-    assert (second, True) not in chat.answers
+    assert (chat.answers, chat.turns) == ([], [])
+    assert await chat.open_request() == second
 
 
 async def test_a_click_on_an_old_card_does_not_count(channels_scope):

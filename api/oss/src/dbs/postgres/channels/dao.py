@@ -1011,9 +1011,13 @@ class ChannelsDAO(ChannelsDAOInterface):
         answered_interaction_id: Optional[str] = None,
     ) -> Optional[ChannelInboxEvent]:
         async with self.engine.session() as session:
-            stmt = select(ChannelInboxEventDBE).where(
-                ChannelInboxEventDBE.project_id == project_id,
-                ChannelInboxEventDBE.id == event_id,
+            stmt = (
+                select(ChannelInboxEventDBE)
+                .where(
+                    ChannelInboxEventDBE.project_id == project_id,
+                    ChannelInboxEventDBE.id == event_id,
+                )
+                .with_for_update()
             )
 
             result = await session.execute(stmt)
@@ -1660,15 +1664,24 @@ class ChannelsDAO(ChannelsDAOInterface):
                 return None
 
             data = dict(thread_dbe.data or {})
-            if expected_interaction_id is not None and (
-                (data.get("pending_choice") or {}).get("interaction_id")
-                != expected_interaction_id
+            stored = data.get("pending_choice") or {}
+            if (
+                expected_interaction_id is not None
+                and stored.get("interaction_id") != expected_interaction_id
             ):
                 return map_thread_dbe_to_dto(thread_dbe=thread_dbe)
 
             data["pending_choice"] = (
                 pending_choice.model_dump(mode="json") if pending_choice else None
             )
+            if (
+                pending_choice is not None
+                and pending_choice.interaction_id is not None
+                and stored.get("interaction_id") == pending_choice.interaction_id
+                and stored.get("accepted_at")
+            ):
+                # the same card, handled again: it was in the chat since then
+                data["pending_choice"]["accepted_at"] = stored["accepted_at"]
             thread_dbe.data = data
             thread_dbe.updated_at = datetime.now(timezone.utc)
 

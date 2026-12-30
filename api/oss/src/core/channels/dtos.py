@@ -546,6 +546,7 @@ class ChannelPendingChoice(BaseModel):
     expiry bookkeeping."""
 
     choices: List[ChannelPendingChoiceItem]
+    # before the send, so never a limit for answers: that is `accepted_at`
     posted_at: datetime
     # when the platform accepted the card, None until then: an answer that names
     # no card (a typed "Approve" or "1") counts only if it was written later

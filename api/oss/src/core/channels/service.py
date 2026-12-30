@@ -2558,7 +2558,13 @@ class ChannelsService:
             resolved_token is not None
             and pending_choice is not None
             and pending_choice.interaction_id is not None
-            and _first_text(event.data.processed.content).strip() != resolved_token
+            # a click carries its card's own token, so it needs no time check
+            and resolve_pending_choice(
+                pending_choice=pending_choice,
+                candidate=_first_text(event.data.processed.content),
+                allow_text=False,
+            )
+            is None
             and not _written_after(event, pending_choice.accepted_at)
         ):
             # The words name no card, and the person wrote them before this one
@@ -2984,13 +2990,18 @@ class ChannelsService:
         project_id: UUID,
         event_id: UUID,
         answered_interaction_id: Optional[str] = None,
-    ) -> None:
+    ) -> bool:
         """The event was an answer, to `answered_interaction_id` or too late for
-        any: keep it out of every later turn's input."""
-        await self.channels_dao.mark_inbox_event_consumed(
+        any: keep it out of every later turn's input. False when the event was
+        already used for something else, so it must not answer this one."""
+        event = await self.channels_dao.mark_inbox_event_consumed(
             project_id=project_id,
             event_id=event_id,
             answered_interaction_id=answered_interaction_id,
+        )
+        return (
+            event is not None
+            and event.data.answered_interaction_id == answered_interaction_id
         )
 
     async def open_turn(
@@ -3403,7 +3414,8 @@ def resolve_pending_choice(
 def _written_after(event: ChannelInboxEvent, moment: Optional[datetime]) -> bool:
     """Did the person write this later than `moment`? The earlier of the
     platform's time and our arrival time counts: a message can reach us late, and
-    a platform's clock can be ahead. A missing time is a no."""
+    a platform's clock can be ahead. `sent_at` is the arrival time on a channel
+    that gives none. A missing time is a no."""
     if moment is None or event.sent_at is None or event.created_at is None:
         return False
     return min(event.sent_at, event.created_at) > moment
