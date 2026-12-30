@@ -50,7 +50,7 @@ async def test_lifespan_starts_the_watchdog_and_the_store_bucket_task(monkeypatc
     monkeypatch.setattr(routers, "orphan_sweep_loop", watchdog)
     monkeypatch.setattr(routers, "attachment_sweep_loop", AsyncMock())
 
-    async with routers.lifespan():
+    async with asyncio.timeout(5), routers.lifespan():
         await asyncio.sleep(0)
         watchdog.assert_awaited_once_with(
             transactions_engine,
