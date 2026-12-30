@@ -767,3 +767,31 @@ async def test_worker_binds_private_agent_and_session_only_for_owner_connection(
     assert claims.get("run_session_id") == (
         session.session_id if owner_connected else None
     )
+
+
+async def test_worker_discards_memo_after_failed_agent_check(
+    prelude, monkeypatch, _allowing_access_service
+):
+    decide = _allowing_access_service.decide
+    memos = []
+
+    async def fail_once(**kwargs):
+        memo = get_request_memo()
+        assert memo is not None
+        memos.append(memo)
+        if len(memos) == 1:
+            raise RuntimeError("agent check failed")
+        return await decide(**kwargs)
+
+    monkeypatch.setattr(_allowing_access_service, "decide", fail_once)
+    agent = uuid4()
+    resolved = AsyncMock(return_value=agent)
+    references = {"workflow": {"id": str(agent)}}
+    with pytest.raises(RuntimeError, match="agent check failed"):
+        await _claim_of(prelude, references=references, resolved=resolved)
+    assert get_request_memo() is None
+
+    claim = await _claim_of(prelude, references=references, resolved=resolved)
+    assert claim == str(agent)
+    assert memos[1] is not memos[0]
+    assert get_request_memo() is None
