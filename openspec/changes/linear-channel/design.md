@@ -46,7 +46,7 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | Fact | Source |
 | --- | --- |
 | The webhook must be answered within 5 seconds. After `created`, the agent must send an activity or update its external URL within 10 seconds, or Linear marks the session unresponsive. | agent interaction |
-| A delivery fails when the answer is not HTTP 200 or takes more than 5 seconds. Linear tries again after 1 minute, 1 hour and 6 hours, and can disable a webhook that keeps failing. An admin must then enable it by hand. The test confirmed the first retry after a 500, but it saw no retry after a 202. | webhooks |
+| A delivery fails when the answer is not HTTP 200 or takes more than 5 seconds. Linear tries again after 1 minute, 1 hour and 6 hours, and can disable a webhook that keeps failing. An admin must then enable it by hand. The test confirmed the first retry after a 500, but it saw no retry in almost 12 minutes after a 202. | webhooks |
 | `Linear-Signature` is the hex HMAC-SHA256 of the raw body with the webhook signing secret. The signed body has `webhookTimestamp`. | webhooks |
 | An `AgentSessionEvent` has `action` (`created` or `prompted`), `organizationId`, `appUserId`, `oauthClientId`, `agentSession`, `agentActivity`, `promptContext`, `previousComments` and `guidance`. `promptContext` is only on `created`. | SDK types |
 | `agentSession.creator` is the responsible person. It is the person who started the session, or the issue's assignee when an automation delegated the issue. It is empty when an agent started the session. | SDK types |
@@ -82,11 +82,11 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | 31 minutes with no activity | The API still shows `active`, not `stale` |
 | The list of users | It holds members and app users. `app` marks the app users. |
 
-**Results of part 2, on 2026-12-30.** A receiver recorded five deliveries of `created` events: three mentions, one retry and one delegation. **No `prompted` event was recorded yet.** Its payload is not confirmed. This covers a selected option, typed text and a stop.
+**Results of part 2, on 2026-12-30.** A receiver recorded ten deliveries: six of `created` events (four mentions, one retry and one delegation) and four of `prompted` events (a selected option, typed text and two stops).
 
 | Observed | Result |
 | --- | --- |
-| Signature | Correct on all five, over the raw body |
+| Signature | Correct on all ten, over the raw body |
 | `oauthClientId` | The same as the client ID that the owner copies |
 | Time from the start of the session to the delivery | 0.6 to 1.3 seconds |
 | `agentActivity` on `created` | Present, with the content type `prompt`, an ID, `createdAt` and the user. `sentAt` is empty. |
@@ -94,8 +94,14 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | A mention | `commentId` and `comment` are present. The same comment is also in `previousComments`, and two times in `promptContext`: in the thread and in the request. |
 | A delegation | `commentId`, `comment` and `previousComments` are empty. The request in `promptContext` is "Work on" and a link to the issue. An older comment on the issue is there as another thread. |
 | Answer 500 | Linear tried again after 60 seconds. The body has the same session, activity and `createdAt`, and the header `Linear-Delivery` is the same. `webhookTimestamp` and the signature are new. |
-| Answer 202 | No retry in the 7.5 minutes before the read. A later retry is not excluded. |
-| `guidance` | Empty, so its shape is not confirmed |
+| Answer 202 | No retry in almost 12 minutes. A later retry is not excluded. |
+| `prompted` | `agentActivity` holds the ID, `createdAt`, the user, the text in `content.body` and the `signal`. There is no `promptContext`, `previousComments` or `guidance`. |
+| A selected option and typed text | Both have the same form. `signal` is empty, and nothing names the question. |
+| A stop | `signal` is `stop`, and the body is "stop" |
+| `agentActivity.createdAt` | The same time that Linear's API gives for the activity. The delivery came about 0.9 seconds later. |
+| `agentSession.status` on `prompted` | `pending` for an option and for typed text, although a question was open. `stopping` for a stop. |
+| A second mention on the same issue | A new session. Its `promptContext` holds the comments of the first session as another thread: the questions, the answers and the final answers. It shows each option with its label and its value. |
+| `guidance` | Empty on `created`, so its shape is not confirmed |
 | The status of the delegated issue | The tester saw that Linear itself moved it to "In Progress" |
 
 ## Goals / Non-Goals
@@ -396,6 +402,8 @@ The rule covers every channel. It covers answers that name no approval: a label 
 3. **One event, one approval.** Before Agenta sends the answer on, it stores on the event which approval the event answers. A retry can use only that approval. If that approval is closed, the retry does nothing.
 4. **Doubt means no approval.** If a time is missing, the answer does not count.
 
+**What says that an approval is open.** Only the open approval that Agenta stored for the conversation. `agentSession.status` in the event does not say it: the status was `pending` while a question was open.
+
 **The two times.**
 
 | Channel | Time of the answer | Time of the approval |
@@ -409,7 +417,7 @@ On the other channels, the stored time alone is too new when the platform delive
 
 **Open:** some platforms give the time in whole seconds. An answer in the same second as the approval then looks older and does not count. The build checks if this drops normal quick answers. If it does, this part of the rule must change.
 
-The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The activity in a `created` event holds `createdAt`, also after a retry. A `prompted` event was not recorded yet, so this time is not confirmed for an answer.
+The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The test confirmed `createdAt` on the `prompted` events of an option and of typed text. It is the time in Linear's API, so both times come from the same clock.
 
 **What the person sees when an answer does not count.** An approval is open, and the text matches one of its options, but the answer is too old or has no time. Agenta drops it, marks the event as consumed and posts nothing. The agent does not get it as text. The approval stays open, and it is the last entry in the session, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
 
@@ -420,7 +428,7 @@ The Linear adapter returns the time in the receipt of the post. Linear does not 
 - **Secrets travel between two people when the owner is not a Linear admin.** D15 lists the choice. The guide tells them to use a password manager.
 - **The 10 second limit depends on the queue.** The first activity needs the queue, the routing and at most one token request. If the inbox queue is slow, Linear shows the agent as unresponsive, and the first activity recovers the session. Task 3.4 measures the time.
 - **A wrong signing secret is silent.** Linear has no check for it. The "nothing received yet" state names the cause.
-- **An answer names no approval.** Linear returns only the label. D16 has the rule. If a webhook of Linear holds no `createdAt`, a label cannot approve anything in Linear, and the rule must be designed again.
+- **An answer names no approval.** Linear returns only the label. D16 has the rule. The time of the answer comes from the webhook, and the test confirmed it.
 - **Steps show tool names to everyone who can see the issue.** D9 lists the choice. Inputs and results never go out.
 - **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received. Linear repeats the comment of a mention inside this text, and Agenta does not change Linear's text.
 - **Text in an issue can try to instruct the agent.** This is the same as in every channel. The approval rules and the agent's own tool list are the limits.

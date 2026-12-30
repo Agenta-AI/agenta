@@ -55,7 +55,7 @@ Each Linear agent session SHALL be one private space, keyed on `linear_organizat
 - **THEN** it SHALL be a new conversation
 
 ### Requirement: Text for the agent
-For a `created` event the agent SHALL receive `promptContext` alone, or the issue's title and description when `promptContext` is empty. Agenta SHALL NOT add `comment`, `previousComments` or the body of the activity, because `promptContext` already holds them. For a `prompted` event it SHALL receive the body of the activity.
+For a `created` event the agent SHALL receive `promptContext` alone, or the issue's title and description when `promptContext` is empty. Agenta SHALL NOT add `comment`, `previousComments` or the body of the activity, because `promptContext` already holds them. For a `prompted` event it SHALL receive `agentActivity.content.body`.
 
 #### Scenario: Delegated issue
 - **WHEN** a person delegates the issue "ENG-12 Fix the login error"
@@ -90,6 +90,13 @@ Everyone in the workspace SHALL be able to message the agent by default. When th
 #### Scenario: Place rules
 - **WHEN** the owner opens the settings of a Linear connection
 - **THEN** the screen SHALL NOT show rules for direct messages or channels
+
+### Requirement: Status in an event
+Agenta SHALL NOT use `agentSession.status` of an event to decide if an approval is open or if a turn runs.
+
+#### Scenario: Answer to an open question
+- **WHEN** a person selects "Approve" and the event has the status `pending`
+- **THEN** Agenta SHALL use the open approval that it stored, and the answer SHALL count under the rule of `channel-progress`
 
 ### Requirement: Stop signal
 A `prompted` event with the signal `stop` SHALL run the shared stop command (`channel-stop`) and SHALL NOT post "Stopping the current run." The session SHALL end with exactly one `response`, because Linear itself shows that a stop was requested.
