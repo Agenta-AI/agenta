@@ -63,7 +63,7 @@ const articleJsonLd = {
   author: authors.map((a) => ({
     "@type": "Person",
     name: a.data.name,
-    url: new URL(`/authors/${a.id}/`, Astro.site).toString(),
+    url: new URL(`/authors/${a.id}`, Astro.site).toString(),
   })),
   publisher: {
     "@type": "Organization",
@@ -268,6 +268,16 @@ const faqJsonLd = faq?.length
       <Content components={{ InlineCTA, img: BlogImage }} />
     </div>
     <BlogImageLightbox />
+    <script>
+      // A table that scrolls sideways needs a tab stop, or keyboard users cannot scroll it.
+      const observer = new ResizeObserver((entries) => {
+        for (const { target } of entries) {
+          if (target.scrollWidth > target.clientWidth) target.setAttribute("tabindex", "0");
+          else target.removeAttribute("tabindex");
+        }
+      });
+      document.querySelectorAll(".ag-post-body table").forEach((table) => observer.observe(table));
+    </script>
   </Section>
 
   <!-- More from the blog -->

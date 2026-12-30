@@ -8,6 +8,7 @@ configured key is still honored by the direct exchange path.
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import traceback
@@ -92,6 +93,7 @@ async def test_access_exchange_still_honors_a_configured_runtime_key(monkeypatch
     user_id = uuid4()
 
     monkeypatch.setattr(auth_module, "_SECRET_KEY", secret_key)
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", secret_key)
     _configure(monkeypatch, runtime_key=runtime_key)
 
     class _Access:
@@ -203,6 +205,7 @@ def _configure_required_vars(
     monkeypatch.setattr(env.agenta, "api_url", "http://localhost/api")
     monkeypatch.setattr(env.agenta, "auth_key", auth_key)
     monkeypatch.setattr(env.agenta, "crypt_key", crypt_key)
+    monkeypatch.setattr(env.agenta, "secret_token_key", _SECRET_TOKEN_KEY)
     monkeypatch.setattr(env.supertokens, "uri_core", "http://localhost:3567")
     monkeypatch.setattr(
         env.postgres, "uri_core", "postgresql+asyncpg://u:p@localhost/core"
@@ -367,6 +370,93 @@ def test_unset_auth_and_crypt_keys_do_not_default_to_placeholder():
         check=False,
     )
     assert result.returncode == 0, result.stderr or result.stdout
+
+
+# THE SECRET TOKEN KEY ----------------------------------------------------------
+
+_SECRET_TOKEN_KEY = "secret-token-key-0123456789abcdef0123"  # gitleaks:allow
+
+
+def test_startup_passes_with_a_strong_secret_token_key(monkeypatch):
+    _configure_required_vars(monkeypatch)
+    monkeypatch.setattr(env.agenta, "secret_token_key", _SECRET_TOKEN_KEY)
+
+    validate_required_env_vars()
+
+
+@pytest.mark.parametrize(
+    ("bad_key", "problem"),
+    [
+        ("replace-me", "must not use the placeholder"),
+        (" replace-me ", "must not use the placeholder"),
+        ("", "it is required"),
+        ("   ", "it is required"),
+        (f" {_SECRET_TOKEN_KEY}", "must not start or end with white space"),
+        (f"{_SECRET_TOKEN_KEY}\n", "must not start or end with white space"),
+        ("k" * 31, "must have at least 32 characters"),
+    ],
+)
+def test_startup_refuses_a_weak_secret_token_key(monkeypatch, bad_key, problem):
+    _configure_required_vars(monkeypatch)
+    monkeypatch.setattr(env.agenta, "secret_token_key", bad_key)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        validate_required_env_vars()
+
+    message = str(exc_info.value)
+    assert "AGENTA_SECRET_TOKEN_KEY" in message
+    assert problem in message
+    assert "openssl rand -hex 32" in message
+
+
+@pytest.mark.parametrize(
+    ("config", "field", "name"),
+    [
+        (env.agenta, "auth_key", "AGENTA_AUTH_KEY"),
+        (env.agenta, "crypt_key", "AGENTA_CRYPT_KEY"),
+        (env.agenta, "services_internal_key", "AGENTA_SERVICES_INTERNAL_KEY"),
+        (env.runner, "token", "AGENTA_RUNNER_TOKEN"),
+        (env.agenta, "admin_key", "AGENTA_ADMIN_KEY"),
+        (env.agenta, "maintenance_key", "AGENTA_MAINTENANCE_KEY"),
+        (env.store, "access_key", "AGENTA_STORE_ACCESS_KEY"),
+        (env.store, "secret_key", "AGENTA_STORE_SECRET_KEY"),
+        (env.store, "signing_key", "AGENTA_STORE_SIGNING_KEY"),
+        (env.supertokens, "api_key", "SUPERTOKENS_API_KEY"),
+    ],
+)
+def test_startup_refuses_a_secret_token_key_that_reuses_another_key(
+    monkeypatch, config, field, name
+):
+    _configure_required_vars(monkeypatch)
+    monkeypatch.setattr(env.agenta, "secret_token_key", _SECRET_TOKEN_KEY)
+    monkeypatch.setattr(config, field, _SECRET_TOKEN_KEY)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        validate_required_env_vars()
+
+    assert f"must not have the value of {name}" in str(exc_info.value)
+    assert _SECRET_TOKEN_KEY not in str(exc_info.value)
+
+
+def test_a_worker_without_the_private_port_keys_passes(monkeypatch):
+    _configure_required_vars(monkeypatch)
+    monkeypatch.setattr(env.agenta, "secret_token_key", _SECRET_TOKEN_KEY)
+    monkeypatch.setattr(env.agenta, "admin_key", "")
+    monkeypatch.setattr(env.agenta, "maintenance_key", "")
+    monkeypatch.setattr(env.agenta, "services_internal_key", None)
+
+    validate_required_env_vars()
+
+
+@pytest.mark.parametrize(
+    "entrypoint", ["routers.py", "worker_streams.py", "worker_queues.py"]
+)
+def test_the_api_and_both_workers_run_the_start_check(entrypoint):
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[5] / "entrypoints" / entrypoint
+
+    assert re.search(r"^ +validate_required_env_vars\(\)$", path.read_text(), re.M)
 
 
 # THE KEYS OF THE PRIVATE PORT --------------------------------------------------

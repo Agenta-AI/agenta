@@ -6,13 +6,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import BYTEA
 
-from oss.src.core.secrets.context import get_data_encryption_key
+from oss.src.core.secrets.context import get_crypt_key
 
 
 class PGPString(TypeDecorator):
     """
     SQLAlchemy TypeDecorator for dynamic PGP encryption/decryption
-    Uses a context variable to manage the data encryption key
+    Uses a context variable to manage the crypt key (`AGENTA_CRYPT_KEY`). Only older
+    migrations use it; the DAO reads and writes the column itself.
     """
 
     impl = BYTEA
@@ -20,7 +21,7 @@ class PGPString(TypeDecorator):
 
     def bind_expression(self, bindvalue):
         """
-        Encrypt the value using the data encryption key context ==
+        Encrypt the value using the crypt key context ==
 
         Args:
             bindvalue (Any): The value to encrypt
@@ -29,17 +30,17 @@ class PGPString(TypeDecorator):
             Encrypted value
 
         Exceptions:
-            ValueError: If no data encryption key is set in context
+            ValueError: If no crypt key is set in context
         """
 
         bindvalue = type_coerce(bindvalue, String)
-        data_encryption_key = get_data_encryption_key()
-        if data_encryption_key is None:
+        crypt_key = get_crypt_key()
+        if crypt_key is None:
             raise ValueError(
-                "Data encryption key must be set in the context before using PGPString."
+                "Crypt key must be set in the context before using PGPString."
             )
 
-        return func.pgp_sym_encrypt(bindvalue, data_encryption_key)
+        return func.pgp_sym_encrypt(bindvalue, crypt_key)
 
     def column_expression(self, col):
         """
@@ -52,12 +53,12 @@ class PGPString(TypeDecorator):
             Decrypted value
 
         Exceptions:
-            ValueError: If no data encryption key is set in context
+            ValueError: If no crypt key is set in context
         """
 
-        data_encryption_key = get_data_encryption_key()
-        if data_encryption_key is None:
+        crypt_key = get_crypt_key()
+        if crypt_key is None:
             raise ValueError(
-                "Data encryption key must be set in the context before using PGPString."
+                "Crypt key must be set in the context before using PGPString."
             )
-        return func.pgp_sym_decrypt(col, data_encryption_key)
+        return func.pgp_sym_decrypt(col, crypt_key)

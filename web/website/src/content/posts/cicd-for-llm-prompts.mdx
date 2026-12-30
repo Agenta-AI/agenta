@@ -116,15 +116,15 @@ Here is what a prompt deployment pipeline looks like end to end:
 
 **5. Deploy to production.** The approved prompt version is deployed to the production environment. Depending on how you integrate, this either happens instantly (the application fetches the new version at runtime) or through a code deploy (a CI job updates the prompt in your repository and triggers a release).
 
-**6. Monitor in production.** [Observability](https://agenta.ai/docs/observability/overview) tracks inputs, outputs, latency, cost, and errors per prompt version. If the new version causes a regression, you can roll back to the previous version.
+**6. Monitor in production.** [Observability](https://agenta.ai/docs/1.0/observability/concepts) tracks inputs, outputs, latency, cost, and errors per prompt version. If the new version causes a regression, you can roll back to the previous version.
 
 ## Three ways to connect prompts to your deploy pipeline
 
-The architecture of your prompt pipeline depends on how your application retrieves prompts at runtime. There are [three integration paths](https://agenta.ai/docs/prompt-engineering/integrating-prompts/integrating-with-agenta):
+The architecture of your prompt pipeline depends on how your application retrieves prompts at runtime. There are [three integration paths](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/integrating-with-agenta):
 
 ### Path 1: Live fetching (SDK/API)
 
-Your application fetches the latest deployed prompt from the prompt management system at runtime using an SDK or API call. When someone deploys a new prompt version to the production [environment](https://agenta.ai/docs/prompt-engineering/concepts), the application picks it up on the next request (or after a cache TTL expires).
+Your application fetches the latest deployed prompt from the prompt management system at runtime using an SDK or API call. When someone deploys a new prompt version to the production [environment](https://agenta.ai/docs/1.0/prompt-engineering/concepts), the application picks it up on the next request (or after a cache TTL expires).
 
 **How it works:** Your code calls something like `ag.config.pull(environment="production")` at startup or on a schedule. The prompt management system is the source of truth. No code deploy is needed to update a prompt.
 
@@ -225,7 +225,7 @@ Before you can build a pipeline, you need a place to manage prompts outside of c
 - **Variants**: Independent branches for experimenting with different approaches (similar to Git branches).
 - **Environments**: At minimum, a staging and production environment. Each environment points to a specific prompt version.
 
-In Agenta, this maps to the [versioning and environments model](https://agenta.ai/docs/prompt-engineering/concepts). You create an application, iterate on variants in the playground, and deploy specific versions to environments.
+In Agenta, this maps to the [versioning and environments model](https://agenta.ai/docs/1.0/prompt-engineering/concepts). You create an application, iterate on variants in the playground, and deploy specific versions to environments.
 
 ### Step 2: Author and test prompts in the playground
 
@@ -288,7 +288,7 @@ On merge, your existing deploy pipeline ships the updated prompt config to produ
 
 ### Step 6: Monitor with observability
 
-After deploy, [observability](https://agenta.ai/docs/observability/overview) tracks how the new prompt version performs in production. You can compare latency, cost, and output quality between the old and new versions. If something goes wrong, roll back by reverting the PR or deploying the previous version from the prompt management system.
+After deploy, [observability](https://agenta.ai/docs/1.0/observability/concepts) tracks how the new prompt version performs in production. You can compare latency, cost, and output quality between the old and new versions. If something goes wrong, roll back by reverting the PR or deploying the previous version from the prompt management system.
 
 ## Adding automated evaluation to your prompt pipeline
 
@@ -307,7 +307,7 @@ Common evaluator types:
 
 ### Running evaluation from the SDK
 
-With Agenta, you can run evaluations programmatically using the [evaluation SDK](https://agenta.ai/docs/evaluation/evaluation-from-sdk/quick-start). Here is a simplified example:
+With Agenta, you can run evaluations programmatically using the [evaluation SDK](https://agenta.ai/docs/1.0/evaluation/evaluation-from-sdk/quick-start). Here is a simplified example:
 
 ```jsx
 import agenta as ag
@@ -370,13 +370,13 @@ This gives you a safety net. Prompts are still authored and iterated on quickly 
 
 Building a prompt CI/CD pipeline does not require starting from scratch. The pattern is straightforward: manage prompts in a dedicated system, connect that system to your deploy pipeline, and add evaluation as a gate.
 
-[Agenta](https://cloud.agenta.ai) gives you the building blocks. It handles [prompt versioning](/blog/prompt-versioning-guide) with variants and immutable versions. It provides [environments](https://agenta.ai/docs/prompt-engineering/concepts) (development, staging, production) that map directly to your software environments. It runs [automated evaluation](https://agenta.ai/docs/evaluation/evaluation-from-sdk/quick-start) from the SDK so you can wire it into CI. And it tracks production behavior through [observability](https://agenta.ai/docs/observability/overview) so you know how each prompt version performs after deployment.
+[Agenta](https://cloud.agenta.ai) gives you the building blocks. It handles [prompt versioning](/blog/prompt-versioning-guide) with variants and immutable versions. It provides [environments](https://agenta.ai/docs/1.0/prompt-engineering/concepts) (development, staging, production) that map directly to your software environments. It runs [automated evaluation](https://agenta.ai/docs/1.0/evaluation/evaluation-from-sdk/quick-start) from the SDK so you can wire it into CI. And it tracks production behavior through [observability](https://agenta.ai/docs/1.0/observability/concepts) so you know how each prompt version performs after deployment.
 
 You can start with live fetching for speed and add CI/CD webhooks later when your process matures. Or start with webhooks from day one if Git-as-ground-truth is a requirement.
 
 The point is to stop treating prompts as an afterthought in your deployment process. They change your application’s behavior. They deserve a pipeline.
 
-[Start for free](https://cloud.agenta.ai) or [check the integration docs](https://agenta.ai/docs/prompt-engineering/integrating-prompts/integrating-with-agenta) to see how Agenta fits your workflow.
+[Start for free](https://cloud.agenta.ai) or [check the integration docs](https://agenta.ai/docs/1.0/prompt-engineering/integrating-prompts/integrating-with-agenta) to see how Agenta fits your workflow.
 
 ## FAQ
 

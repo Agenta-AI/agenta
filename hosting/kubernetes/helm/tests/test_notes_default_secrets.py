@@ -59,6 +59,8 @@ REAL_KEY_ARGS = [
     "--set",
     "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
+    "agenta.secretTokenKey=test-secret-token-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.servicesInternalKey=2222222222222222222222222222222222222222222222222222222222222222",
     "--set",
     "agenta.runnerToken=3333333333333333333333333333333333333333333333333333333333333333",

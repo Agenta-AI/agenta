@@ -474,6 +474,73 @@ async def test_held_replies_go_out_in_order_before_the_next_answer(
     assert dao.rows(ChannelDeliveryState.HELD) == []
 
 
+async def test_a_held_approval_takes_a_typed_answer_only_after_its_release(
+    service, dao, graph, records
+):
+    worker = _worker(service, records)
+    _, space, thread = dao.seed_whatsapp()
+    dao.customer_wrote(space, ago=timedelta(days=2))
+    for record_type, attributes in (
+        (
+            "interaction_request",
+            {"id": "int-1", "payload": {"toolCall": {"name": "cancel_order"}}},
+        ),
+        ("done", {"stopReason": "paused"}),
+    ):
+        records.seed(
+            session_id=thread.session_id,
+            turn_id="t1",
+            record_type=record_type,
+            attributes=attributes,
+        )
+    await _end(worker, thread, "t1")
+    assert dao.threads[thread.id].data.pending_choice.shown_at is None
+
+    dao.customer_wrote(space, message_id="wamid.BACK")
+    await _start(worker, dao.threads[thread.id], "t2")
+    await worker.stop_progress("t2")
+
+    assert [m["type"] for m in graph.sent] == ["interactive"]
+    assert dao.threads[thread.id].data.pending_choice.shown_at is not None
+
+
+async def test_the_release_of_an_older_reply_does_not_accept_a_card_that_stays_held(
+    service, dao, graph, records
+):
+    worker = _worker(service, records)
+    _, space, thread = dao.seed_whatsapp()
+    dao.customer_wrote(space, ago=timedelta(days=2))
+    _answer(records, thread, "t1", "an older answer")
+    await _end(worker, thread, "t1")
+    for record_type, attributes in (
+        (
+            "interaction_request",
+            {"id": "int-1", "payload": {"toolCall": {"name": "cancel_order"}}},
+        ),
+        ("done", {"stopReason": "paused"}),
+    ):
+        records.seed(
+            session_id=thread.session_id,
+            turn_id="t2",
+            record_type=record_type,
+            attributes=attributes,
+        )
+    await _end(worker, dao.threads[thread.id], "t2")
+
+    dao.customer_wrote(space, message_id="wamid.BACK")
+    send = worker._send
+
+    async def only_the_older_answer(**kwargs):
+        return kwargs["event"].turn_id == "t1" and await send(**kwargs)
+
+    worker._send = only_the_older_answer
+    await _start(worker, dao.threads[thread.id], "t3")
+    await worker.stop_progress("t3")
+
+    assert graph.texts_to(p.CUSTOMER) == ["an older answer"]
+    assert dao.threads[thread.id].data.pending_choice.shown_at is None
+
+
 async def test_a_held_reply_whose_release_outcome_is_unknown_is_never_resent(
     service, dao, graph, records
 ):

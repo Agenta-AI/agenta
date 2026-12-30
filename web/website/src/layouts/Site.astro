@@ -55,12 +55,13 @@ const {
 <Base title={title} description={description} ogType={ogType} ogImage={ogImage}>
   <slot name="head" slot="head" />
 
+  <a class="ag-skip" href="#main">Skip to content</a>
   <div class="ag-wrap">
     <SiteNav sticky={sticky} />
-    <main>
+    <main id="main" tabindex="-1">
       <slot />
+      {showCta && <CtaBand {...cta} />}
     </main>
-    {showCta && <CtaBand {...cta} />}
     <SiteFooter />
   </div>
 </Base>

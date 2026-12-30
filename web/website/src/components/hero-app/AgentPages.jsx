@@ -61,7 +61,7 @@ import { ModelPicker, ProviderIcon } from "./Providers.jsx";
 export function PageHeader({ a, s, title, children }) {
   return (
     <div className="hx-aph">
-      <h1>{title}</h1>
+      <h2>{title}</h2>
       <span className="grow" />
       {children}
       <span className="vsep" />

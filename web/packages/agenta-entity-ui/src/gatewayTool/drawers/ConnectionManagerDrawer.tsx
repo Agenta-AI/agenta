@@ -2,6 +2,7 @@ import {useCallback, useState} from "react"
 
 import {
     connectionDrawerAtom,
+    connectionNeedsReconnect,
     isConnectionActive,
     isConnectionValid,
     useToolConnectionActions,
@@ -9,6 +10,7 @@ import {
     type ToolConnection,
 } from "@agenta/entities/gatewayTool"
 import {createT, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import toolConnectionsCatalog from "@agenta/i18n/catalogs/entityUi.toolConnections"
 import {getAgentaApiUrl, getAgentaWebUrl, getHostQueryClient} from "@agenta/shared/api"
 import {dayjs} from "@agenta/shared/utils"
@@ -52,7 +54,7 @@ function DetailsTable({items}: {items: {key: string; label: string; children: Re
 }
 
 export default function ConnectionManagerDrawer() {
-    const t = useT(toolConnectionsCatalog)
+    const t = useT(commonCatalog, toolConnectionsCatalog)
     const [state, setState] = useAtom(connectionDrawerAtom)
     const open = !!state
     const {handleDelete, handleRefresh, handleRevoke} = useToolConnectionActions()
@@ -273,7 +275,9 @@ export default function ConnectionManagerDrawer() {
                                         onClick={onRefresh}
                                     >
                                         <ArrowClockwise size={14} />
-                                        {t("entityUi.toolConnections.refreshConnection")}
+                                        {connectionNeedsReconnect(connection)
+                                            ? t("common.reconnect")
+                                            : t("entityUi.toolConnections.refreshConnection")}
                                     </LoadingButton>
                                     <LoadingButton
                                         variant="outline"

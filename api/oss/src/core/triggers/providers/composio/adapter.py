@@ -20,6 +20,8 @@ from oss.src.core.gateway.providers.composio.client import (
     path_segment,
 )
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
+from oss.src.core.gateway.providers.composio.projects import ComposioProjects
+from oss.src.core.gateway.scope import ProviderScope
 from oss.src.utils.env import env
 
 
@@ -70,9 +72,13 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         self,
         *,
         api_key: str,
+        projects: ComposioProjects,
         api_url: Optional[str] = None,
     ):
+        # `api_key` reads the catalog only. Trigger instances and webhooks go out with
+        # the key `projects` gives for their scope.
         self.api_key = api_key
+        self.projects = projects
         self.api_url = (api_url or env.composio.api_url).rstrip("/")
         # Shared client — one connection pool for the adapter's lifetime.
         # Call close() on shutdown (wired in entrypoints/routers.py lifespan).
@@ -82,16 +88,17 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         """Close the shared HTTP client and release connection pool resources."""
         await self._client.aclose()
 
-    def _headers(self) -> Dict[str, str]:
+    @staticmethod
+    def _headers(api_key: str) -> Dict[str, str]:
         return {
-            "x-api-key": self.api_key,
+            "x-api-key": api_key,
             "Content-Type": "application/json",
         }
 
-    async def _get(self, path: str) -> Any:
+    async def _get(self, path: str, *, api_key: str) -> Any:
         resp = await self._client.get(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
         )
         resp.raise_for_status()
         return resp.json()
@@ -100,15 +107,16 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         self,
         path: str,
         *,
+        api_key: str,
         json: Optional[Dict[str, Any]] = None,
     ) -> Any:
         resp = await self._client.post(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
             json=json or {},
         )
         if not resp.is_success:
-            log.error("Composio POST %s → %s: %s", path, resp.status_code, resp.text)
+            log.error("Composio POST %s → %s", path, resp.status_code)
         resp.raise_for_status()
         return resp.json()
 
@@ -116,22 +124,23 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         self,
         path: str,
         *,
+        api_key: str,
         json: Optional[Dict[str, Any]] = None,
     ) -> Any:
         resp = await self._client.patch(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
             json=json or {},
         )
         if not resp.is_success:
-            log.error("Composio PATCH %s → %s: %s", path, resp.status_code, resp.text)
+            log.error("Composio PATCH %s → %s", path, resp.status_code)
         resp.raise_for_status()
         return resp.json()
 
-    async def _delete(self, path: str) -> bool:
+    async def _delete(self, path: str, *, api_key: str) -> bool:
         resp = await self._client.delete(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
         )
         resp.raise_for_status()
         return True
@@ -157,7 +166,7 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
     # -----------------------------------------------------------------------
 
     async def ensure_webhook_subscription(
-        self, *, webhook_url: str
+        self, *, webhook_url: str, scope: Optional[ProviderScope]
     ) -> TriggerWebhookRegistration:
         """GET-or-create-then-GET the delivery webhook; return its secret and URL.
 
@@ -165,19 +174,25 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         winner's secret. An existing webhook is never updated, even when its URL
         differs from ``webhook_url``.
         """
+        # Without a scope, the shared project's own webhook.
+        api_key = (
+            (await self.projects.credentials(scope=scope)).api_key
+            if scope
+            else self.api_key
+        )
         try:
-            existing = await self._get("/webhook_subscriptions")
+            existing = await self._get("/webhook_subscriptions", api_key=api_key)
             registration = self._first_webhook(existing)
             if registration:
                 return registration
 
             resp = await self._client.post(
                 f"{self.api_url}/webhook_subscriptions",
-                headers=self._headers(),
+                headers=self._headers(api_key),
                 json={"webhook_url": webhook_url, "enabled_events": [_WEBHOOK_EVENT]},
             )
             if resp.status_code == 409:
-                again = await self._get("/webhook_subscriptions")
+                again = await self._get("/webhook_subscriptions", api_key=api_key)
                 registration = self._first_webhook(again)
                 if not registration:
                     raise AdapterError(
@@ -225,6 +240,7 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         event_key: str,
         connected_account_id: str,
         trigger_config: Dict[str, Any],
+        scope: ProviderScope,
     ) -> str:
         """Create/upsert the provider-side trigger instance; return its id (ti_*)."""
         payload: Dict[str, Any] = {
@@ -232,9 +248,12 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
             "trigger_config": trigger_config or {},
         }
         try:
+            event_segment = path_segment(event_key)
+            credentials = await self.projects.credentials(scope=scope)
             result = await self._post(
-                f"/trigger_instances/{path_segment(event_key)}/upsert",
+                f"/trigger_instances/{event_segment}/upsert",
                 json=payload,
+                api_key=credentials.api_key,
             )
         except httpx.HTTPError as e:
             raise AdapterError(
@@ -257,12 +276,16 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         *,
         trigger_id: str,
         enabled: bool,
+        scope: ProviderScope,
     ) -> None:
         status = "enable" if enabled else "disable"
         try:
+            trigger_segment = path_segment(trigger_id)
+            credentials = await self.projects.credentials(scope=scope)
             await self._patch(
-                f"/trigger_instances/manage/{path_segment(trigger_id)}",
+                f"/trigger_instances/manage/{trigger_segment}",
                 json={"status": status},
+                api_key=credentials.api_key,
             )
         except httpx.HTTPStatusError as e:
             # 409 means the instance is already in the requested state.
@@ -284,9 +307,15 @@ class ComposioTriggersAdapter(ComposioTriggersCatalogClient, TriggersGatewayInte
         self,
         *,
         trigger_id: str,
+        scope: ProviderScope,
     ) -> None:
         try:
-            await self._delete(f"/trigger_instances/manage/{path_segment(trigger_id)}")
+            trigger_segment = path_segment(trigger_id)
+            credentials = await self.projects.credentials(scope=scope)
+            await self._delete(
+                f"/trigger_instances/manage/{trigger_segment}",
+                api_key=credentials.api_key,
+            )
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 return

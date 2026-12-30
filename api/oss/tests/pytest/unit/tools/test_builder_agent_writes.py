@@ -40,7 +40,7 @@ from oss.src.core.workflows.dtos import (
 )
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.static_catalog import BUILDER_AGENT_ID
-from oss.tests.pytest.utils.principals import make_envelope
+from oss.tests.pytest.utils.principals import make_envelope, make_run_deadline
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
 PROJECT = UUID("00000000-0000-4000-8000-000000000101")
@@ -157,6 +157,7 @@ def _caller(agent_id=BUILDER_AGENT_ID):
         envelope=make_envelope(principal_id=USER, project_id=PROJECT),
         run_session_id="builder-chat",
         run_agent_id=agent_id,
+        run_deadline=make_run_deadline(),
     )
 
 
@@ -379,6 +380,7 @@ async def test_dispatch_hands_the_session_writes_to_the_trigger_creates(
         tracing_service=None,
         run_admission=NoopRunAdmission(),
         session_writes=SimpleNamespace(triggers_service=triggers),
+        run_deadline=None,
     )
 
     assert result.ok, result.content

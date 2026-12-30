@@ -251,7 +251,7 @@ OpenTelemetry data is only useful if observability tools understand it. This is 
 
 Semantic conventions define standard names for attributes and span types. They ensure that when you set an attribute called `llm.model`, every platform knows this represents the language model being used (and shows it accordingly).
 
-In Agenta, we use our [own semantic conventions](https://docs.agenta.ai/observability/otel-semconv), but are also compatible with the semconvs from the most used libraries like [PydanticAI](https://ai.pydantic.dev/) (which uses [GenAI SemConvs](https://opentelemetry.io/docs/specs/semconv/gen-ai/)under the hood), [Openinference](https://arize.com/docs/ax/observe/tracing/tracing-concepts/openinference-semantic-conventions) and others.
+In Agenta, we use our [own semantic conventions](https://agenta.ai/docs/1.0/observability/trace-with-opentelemetry/semantic-conventions), but are also compatible with the semconvs from the most used libraries like [PydanticAI](https://ai.pydantic.dev/) (which uses [GenAI SemConvs](https://opentelemetry.io/docs/specs/semconv/gen-ai/)under the hood), [Openinference](https://arize.com/docs/ax/observe/tracing/tracing-concepts/openinference-semantic-conventions) and others.
 
 OpenTelemetry has a working group developing standard [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/), but they're still evolving. Most vendors currently use their own conventions while maintaining OpenTelemetry compatibility.
 
@@ -267,7 +267,7 @@ The basic flow for implementing OpenTelemetry:
 
 For most LLM applications, auto-instrumentation provides the fastest path to getting observability data. You can always add manual instrumentation later for specific insights you need.
 
-Agenta offers very [quick start with LLM Observability](https://docs.agenta.ai/observability/quickstart) with compatibility with most auto-instrumentation libraries and frameworks, and an easy to use SDK to add manual instrumentations (using decorators, redacting sensitive data…), you can get started with Agenta's Observability [here](https://docs.agenta.ai/observability/overview).
+Agenta offers very [quick start with LLM Observability](https://agenta.ai/docs/1.0/observability/quickstart-python) with compatibility with most auto-instrumentation libraries and frameworks, and an easy to use SDK to add manual instrumentations (using decorators, redacting sensitive data…), you can get started with Agenta's Observability [here](https://agenta.ai/docs/1.0/observability/concepts).
 
 ### Summary
 
@@ -289,7 +289,7 @@ Cost tracking needs details. Token usage and model selection directly impact cos
 
 ### Different Workflow Requirements
 
-LLM applications need capabilities that traditional observability doesn't provide. You need to [version prompts](/blog/the-definitive-guide-to-prompt-management-systems), [run evaluations](https://docs.agenta.ai/evaluation/overview), [collect human feedback](https://docs.agenta.ai/tutorials/cookbooks/capture-user-feedback), and continuously improve model performance.
+LLM applications need capabilities that traditional observability doesn't provide. You need to [version prompts](/blog/the-definitive-guide-to-prompt-management-systems), [run evaluations](https://agenta.ai/docs/1.0/evaluation/concepts), [collect human feedback](https://agenta.ai/docs/1.0/tutorials/cookbooks/capture-user-feedback), and continuously improve model performance.
 
 Traditional observability tools can't help you answer questions like:
 
@@ -308,11 +308,11 @@ LLMOps includes several interconnected capabilities:
 
 Version control for prompts, similar to Git for code. You need to track changes, test different versions, and roll back when updates perform poorly.
 
-[**Evaluation Systems**](https://docs.agenta.ai/evaluation/overview)
+[**Evaluation Systems**](https://agenta.ai/docs/1.0/evaluation/concepts)
 
 Automated and human evaluation of LLM outputs. This includes accuracy metrics, safety checks, and quality assessments that run continuously as your application evolves.
 
-[**Data Annotation and Feedback**](https://docs.agenta.ai/tutorials/cookbooks/capture-user-feedback)
+[**Data Annotation and Feedback**](https://agenta.ai/docs/1.0/tutorials/cookbooks/capture-user-feedback)
 
 Tools to collect human feedback on LLM responses, annotate training data, and create test sets from real user interactions.
 
@@ -369,11 +369,11 @@ Traces connect everything together, making them the central artifact in successf
 
 Setting up LLM observability sounds complex, but modern LLMOps platforms handle this complexity for you. Platforms like [Agenta](https://cloud.agenta.ai) automatically map data from various instrumentation libraries to a unified view while remaining OpenTelemetry compliant.
 
-Agenta is [OpenTelemetry compliant](https://docs.agenta.ai/observability/otel-semconv) and works with most auto-instrumentation libraries. More importantly, it handles the translation between different semantic conventions so you do not have to worry about whether your [LangChain](https://docs.agenta.ai/observability/integrations/langchain) traces will display properly alongside your custom instrumentation.
+Agenta is [OpenTelemetry compliant](https://agenta.ai/docs/1.0/observability/trace-with-opentelemetry/semantic-conventions) and works with most auto-instrumentation libraries. More importantly, it handles the translation between different semantic conventions so you do not have to worry about whether your [LangChain](https://agenta.ai/docs/1.0/integrations/frameworks/langchain/observability) traces will display properly alongside your custom instrumentation.
 
 **A Practical Example**
 
-Here's how simple it is to instrument a [LangChain](https://docs.agenta.ai/observability/integrations/langchain) application with full observability:
+Here's how simple it is to instrument a [LangChain](https://agenta.ai/docs/1.0/integrations/frameworks/langchain/observability) application with full observability:
 
 ```python
 import os
@@ -425,10 +425,10 @@ For a RAG application that gives a wrong answer, you might discover that the ret
 
 Once you have traces flowing into Agenta, you unlock the full LLMOps workflow we discussed:
 
-- [**Automatic evaluation**](https://docs.agenta.ai/evaluation/no-code-evaluation) runs over your traces to identify quality issues
-- [**Human annotation tools**](https://docs.agenta.ai/evaluation/human_evaluation)let your team review and rate responses
-- [**Prompt management**](https://docs.agenta.ai/prompt-engineering/quick-start) helps you test and deploy prompt improvements
-- [**Cost tracking**](https://docs.agenta.ai/observability/quickstart) breaks down expenses by user, feature, and model
+- [**Automatic evaluation**](https://agenta.ai/docs/1.0/evaluation/evaluation-from-ui/running-evaluations) runs over your traces to identify quality issues
+- [**Human annotation tools**](https://agenta.ai/docs/1.0/evaluation/human-evaluation/quick-start)let your team review and rate responses
+- [**Prompt management**](https://agenta.ai/docs/1.0/prompt-engineering/quick-start) helps you test and deploy prompt improvements
+- [**Cost tracking**](https://agenta.ai/docs/1.0/observability/quickstart-python) breaks down expenses by user, feature, and model
 
 All of this connects back to the trace data, creating a complete feedback loop for improving your LLM application.
 
@@ -446,4 +446,4 @@ Stop debugging LLM applications with print statements. Start building with confi
 
 Stop debugging LLM applications with print statements and start building with confidence.
 
-[**Get started with Agenta's free cloud tier**](https://cloud.agenta.ai/) and gain instant visibility into your LLM applications. Or [**explore our documentation**](https://docs.agenta.ai/) to see more advanced examples and integrations.
+[**Get started with Agenta's free cloud tier**](https://cloud.agenta.ai/) and gain instant visibility into your LLM applications. Or [**explore our documentation**](https://agenta.ai/docs/) to see more advanced examples and integrations.

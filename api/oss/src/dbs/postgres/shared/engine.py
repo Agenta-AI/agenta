@@ -186,6 +186,7 @@ class TransactionsEngine:
 
         self._engine: AsyncEngine = create_async_engine(
             url=env.postgres.uri_core,
+            hide_parameters=True,
             pool_pre_ping=True,
             pool_recycle=sizing.pool_recycle,
             pool_size=sizing.pool_size,
@@ -241,6 +242,7 @@ class AnalyticsEngine:
 
         self._engine: AsyncEngine = create_async_engine(
             url=env.postgres.uri_tracing,
+            hide_parameters=True,
             pool_pre_ping=True,
             pool_recycle=sizing.pool_recycle,
             pool_size=sizing.pool_size,

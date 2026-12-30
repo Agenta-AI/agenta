@@ -45,6 +45,7 @@ from oss.src.core.sessions.records.streaming import (
 )
 from oss.src.core.sessions.turns.service import SessionTurnsService
 from oss.src.core.tracing.service import TracingService
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
 from oss.src.dbs.postgres.events.dao import EventsDAO
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
@@ -188,7 +189,7 @@ async def _build_events_worker(redis_client: Redis) -> StreamConsumer:
     webhooks_worker = WebhooksWorker(broker=broker, webhooks_dao=webhooks_dao)
     webhooks_dispatcher = WebhooksDispatcher(
         subscriptions_dao=webhooks_dao,
-        deliver_task=webhooks_worker.deliver_webhook,
+        deliver_task=webhooks_worker.deliver_event,
     )
 
     return EventsWorker(
@@ -291,6 +292,7 @@ async def main_async() -> int:
         )
 
         validate_cloud_license()
+        await check_data_keys(workload="worker-streams")
         bootstrap_entitlements_services()
 
         bootstrap_access()

@@ -254,6 +254,7 @@ def parse_message(
             sender=_sender(message),
             sent_at=_sent_at(message.get("timestamp")),
             message_ref=str(message_id),
+            quoted_ref=(message.get("message_reference") or {}).get("message_id"),
         ),
         addressed=mentions_bot(
             message, bot_user_id=bot_user_id, bot_role_id=bot_role_id

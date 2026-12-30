@@ -26,6 +26,8 @@ agenta:
   # The two keys of the API's private port (admin routes, routes of the scheduled jobs).
   adminKey: "replace-me"
   maintenanceKey: "replace-me"
+  # Signs the internal tokens of agent runs.
+  secretTokenKey: "replace-me"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
@@ -187,6 +189,8 @@ agenta:
 # composio:
 #   apiKey:
 #   apiUrl: https://backend.composio.dev/api/v3.1
+#   orgApiKey:
+#   projectKeyAllowedIps:
 
 # ================================================================== #
 # === crisp ===
@@ -414,6 +418,9 @@ supertokens:
 # serviceAccount:
 #   create: false
 #   name: agenta
+#   # One ServiceAccount per workload (agenta-api, agenta-worker-streams, ...).
+#   # Bind your cloud rights to the new names before you turn it on.
+#   perWorkload: true
 
 # ================================================================== #
 # === postgresql — Bitnami subchart (bundled deployment) ===
@@ -423,6 +430,7 @@ supertokens:
 #   auth:
 #     username: agenta
 #   primary:
+#     resourcesPreset: small   # 512Mi memory request, 768Mi limit; `resources` replaces it
 #     persistence:
 #       size: 10Gi
 #   external:
@@ -551,12 +559,9 @@ supertokens:
 # Path routing: / and /m → web-mobile, /api → api, /services → services.
 # web-mobile redirects / to /m and sends old desktop URLs to their /m pages.
 #
-# Do NOT strip /api.  The API is mounted at /api (SCRIPT_NAME plus the FastAPI
-# root_path), so it needs the prefix and its redirects keep it.  This matches
-# docker-compose.
-#
-# DO strip /services.  When running behind Traefik, attach the StripPrefix
-# Middleware defined under extraObjects below.
+# No path rewrite is needed.  The API strips a leading /api itself, and services
+# strips a leading /services.  A controller that strips either prefix first also
+# works.
 #
 # The /m route is fixed because the mobile image is built with basePath /m.
 # ================================================================== #
@@ -565,8 +570,7 @@ supertokens:
 #   className: traefik   # "" leaves spec.ingressClassName out entirely, for a controller that
 #                        # ignores the field and routes by annotation instead (GKE).
 #   host: agenta.example.com
-#   annotations:
-#     traefik.ingress.kubernetes.io/router.middlewares: agenta-strip-prefixes@kubernetescrd
+#   annotations: {}
 #   paths:
 #     api:
 #       path: /api
@@ -622,18 +626,7 @@ supertokens:
 
 # ================================================================== #
 # === extraObjects — arbitrary Kubernetes resources ===
-# Includes the Traefik v3 StripPrefix Middleware referenced from the
-# ingress.annotations above.  Required so the services backend receives
-# requests without its prefix.  The API keeps /api, so it is not listed.
+# A list of manifests that the chart applies with the release, for example a
+# Traefik Middleware or a PriorityClass.
 # ================================================================== #
-# extraObjects:
-#   - apiVersion: traefik.io/v1alpha1
-#     kind: Middleware
-#     metadata:
-#       name: strip-prefixes
-#       namespace: "{{ .Release.Namespace }}"
-#     spec:
-#       stripPrefix:
-#         # /api is deliberately absent: the API expects its own prefix.
-#         prefixes:
-#           - /services
+# extraObjects: []

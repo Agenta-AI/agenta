@@ -14,6 +14,12 @@ from oss.src.core.access.context import get_request_access
 from oss.src.core.account_choices.claims import run_account
 from oss.src.core.account_choices.items import run_person_id
 from oss.src.core.gateway.connections.dtos import entity_for
+from oss.src.core.gateway.providers.composio.errors import composio_log_reason
+from oss.src.core.gateway.scope import (
+    RECONNECT_MESSAGE,
+    ProviderScope,
+    organization_of,
+)
 from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.gateway.catalog.service import CatalogService
 from oss.src.core.gateway.connections.service import ConnectionsService
@@ -159,9 +165,14 @@ def _usable(
     if not connection.is_active:
         raise ConnectionInactiveError(connection_id=label)
     if not connection.is_valid:
+        detail = (
+            RECONNECT_MESSAGE
+            if connection.needs_reconnect
+            else "Please refresh the connection."
+        )
         raise ConnectionInvalidError(
             connection_slug=label,
-            detail="Please refresh the connection.",
+            detail=detail,
         )
     # No-auth toolkits have no provider-side connected account; the missing id is
     # expected and execution runs without one.
@@ -713,6 +724,7 @@ class ToolsService:
         integration_key: str,
         action_key: str,
         toolkit_version: str,
+        scope: ProviderScope,
         provider_connection_id: Optional[str] = None,
         user_id: Optional[str] = None,
         arguments: Dict[str, Any],
@@ -752,6 +764,7 @@ class ToolsService:
                 user_id=user_id,
                 arguments=arguments,
             ),
+            scope=scope,
         )
 
     # -----------------------------------------------------------------------
@@ -1065,7 +1078,7 @@ class ToolsService:
             log.warning(
                 "[gateway.search] provider search failed",
                 error=type(e).__name__,
-                detail=e.detail,
+                reason=composio_log_reason(e),
                 retryable=True,
                 integration=integration_key,
             )
@@ -1196,6 +1209,10 @@ class ToolsService:
             )
 
         user_id = composio_user_of(connection)
+        scope = ProviderScope.for_connection(
+            organization_id=await organization_of(project_id=project_id),
+            data=connection.data,
+        )
 
         started = perf_counter()
         result = await self.execute_tool(
@@ -1203,6 +1220,7 @@ class ToolsService:
             integration_key=integration_key,
             action_key=tool_key,
             toolkit_version=toolkit_version,
+            scope=scope,
             provider_connection_id=connection.provider_connection_id,
             user_id=user_id,
             arguments=arguments,
@@ -1288,6 +1306,9 @@ class ToolsService:
         search = await adapter.search_capabilities(
             use_cases=use_cases,
             user_id=str(project_id),
+            scope=ProviderScope(
+                organization_id=await organization_of(project_id=project_id)
+            ),
             toolkits=toolkits,
         )
 

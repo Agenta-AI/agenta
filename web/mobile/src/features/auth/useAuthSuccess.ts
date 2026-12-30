@@ -2,8 +2,9 @@ import {useCallback} from "react"
 
 import {fetchProfile} from "@agenta/entities/profile"
 import {useSetAtom} from "jotai"
-import {useRouter} from "next/router"
+import Router from "next/router"
 
+import {isAuthRoute} from "@/features/app/authRoute"
 import {postAuthBootAtom} from "@/features/app/postAuthBoot"
 import {markOnboardingPending} from "@/features/onboarding/onboardingPending"
 import {writeLastAuthEmail, writeLastAuthMethod} from "@/lib/auth"
@@ -32,7 +33,6 @@ const markNewAccount = async () => {
 
 /** Every successful sign-in: remember the method, raise the loader, refetch, go home. */
 export function useAuthSuccess() {
-    const router = useRouter()
     const startBoot = useSetAtom(postAuthBootAtom)
     return useCallback(
         async ({method, email, isNewUser}: AuthSuccess) => {
@@ -45,12 +45,13 @@ export function useAuthSuccess() {
                     queryClient.invalidateQueries({queryKey: ["mobile", "projects"]}),
                 ])
                 if (isNewUser) await markNewAccount()
-                await router.replace("/")
+                // AuthGate may have left already; a second replace would cancel the root's own forward.
+                if (isAuthRoute(Router.pathname)) await Router.replace("/")
             } catch (error) {
                 startBoot(null)
                 throw error
             }
         },
-        [router, startBoot],
+        [startBoot],
     )
 }

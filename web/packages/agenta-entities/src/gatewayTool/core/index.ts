@@ -36,6 +36,11 @@ export type {
     ToolResult,
     ToolResultData,
 } from "./types"
-export {isConnectionActive, isConnectionValid, isConnectionDefault} from "./types"
+export {
+    connectionNeedsReconnect,
+    isConnectionActive,
+    isConnectionDefault,
+    isConnectionValid,
+} from "./types"
 export {toolCatalogCategorySchema, toolCatalogCategoriesResponseSchema} from "./types"
 export {dedupeBy} from "./dedupe"

@@ -201,3 +201,13 @@ async def test_the_async_check_gives_the_same_answers_as_the_judgement_it_wraps(
             )
             is expected
         )
+
+
+@pytest.mark.parametrize(
+    "host", ["localhost", "metadata。google。internal", "127．1", "foo｡localhost"]
+)
+def test_blocked_name_skips_resolution(host):
+    def resolve(_host):
+        pytest.fail("blocked hostname reached the resolver")
+
+    assert not is_publicly_resolvable(f"https://{host}", resolve=resolve)

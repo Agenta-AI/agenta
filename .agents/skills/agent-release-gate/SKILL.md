@@ -112,9 +112,8 @@ whichever sandbox runs the turn. S1 and S2 read a login the operator mounted int
 hand, so they prove the self-hosted case only, and nothing else in the matrix sees the store, the
 delivery, the refresh push-back, or the per-project isolation. Both cells need a connected
 subscription in the target project and SKIP, with the reason, when there is none. Their `refresh`
-journey expires the stored login itself and needs the stack for that (`--db-container`,
-`--stack-env` for the crypt key, and `--redis-container` so the API's cached vault read does not
-hide the expiry), and their `dead` journey needs a reachable runner replica (`--runner`). Run
+journey expires the stored login itself and needs the API container for that
+(`--api-container`), and their `dead` journey needs a reachable runner replica (`--runner`). Run
 `dead` LAST:
 proving the failure a user meets means killing the login, and only a person can sign in again.
 For a release that changes subscription login storage or publication, `--release-base` forces the
@@ -177,6 +176,7 @@ uv run resources/qa_product.py --cell C4 --only burst --only crosstalk
 uv run resources/qa_product.py --cell C4 --only burst --burst-size 24         # more cold starts
 uv run resources/qa_product.py --cell C3 --only crosstalk --concurrency-everywhere  # local too
 uv run resources/test_qa_product_concurrency.py                               # offline tests
+uv run resources/test_expire_stored_login.py                                  # offline tests
 ```
 
 **Read a green burst honestly.** At an 8 percent per-cold-start fault rate, 8 runs miss the fault
@@ -280,8 +280,9 @@ gate before the matrix runs, and a recorded FAIL makes the final gate exit nonze
 fallback:
 
 - `AGENTA_BASE` — the deployment origin.
-- `AGENTA_ADMIN_KEY` — mints the ephemeral account this driver runs under. Lives in
-  `~/.agenta-qa-secrets.env`.
+- `AGENTA_ADMIN_KEY` — mints the ephemeral account this driver runs under, at
+  `$AGENTA_BASE/api/admin/`. Only a test stack (the development Compose files, or a preview
+  with the test-stack settings on) accepts this key there. Lives in `~/.agenta-qa-secrets.env`.
 - `QA_OPENAI_API_KEY` — stocked into that account's vault so the `pi_core` and `codex` harnesses
   have a provider key. Lives in `~/.agenta-qa-openai.env`.
 - `ANTHROPIC_API_KEY` — only required for `--harness claude`, stocked into the same vault the

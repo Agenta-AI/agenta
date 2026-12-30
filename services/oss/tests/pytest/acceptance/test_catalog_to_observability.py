@@ -15,7 +15,7 @@ invocation to trace capture in the observability system:
 Run with:
     pytest services/oss/tests/pytest/acceptance/test_catalog_to_observability.py -v -m acceptance
 
-Requires AGENTA_API_URL, AGENTA_SERVICES_URL, and AGENTA_AUTH_KEY env vars.
+Requires AGENTA_API_URL, AGENTA_SERVICES_URL, and AGENTA_ADMIN_KEY env vars.
 Some tests are marked llm_required and are skipped if no LLM key is available.
 """
 

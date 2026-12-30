@@ -16,6 +16,7 @@ from re import fullmatch
 from typing import Any, Callable, Dict, FrozenSet, List, Optional, Protocol
 
 import httpx
+from agenta.sdk.utils.net import custom_provider_egress_allowed
 
 from oss.src.core.providers.dtos import (
     CredentialResult,
@@ -82,7 +83,6 @@ async def _probe_catalog(
     extract_names: Optional[Callable[[Any], Dict[str, str]]] = None,
     headers: Optional[Dict[str, str]] = None,
     params: Optional[Dict[str, str]] = None,
-    extensions: Optional[Dict[str, Any]] = None,
     proves_credential: bool = True,
     unsupported_statuses: FrozenSet[int] = frozenset(),
     public_note: Optional[str] = None,
@@ -102,7 +102,6 @@ async def _probe_catalog(
             url,
             headers=headers or None,
             params=params or None,
-            extensions=extensions or None,
         )
     except httpx.HTTPError:
         return _unknown(f"Could not reach {label}.", DiscoveryStatus.FAILED)
@@ -155,7 +154,6 @@ async def _probe_catalog(
                     url,
                     headers=headers or None,
                     params={**(params or {}), **following},
-                    extensions=extensions or None,
                 )
                 if not more.is_success:
                     break
@@ -418,16 +416,19 @@ class AzureAdapter:
                 DiscoveryStatus.FAILED,
             )
 
-        endpoint = guard_endpoint(credentials.url or "", path="openai/models")
+        url = await guard_endpoint(
+            credentials.url or "",
+            path="openai/models",
+            allow_insecure=custom_provider_egress_allowed(),
+        )
 
         return await _probe_catalog(
             client=client,
             label=self.label,
-            url=endpoint.url,
+            url=url,
             extract=_openai_style,
-            headers={**endpoint.headers, "api-key": key},
+            headers={"api-key": key},
             params={"api-version": version},
-            extensions=endpoint.extensions,
         )
 
 
@@ -442,21 +443,22 @@ class OpenAICompatibleAdapter:
     label: str = "This endpoint"
 
     async def probe(self, *, client, credentials) -> ProbeOutcome:
-        endpoint = guard_endpoint(credentials.url or "", path="models")
+        url = await guard_endpoint(
+            credentials.url or "",
+            path="models",
+            allow_insecure=custom_provider_egress_allowed(),
+        )
         host = endpoint_host(credentials.url or "")
         key = _api_key(credentials)
 
-        headers = dict(endpoint.headers)
-        if key:
-            headers.update(_bearer(key))
+        headers = _bearer(key) if key else {}
 
         return await _probe_catalog(
             client=client,
             label=host,
-            url=endpoint.url,
+            url=url,
             extract=_openai_style,
             headers=headers,
-            extensions=endpoint.extensions,
             # An authenticated 200 on the user's own endpoint does prove the key there.
             proves_credential=bool(key),
             unsupported_statuses=frozenset({404, 405}),

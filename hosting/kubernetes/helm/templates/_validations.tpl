@@ -168,6 +168,7 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- if or (not $agenta.authKey) (eq $agenta.authKey $placeholder) -}}{{- $missing = append $missing "agenta.authKey" -}}{{- end -}}
 {{- if or (not $agenta.adminKey) (eq $agenta.adminKey $placeholder) -}}{{- $missing = append $missing "agenta.adminKey" -}}{{- end -}}
 {{- if or (not $agenta.maintenanceKey) (eq $agenta.maintenanceKey $placeholder) -}}{{- $missing = append $missing "agenta.maintenanceKey" -}}{{- end -}}
+{{- if or (not $agenta.secretTokenKey) (eq $agenta.secretTokenKey $placeholder) -}}{{- $missing = append $missing "agenta.secretTokenKey" -}}{{- end -}}
 {{- if or (not $agenta.cryptKey) (eq $agenta.cryptKey $placeholder) -}}{{- $missing = append $missing "agenta.cryptKey" -}}{{- end -}}
 {{- if or (not $agenta.servicesInternalKey) (eq $agenta.servicesInternalKey $placeholder) -}}{{- $missing = append $missing "agenta.servicesInternalKey" -}}{{- end -}}
 {{- if and (include "agenta.agentRunner.url" .) (not $runnerAuth.tokenSecretRef) -}}
@@ -201,6 +202,7 @@ Generate real values and set them in your values file:
     authKey:     "<32+ random bytes hex>"
     adminKey:    "<32+ random bytes hex>"
     maintenanceKey: "<32+ random bytes hex>"
+    secretTokenKey: "<32+ random bytes hex>"
     cryptKey:    "<32+ random bytes hex>"
     servicesInternalKey: "<32+ random bytes hex>"
     runnerToken: "<32+ random bytes hex>"
@@ -215,6 +217,7 @@ Or pass them on the command line:
     --set agenta.authKey=$(openssl rand -hex 32) \
     --set agenta.adminKey=$(openssl rand -hex 32) \
     --set agenta.maintenanceKey=$(openssl rand -hex 32) \
+    --set agenta.secretTokenKey=$(openssl rand -hex 32) \
     --set agenta.cryptKey=$(openssl rand -hex 32) \
     --set agenta.servicesInternalKey=$(openssl rand -hex 32) \
     --set agenta.runnerToken=$(openssl rand -hex 32) \
@@ -227,7 +230,7 @@ Or provide a pre-created Kubernetes Secret and point the chart at it:
     existingSecret: my-agenta-secret
     existingAdminKeySecret: my-agenta-admin-key   # holds AGENTA_ADMIN_KEY only
 
-The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_MAINTENANCE_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
+The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_MAINTENANCE_KEY, AGENTA_SECRET_TOKEN_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
 
 agenta.runnerToken alone can also be satisfied by pointing the runner at your own Secret:
 
@@ -682,19 +685,7 @@ sandbox. Remove agenta.unsandboxedCodeAllowed and run that code in Daytona:
   agentRunner.providers.default: daytona
 ` -}}
 {{- end -}}
-{{- range $component, $config := $values -}}
-{{- if kindIs "map" $config -}}
-{{- $source := "" -}}
-{{- if and (kindIs "map" $config.env) (hasKey $config.env $name) -}}
-{{- $source = printf "%s.env" $component -}}
-{{- end -}}
-{{- if kindIs "slice" $config.extraEnv -}}
-{{- range $entry := $config.extraEnv -}}
-{{- if and (kindIs "map" $entry) (eq (toString $entry.name) $name) -}}
-{{- $source = printf "%s.extraEnv" $component -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
+{{- $source := include "agenta.sourceOfEnvEntry" (dict "values" $values "name" $name) -}}
 {{- if $source -}}
 {{- fail (printf `
 
@@ -704,8 +695,28 @@ Every container must see the same value. Set it once, with
 agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 ` $source $name $source) -}}
 {{- end -}}
+{{- end }}
+
+{{/* The first env or extraEnv of a values section that has an entry with this name, for
+     example "web.extraEnv". Empty when no section has one. */}}
+{{- define "agenta.sourceOfEnvEntry" -}}
+{{- $name := .name -}}
+{{- $source := "" -}}
+{{- range $section, $settings := .values -}}
+{{- if and (not $source) (kindIs "map" $settings) -}}
+{{- if and (kindIs "map" $settings.env) (hasKey $settings.env $name) -}}
+{{- $source = printf "%s.env" $section -}}
+{{- end -}}
+{{- if kindIs "slice" $settings.extraEnv -}}
+{{- range $entry := $settings.extraEnv -}}
+{{- if and (kindIs "map" $entry) (eq (toString $entry.name) $name) -}}
+{{- $source = printf "%s.extraEnv" $section -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $source -}}
 {{- end }}
 
 {{/* "true" when the argument is a port number in plain digits, else "false". */}}
@@ -763,7 +774,7 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- /* agenta.values also maps the deprecated value paths of the older keys. */ -}}
 {{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
 {{- $others := dict "agenta.authKey" $agenta.authKey "agenta.cryptKey" $agenta.cryptKey "agenta.servicesInternalKey" $agenta.servicesInternalKey "agenta.runnerToken" $agenta.runnerToken -}}
-{{- range $name := list "agenta.adminKey" "agenta.maintenanceKey" -}}
+{{- range $name := list "agenta.adminKey" "agenta.maintenanceKey" "agenta.secretTokenKey" -}}
   {{- $value := get $agenta (trimPrefix "agenta." $name) | toString -}}
   {{- if ne $value (trim $value) -}}
   {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not start or end with white space.\n" $name) -}}
@@ -780,13 +791,24 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- if eq ($agenta.adminKey | toString) ($agenta.maintenanceKey | toString) -}}
 {{- fail "\n\nCONFIGURATION ERROR: agenta.adminKey and agenta.maintenanceKey must be different values. Create each with: openssl rand -hex 32\n" -}}
 {{- end -}}
+{{- range $name := list "adminKey" "maintenanceKey" -}}
+  {{- if eq ($agenta.secretTokenKey | toString) (get $agenta $name | toString) -}}
+  {{- fail (printf "\n\nCONFIGURATION ERROR: agenta.secretTokenKey must not have the value of agenta.%s. Create a new value with: openssl rand -hex 32\n" $name) -}}
+  {{- end -}}
+{{- end -}}
 {{- end -}}
 {{- range $map := list "llmProviders" "oauth" -}}
-  {{- range $name := list "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
+  {{- range $name := list "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_SECRET_TOKEN_KEY" -}}
     {{- if hasKey (default dict (get $secrets $map)) $name -}}
-      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. Only the api may read this key.\n" $name $map) -}}
+      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. The chart gives this key only to the workloads that use it.\n" $name $map) -}}
     {{- end -}}
   {{- end -}}
+{{- end -}}
+{{- /* As plain text the key is readable without access to Secrets, and it can differ
+       between the workloads that share it. */ -}}
+{{- $source := include "agenta.sourceOfEnvEntry" (dict "values" (include "agenta.values" . | fromYaml) "name" "AGENTA_SECRET_TOKEN_KEY") -}}
+{{- if $source -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: AGENTA_SECRET_TOKEN_KEY must not be set in %s. The chart gives this key only to the api and the two workers. Set it with agenta.secretTokenKey, or add it to the Secret that secrets.existingSecret names.\n" $source) -}}
 {{- end -}}
 {{- /* The chart owns these settings of the api container. An entry in api.env or
        api.extraEnv would override the chart's own. */ -}}
@@ -852,5 +874,25 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.enabled needs a port number from 1 to 65535 for each pod that a policy covers, and %s is empty or not such a number. Correct %s, or remove it to use the default.\n" $target.portValue $target.portValue) -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   Validate the ServiceAccount per workload.
+
+   Annotations under serviceAccount.workloads would be ignored without a
+   ServiceAccount per workload that this chart creates, and the workload
+   would silently miss the cloud right they bind. With `create: false`
+   the names derive from serviceAccount.name, so it must be set.
+   ================================================================ */}}
+{{- define "agenta.validateServiceAccount" -}}
+{{- $sa := default dict .Values.serviceAccount -}}
+{{- $create := eq (include "agenta.serviceAccount.create" .) "true" -}}
+{{- $perWorkload := include "agenta.serviceAccount.perWorkload" . -}}
+{{- if and $sa.workloads (not (and $create $perWorkload)) -}}
+{{- fail "\n\nCONFIGURATION ERROR: serviceAccount.workloads needs serviceAccount.perWorkload: true and a ServiceAccount that this chart creates. Set perWorkload: true. With serviceAccount.create: false, put the annotations on your own ServiceAccounts and remove serviceAccount.workloads.\n" -}}
+{{- end -}}
+{{- if and $perWorkload (not $create) (not $sa.name) -}}
+{{- fail "\n\nCONFIGURATION ERROR: serviceAccount.perWorkload with serviceAccount.create: false needs serviceAccount.name. Each workload then runs as <name>-<component>, for example <name>-api, and you create those ServiceAccounts.\n" -}}
 {{- end -}}
 {{- end }}

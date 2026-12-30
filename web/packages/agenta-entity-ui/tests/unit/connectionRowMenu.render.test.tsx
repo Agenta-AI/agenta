@@ -54,4 +54,10 @@ describe("ConnectionRowMenu", () => {
         await open()
         expect(items()).toEqual(["Refresh"])
     })
+
+    it("offers Reconnect in place of Refresh when the connection must be linked again", async () => {
+        await render({onRefresh: vi.fn(), needsReconnect: true})
+        await open()
+        expect(items()).toEqual(["Reconnect"])
+    })
 })

@@ -26,6 +26,8 @@ from oss.src.core.gateway.providers.composio.client import (
     path_segment,
 )
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
+from oss.src.core.gateway.providers.composio.projects import ComposioProjects
+from oss.src.core.gateway.scope import ProviderScope
 from oss.src.utils.env import env
 
 
@@ -44,9 +46,13 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
         self,
         *,
         api_key: str,
+        projects: ComposioProjects,
         api_url: Optional[str] = None,
     ):
+        # `api_key` reads the catalog only. A call that runs a tool or reads a user's
+        # connections goes out with the key `projects` gives for its scope.
         self.api_key = api_key
+        self.projects = projects
         self.api_url = (api_url or env.composio.api_url).rstrip("/")
         # Shared client — one connection pool for the adapter's lifetime.
         # Call close() on shutdown (wired in entrypoints/routers.py lifespan).
@@ -56,9 +62,10 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
         """Close the shared HTTP client and release connection pool resources."""
         await self._client.aclose()
 
-    def _headers(self) -> Dict[str, str]:
+    @staticmethod
+    def _headers(api_key: str) -> Dict[str, str]:
         return {
-            "x-api-key": self.api_key,
+            "x-api-key": api_key,
             "Content-Type": "application/json",
         }
 
@@ -70,7 +77,7 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
     ) -> Any:
         resp = await self._client.get(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(self.api_key),
             params=params,
         )
         resp.raise_for_status()
@@ -80,20 +87,16 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
         self,
         path: str,
         *,
+        api_key: str,
         json: Optional[Dict[str, Any]] = None,
     ) -> Any:
         resp = await self._client.post(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
             json=json or {},
         )
         if not resp.is_success:
-            log.error(
-                "Composio POST %s → %s: %s",
-                path,
-                resp.status_code,
-                resp.text,
-            )
+            log.error("Composio POST %s → %s", path, resp.status_code)
         resp.raise_for_status()
         return resp.json()
 
@@ -174,6 +177,7 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
         self,
         *,
         request: ToolExecutionRequest,
+        scope: ProviderScope,
     ) -> ToolExecutionResponse:
         composio_slug = request.provider_action_id
 
@@ -199,9 +203,14 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
         )
 
         try:
+            tool_segment = path_segment(composio_slug)
+            credentials = await self.projects.credentials(
+                scope=scope, provider_user_id=request.user_id
+            )
             result = await self._post(
-                f"/tools/execute/{path_segment(composio_slug)}",
+                f"/tools/execute/{tool_segment}",
                 json=payload,
+                api_key=credentials.api_key,
             )
         except httpx.HTTPStatusError as e:
             raise AdapterError(
@@ -217,10 +226,10 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
             ) from e
 
         log.debug(
-            "[composio.execute] slug=%s successful=%s error=%s",
+            "[composio.execute] slug=%s successful=%s has_error=%s",
             composio_slug,
             result.get("successful", False),
-            str(result.get("error"))[:300],
+            bool(result.get("error")),
         )
 
         return ToolExecutionResponse(
@@ -238,6 +247,7 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
         *,
         use_cases: List[str],
         user_id: str,
+        scope: ProviderScope,
         toolkits: Optional[List[str]] = None,
     ) -> ComposioSearchResult:
         """Semantic tool search via the COMPOSIO_SEARCH_TOOLS meta-tool.
@@ -266,6 +276,9 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
             },
         }
 
+        credentials = await self.projects.credentials(
+            scope=scope, provider_user_id=user_id
+        )
         try:
             # `version` here would pin the SEARCH meta-tool itself, not the toolkits it ranks.
             # Runtime search identities are checked against the run's pinned catalog and its
@@ -273,6 +286,7 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
             result = await self._post(
                 "/tools/execute/COMPOSIO_SEARCH_TOOLS",
                 json=payload,
+                api_key=credentials.api_key,
             )
         except httpx.HTTPStatusError as e:
             raise AdapterError(

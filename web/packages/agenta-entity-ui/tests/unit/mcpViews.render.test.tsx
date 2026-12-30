@@ -21,16 +21,19 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 import {
     buildMcpAgentItem,
     mcpItemRef,
+    mcpReplacementOptions,
     readMcpAccountSource,
     removeMcpByRef,
     withMcpAccountSource,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/mcpRail"
 import {mcpAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpAddView"
+import {mcpFixView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpFixView"
 import {mcpServerView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpServerView"
 
 import {byText, click, findByText, waitFor} from "./domHelpers"
 
-const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(() => ({
+const {writer, listeners, endpoints, access, toolReads, deletes, checks} = vi.hoisted(() => ({
+    checks: {rows: null as unknown[] | null},
     access: {value: "on"},
     deletes: [] as string[],
     toolReads: {
@@ -39,7 +42,7 @@ const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(()
         failWith: null as string | null,
     },
     listeners: new Set<() => void>(),
-    endpoints: {rows: [] as unknown[]},
+    endpoints: {rows: [] as unknown[], failed: false},
     writer: {
         agent: {} as Record<string, unknown>,
         schema: null,
@@ -73,7 +76,12 @@ vi.mock(
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => {
     const original = await importOriginal<typeof import("@agenta/entities/mcpEndpoint")>()
     const {atom: jotaiAtom} = await import("jotai")
-    const query = jotaiAtom(() => ({data: endpoints.rows, isPending: false}))
+    const query = jotaiAtom(() => ({
+        data: endpoints.failed ? undefined : endpoints.rows,
+        isPending: false,
+        isSuccess: !endpoints.failed,
+        isFetching: false,
+    }))
     return {
         ...original,
         mcpEndpointsQueryAtom: query,
@@ -113,10 +121,15 @@ vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/accounts/useRunsWith
     useRunsWithoutPerson: () => false,
 }))
 
-vi.mock("@agenta/entities/workflow", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@agenta/entities/workflow")>()),
-    invalidateAgentRequirements: () => undefined,
-}))
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
+    const {atom: jotaiAtom} = await import("jotai")
+    const requirements = jotaiAtom(() => checks.rows)
+    return {
+        ...(await importOriginal<typeof import("@agenta/entities/workflow")>()),
+        invalidateAgentRequirements: () => undefined,
+        agentRequirementsAtomFamily: () => requirements,
+    }
+})
 
 // The connect step stands in for itself: it shows what it was opened with, and its buttons
 // finish the connection as each owner would.
@@ -204,6 +217,7 @@ const docs = buildMcpAgentItem({slug: "docs-search", name: "docs-search"})
 // The view bodies load lazily; loading them once here keeps each test inside its time limit.
 beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpAddViewBody")
+    await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpFixViewBody")
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpServerViewBody")
 }, 300_000)
 
@@ -216,6 +230,8 @@ beforeEach(() => {
     writer.agent = {mcps: [linear]}
     writer.readOnly = false
     deletes.length = 0
+    checks.rows = null
+    endpoints.failed = false
     access.value = "on"
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
@@ -445,6 +461,117 @@ describe("MCP server view", () => {
         writer.agent = {mcps: [docs]}
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
         await findByText("This MCP server is no longer in the agent.")
+    })
+})
+
+describe("a server the project does not have", () => {
+    const gone = {
+        ...buildMcpAgentItem({slug: "old-server", name: "tavily"}),
+        policy: {tools: {mode: "all"}, tool_permissions: {search: "ask"}},
+    }
+    const missing = (reason = "not_found", ask?: string) => ({
+        key: "mcp_server:old-server",
+        kind: "mcp_server",
+        label: "old-server",
+        reference: {slug: "old-server"},
+        reason,
+        blocks_run: false,
+        fix: ask ? {can_edit_agent: false, ask: {role: ask}} : {can_edit_agent: true},
+    })
+    const openGone = () => openIn(mcpServerView, {item: mcpItemRef(gone, [gone])!})
+
+    beforeEach(() => {
+        writer.agent = {mcps: [gone]}
+        checks.rows = [missing()]
+    })
+
+    it("says what is missing, and connects a server that the agent then uses", async () => {
+        endpoints.rows = []
+        await openGone()
+        await findByText("Connect this MCP server")
+        expect(byText("Default permission")).toBeUndefined()
+        await click(await findByText("Connect server", "button"))
+        await findByText("owners: none")
+        await click(byText("finish as project"))
+        // Only the server changes: the tool prefix and the permissions stay as saved.
+        expect(mcps()).toEqual([
+            {...gone, connection: {type: "gateway", namespace: "custom", slug: "new-server"}},
+        ])
+    })
+
+    it("still offers the fix when the needs-setup check has no answer", async () => {
+        checks.rows = null
+        endpoints.rows = []
+        await openGone()
+        await findByText("Connect this MCP server")
+        expect(byText("Connect server", "button")).toBeTruthy()
+    })
+
+    it("does not call a server missing when the project's list did not load", async () => {
+        checks.rows = null
+        endpoints.failed = true
+        await openGone()
+        await findByText("Remove from agent")
+        expect(byText("Connect this MCP server")).toBeUndefined()
+    })
+
+    it("offers the project's servers that the agent does not use yet", () => {
+        const rows = [
+            endpoint("linear", "healthy"),
+            endpoint("docs-search", "healthy"),
+            {...endpoint("off", "healthy"), flags: {is_active: false}},
+        ]
+        const options = mcpReplacementOptions(rows as never, [gone, linear], gone)
+        expect(options.map((option) => option.slug)).toEqual(["docs-search"])
+    })
+
+    it("tells a viewer who cannot fix it whom to ask, with no button", async () => {
+        writer.readOnly = true
+        endpoints.rows = []
+        checks.rows = [missing("turned_off", "project_admin")]
+        await openGone()
+        await findByText("This MCP server is turned off")
+        expect(byText("Ask a project admin to set this up.")).toBeTruthy()
+        expect(byText("Connect server", "button")).toBeUndefined()
+    })
+})
+
+describe("the servers that did not join a run", () => {
+    const server = {name: "linear", slug: "linear", needsAuthorization: true, needsOwnSignIn: true}
+    const personal = (own: object) => ({
+        ...endpoint("linear", "healthy"),
+        auth_mode: "oauth",
+        secret_id: "secret-1",
+        ...own,
+    })
+
+    it("offers the person's own sign-in, not a new connection", async () => {
+        endpoints.rows = [personal({user_sign_in: null})]
+        await openIn(mcpFixView, {servers: [server]})
+        expect(await findByText("Sign in to linear", "button")).toBeTruthy()
+        expect(byText("Not set up in this project")).toBeUndefined()
+        expect(byText("Reconnect", "button")).toBeUndefined()
+    })
+
+    it("says the person is signed in once they are", async () => {
+        endpoints.rows = [personal({user_sign_in: {is_ready: true}})]
+        await openIn(mcpFixView, {servers: [server]})
+        expect(await findByText("Signed in")).toBeTruthy()
+        expect(byText("Sign in to linear", "button")).toBeUndefined()
+    })
+
+    it("offers no project sign-in when the person can have none of their own", async () => {
+        endpoints.rows = [personal({})]
+        await openIn(mcpFixView, {servers: [server]})
+        expect(await findByText("Sign-in needed")).toBeTruthy()
+        expect(byText("Reconnect", "button")).toBeUndefined()
+    })
+
+    it("keeps Reconnect for a lapsed sign-in of the project", async () => {
+        endpoints.rows = [personal({user_sign_in: null})]
+        await openIn(mcpFixView, {servers: [{...server, needsOwnSignIn: false}]})
+        await click(await findByText("Reconnect", "button"))
+        expect(await findByText("connect step: linear")).toBeTruthy()
     })
 })
 

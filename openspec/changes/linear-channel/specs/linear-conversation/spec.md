@@ -36,7 +36,7 @@ The adapter SHALL select the connection by `organizationId` and `appUserId` from
 The `external_id` SHALL be `created:<agent session id>` for a `created` event and the agent activity ID for a `prompted` event.
 
 #### Scenario: Linear sends an event again
-- **WHEN** Linear sends the same event again after a minute or after 6 hours
+- **WHEN** Linear sends the same event again after a minute or after 6 hours, with a new `webhookTimestamp` and a new signature
 - **THEN** Agenta SHALL answer 200, and the agent SHALL NOT run a second time for it
 
 ### Requirement: One session, one conversation
@@ -55,14 +55,18 @@ Each Linear agent session SHALL be one private space, keyed on `linear_organizat
 - **THEN** it SHALL be a new conversation
 
 ### Requirement: Text for the agent
-For a `created` event the agent SHALL receive `promptContext`, or the issue's title and description when `promptContext` is empty. For a `prompted` event it SHALL receive the body of the activity.
+For a `created` event the agent SHALL receive `promptContext` alone, or the issue's title and description when `promptContext` is empty. Agenta SHALL NOT add `comment`, `previousComments` or the body of the activity, because `promptContext` already holds them. For a `prompted` event it SHALL receive `agentActivity.content.body`.
 
 #### Scenario: Delegated issue
 - **WHEN** a person delegates the issue "ENG-12 Fix the login error"
 - **THEN** the agent SHALL receive the issue, its comments and the workspace's guidance as Linear formats them, and the space SHALL be named "ENG-12 Fix the login error"
 
+#### Scenario: Mention in a comment
+- **WHEN** a person mentions the agent in a comment, and the event holds the comment in `comment`, `previousComments` and `promptContext`
+- **THEN** the agent SHALL receive the text of `promptContext` once, and nothing from the other two fields
+
 ### Requirement: Sender
-The sender SHALL be `agentSession.creator` for a `created` event and `agentActivity.user` for a `prompted` event, with the Linear user ID, the name and the platform "Linear".
+The sender SHALL be `agentSession.creator` for a `created` event and `agentActivity.user` for a `prompted` event, with the Linear user ID, the name and the platform "Linear". For a `prompted` event, `sent_at` SHALL be the `createdAt` of the activity.
 
 #### Scenario: Automation delegates an issue
 - **WHEN** an automation delegates an issue that has an assignee
@@ -87,12 +91,27 @@ Everyone in the workspace SHALL be able to message the agent by default. When th
 - **WHEN** the owner opens the settings of a Linear connection
 - **THEN** the screen SHALL NOT show rules for direct messages or channels
 
+### Requirement: Status in an event
+Agenta SHALL NOT use `agentSession.status` of an event to decide if an approval is open or if a turn runs.
+
+#### Scenario: Answer to an open question
+- **WHEN** a person selects "Approve" and the event has the status `pending`
+- **THEN** Agenta SHALL use the open approval that it stored, and the answer SHALL count under the rule of `channel-approval-answers`
+
 ### Requirement: Stop signal
-A `prompted` event with the signal `stop` SHALL run the shared stop command (`channel-stop`) and SHALL answer "Stopping the current run." as a `response`.
+A `prompted` event with the signal `stop` SHALL run the shared stop command (`channel-stop`) and SHALL NOT post "Stopping the current run." The session SHALL end with exactly one `response`, because Linear itself shows that a stop was requested.
 
 #### Scenario: Stop a running turn
 - **WHEN** a person stops the agent in Linear during a turn
-- **THEN** the turn SHALL be cancelled, and the session SHALL end with the text written so far, or with "Stopped." when there is none
+- **THEN** the turn SHALL be cancelled, and the session SHALL end with the text that the current run wrote so far, or with "Stopped." when there is none
+
+#### Scenario: Stop during an approval
+- **WHEN** a person stops the agent in Linear while it waits for an approval
+- **THEN** the session SHALL end with "Stopped."
+
+#### Scenario: Nothing runs
+- **WHEN** a stop arrives after the turn has ended
+- **THEN** the session SHALL end with "Stopped."
 
 ### Requirement: Ignored events
 The adapter SHALL ignore every event whose type is not `AgentSessionEvent` or whose action is neither `created` nor `prompted`.

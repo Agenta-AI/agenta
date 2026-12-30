@@ -120,6 +120,20 @@ class RunOrigin(str, Enum):
     CALLING_SESSION = "calling_session"
 
 
+class RunDeadline(BaseModel):
+    """What every later credential of a run keeps from its first one: the moment the run
+    ends (Unix seconds), and the id of the key that signs it (None: AGENTA_AUTH_KEY). One
+    value, so that nobody can copy the deadline and lose the key.
+
+    Where a caller passes `None` instead of a RunDeadline, it asks for a first mint: a new
+    deadline, signed with AGENTA_SECRET_TOKEN_KEY. It never means "no deadline"."""
+
+    model_config = _FROZEN
+
+    at: int = Field(strict=True, gt=0)
+    signing_key_id: Optional[str]
+
+
 class RunContext(BaseModel):
     model_config = _FROZEN
 
@@ -129,11 +143,24 @@ class RunContext(BaseModel):
     parent_run_deadline_at: Optional[int] = Field(
         default=None, strict=True, gt=0, exclude_if=lambda value: value is None
     )
+    # The signing key id of the calling run's credential. Read it through `parent_run_deadline`.
+    parent_run_signing_key_id: Optional[str] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     origin: RunOrigin
     # api: key id; installation: binding id; schedule/subscription: trigger id;
     # evaluation: evaluation run id; calling_session: the calling session id;
     # web, child (a blocking workflow call): None
     origin_id: Optional[str] = None
+
+    @property
+    def parent_run_deadline(self) -> Optional[RunDeadline]:
+        if self.parent_run_deadline_at is None:
+            return None
+        return RunDeadline(
+            at=self.parent_run_deadline_at,
+            signing_key_id=self.parent_run_signing_key_id,
+        )
 
 
 class RunSender(BaseModel):

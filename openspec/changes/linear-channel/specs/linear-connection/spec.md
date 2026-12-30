@@ -17,6 +17,10 @@ Let a user connect one Linear app to one Agenta agent, check its values with Lin
 - **WHEN** the agent's name is "Linear triage"
 - **THEN** the manifest SHALL use the name "triage", and the setup screen SHALL show that name before the user opens the form
 
+#### Scenario: Word that contains "linear"
+- **WHEN** the agent's name is "Linearity helper"
+- **THEN** the manifest SHALL use the name "helper"
+
 #### Scenario: No usable name
 - **WHEN** fewer than 2 characters of the agent's name stay after the word "Linear" and URLs are removed
 - **THEN** the manifest SHALL use the name "Agenta agent"
@@ -50,20 +54,24 @@ The Linear capability declaration SHALL declare three required fields in this or
 ### Requirement: Check with Linear
 `verify_connection` SHALL request a client credentials token, read the app user and the workspace with it, and return `linear_organization_id`, `linear_organization_name`, `linear_url_key`, `app_user_id`, `application_name` and `webhook_url`. Agenta SHALL store nothing when a step fails.
 
+#### Scenario: No install step
+- **WHEN** the app was created and nobody approved an install in a browser
+- **THEN** the check SHALL work, and the setup SHALL show no install step and no install link
+
 #### Scenario: Valid values
 - **WHEN** Linear returns a token and the workspace "Acme"
 - **THEN** the connection SHALL be stored as active and verified, with "Acme" as the workspace name
 
-#### Scenario: Wrong client ID or secret, and Linear shows the secret again
-- **WHEN** Linear refuses the client ID or the client secret, and task 0.2 showed that the client secret can be read again in Linear
+#### Scenario: Wrong client ID or secret
+- **WHEN** Linear answers the token request with `invalid_secret`, or with `invalid_client` in the first setup
 - **THEN** the error SHALL be "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear."
 
-#### Scenario: Wrong client ID or secret, and Linear shows the secret only once
-- **WHEN** Linear refuses the client ID or the client secret, and task 0.2 showed that Linear shows the client secret only once
-- **THEN** the error SHALL be "Linear rejected this client ID or client secret. Check the client ID, and create a new client secret in Linear."
+#### Scenario: New secret for a deleted app
+- **WHEN** a user enters a new client secret for an existing connection, and Linear answers with `invalid_client`
+- **THEN** the error SHALL be "This app no longer exists in Linear. Connect a new app.", and Agenta SHALL store nothing
 
 #### Scenario: Client credentials turned off
-- **WHEN** Linear answers that the app does not support client credentials
+- **WHEN** Linear answers the token request with `unauthorized_client`
 - **THEN** the error SHALL be "Turn on client credentials for this app in Linear, then try again."
 
 #### Scenario: Agent scopes refused
@@ -98,6 +106,14 @@ The adapter SHALL request a client credentials token with the scopes `read,write
 
 ### Requirement: Refused credentials
 When Linear refuses the stored client ID or client secret, or refuses a new token, while the outbox posts an indicator or an answer, Agenta SHALL turn the connection off, and the settings screen SHALL offer to enter a new client secret and SHALL say that the app may be deleted in Linear.
+
+#### Scenario: App deleted in Linear
+- **WHEN** an API call gives 401 and the next token request gives `invalid_client`
+- **THEN** Agenta SHALL turn the connection off
+
+#### Scenario: Token request fails for another reason
+- **WHEN** the token request gets no answer, or an error that is not `invalid_secret`, `invalid_client` or `unauthorized_client`
+- **THEN** the connection SHALL stay on, and the shared retry rules SHALL apply
 
 #### Scenario: Client secret changed in Linear
 - **WHEN** an admin rotates the client secret in Linear and the current token stops working

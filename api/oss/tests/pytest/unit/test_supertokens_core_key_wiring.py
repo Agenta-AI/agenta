@@ -111,7 +111,7 @@ def test_railway_configure_gives_the_core_and_the_api_one_key():
     assert main.index("    resolve_supertokens_api_key\n") < main.index("set_vars api")
 
     assert 'API_KEYS="$SUPERTOKENS_API_KEY"' in blocks["supertokens"]
-    for name in ("api", "worker-streams", "worker-queues", "cron"):
+    for name in ("api", "worker-streams", "worker-queues"):
         assert 'SUPERTOKENS_API_KEY="$SUPERTOKENS_API_KEY"' in blocks[name], name
 
 

@@ -19,6 +19,10 @@ class _FakeLoop:
         await shutdown.wait()
 
 
+async def _no_check(**_):
+    return None
+
+
 async def _idle_ticker(**_):
     await asyncio.Event().wait()
 
@@ -49,6 +53,7 @@ def harness(monkeypatch):
     monkeypatch.setattr(worker_queues, "DiscordSocketLoop", _FakeLoop)
     monkeypatch.setattr(worker_queues, "warn_deprecated_env_vars", lambda: None)
     monkeypatch.setattr(worker_queues, "validate_required_env_vars", lambda: None)
+    monkeypatch.setattr(worker_queues, "check_data_keys", _no_check)
     monkeypatch.setattr(
         "ee.src.core.licenses.cloud.validate_cloud_license", lambda: None
     )

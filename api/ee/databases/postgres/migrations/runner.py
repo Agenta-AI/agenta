@@ -4,6 +4,9 @@ import sys
 import click
 
 from entrypoints.memberships_check import run_materialize
+from entrypoints.secret_data_keys import move_old_format
+from oss.src.core.secrets.data_keys import get_data_key_ring
+from oss.src.dbs.postgres.secrets.data_keys import check_data_keys
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.utils.env import env
 
@@ -74,6 +77,19 @@ async def _materialize_memberships() -> None:
     )
 
 
+async def _move_secrets() -> None:
+    """Check the settings of the data keys, then move the secrets in the old format. On
+    every start: a container of the former release can still write one during an upgrade."""
+    try:
+        await check_data_keys(workload="alembic")
+        if env.alembic.auto_migrations:
+            await move_old_format(
+                ring=get_data_key_ring(), engine=get_transactions_engine()
+            )
+    finally:
+        await get_transactions_engine().close()
+
+
 def main() -> None:
     legacy_core_chain_needed = _legacy_core_chain_needed()
 
@@ -100,6 +116,7 @@ def main() -> None:
         if open_source:
             asyncio.run(_materialize_memberships())
         migrate_core_ee()
+    asyncio.run(_move_secrets())
     migrate_tracing()
     migrate_tracing_oss()
     migrate_tracing_ee()

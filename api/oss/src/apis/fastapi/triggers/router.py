@@ -1,5 +1,4 @@
 import asyncio
-from datetime import datetime, timedelta
 from functools import wraps
 from json import JSONDecodeError, loads
 from typing import Any, Optional, Tuple
@@ -9,6 +8,12 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
+from oss.src.core.gateway.providers.composio.projects import ComposioProjectSetupError
+from oss.src.core.gateway.scope import (
+    ProviderScopeRefused,
+    log_scope_refusal,
+    log_setup_failure,
+)
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.core.access.principals import (
     access_denied_error,
@@ -19,6 +24,10 @@ from oss.src.core.tools.dtos import AgentError
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
+from oss.src.utils.refresh_window import (
+    REFRESH_INTERVAL_MINUTES,
+    claim_refresh_window,
+)
 
 from oss.src.apis.fastapi.triggers.models import (
     TriggerCatalogEventResponse,
@@ -54,6 +63,7 @@ from oss.src.core.triggers.exceptions import (
     ProviderNotConfiguredError,
     ProviderNotFoundError,
     ScheduleNotFoundError,
+    SubscriptionBusyError,
     SubscriptionNotFoundError,
     TriggerReferenceInvalid,
     TriggerScheduleInvalid,
@@ -102,6 +112,34 @@ def handle_adapter_exceptions():
             except ProviderNotFoundError as e:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
+                    detail=str(e),
+                ) from e
+            except ProviderScopeRefused as e:
+                # The log says who and why; the caller gets only the general message.
+                log_scope_refusal(
+                    operation=func.__name__,
+                    request=kwargs.get("request")
+                    or next((a for a in args if hasattr(a, "state")), None),
+                    reason=e.reason,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=e.message,
+                ) from e
+            except ComposioProjectSetupError as e:
+                log_setup_failure(
+                    operation=func.__name__,
+                    request=kwargs.get("request")
+                    or next((a for a in args if hasattr(a, "state")), None),
+                    reason=str(e),
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Integrations are not available right now. Try again later.",
+                ) from e
+            except SubscriptionBusyError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
                     detail=str(e),
                 ) from e
             except AdapterError as e:
@@ -239,6 +277,16 @@ class TriggersRouter:
             include_in_schema=False,
             response_model=TriggerEventAck,
             status_code=status.HTTP_202_ACCEPTED,
+        )
+        # Events of an organization's own Composio project; only its secret verifies.
+        self.router.add_api_route(
+            "/composio/events/{organization_id}/",
+            self.ingest_composio_organization_event,
+            methods=["POST"],
+            operation_id="ingest_composio_organization_event",
+            response_model=TriggerEventAck,
+            status_code=status.HTTP_202_ACCEPTED,
+            include_in_schema=False,
         )
 
         # --- Trigger Catalog ---
@@ -597,6 +645,7 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def create_connection(
         self,
         request: Request,
@@ -666,6 +715,7 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def delete_connection(
         self,
         request: Request,
@@ -685,6 +735,7 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def refresh_connection(
         self,
         request: Request,
@@ -1329,6 +1380,7 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def start_subscription(
         self,
         request: Request,
@@ -1342,6 +1394,7 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
+    @handle_adapter_exceptions()
     async def stop_subscription(
         self,
         request: Request,
@@ -1632,25 +1685,19 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
-    async def refresh_schedules(
-        self,
-        *,
-        trigger_interval: int = Query(1, ge=1, le=60),
-        trigger_datetime: datetime = Query(None),
-    ) -> Any:
+    async def refresh_schedules(self) -> Any:
         # ----------------------------------------------------------------------
-        # THIS IS AN ADMIN ENDPOINT
+        # THIS IS A MAINTENANCE ENDPOINT
         # NO CHECK FOR PERMISSIONS / ENTITLEMENTS
         # ----------------------------------------------------------------------
 
-        if not trigger_datetime or not trigger_interval:
-            return {"status": "error"}
-
-        timestamp = trigger_datetime - timedelta(minutes=trigger_interval)
+        timestamp = await claim_refresh_window("schedules:refresh")
+        if timestamp is None:
+            return {"status": "skipped"}
 
         check = await self.triggers_service.refresh_schedules(
             timestamp=timestamp,
-            interval=trigger_interval,
+            interval=REFRESH_INTERVAL_MINUTES,
         )
 
         if not check:
@@ -1739,10 +1786,30 @@ class TriggersRouter:
         Public (no Agenta auth) — mirrors the Stripe events receiver. Scope and
         attribution are recovered downstream from the resolved subscription row.
         """
+        return await self._ingest_composio_event(request=request, organization_id=None)
+
+    @intercept_exceptions()
+    async def ingest_composio_organization_event(
+        self,
+        request: Request,
+        organization_id: UUID,
+    ) -> Any:
+        """Receive an event of one organization's own Composio project. The worker
+        refuses it unless its trigger belongs to that organization."""
+        return await self._ingest_composio_event(
+            request=request, organization_id=organization_id
+        )
+
+    async def _ingest_composio_event(
+        self,
+        *,
+        request: Request,
+        organization_id: Optional[UUID],
+    ) -> Any:
         body = await request.body()
 
         if not await self.triggers_service.verify_signature(
-            body=body, headers=request.headers
+            body=body, headers=request.headers, organization_id=organization_id
         ):
             return JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -1776,6 +1843,13 @@ class TriggersRouter:
                         trigger_id=str(event["metadata"]["trigger_id"]),
                         event_id=str(event["metadata"]["id"]),
                         event=event,
+                        # Only for an organization address, so a worker of the previous
+                        # release still takes the shared address's events.
+                        **(
+                            {"organization_id": str(organization_id)}
+                            if organization_id
+                            else {}
+                        ),
                     ),
                     timeout=_ENQUEUE_TIMEOUT_SECONDS,
                 )

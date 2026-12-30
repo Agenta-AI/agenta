@@ -1,12 +1,12 @@
 import uuid_utils.compat as uuid
 from sqlalchemy import Column, Enum as SQLEnum, String, UUID
+from sqlalchemy.dialects.postgresql import BYTEA
 
 from oss.src.core.secrets.enums import SecretKind
 from oss.src.dbs.postgres.shared.dbas import (
     LifecycleDBA,
     HeaderDBA,
 )
-from oss.src.dbs.postgres.secrets.custom_fields import PGPString
 
 
 class SecretsDBA(LifecycleDBA, HeaderDBA):
@@ -21,7 +21,12 @@ class SecretsDBA(LifecycleDBA, HeaderDBA):
     )
     slug = Column(String, nullable=True)
     kind = Column(SQLEnum(SecretKind, name="secretkind_enum"))  # type: ignore
-    data = Column(PGPString())  # type: ignore
+    # The JSON of the secret, encrypted. `data_key_id` names the data key that encrypted it.
+    # NULL is the old format: Postgres encrypted it with AGENTA_CRYPT_KEY.
+    encrypted_data = Column("data", BYTEA)
+    data_key_id = Column(UUID(as_uuid=True), nullable=True)
+    # The decrypted JSON. No column: the DAO sets it after it opens the row.
+    data = None
     project_id = Column(
         UUID(as_uuid=True),
         nullable=True,

@@ -86,6 +86,20 @@ agenta:
   # renders: a runner behind agentRunner.externalUrl needs the same variable
   # set to false in its own environment.
   sandboxRequired: false
+
+  # A Google Cloud KMS key that wraps the data keys of the stored secrets, as
+  # projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>
+  # (AGENTA_SECRETS_KMS_KEY_NAME). Unset, a key derived from AGENTA_CRYPT_KEY does it.
+  # The identities of the API, the workers and the alembic job need the right to encrypt
+  # and decrypt with the key.
+  # secretsKmsKeyName: ""
+  # True only while stored secrets move to or from KMS
+  # (AGENTA_SECRETS_LOCAL_KEY_ALLOWED): secrets that depend on AGENTA_CRYPT_KEY are then
+  # accepted next to KMS. Without it, an install that has such secrets refuses to start
+  # with secretsKmsKeyName set. Both are rendered into the API, workers, cron and alembic
+  # containers.
+  # secretsLocalKeyAllowed: false
+
   # Sign-up and sign-in rate limits across the deployment, and the run credential
   # deadline. The values below are the API's own defaults. They are commented out on
   # purpose: the chart writes a key as an explicit env entry only when you set it, and
@@ -139,6 +153,9 @@ agenta:
   # secrets.existingAdminKeySecret names a second Secret that holds AGENTA_ADMIN_KEY.
   adminKey: "replace-me"
   maintenanceKey: "replace-me"
+  # Signs the internal tokens of agent runs. Only the api and the two workers read it. It
+  # needs at least 32 characters and a value that no other key uses: openssl rand -hex 32
+  secretTokenKey: "replace-me"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
@@ -274,6 +291,12 @@ releases:
 #    and the Agenta connection URIs expect
 #  - primary.persistence.size: pinned so the Bitnami default never
 #    floats (volumeClaimTemplates is immutable on a StatefulSet)
+#  - primary.resourcesPreset: the Bitnami default, `nano`, stops the server at
+#    192Mi. PostgreSQL holds 128MB of shared_buffers plus several MB per
+#    connection, so a small install runs out of memory. `small` requests 500m
+#    CPU and 512Mi, and limits at 750m and 768Mi. Keep the default here a
+#    preset: a default in `primary.resources` would override a preset that the
+#    operator sets, and would merge with a partial `resources` block.
 #  - primary.initdb.scriptsConfigMap: points Bitnami at the chart-
 #    managed initdb ConfigMap that creates agenta_{core,tracing,supertokens}.
 #    The single-quoted tpl expression is rendered by the Bitnami subchart
@@ -299,6 +322,7 @@ postgresql:
   auth:
     username: "agenta"
   primary:
+    resourcesPreset: "small"
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
     persistence:
@@ -704,6 +728,34 @@ redisDurable:
 # ================================================================== #
 
 # ================================================================== #
+# serviceAccount: the Kubernetes identity of the pods
+#
+# By default every workload runs as one shared ServiceAccount. A cloud right
+# that you bind to it, such as an IAM role, then reaches every workload.
+#
+# perWorkload: true gives each workload a ServiceAccount of its own, named
+# <shared name>-<component>, for example agenta-api or agenta-worker-streams.
+# It is off by default because a cloud provider binds a right to the
+# ServiceAccount name: with new names, a right bound to the shared one stops
+# working. Bind the rights to the new names first, then turn it on.
+#
+# With create: false you create the ServiceAccounts yourself, under these same
+# names, before you turn perWorkload on.
+#
+# serviceAccount:
+#   create: true
+#   name: ""               # default: the full release name
+#   annotations: {}        # on the shared ServiceAccount only
+#   automountServiceAccountToken: false
+#   perWorkload: false
+#   workloads:             # needs perWorkload: true and create: true
+#     api:                 # also agentRunner, alembic, cron, redisDurable,
+#                          # redisVolatile, seaweedfs, services, supertokens,
+#                          # webMobile, workerQueues, workerStreams
+#       annotations: {}
+# ================================================================== #
+
+# ================================================================== #
 # secretAccess — the platform Secret keys each workload may read.
 #
 # The platform Secret is the chart's own Secret, or secrets.existingSecret.
@@ -769,6 +821,7 @@ secretAccess:
       - AGENTA_AUTH_KEY
       - AGENTA_ADMIN_KEY
       - AGENTA_MAINTENANCE_KEY
+      - AGENTA_SECRET_TOKEN_KEY
       - AGENTA_CRYPT_KEY
       - AGENTA_SERVICES_INTERNAL_KEY
       - AGENTA_RUNNER_TOKEN
@@ -783,6 +836,7 @@ secretAccess:
       - SMTP_PASSWORD
       - LOOPS_API_KEY
       - COMPOSIO_API_KEY
+      - COMPOSIO_ORG_API_KEY
       - CLOUDFLARE_TURNSTILE_SECRET_KEY
       - APPLE_OAUTH_CLIENT_ID
       - APPLE_OAUTH_CLIENT_SECRET
@@ -820,15 +874,17 @@ secretAccess:
       - TWITTER_OAUTH_CLIENT_SECRET
       - secrets.oauth
       - DAYTONA_API_KEY
-    # The workers check AGENTA_AUTH_KEY at start and use it to sign internal
-    # tokens. They decrypt stored secrets, read and write session files in the
-    # store, and send e-mail.
+    # The workers check AGENTA_AUTH_KEY and AGENTA_SECRET_TOKEN_KEY at start. They
+    # sign the internal tokens of new runs with AGENTA_SECRET_TOKEN_KEY, and of runs
+    # that started before the upgrade with AGENTA_AUTH_KEY. They decrypt stored
+    # secrets, read and write session files in the store, and send e-mail.
     workerStreams: &workerKeys
       - AGENTA_RUNNER_TOKEN
       - POSTGRES_PASSWORD
       - REDIS_VOLATILE_PASSWORD
       - REDIS_DURABLE_PASSWORD
       - AGENTA_AUTH_KEY
+      - AGENTA_SECRET_TOKEN_KEY
       - AGENTA_CRYPT_KEY
       - AGENTA_STORE_ACCESS_KEY
       - AGENTA_STORE_SECRET_KEY
@@ -837,9 +893,9 @@ secretAccess:
       - SENDGRID_API_KEY
       - SMTP_PASSWORD
     workerQueues: *workerKeys
-    # The scheduled jobs only call admin routes of the API.
+    # The scheduled jobs only call the maintenance routes on the API's private port.
     cron:
-      - AGENTA_AUTH_KEY
+      - AGENTA_MAINTENANCE_KEY
     # Data migrations re-encrypt stored secrets. An EE data migration
     # (ee0000000007) holds the usage report's lock in the volatile Redis.
     alembic:

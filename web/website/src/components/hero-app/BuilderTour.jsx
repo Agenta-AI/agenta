@@ -352,7 +352,7 @@ export function TourChat({ step }) {
       aria-label={TITLES[step]}
     >
       <header className="hx-aph">
-        <h1 className="grow">{TITLES[step]}</h1>
+        <h2 className="grow">{TITLES[step]}</h2>
         <span className="xs t3">Builder</span>
       </header>
       <div className="msgs hx-tmsgs">

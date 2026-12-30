@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.dtos import CreateSecretDTO, SecretOwner, UpdateSecretDTO
 from oss.src.core.secrets.enums import SecretAvailability, SecretOwnerKind
 from oss.src.core.secrets.services import VaultService
@@ -50,7 +50,7 @@ def _custom_secret(slug: str) -> CreateSecretDTO:
 
 @pytest.fixture(autouse=True)
 def _key():
-    with set_data_encryption_key(data_encryption_key=env.agenta.crypt_key):
+    with set_crypt_key(crypt_key=env.agenta.crypt_key):
         yield
 
 
@@ -114,9 +114,10 @@ async def test_one_slug_names_two_connections_of_any_kind(org):
     assert all(row.owner.kind == SecretOwnerKind.PROJECT for row in rows)
 
 
-async def test_project_writes_send_todays_statements(org):
-    """A derived-slug create is one insert, and a user update is the lock read, the update
-    and the refresh, with a plain `BEGIN` (no serializable transaction)."""
+async def test_project_writes_send_these_statements(org):
+    """Every write reads the organization's data key first, and locks it. Then a derived-slug
+    create is one insert, and a user update is the lock read, the update and the refresh,
+    with a plain `BEGIN` (no serializable transaction)."""
     await _org_row(org, _slug())
     vault = VaultService(SecretsDAO())
     with count_statements(get_transactions_engine()) as created_statements:
@@ -127,8 +128,8 @@ async def test_project_writes_send_todays_statements(org):
             ),
         )
     assert created.slug and len(created.slug.rsplit("-", 1)[-1]) == 12
-    assert len(created_statements) == 1
-    assert created_statements[0].lstrip().upper().startswith("INSERT INTO SECRETS")
+    assert len(created_statements) == 3
+    assert created_statements[2].lstrip().upper().startswith("INSERT INTO SECRETS")
 
     with count_statements(get_transactions_engine()) as updated_statements:
         await vault.update_secret(
@@ -138,5 +139,5 @@ async def test_project_writes_send_todays_statements(org):
                 {"header": {"name": "Renamed"}}
             ),
         )
-    assert len(updated_statements) == 3
+    assert len(updated_statements) == 5
     assert not any("SERIALIZABLE" in s.upper() for s in updated_statements)

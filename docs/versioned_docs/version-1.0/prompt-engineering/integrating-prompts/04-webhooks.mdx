@@ -444,4 +444,16 @@ Agenta expects webhook URLs to use HTTPS. If you test locally, use a tunnel such
 
 ### Retries
 
-If your endpoint returns a non `2xx` response or times out, Agenta retries the delivery.
+Agenta sends a delivery again when your endpoint returns a `5xx` response, does not answer within 10 seconds, or cannot be reached. It makes up to five more tries, after 10 seconds, 1 minute, 5 minutes, 30 minutes, and 2 hours.
+
+A `3xx` or `4xx` response is final, and so is a host name that does not resolve. Agenta records the delivery as failed and does not send it again.
+
+Each new try uses the current settings of the webhook. If you change the URL while a delivery waits, the next try goes to the new URL. If you stop or delete the webhook, Agenta does not send the delivery.
+
+The delivery record in the API has the status `retrying` between tries. It changes to `success` or `failed` at the end, or to `skipped` if you stop the webhook, or remove the event type from it, while a delivery waits.
+
+### Duplicate deliveries
+
+Your endpoint can receive the same event more than once. For example, this happens when it processes the event but answers after the 10-second limit.
+
+Every try of a delivery has the same `Idempotency-Key` header. Store the keys you have processed, and return a `2xx` response without repeating the work when you see one again.

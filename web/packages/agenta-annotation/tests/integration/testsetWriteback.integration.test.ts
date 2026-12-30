@@ -8,11 +8,11 @@
  *   createTestset → annotate (patchRevision replace) → annotate again →
  *   archive the head revision → save again
  *
- * The suite is skipped automatically unless AGENTA_API_URL + AGENTA_AUTH_KEY
+ * The suite is skipped automatically unless AGENTA_API_URL + AGENTA_ADMIN_KEY
  * are provided (globalSetup mints an ephemeral account + API key from them).
  *
  *   AGENTA_API_URL=http://localhost/api \
- *   AGENTA_AUTH_KEY=<admin key> \
+ *   AGENTA_ADMIN_KEY=<admin key> \
  *   pnpm --filter @agenta/annotation run test:integration
  *
  * What each test pins down (the hypotheses confirmed during the investigation):

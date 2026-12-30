@@ -2,9 +2,11 @@ from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
+from oss.src.core.gateway.scope import ProviderScope
 from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.gateway.connections.dtos import (
     Connection,
+    ConnectionActivation,
     ConnectionCreate,
     ConnectionRefreshResponse,
     ConnectionRequest,
@@ -54,6 +56,7 @@ class ConnectionsDAOInterface(ABC):
         is_active: Optional[bool] = None,
         provider_connection_id: Optional[str] = None,
         data_update: Optional[Dict[str, Any]] = None,
+        needs_reconnect: bool = False,
     ) -> Optional[Connection]: ...
 
     @abstractmethod
@@ -92,7 +95,8 @@ class ConnectionsDAOInterface(ABC):
         project_id: Optional[UUID],
         provider_connection_id: str,
         owner: Optional[SecretOwner] = None,
-    ) -> Optional[Connection]: ...
+        require_provider_project: bool = False,
+    ) -> Optional[ConnectionActivation]: ...
 
     # -- a person's own connections: always by the person AND the organization.
 
@@ -103,6 +107,9 @@ class ConnectionsDAOInterface(ABC):
     async def make_default(
         self, *, owner: SecretOwner, connection_id: UUID
     ) -> Optional[Connection]: ...
+
+    @abstractmethod
+    async def mark_shared_connections_for_reconnect(self) -> int: ...
 
 
 class ConnectionsGatewayInterface(ABC):
@@ -118,6 +125,7 @@ class ConnectionsGatewayInterface(ABC):
         self,
         *,
         request: ConnectionRequest,
+        scope: ProviderScope,
     ) -> ConnectionResponse:
         """Initiate a provider-side connection. Returns a typed response with
         provider_connection_id, redirect_url, and connection_data — the dict
@@ -130,6 +138,7 @@ class ConnectionsGatewayInterface(ABC):
         self,
         *,
         provider_connection_id: str,
+        scope: ProviderScope,
     ) -> ConnectionStatusResponse:
         """Poll provider for updated connection status."""
         ...
@@ -144,11 +153,16 @@ class ConnectionsGatewayInterface(ABC):
         integration_key: Optional[str] = None,
         user_id: Optional[str] = None,
         auth_scheme: Optional[str] = None,
-    ) -> ConnectionRefreshResponse: ...
+        scope: ProviderScope,
+    ) -> ConnectionRefreshResponse:
+        """`scope` is the stored connection's. A refresh that links the account again
+        makes the new link where a new connection of the organization would go."""
+        ...
 
     @abstractmethod
     async def revoke_connection(
         self,
         *,
         provider_connection_id: str,
+        scope: ProviderScope,
     ) -> bool: ...

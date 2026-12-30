@@ -27,6 +27,8 @@ const atoms = vi.hoisted(() => ({
     secrets: {toString: () => "secretsAtom"},
 }))
 
+const editMcpEndpoint = vi.hoisted(() => vi.fn())
+
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => ({
     // `getMcpConnectionStatus` is the code under test for the status cell; only the atoms are
     // swapped for sentinels the jotai stub below can recognise.
@@ -35,6 +37,7 @@ vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => ({
     refreshMcpEndpointsAtom: atoms.refresh,
     deleteMcpEndpointAtom: atoms.remove,
     disconnectMcpEndpointAtom: atoms.disconnect,
+    editMcpEndpoint,
 }))
 
 vi.mock("@agenta/entities/secret", () => ({
@@ -454,6 +457,26 @@ describe("viewing a connection's tools", () => {
         expect(await screen.findByRole("textbox", {name: "Connection name"})).toBeTruthy()
         expect(screen.queryByTestId("mcp-connection-detail")).toBeNull()
         expect(screen.queryByTestId("mcp-permission-drawer")).toBeNull()
+    })
+
+    it("asks for another name when the new one is taken", async () => {
+        editMcpEndpoint.mockRejectedValueOnce(
+            Object.assign(new Error("Request failed with status code 409"), {
+                response: {
+                    status: 409,
+                    data: {detail: {code: "mcp_connection_name_taken", message: "Taken."}},
+                },
+            }),
+        )
+        show([LINEAR])
+        openRowMenu("Linear")
+        act(() => {
+            fireEvent.click(screen.getByRole("menuitem", {name: "Rename"}))
+        })
+        const name = await screen.findByRole("textbox", {name: "Connection name"})
+        fireEvent.change(name, {target: {value: "Notion"}})
+        fireEvent.keyDown(name, {key: "Enter"})
+        expect(await screen.findByText("Pick a name no other connection uses")).toBeTruthy()
     })
 
     it("follows the row by key, so a disconnect does not leave it open on a dead one", () => {

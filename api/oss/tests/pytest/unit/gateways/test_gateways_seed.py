@@ -375,7 +375,7 @@ def test_mcp_dtos():
         provider_key=ConnectionProviderKind.COMPOSIO,
         integration_key="notion",
     )
-    brokered_auth = MCPBrokeredAuth(connection=connection)
+    brokered_auth = MCPBrokeredAuth(connection=connection, organization_id=uuid4())
     assert brokered_auth.connection.integration_key == "notion"
 
 

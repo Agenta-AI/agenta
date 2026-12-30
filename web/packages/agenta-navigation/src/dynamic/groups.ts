@@ -19,6 +19,7 @@ export const withEntityGroups = (
               collapsedKeys: string[]
               emptyLabel?: string
               reorder?: SidebarEntityReorder
+              groupError?: SidebarEntitySource["groupError"]
           }
         | undefined
         | null,

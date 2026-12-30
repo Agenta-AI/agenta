@@ -42,7 +42,7 @@ def discovery(monkeypatch):
     def client(**kwargs):
         return real_client(transport=httpx.MockTransport(handler), **kwargs)
 
-    monkeypatch.setattr(overrides.httpx, "AsyncClient", client)
+    monkeypatch.setattr(overrides, "tenant_client", client)
 
     def check(url):
         if "internal" in url:
@@ -59,7 +59,7 @@ async def test_checked_endpoints_are_returned(discovery):
 
     assert endpoints == GOOD
     request = discovery["requests"][0]
-    assert request.url.host == "203.0.113.10"
+    assert request.url.host == "idp.test.agenta.ai"
     assert request.headers["host"] == "idp.test.agenta.ai"
 
 
@@ -206,7 +206,7 @@ async def test_dynamic_oidc_endpoints_refuse_redirects(monkeypatch):
     def mock_client(**kwargs):
         return real_client(transport=httpx.MockTransport(handler), **kwargs)
 
-    monkeypatch.setattr(overrides.httpx, "AsyncClient", mock_client)
+    monkeypatch.setattr(overrides, "tenant_client", mock_client)
     monkeypatch.setattr(
         overrides, "resolve_validated_webhook_ip", lambda _url: "203.0.113.10"
     )
@@ -239,7 +239,7 @@ async def test_dynamic_oidc_endpoints_refuse_redirects(monkeypatch):
         await provider.get_user_info({"access_token": "tok"}, {})
 
     assert len(seen) == 3
-    assert all(req.url.host == "203.0.113.10" for req in seen)
+    assert all(req.url.host == "idp.test.agenta.ai" for req in seen)
 
 
 @pytest.mark.asyncio
@@ -292,7 +292,7 @@ async def test_dynamic_oidc_normal_login_pins_every_outbound_request(monkeypatch
     def mock_client(**kwargs):
         return real_client(transport=httpx.MockTransport(handler), **kwargs)
 
-    monkeypatch.setattr(overrides.httpx, "AsyncClient", mock_client)
+    monkeypatch.setattr(overrides, "tenant_client", mock_client)
     monkeypatch.setattr(
         overrides, "resolve_validated_webhook_ip", lambda _url: "203.0.113.10"
     )
@@ -328,6 +328,6 @@ async def test_dynamic_oidc_normal_login_pins_every_outbound_request(monkeypatch
         "/userinfo",
     ]
     for req in seen:
-        assert req.url.host == "203.0.113.10"
+        assert req.url.host == "idp.test.agenta.ai"
         assert req.headers["host"] == "idp.test.agenta.ai"
-        assert req.extensions["sni_hostname"] == "idp.test.agenta.ai"
+        assert "sni_hostname" not in req.extensions

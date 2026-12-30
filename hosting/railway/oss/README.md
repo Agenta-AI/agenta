@@ -51,16 +51,20 @@ baseline.
 
 ## PR preview environments (CI)
 
-Railway previews use one API port. The preview script leaves the test-stack settings
-off. To test private routes on an isolated preview, set both
-`AGENTA_TEST_STACK_ENABLED=true` and `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true`
-on the `api` service and redeploy it. The API refuses to start with public access
-enabled if the marker is missing or Stripe uses a live key. Keep both settings off
-in production.
+The API of a preview listens on the private port (`8001`) too, and `cron` calls it there
+with the preview's own `AGENTA_MAINTENANCE_KEY`. The test runners reach a preview only
+through its public address. So the CI workflows set `RAILWAY_PREVIEW_TEST_STACK=true` and
+`AGENTA_ADMIN_KEY`. The script then gives that key to the `api` service and turns on
+`AGENTA_TEST_STACK_ENABLED` and `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED`, which
+serve the private routes on the public port. Without the switch, the script ignores
+`AGENTA_ADMIN_KEY`, gives the preview a random admin key and leaves both settings off. The
+API refuses to start with public access enabled if the marker is missing or Stripe uses a
+live key. Keep both settings off in production.
 
 A PR preview is one Railway **environment** cloned from a pre-built template
-environment inside a single shared project (~15 API calls, under a minute per
-cycle; design: issue #5650). The template itself is code:
+environment inside a single shared project (about 70 API calls for a new
+preview, about 55 of them for its variables; the script prints its count as `api_calls`;
+design: issue #5650). The template itself is code:
 `template/template.json`, converged by `template/apply.sh` and guarded by the
 daily drift workflow (47). See `template/README.md` for the template
 change-management protocol.
@@ -243,9 +247,16 @@ export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 ```
 
 `configure.sh` also sets `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`, the keys of
-the API's admin and maintenance routes, on the `api` service only. It keeps the values
+the API's admin and maintenance routes, on the `api` service. `cron` gets
+`AGENTA_MAINTENANCE_KEY` and the address of the private port. The script removes from
+`cron` every other name that `template/template.json` knows for any service. A setting that
+the template does not know stays, and the script prints its name. `cron` does not need it:
+if it is a key or a password, remove it from `cron`. For both keys the script keeps the values
 the environment has and creates new ones for a fresh environment. Export them only
 when you want to choose the values yourself.
+
+`configure.sh` sets `AGENTA_SECRET_TOKEN_KEY`, the key for the internal tokens of agent
+runs, on the `api`, `worker-streams` and `worker-queues` services in the same way.
 
 `configure.sh` creates the bundled mount store credentials on a fresh Railway
 project and reuses them on later deployments. You can provide
@@ -437,12 +448,12 @@ The standalone deploy scripts use a `railway_call` wrapper (defined in
 `CONFIGURE_SKIP_UNSETS=true` skips ~73 unnecessary variable-delete API calls
 where appropriate. The PR preview flow does not use the CLI at all: it drives
 the GraphQL API through `template/lib-graphql.sh` (bounded retries, call
-accounting) and stays around 15 calls per preview cycle.
+accounting) and makes about 70 calls for a new preview.
 
 ## Notes
 
-- The API containers (api, workers, cron, alembic) do not set `AGENTA_LICENSE`. They get their
-  databases from `POSTGRES_URI_*`, which `configure.sh` sets. The web, web-mobile and services
+- The API containers (api, workers, cron, alembic) do not set `AGENTA_LICENSE`. All but `cron` get
+  their databases from `POSTGRES_URI_*`, which `configure.sh` sets. The web, web-mobile and services
   containers keep `AGENTA_LICENSE=oss`: the web entrypoint uses it to pick the classic `/w`
   build, and the services use it for the default of provider keys from the environment.
 - CI is wired for Railway preview environments via `.github/workflows/14-check-pr-preview.yml` (automatic PR preview entrypoint: build, deploy, tests, cleanup), `.github/workflows/42-railway-build.yml` (reusable/manual image build), `.github/workflows/44-railway-tests.yml` (reusable post-deploy tests), `.github/workflows/45-railway-cleanup.yml` (five-minute sweep and workflow-completion reconciliation, which also clean closed and draft PRs), `.github/workflows/46-railway-preview-comment.yml` (`/preview` comment entrypoint), `.github/workflows/47-railway-template-drift.yml` (daily template drift check), `.github/workflows/48-railway-clone-preview-test.yml` (opt-in real-provider acceptance harness), `.github/workflows/49-railway-lifecycle.yml` (reusable per-PR lifecycle controller for create/deploy/finish/sweep), and `.github/workflows/50-railway-lifecycle-checks.yml` (offline lifecycle regression tests). Workflows 41 and 43 were removed; setup and deploy are now folded into the lifecycle controller.

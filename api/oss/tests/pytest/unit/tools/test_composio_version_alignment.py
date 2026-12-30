@@ -19,6 +19,7 @@ import os
 import httpx
 import pytest
 
+from oss.tests.pytest.utils.composio import scope_for, projects_for
 from oss.src.core.tools.exceptions import AdapterError
 from oss.src.core.tools.providers.composio.catalog import (
     COMPOSIO_TOOLKIT_VERSION,
@@ -169,7 +170,9 @@ class _Recorder:
 def _adapter(recorder):
     from oss.src.core.tools.providers.composio.adapter import ComposioToolsAdapter
 
-    adapter = ComposioToolsAdapter(api_key="k", api_url="https://x/api/v3.1")
+    adapter = ComposioToolsAdapter(
+        api_key="k", projects=projects_for(), api_url="https://x/api/v3.1"
+    )
     adapter._client = recorder
     return adapter
 
@@ -218,10 +221,11 @@ class TestEveryComposioCallPinsTheToolkitVersion:
     async def test_version_resolution_rejects_missing_or_mutable_metadata(
         self, payload
     ):
-        with pytest.raises(AdapterError, match="no concrete toolkit version"):
+        with pytest.raises(AdapterError) as raised:
             await _adapter(_Recorder(payload)).resolve_toolkit_version(
                 integration_key="github"
             )
+        assert "no concrete toolkit version" in raised.value.detail
 
     async def test_concrete_version_is_used_for_listing_and_detail(self):
         recorder = _Recorder({"items": [], "next_cursor": None})
@@ -289,8 +293,9 @@ class TestEveryComposioCallPinsTheToolkitVersion:
                 toolkit_version="20250827_00",
                 arguments={"task": "x"},
                 provider_connection_id="ca_1",
-                user_id="u1",
-            )
+                user_id="00000000-0000-7000-8000-000000000001",
+            ),
+            scope=scope_for(),
         )
 
         call = recorder.calls[0]

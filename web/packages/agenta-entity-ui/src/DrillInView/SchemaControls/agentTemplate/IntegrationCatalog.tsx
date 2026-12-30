@@ -19,6 +19,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
 
 import {
+    connectionNeedsReconnect,
     isConnectionActive,
     isConnectionDefault,
     isConnectionValid,
@@ -228,12 +229,13 @@ const authLabel = (connection: ToolConnection | undefined): string | undefined =
     return scheme
 }
 
-type Attention = "inactive" | "pending"
+type Attention = "inactive" | "reconnect" | "pending"
 
 /** Settings' reading of a connection that needs attention; null when it works. */
 const attentionOf = (connection: ToolConnection | undefined): Attention | null => {
     if (!connection) return null
     if (!isConnectionActive(connection)) return "inactive"
+    if (connectionNeedsReconnect(connection)) return "reconnect"
     if (!isConnectionValid(connection)) return "pending"
     return null
 }
@@ -486,7 +488,9 @@ function ConnectedRow({
     const attentionTag = attention
         ? attention === "inactive"
             ? t("entityUi.integrationDrawer.inactive")
-            : t("entityUi.integrationDrawer.pending")
+            : attention === "reconnect"
+              ? t("common.needsReconnect")
+              : t("entityUi.integrationDrawer.pending")
         : null
     const defaultMark =
         verbs.makeDefault && isConnectionDefault(connection) ? (
@@ -532,14 +536,20 @@ function ConnectedRow({
                 // As in Settings: a sign-in that never finished opens to finishing it.
                 attention === "pending"
                     ? () => handlers.onFinish(connection, name, logo)
-                    : addsAccount && slug
-                      ? openAccountForm
-                      : onAdd && slug && rows.length === 0
-                        ? () => onAdd(slug)
-                        : // Settings: a connection opens to its detail.
-                          !onAdd && handlers.onOpen
-                          ? () => handlers.onOpen?.(connection, name, logo)
-                          : undefined
+                    : // Its detail has the Reconnect button; without a detail, reconnect at once.
+                      attention === "reconnect"
+                      ? () =>
+                            handlers.onOpen
+                                ? handlers.onOpen(connection, name, logo)
+                                : handlers.onRefresh(connection)
+                      : addsAccount && slug
+                        ? openAccountForm
+                        : onAdd && slug && rows.length === 0
+                          ? () => onAdd(slug)
+                          : // Settings: a connection opens to its detail.
+                            !onAdd && handlers.onOpen
+                            ? () => handlers.onOpen?.(connection, name, logo)
+                            : undefined
             }
             highlighted={accountFormOpen}
             expansion={
@@ -632,6 +642,7 @@ function ConnectedRow({
                     <span className="contents">
                         <ConnectionRowMenu
                             items={menuItems(connection, verbs)}
+                            needsReconnect={attention === "reconnect"}
                             onRefresh={() => handlers.onRefresh(connection)}
                             onRemoveFromAgent={
                                 onRemove && usedBy ? () => onRemove(usedBy, label) : undefined

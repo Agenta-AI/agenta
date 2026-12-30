@@ -23,7 +23,9 @@ def _properties(node):
 
 class TestMountStoragePrefixHidden:
     def test_openapi_has_no_storage_prefix(self, unauthed_api):
-        response = unauthed_api("GET", "/openapi.json")
+        # The first request builds the schema, which takes longer than the usual timeout
+        # on a small preview server. Other requests are answered in that time.
+        response = unauthed_api("GET", "/openapi.json", timeout=60)
         assert response.status_code == 200, response.text
 
         schemas = response.json()["components"]["schemas"]

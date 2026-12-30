@@ -42,6 +42,7 @@ def _log(monkeypatch):
     recorder = _RecordingLog()
     monkeypatch.setattr(auth, "log", recorder)
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
     return recorder
 
 
@@ -80,7 +81,7 @@ def _claims(token: str) -> dict:
 @pytest.mark.asyncio
 async def test_granted_token_carries_the_claim_and_stays_valid_on_any_path(log):
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         grants=[auth.SECRET_RESOLVE_GRANT],
@@ -106,7 +107,7 @@ async def test_granted_token_carries_the_claim_and_stays_valid_on_any_path(log):
 @pytest.mark.asyncio
 async def test_plain_token_carries_no_grants_claim_and_reads_grant_less(log):
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -131,7 +132,7 @@ def test_request_without_verified_token_has_no_grants():
 async def test_unknown_grant_is_rejected_at_issuance(log):
     with pytest.raises(ValueError, match="unsupported grant"):
         await auth.sign_secret_token(
-            run_deadline_at=None,
+            run_deadline=None,
             user_id=U,
             grants=["something-else"],
             project_id=P,
@@ -166,7 +167,7 @@ async def test_grants_ride_expiry_unchanged(log):
     now = datetime.now(timezone.utc).timestamp()
     claims = _claims(
         await auth.sign_secret_token(
-            run_deadline_at=None,
+            run_deadline=None,
             user_id=U,
             grants=[auth.SECRET_RESOLVE_GRANT],
             project_id=P,

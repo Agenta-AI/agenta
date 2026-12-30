@@ -387,6 +387,7 @@ async def test_dispatch_gives_the_owner_to_the_commit_handler_only(monkeypatch):
             tracing_service=None,
             run_admission=NoopRunAdmission(),
             agent_owner_user_id=ALICE,
+            run_deadline=None,
         )
 
     assert seen[COMMIT_REVISION_CALL_REF]["first_agent_owner_user_id"] == ALICE

@@ -188,7 +188,7 @@ def _write_empty_results(results_dir: str) -> None:
 @click.option(
     "--env-file",
     type=click.Path(exists=True, dir_okay=False),
-    help="Path to a .env.* file with AGENTA_API_URL and AGENTA_AUTH_KEY",
+    help="Path to a .env.* file with AGENTA_API_URL and AGENTA_ADMIN_KEY",
 )
 @click.option(
     "--api-url",
@@ -197,10 +197,10 @@ def _write_empty_results(results_dir: str) -> None:
     envvar="AGENTA_API_URL",
 )
 @click.option(
-    "--auth-key",
+    "--admin-key",
     type=str,
-    help="Access token for Agenta",
-    envvar="AGENTA_AUTH_KEY",
+    help="Admin key of the Agenta deployment",
+    envvar="AGENTA_ADMIN_KEY",
 )
 @click.option(
     "--coverage",
@@ -288,7 +288,7 @@ def _write_empty_results(results_dir: str) -> None:
 def run_tests(
     env_file: Optional[str] = None,
     api_url: Optional[str] = None,
-    auth_key: Optional[str] = None,
+    admin_key: Optional[str] = None,
     layer: Optional[str] = None,
     coverage: Optional[str] = None,
     lens: Optional[str] = None,
@@ -326,18 +326,16 @@ def run_tests(
         click.echo(f"Loaded environment variables from {env_file}")
         if not api_url:
             api_url = os.getenv("AGENTA_API_URL")
-        if not auth_key:
-            auth_key = os.getenv("AGENTA_AUTH_KEY")
+        if not admin_key:
+            admin_key = os.getenv("AGENTA_ADMIN_KEY")
 
-    # Set API_URL and AUTH_KEY as env vars for tests
+    # Set API_URL and ADMIN_KEY as env vars for tests
     if api_url:
         os.environ["AGENTA_API_URL"] = api_url
         click.echo(f"AGENTA_API_URL={api_url}")
-    if auth_key:
-        os.environ["AGENTA_AUTH_KEY"] = auth_key
-        L = len(auth_key)
-        message = f"AGENTA_AUTH_KEY={auth_key[:2]}" + "." * (L - 4) + f"{auth_key[-2:]}"
-        click.echo(message)
+    if admin_key:
+        os.environ["AGENTA_ADMIN_KEY"] = admin_key
+        click.echo("AGENTA_ADMIN_KEY is set")
 
     if os.path.isdir(LOCAL_SDK_DIR):
         _prepend_pythonpath(LOCAL_SDK_DIR)

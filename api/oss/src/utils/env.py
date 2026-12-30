@@ -703,13 +703,19 @@ _EGRESS_INSECURE_WARNED = False
 
 
 class WebhooksConfig(BaseModel):
-    # AGENTA_WEBHOOKS_ALLOW_INSECURE / AGENTA_WEBHOOK_ALLOW_INSECURE are deprecated aliases; prefer AGENTA_INSECURE_EGRESS_ALLOWED.
-    allow_insecure: bool = (
-        os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
-        or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
-        or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-        or "false"
-    ).lower() in _TRUTHY
+    # Same names and order as `default_egress_allowed` in the SDK. Importing the SDK here
+    # would load LiteLLM in every process that reads the settings.
+    allow_insecure: bool = Field(
+        default_factory=lambda: (
+            (
+                os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
+                or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
+                or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
+                or "false"
+            ).lower()
+            in _TRUTHY
+        )
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1203,11 +1209,28 @@ class AgentaConfig(BaseModel):
 
     auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
     crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
+    # Read only by `entrypoints/secret_data_keys.py`, and only to open what the former
+    # AGENTA_CRYPT_KEY protected.
+    crypt_key_former: str = os.getenv("AGENTA_CRYPT_KEY_FORMER") or ""
+    # The Google Cloud KMS key that wraps the data keys of the stored secrets, as
+    # `projects/.../locations/.../keyRings/.../cryptoKeys/...`. Without it, the master key
+    # is derived from AGENTA_CRYPT_KEY.
+    secrets_kms_key_name: str = (os.getenv("AGENTA_SECRETS_KMS_KEY_NAME") or "").strip()
+    # On only while an install moves to or from KMS: secrets that depend on
+    # AGENTA_CRYPT_KEY are then accepted next to KMS.
+    secrets_local_key_allowed: bool = (
+        os.getenv("AGENTA_SECRETS_LOCAL_KEY_ALLOWED") or "false"
+    ).strip().lower() in _TRUTHY
     # The two keys of the private port. The admin key opens the admin routes (accounts,
     # billing). The maintenance key opens the routes that the scheduled jobs call.
-    # Neither opens the other class. Only the API holds them today.
+    # Neither opens the other class. Only the API holds the admin key; the API and cron
+    # hold the maintenance key.
     admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
     maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
+    # Signs the first token of each run, with the key id `secret-token-1`, and verifies the
+    # tokens that name it. Required, and held by the API and the two workers only.
+    # `auth_key` signs and verifies only the runs that started before it.
+    secret_token_key: str = os.getenv("AGENTA_SECRET_TOKEN_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.
@@ -1501,6 +1524,14 @@ class ComposioConfig(BaseModel):
     """Composio integration configuration"""
 
     api_key: str | None = os.getenv("COMPOSIO_API_KEY")
+    # The Composio organization key. Set, every Agenta organization gets its own Composio
+    # project, made on first use. Only the API reads it, and only to make a
+    # project and its key. Unset, every call uses `api_key` (one shared project).
+    org_api_key: str | None = os.getenv("COMPOSIO_ORG_API_KEY")
+    # Outbound IPs or CIDRs allowed to use newly created per-organization project keys.
+    project_key_allowed_ips: list[str] = Field(
+        default_factory=lambda: _load_csv_env_list("COMPOSIO_PROJECT_KEY_ALLOWED_IPS")
+    )
     api_url: str = composio_api_url()
     # Dev: when set, unknown-trigger drops log at WARNING instead of INFO.
     webhook_target: str | None = os.getenv("COMPOSIO_WEBHOOK_TARGET")
@@ -1526,6 +1557,11 @@ class ComposioConfig(BaseModel):
     def enabled(self) -> bool:
         """Composio enabled if API key is present"""
         return bool(self.api_key)
+
+    @property
+    def project_per_organization(self) -> bool:
+        """Whether new connections go to a Composio project of their own organization."""
+        return self.enabled and bool(self.org_api_key)
 
     model_config = ConfigDict(extra="ignore")
 

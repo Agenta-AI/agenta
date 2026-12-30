@@ -36,6 +36,7 @@ agenta:
   authKey: "..."
   adminKey: "..."
   maintenanceKey: "..."
+  secretTokenKey: "..."
   cryptKey: "..."
   servicesInternalKey: "..."
   runnerToken: "..."
@@ -53,10 +54,11 @@ The public URLs are derived from `ingress.host`. Set `agenta.webUrl`,
 
 Instead of the keys and the password you can pre-create one Secret and set
 `secrets.existingSecret`. It must hold `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`,
-`AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and
+`AGENTA_SECRET_TOKEN_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and
 `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` with the bundled SuperTokens core. The
 admin key needs a second Secret that holds only `AGENTA_ADMIN_KEY`; name it in
 `secrets.existingAdminKeySecret`. Only the api reads it.
+
 With the bundled PostgreSQL you must point the subchart at the same Secret:
 
 ```yaml
@@ -122,6 +124,13 @@ the migration itself needs one, or a cluster policy requires a named
 ServiceAccount, create the ServiceAccount yourself and set
 `serviceAccount.create: false` with `serviceAccount.name`. The chart names that
 one in every phase, because it exists before the install starts.
+
+`serviceAccount.perWorkload: true` removes that exception. Each workload then has
+its own ServiceAccount, and the chart creates the one of the migration Job as a
+hook that runs before the Job, on an install and on every upgrade. It is off by
+default, because a cloud right bound to the shared name does not follow a
+workload to its new name. The steps are in
+[Give each workload its own service account](../../docs/docs/self-host/deploy/05-kubernetes-production.mdx#service-account-per-workload).
 
 ## A managed ingress (GKE)
 
@@ -504,7 +513,7 @@ default ports.
 | `supertokens`, 3567 | `api`, `test-connection` (the pod of `helm test`) |
 | `runner`, 8765 | `services`, `api`, `worker-queues` |
 | `services`, 80 | `api`, `worker-queues`, `worker-streams` |
-| `api` public port, 8000 | `services`, `runner`, `cron`, `web-mobile`, `seaweedfs`, `test-connection` |
+| `api` public port, 8000 | `services`, `runner`, `web-mobile`, `seaweedfs`, `test-connection` |
 | `api` private port, 8001 | `cron` |
 | `web-mobile`, 3000 | `test-connection` |
 
@@ -878,9 +887,10 @@ does the same thing with `AGENTA_STORE_TRAEFIK_ENABLE` and
 
 ## The API address inside the cluster
 
-Services, the web app, the cron jobs and the runner call the api at its Service,
+Services, the web app and the runner call the api at its Service,
 `http://<fullname>-api:<api port>`. The chart sets this address as `AGENTA_API_INTERNAL_URL`.
-`agenta.apiInternalUrl` replaces it on every pod.
+`agenta.apiInternalUrl` replaces it on every pod. The cron pod does not get it: the scheduled
+jobs call the private port.
 
 The chart leaves the default out in these cases, and the pod then calls the public
 `agenta.apiUrl`:

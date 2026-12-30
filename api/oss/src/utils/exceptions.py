@@ -10,6 +10,7 @@ from fastapi.encoders import jsonable_encoder
 
 from oss.src.utils.context import Support, support_ctx
 from oss.src.utils.logging import get_module_logger
+from oss.src.core.secrets.types import MasterKeyUnavailable
 from oss.src.core.shared.exceptions import (
     EntityCreationConflict,
     MaskedHeaderValueError,
@@ -147,6 +148,9 @@ def intercept_exceptions(
                     else None,
                 )
                 raise HTTPException(status_code=400, detail=str(e)) from e
+
+            except MasterKeyUnavailable as e:
+                raise HTTPException(status_code=503, detail=e.message) from e
 
             except Exception as e:
                 if isinstance(e, EntityCreationConflict):

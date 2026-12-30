@@ -34,6 +34,7 @@ from oss.src.dbs.postgres.secrets.mappings import (
 )
 from oss.tests.pytest.utils.organization_secrets import (
     load_effective_from_list,
+    open_plain_effective,
     owner_scope,
 )
 
@@ -45,6 +46,7 @@ class _FakeSecretsDAO:
     """In-memory DAO: stores what the service hands it, like the real mapping would."""
 
     load_effective = load_effective_from_list
+    open_effective = open_plain_effective
 
     def __init__(self):
         self.records: dict = {}
@@ -1611,10 +1613,11 @@ def test_primary_credential_fields_cover_every_secret_kind():
         "oauth_provider",
         "oauth_grant",
     }
-    # A subscription keeps its credential on the data object, not in a nested container,
-    # and it has no readable form at all: both fields are stripped whatever write_only says.
-    assert set(DATA_CREDENTIAL_FIELDS) == {"subscription_provider"}
+    # Subscription and platform kinds keep their credentials on the data object, not in a
+    # nested container, and have no readable form at all.
+    assert set(DATA_CREDENTIAL_FIELDS) == {"subscription_provider", "composio_project"}
     assert DATA_CREDENTIAL_FIELDS["subscription_provider"] == ("login", "login_attempt")
+    assert DATA_CREDENTIAL_FIELDS["composio_project"] == ("api_key",)
 
 
 # --- channel secret redaction + rotation (Codex review P1 fixes) ------------------------

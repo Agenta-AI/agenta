@@ -10,7 +10,9 @@ import {
     CustomSecretFormat,
     isUserSecretBinding,
     useVaultSecret,
+    vaultSecretsWithOrganizationQueryAtom,
     type AgentSecretBinding,
+    type NamedSecretRow,
 } from "@agenta/entities/secret"
 import {
     agentRequirementsAtomFamily,
@@ -28,8 +30,8 @@ import {Plus, Vault} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {ACCOUNT_COPY} from "../../../../accounts/copy"
-import {ItemRow, ItemRowSkeleton, type ItemRowStatus} from "../ItemRow"
-import {needsSetupLabel, needsSetupReasonText} from "../needsSetupText"
+import {ItemRow, ItemRowSkeleton} from "../ItemRow"
+import {needsSetupStatus} from "../needsSetup"
 import {SectionAddButton} from "../SectionAddButton"
 import {SectionEmpty} from "../SectionEmpty"
 import {RemoveFromAgentDialog} from "../views/RemoveFromAgentDialog"
@@ -110,6 +112,10 @@ export const secretsSection = ({
         ),
     }
 
+/** A project secret and an organization secret can share a slug, so the key holds both. */
+const secretKey = ({slug, namespace}: {slug?: string; namespace?: string}) =>
+    `${namespace ?? "project"}:${slug ?? ""}`
+
 /** A saved revision with no change waiting: the production rule for attach and remove. */
 const useCanChange = (revisionId: string, canEditSecrets: boolean, disabled?: boolean) => {
     const dirty = useAtomValue(workflowMolecule.selectors.isDirty(revisionId))
@@ -157,7 +163,9 @@ export const SecretsSectionBody = ({
     onRevisionCommitted?: (revisionId: string) => void
 }) => {
     const t = useT(agentSecretsCatalog)
-    const {namedSecrets, loading} = useVaultSecret()
+    const {loading} = useVaultSecret()
+    // With the organization's secrets, which an attachment can name too.
+    const agentRows = useAtomValue(vaultSecretsWithOrganizationQueryAtom).data
     const requirements = useAtomValue(agentRequirementsAtomFamily(revisionId))
     const commit = useSetAtom(commitAgentCredentialsAtom)
     const {dirty, committed, canChange} = useCanChange(revisionId, canEditSecrets, disabled)
@@ -169,11 +177,18 @@ export const SecretsSectionBody = ({
     const namesBySlug = useMemo(
         () =>
             new Map(
-                namedSecrets
+                ((agentRows ?? []) as NamedSecretRow[])
                     .filter((secret) => secret.format === CustomSecretFormat.Text)
-                    .map((secret) => [secret.slug, secret.name]),
+                    .map((secret) => [
+                        secretKey({
+                            slug: secret.slug,
+                            namespace:
+                                secret.ownerKind === "organization" ? "organization" : undefined,
+                        }),
+                        secret.name,
+                    ]),
             ),
-        [namedSecrets],
+        [agentRows],
     )
 
     // The agent can change while the dialog is open (a builder edit); the dialog then says why.
@@ -249,21 +264,15 @@ export const SecretsSectionBody = ({
                     const envVar = binding.binding.name
                     const secretName = isUserSecretBinding(binding)
                         ? ACCOUNT_COPY.userSecretRow
-                        : (namesBySlug.get(binding.secret.slug ?? "") ?? binding.secret.slug ?? "")
+                        : (namesBySlug.get(secretKey(binding.secret)) ?? binding.secret.slug ?? "")
                     const requirement = requirements
                         ? requirementForItem(requirements, {
                               kinds: ["secret"],
                               slug: binding.secret.slug,
+                              namespace: binding.secret.namespace ?? null,
                           })
                         : undefined
-                    const status: ItemRowStatus | undefined = requirement
-                        ? {
-                              tone: "incomplete",
-                              label: needsSetupLabel(),
-                              reason: needsSetupReasonText(requirement.reason) ?? undefined,
-                              needsSetup: true,
-                          }
-                        : undefined
+                    const status = requirement ? needsSetupStatus(requirement) : undefined
                     return (
                         // The row cuts long text at the end; the full text shows on hover.
                         <div
