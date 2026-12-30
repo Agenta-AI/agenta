@@ -38,7 +38,7 @@ The Helm chart accepts a single Helm-only key, `secrets.existingSecret`, that
 points at a pre-created Kubernetes Secret. When set, the chart will not create
 or update the Secret object; it just wires `envFrom`/`secretKeyRef` references
 to the name you provide. Your Secret must contain the canonical env-var keys
-(`AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
+(`AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_SECRET_TOKEN_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
 keys such as `SUPERTOKENS_API_KEY`, `OPENAI_API_KEY`, OAuth client secrets,
 etc.). See [Deploy to Kubernetes Secrets](/self-host/deploy/deploy-to-kubernetes#secrets).
 This key has no env-var or `env.py` equivalent. `AGENTA_ADMIN_KEY` does not go into that Secret:
@@ -96,12 +96,12 @@ for each (for example with `openssl rand -hex 32`). The API and workers refuse t
 `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
 required too. See [the private port](#the-private-port).
 
-`AGENTA_SECRET_TOKEN_KEY` is the key for the short-lived internal tokens that agent runs use to
-call the API. It is optional in this version, and a later version requires it. Set it now: then runs
-in progress continue when you upgrade to that version. Create it with `openssl rand -hex 32`. Only
-the API and the two workers get it. They refuse to start when the value is `replace-me`, starts or
-ends with white space, has fewer than 32 characters, or is the value of another Agenta key. The key
-does not open the admin routes.
+`AGENTA_SECRET_TOKEN_KEY` is required too. It signs the short-lived internal tokens that agent runs
+use to call the API. Create it with `openssl rand -hex 32`. Only the API and the two workers get it,
+and all three need the same value. They refuse to start when the value is missing, is `replace-me`,
+starts or ends with white space, has fewer than 32 characters, or is the value of another Agenta key.
+The key does not open the admin routes. If you change it, runs in progress fail and you must start
+them again.
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing

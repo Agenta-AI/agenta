@@ -12,7 +12,7 @@ import json
 from datetime import datetime, timezone
 
 import pytest
-from jwt import encode, get_unverified_header
+from jwt import encode
 from starlette.requests import Request
 
 from oss.src.core.access.principals import envelope_to_claims
@@ -256,12 +256,3 @@ async def test_the_secret_token_key_does_not_open_an_admin_route():
 
     await auth.verify_access_token(request=request, access_token=AUTH_KEY)
     assert request.state.admin is True
-
-
-async def test_the_api_still_signs_with_the_auth_key_and_no_key_id():
-    token = await auth.sign_secret_token(
-        **SCOPE, envelope=envelope_for_claims(**SCOPE), run_deadline_at=None
-    )
-
-    assert "kid" not in get_unverified_header(token)
-    await auth.verify_secret_token(request=_request(), secret_token=token)

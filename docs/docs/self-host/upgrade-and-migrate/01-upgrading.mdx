@@ -15,11 +15,11 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
-## Upgrading past 0.133.9: set the secret token key {#upgrading-secret-token-key}
+## Upgrading past 0.133.10: the secret token key is required {#upgrading-secret-token-key}
 
-Agent runs call the API with short-lived internal tokens. Today `AGENTA_AUTH_KEY` signs them. A later version signs them with a key of their own, `AGENTA_SECRET_TOKEN_KEY`.
+Agent runs call the API with short-lived internal tokens. From this release, `AGENTA_SECRET_TOKEN_KEY` signs them. Before, `AGENTA_AUTH_KEY` signed them. The API and the two workers do not start without the new key.
 
-This release accepts tokens signed with the new key and still signs with `AGENTA_AUTH_KEY`. The new key is optional: an install without it keeps working. Set it now. The next release then finds the key on every container, and runs in progress continue during that upgrade.
+If you set the key with version 0.133.10, you do not need to do anything. If not, set it before you upgrade:
 
 1. Create a value:
 
@@ -28,10 +28,17 @@ This release accepts tokens signed with the new key and still signs with `AGENTA
    ```
 
    Do not use the value of another key. The API and the workers refuse to start with a reused value, or with fewer than 32 characters.
-2. Give it to the API and the two workers:
+2. Give the same value to the API and the two workers:
    - **Docker Compose:** add `AGENTA_SECRET_TOKEN_KEY` to your env file, use the Compose files of this release and recreate the containers.
-   - **Helm:** set `agenta.secretTokenKey` and upgrade the release. With `secrets.existingSecret`, add the key `AGENTA_SECRET_TOKEN_KEY` to that Secret and restart the API and the two workers. If you set `secretAccess.keys.api`, `secretAccess.keys.workerStreams` or `secretAccess.keys.workerQueues` yourself, add the name to each of these lists.
+   - **Helm:** set `agenta.secretTokenKey` and upgrade the release. With `secrets.existingSecret`, add the key `AGENTA_SECRET_TOKEN_KEY` to that Secret first. If you set `secretAccess.keys.api`, `secretAccess.keys.workerStreams` or `secretAccess.keys.workerQueues` yourself, add the name to each of these lists.
    - **Railway:** `configure.sh` creates the key and keeps it on later runs.
+
+What happens to agent runs that are in progress during the upgrade:
+
+- A run that started before the upgrade stays on `AGENTA_AUTH_KEY`. It works until its fixed deadline, 12 hours after its start by default.
+- If you upgrade from a version before 0.133.10, or did not set the key with 0.133.10, the old containers refuse the new tokens. While old and new containers run side by side, a run can fail. Start it again when all containers run the new version.
+
+If you must go back to an older version, go back to 0.133.10 only, and keep `AGENTA_SECRET_TOKEN_KEY` set. Version 0.133.10 accepts the tokens of both keys, so active agent runs continue. An older version refuses the new tokens. Every agent run that started after the upgrade then stops after about one minute, and you cannot continue its session.
 
 Keep `AGENTA_AUTH_KEY`. It is still required.
 

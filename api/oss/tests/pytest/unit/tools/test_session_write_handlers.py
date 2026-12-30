@@ -49,7 +49,11 @@ from oss.src.core.tools.platform_handlers import (
 )
 from oss.src.core.workflows.static_catalog import BUILDER_AGENT_ID
 from oss.tests.pytest.utils.memberships import RecordingRbac
-from oss.tests.pytest.utils.principals import InMemoryPrincipalsDAO, make_envelope
+from oss.tests.pytest.utils.principals import (
+    InMemoryPrincipalsDAO,
+    make_envelope,
+    make_run_deadline,
+)
 from oss.tests.pytest.utils.sharing import SharingWorld
 
 
@@ -473,6 +477,7 @@ class _World:
             ),
             run_session_id=session_id,
             run_agent_id=(agent.id if agent else BUILDER_AGENT_ID),
+            run_deadline=make_run_deadline(),
         )
         return caller, execution_id
 
@@ -588,6 +593,7 @@ async def test_a_call_without_a_run_credential_is_refused(world):
         run_admission=None,
         access=None,
         session_writes=world.services,
+        run_deadline=None,
     )
     assert _error(result)["code"] == "run_credential_required"
     assert world.starts.starts == []
@@ -1534,6 +1540,7 @@ async def test_a_turn_cannot_message_the_session_whose_message_it_answers(world)
         ),
         run_session_id=caller.run_session_id,
         run_agent_id=caller.run_agent_id,
+        run_deadline=make_run_deadline(),
     )
     result = await _call(
         world,
@@ -1562,6 +1569,7 @@ def _answering_a_session(caller, origin_id):
         ),
         run_session_id=caller.run_session_id,
         run_agent_id=caller.run_agent_id,
+        run_deadline=make_run_deadline(),
     )
 
 

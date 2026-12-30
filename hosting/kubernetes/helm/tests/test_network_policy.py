@@ -46,6 +46,7 @@ BASE_VALUES = {
         "cryptKey": "test-crypt-key",
         "adminKey": "test-admin-key-0123456789abcdef0123",  # gitleaks:allow
         "maintenanceKey": "test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+        "secretTokenKey": "test-secret-token-key-0123456789abcdef",  # gitleaks:allow
         "servicesInternalKey": "test-services-internal-key",
         "runnerToken": "test-runner-token",
     },

@@ -16,7 +16,7 @@ Your pull request should say:
 
 ## Loading Environment Variables
 
-The API, SDK, and services tests run against a live stack, so start Agenta locally first (see [Development Mode](/contributing/guides/development-mode)). The test commands need the same environment variables the stack was started with, in particular `AGENTA_API_URL` and `AGENTA_ADMIN_KEY`. The tests create their accounts through the admin API with that key. The development stack accepts the key at `AGENTA_API_URL`. A stack that runs released images accepts it only on [the private port](/self-host/reference/configuration#the-private-port), so run the tests against a development stack. A few API tests also read `AGENTA_AUTH_KEY`, the key that signs internal tokens.
+The API, SDK, and services tests run against a live stack, so start Agenta locally first (see [Development Mode](/contributing/guides/development-mode)). The test commands need the same environment variables the stack was started with, in particular `AGENTA_API_URL` and `AGENTA_ADMIN_KEY`. The tests create their accounts through the admin API with that key. The development stack accepts the key at `AGENTA_API_URL`. A stack that runs released images accepts it only on [the private port](/self-host/reference/configuration#the-private-port), so run the tests against a development stack. A few API tests also need `AGENTA_SECRET_TOKEN_KEY`, the key that signs internal tokens.
 
 Add this helper to your `~/.bashrc` or `~/.zshrc`:
 

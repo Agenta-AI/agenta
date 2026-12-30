@@ -36,6 +36,7 @@ BASE_VALUES = (
     "agenta.cryptKey=test-crypt-key",
     "agenta.adminKey=admin-test-test-test-test-test-test-test",
     "agenta.maintenanceKey=maintenance-test-test-test-test-test-test",
+    "agenta.secretTokenKey=secret-token-test-test-test-test-test",
     "agenta.servicesInternalKey=test-services-internal-key",
     "agenta.runnerToken=test-runner-token",
     "postgres.password=test-postgres-password",
