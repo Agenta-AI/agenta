@@ -7,7 +7,7 @@ const body = `30 minutes with Mahmoud, one of the founders, on Google Meet. Tell
 team or your clients need from agents, and get straight answers on self-hosting,
 governance and pricing.
 
-- [Pick a time](https://cal.com/mahmoud-mabrouk-ogzgey/demo?duration=30). We confirm it by email.
+- [Pick a time](https://cal.com/agentaai/call). We confirm it by email.
 - No time that works? Write to team@agenta.ai.
 
 ## What to expect
