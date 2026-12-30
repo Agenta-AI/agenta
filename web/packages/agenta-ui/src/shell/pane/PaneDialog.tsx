@@ -58,7 +58,7 @@ export function PaneDialog({
     const layout = usePaneLayout()
     const phone = layout.kind === "phone"
     const keeper = useFocusKeeper()
-    const {handle, className, ref: dialog, ...sheet} = usePaneSheet({phone, open, onClose})
+    const {handle, className, ref: dialog, ...sheet} = usePaneSheet({phone, onClose})
     useSteadyTop(dialog, {gap: FAILURE_GAP, sheet: phone})
     return (
         <AlertDialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>

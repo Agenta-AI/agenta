@@ -896,7 +896,7 @@
 }
 
 /* COMPACT-04: a menu as a bottom sheet (`MenuSheet`). Up in `duration-base`, down in
-   `duration-fast`; a released drag that does not close settles back on `duration-base`. */
+   `duration-fast`. */
 @keyframes ag-menu-sheet-in {
     from {
         transform: translateY(100%);
@@ -929,10 +929,6 @@
     animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in-out);
 }
 
-:is(.ag-menu-sheet, [data-pane-sheet])[data-settling="true"] {
-    transition: transform var(--duration-base) var(--ease-out);
-}
-
 .ag-menu-sheet-scrim[data-state="open"] {
     animation: ag-menu-scrim-in var(--duration-base) var(--ease-out);
 }
@@ -948,6 +944,27 @@
         animation-duration: 1ms !important;
         transition: none !important;
     }
+}
+
+/* A dragged bottom sheet and its dimmed layer after the release (`SheetDrag`): back in place, or
+   on from the finger to the edge. */
+@media (prefers-reduced-motion: no-preference) {
+    [data-sheet-drag="settling"],
+    [data-sheet-drag="leaving"] {
+        transition-property: transform, opacity, box-shadow;
+        transition-duration: var(--duration-base);
+        transition-timing-function: var(--ease-out);
+    }
+    [data-sheet-drag="leaving"] {
+        transition-timing-function: var(--ease-in);
+    }
+    [data-sheet-drag="leaving"][data-state="closed"] {
+        animation-duration: var(--duration-base);
+        animation-timing-function: var(--ease-in);
+    }
+}
+[data-sheet-drag="moving"] {
+    transition: none;
 }
 
 /* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),

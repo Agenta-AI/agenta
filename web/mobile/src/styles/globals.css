@@ -345,9 +345,6 @@
     }
 }
 @keyframes overlay-out {
-    from {
-        opacity: 1;
-    }
     to {
         opacity: 0;
     }
@@ -439,10 +436,8 @@
         transform: translateY(0);
     }
 }
+/* No start: a sheet dragged by a finger leaves from where it is. */
 @keyframes sheet-out-bottom {
-    from {
-        transform: translateY(0);
-    }
     to {
         transform: translateY(100%);
     }

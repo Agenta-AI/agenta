@@ -24,7 +24,9 @@
         translate: none !important;
         border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
         padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
-        box-shadow: 0 0 0 100vmax var(--overlay) !important;
+        /* A drag down makes it lighter (`SheetDrag`). */
+        box-shadow: 0 0 0 100vmax
+            color-mix(in srgb, var(--overlay) var(--sheet-dim, 100%), transparent) !important;
         --menu-row: 44px;
     }
     /* A row that caps its width in the desktop menu fills the sheet. */

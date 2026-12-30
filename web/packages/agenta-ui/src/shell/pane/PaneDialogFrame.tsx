@@ -41,7 +41,7 @@ export function PaneDialogFrame({
     children,
 }: PaneDialogFrameProps) {
     const phone = useWindowMatch(COMPACT_WINDOW_QUERY)
-    const {handle, className, ref, ...sheet} = usePaneSheet({phone, open, onClose})
+    const {handle, className, ref, ...sheet} = usePaneSheet({phone, onClose})
     useSteadyTop(ref, {gap: FAILURE_GAP, sheet: phone})
     return (
         <Dialog

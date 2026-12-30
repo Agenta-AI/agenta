@@ -9,6 +9,7 @@ import {cn} from "../foundation/utils/cn"
 import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM, MENU_SURFACE} from "./menu-item"
 import {dialogWithFocus} from "./use-opener-focus"
+import {closeWithEscape, isTouchSheet, SheetDrag} from "./use-sheet-drag"
 
 /**
  * Select — a Radix + cva primitive in @agenta/ui, following shadcn's source conventions (no
@@ -161,6 +162,7 @@ function SelectContent({
                     if (dialogWithFocus()) event.preventDefault()
                 }}
             >
+                <SheetDrag onClose={closeWithEscape} when={isTouchSheet} slidesOut />
                 <SelectScrollUpButton />
                 <SelectPrimitive.Viewport
                     className={cn(
