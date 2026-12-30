@@ -171,7 +171,13 @@ class InMemoryChannels:
         return row
 
     def _set_pending_choice(
-        self, *, project_id, thread_id, pending_choice, expected_interaction_id=None
+        self,
+        *,
+        project_id,
+        thread_id,
+        pending_choice,
+        expected_interaction_id=None,
+        accepted=False,
     ):
         for index, thread in enumerate(self.threads):
             if thread.id == thread_id:

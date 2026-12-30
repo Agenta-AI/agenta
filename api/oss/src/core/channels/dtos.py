@@ -347,8 +347,8 @@ class ChannelThreadFlags(BaseModel):
 
 class ChannelInboxEventFlags(BaseModel):
     # consumed as a control answer (an approval's typed reply or its button
-    # click): it went to the parked interaction, so it is never sent to the
-    # agent again as conversation
+    # click): it went to the parked interaction, or was dropped as unclear, so it
+    # is never sent to the agent as conversation
     is_consumed: bool = False
 
 

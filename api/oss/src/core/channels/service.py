@@ -2173,7 +2173,7 @@ class ChannelsService:
                 if expected_interaction_id is not None
                 else {}
             ),
-            **({"accepted": True} if accepted else {}),
+            accepted=accepted,
         )
 
     # --- capability + policy: adapter reads, no persistence --------------- #
@@ -2548,9 +2548,10 @@ class ChannelsService:
             allow_text=event.kind is not ChannelEventKind.ACTION,
         )
 
-        # A second run of an event that was already an answer starts no turn.
+        # A second run of an event that was already handled as an answer, used or
+        # dropped, starts no turn.
         if event.flags.is_consumed and resolved_token is None:
-            log.info("[CHANNELS] event=%s was already used as an answer", event.id)
+            log.info("[CHANNELS] event=%s was already handled as an answer", event.id)
             return ChannelRouting()
 
         if (
@@ -2751,7 +2752,7 @@ class ChannelsService:
     ) -> bool:
         """Can typed text only mean this thread's open approval? The card was in
         the chat before the person wrote, the text is no reply to another message,
-        and no other agent waited here since."""
+        no other agent waited here since, and no other card came after it."""
         card = thread.data.pending_choice
         written_at = event.written_at
         if (
@@ -2769,12 +2770,12 @@ class ChannelsService:
                 )
             )
             receipt = (posted and posted.data.external_locator) or {}
-            if str(receipt.get("message_id")) != quoted:
+            if str(receipt.get("message_id") or receipt.get("ts")) != quoted:
                 return False
         locator = event.data.external_locator
         return not await self.channels_dao.has_other_choice_since(
             project_id=project_id,
-            thread=thread,
+            thread_id=thread.id,
             space=space,
             thread_fields={
                 field: locator[field]
@@ -2782,6 +2783,7 @@ class ChannelsService:
                 if field in locator
             },
             since=written_at,
+            shown_after=card.accepted_at,
         )
 
     async def _agent_holding_thread(
@@ -3025,8 +3027,8 @@ class ChannelsService:
         )
 
     async def mark_event_consumed(self, *, project_id: UUID, event_id: UUID) -> None:
-        """The event answered a parked interaction: keep it out of every
-        later turn's input."""
+        """The event answered a parked interaction, or was dropped as unclear: keep
+        it out of every later turn's input."""
         await self.channels_dao.mark_inbox_event_consumed(
             project_id=project_id, event_id=event_id
         )

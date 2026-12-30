@@ -20,7 +20,7 @@ from sqlalchemy import (
     union_all,
     update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, insert
 
 from oss.src.core.channels.dtos import (
     CHANNEL_TRIGGER_NEVER_SENT,
@@ -1556,10 +1556,11 @@ class ChannelsDAO(ChannelsDAOInterface):
         *,
         project_id: UUID,
         #
-        thread: ChannelThread,
+        thread_id: UUID,
         space: ChannelSpace,
         thread_fields: Dict[str, Any],
         since: datetime,
+        shown_after: datetime,
     ) -> bool:
         """A thread row changes only with its choice or when it closes, which is
         what `since` reads."""
@@ -1567,7 +1568,6 @@ class ChannelsDAO(ChannelsDAOInterface):
         if space.kind is ChannelSpaceKind.PRIVATE:
             in_conversation = table.space_id == space.id
         else:
-            locator = table.data["external_locator"]
             in_conversation = and_(
                 table.space_id.in_(
                     select(ChannelSpaceDBE.id).where(
@@ -1575,25 +1575,24 @@ class ChannelsDAO(ChannelsDAOInterface):
                         ChannelSpaceDBE.external_key == space.external_key,
                     )
                 ),
-                or_(
-                    table.external_key == thread.external_key,
-                    and_(
-                        true(),
-                        *(
-                            locator[field].astext == str(value)
-                            for field, value in thread_fields.items()
-                        ),
-                    ),
-                ),
+                cast(table.data, JSONB)["external_locator"].contains(thread_fields),
             )
         async with self.engine.session() as session:
             result = await session.execute(
                 select(table.id)
                 .where(
                     table.project_id == project_id,
-                    table.id != thread.id,
+                    table.id != thread_id,
                     in_conversation,
-                    or_(_awaits_choice(), table.updated_at >= since),
+                    or_(
+                        _awaits_choice(),
+                        table.updated_at >= since,
+                        cast(
+                            table.data["pending_choice"]["accepted_at"].astext,
+                            TIMESTAMP(timezone=True),
+                        )
+                        > shown_after,
+                    ),
                 )
                 .limit(1)
             )
@@ -1718,7 +1717,6 @@ class ChannelsDAO(ChannelsDAOInterface):
             now = (await session.execute(select(func.clock_timestamp()))).scalar_one()
             if (
                 pending_choice is not None
-                and pending_choice.interaction_id is not None
                 and stored.get("interaction_id") == pending_choice.interaction_id
                 and stored.get("accepted_at")
             ):

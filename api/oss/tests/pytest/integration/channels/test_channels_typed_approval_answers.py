@@ -1,6 +1,9 @@
 """A typed "Approve" names no approval, so it may answer only an approval that was
 already open when the person wrote it. Real dispatcher, service and DAO on Postgres."""
 
+import asyncio
+import json
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
@@ -23,6 +26,7 @@ from oss.src.core.channels.adapters.discord.capabilities import (
 )
 from oss.src.core.channels.adapters.embed.capabilities import fetch_embed_capabilities
 from oss.src.core.channels.adapters.registry import ChannelAdapterRegistry
+from oss.src.core.channels.adapters.slack.adapter import SlackAdapter
 from oss.src.core.channels.adapters.slack.capabilities import fetch_slack_capabilities
 from oss.src.core.channels.adapters.teams.capabilities import fetch_teams_capabilities
 from oss.src.core.channels.adapters.telegram.capabilities import (
@@ -194,7 +198,7 @@ class Chat:
             ),
         )
 
-    async def post(self, message_id):
+    async def post(self, message_id, *, field="message_id"):
         """A message of the agent in the chat, with the platform's receipt."""
         event = await self.dao.record_outbox_event(
             **self.project,
@@ -206,7 +210,9 @@ class Chat:
                 key=uuid.uuid4(),
                 state=ChannelDeliveryState.SENT,
                 data=ChannelOutboxEventData(
-                    external_locator={"message_id": int(message_id)}
+                    external_locator={
+                        field: int(message_id) if field == "message_id" else message_id
+                    }
                 ),
             ),
         )
@@ -476,6 +482,89 @@ async def test_the_time_of_the_answer_must_be_later_than_the_card(channels_scope
     assert chat.answers == []
 
 
+@pytest.mark.parametrize("missing", ["sent_at", "created_at"])
+async def test_an_answer_without_a_stored_time_does_not_count(channels_scope, missing):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    event = await chat.receive("Approve")
+    await chat.dispatcher.dispatch_event(
+        **chat.project,
+        connection_id=chat.scope["connection_id"],
+        event=event.model_copy(update={missing: None}),
+    )
+    assert (chat.answers, chat.turns) == ([], [])
+    assert await chat.open_request() == request
+    # used up: the next message of the person does not carry it along
+    [stored] = await chat.dao.query_inbox_events(
+        **chat.project, event=ChannelInboxEventQuery(external_id=event.external_id)
+    )
+    assert stored.flags.is_consumed
+
+
+async def test_a_later_card_of_a_closed_conversation_makes_text_unclear(channels_scope):
+    """`!new` does not stop the run, which can still ask."""
+    chat = await Chat(channels_scope).start()
+    closed = chat.thread_id
+    await chat.start_new_conversation()
+    current = chat.thread_id
+    request = await chat.ask()
+    chat.thread_id = closed
+    await chat.ask()
+
+    chat.thread_id = current
+    await chat.process(await chat.receive("Approve"))
+    assert (chat.answers, chat.turns) == ([], [])
+    assert await chat.open_request() == request
+
+
+async def test_an_earlier_card_of_a_closed_conversation_changes_nothing(channels_scope):
+    chat = await Chat(channels_scope).start()
+    await chat.ask()
+    await chat.start_new_conversation()
+    request = await chat.ask()
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(request, True)]
+
+
+@pytest.mark.parametrize(
+    "kind, thread_ts, counts",
+    [
+        (ChannelSpaceKind.PRIVATE, None, True),
+        (ChannelSpaceKind.PRIVATE, "2000.2", True),  # under the open card
+        (ChannelSpaceKind.PRIVATE, "1000.1", False),  # under an older card
+        (ChannelSpaceKind.GROUP, "1000.1", True),  # the thread is the conversation
+    ],
+)
+async def test_a_slack_thread_is_a_reply_only_in_a_direct_message(
+    channels_scope, kind, thread_ts, counts
+):
+    """The real Slack parser."""
+    chat = await Chat(channels_scope, kind=kind).start()
+    card = await chat.post("2000.2", field="ts")
+    request = await chat.ask(outbox_event_id=card)
+    body = {
+        "type": "event_callback",
+        "team_id": "T1",
+        "event": {
+            "type": "message",
+            "channel": "D1" if kind is ChannelSpaceKind.PRIVATE else "C1",
+            "channel_type": "im" if kind is ChannelSpaceKind.PRIVATE else "channel",
+            "user": "U1",
+            "text": "Approve",
+            "ts": f"{time.time():.6f}",
+            **({"thread_ts": thread_ts} if thread_ts else {}),
+        },
+    }
+    inbound = await SlackAdapter().parse_event(body=json.dumps(body).encode())
+    assert inbound.space_kind is kind or kind is ChannelSpaceKind.GROUP
+    await asyncio.sleep(0.05)
+    await chat.process(
+        await chat.receive("Approve", quoted_ref=inbound.processed.quoted_ref)
+    )
+    assert chat.answers == ([(request, True)] if counts else [])
+    assert chat.turns == []
+
+
 async def test_a_platform_clock_that_is_ahead_does_not_make_an_answer_newer(
     channels_scope,
 ):
@@ -608,6 +697,18 @@ async def test_another_agents_card_in_the_same_thread_counts_wherever_it_is_stor
     assert chat.answers == [(first, True)]
 
 
+async def test_an_empty_thread_field_does_not_hide_the_other_agent(channels_scope):
+    """A bridge may send null for the main room."""
+    chat = Chat(channels_scope, "bridge", kind=ChannelSpaceKind.TOPIC)
+    chat.locator = {**chat.locator, "thread_id": None}
+    await chat.start()
+    await chat.ask()
+    chat.thread_id = await chat.second_agent_thread(external_key=uuid.uuid4())
+    await chat.ask()
+    await chat.process(await chat.receive("Approve"))
+    assert (chat.answers, chat.turns) == ([], [])
+
+
 @pytest.mark.parametrize("how", ["archived", "switched off"])
 async def test_text_written_while_a_second_app_waited_does_not_answer_after_its_removal(
     channels_scope, how
@@ -677,10 +778,11 @@ async def test_a_request_of_another_project_is_never_read(channels_scope):
         assert other_thread.data.pending_choice is not None
         assert not await chat.dao.has_other_choice_since(
             **chat.project,
-            thread=thread,
+            thread_id=thread.id,
             space=space,
             thread_fields=chat.locator,
             since=datetime.now(timezone.utc),
+            shown_after=datetime.now(timezone.utc),
         )
 
         await chat.process(await chat.receive("Approve"))
