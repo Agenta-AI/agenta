@@ -40,7 +40,7 @@ export interface ChannelsSettingsPageProps {
     agentId?: string
     /** Switch the agent the panel acts for; the host rebuilds `actions` for it. */
     onAgentChange: (agentId: string) => void
-    /** Seeds the description of a new Slack app. */
+    /** Seeds the description of a new Slack or Linear app. */
     agentDescription?: string | null
     workspaceName?: string
     /** The project's connections, as loaded by the host (`allConnections` lists them all). */
@@ -65,6 +65,7 @@ const PLATFORM_DESCRIPTIONS: Record<
     whatsapp: "channels.page.whatsappDescription",
     discord: "channels.page.discordDescription",
     teams: "channels.page.teamsDescription",
+    linear: "channels.page.linearDescription",
 }
 
 type Translate = ReturnType<typeof useT>

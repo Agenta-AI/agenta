@@ -3,10 +3,12 @@ import {useCallback, useEffect, useRef, useState} from "react"
 import {useT, createT, type CatalogKey} from "@agenta/i18n"
 import channelsActionsCatalog from "@agenta/i18n/catalogs/channels.actions"
 import channelsLabelsCatalog from "@agenta/i18n/catalogs/channels.labels"
+import channelsLinearCatalog from "@agenta/i18n/catalogs/channels.linear"
 import channelsManageCatalog from "@agenta/i18n/catalogs/channels.manage"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {ItemViewTitle, PasswordInput, SimpleTooltip} from "@agenta/ui/composed"
+import {scrollBehavior} from "@agenta/ui/styles"
 import {Alert, Button, Checkbox, Input, Spinner, Switch} from "@agenta/ui/ui"
 import {PaneFooter} from "@agenta/ui/view-stack"
 import {
@@ -44,6 +46,7 @@ import {
     slackInviteHandle,
 } from "./helpers"
 import {platformLogo} from "./icons"
+import {LinearAnswers} from "./LinearAnswers"
 import {channelSharingCopy} from "./sharingCopy"
 import {TeamsAppSetup} from "./TeamsAppSetup"
 import type {
@@ -61,6 +64,7 @@ import {WhatsAppWebhook} from "./WhatsAppWebhook"
 const tNow = createT(
     channelsActionsCatalog,
     channelsLabelsCatalog,
+    channelsLinearCatalog,
     channelsManageCatalog,
     commonCatalog,
 )
@@ -152,15 +156,31 @@ const fallbackSecrets = (platform: ChannelPlatform): ChannelSetupField[] =>
                 required: true,
             },
         ],
+        linear: [
+            {
+                name: "client_secret",
+                label: tNow("channels.linear.clientSecret"),
+                secret: true,
+                required: true,
+            },
+            {
+                name: "signing_secret",
+                label: tNow("channels.linear.signingSecret"),
+                secret: true,
+                required: true,
+            },
+        ],
     })[platform]
 
-/** The name of a platform's shared places, as the "group" switch says it. */
+/** The name of a platform's shared places, as the "group" switch says it. WhatsApp and Linear
+ *  have no such switch. */
 const PLACES_TITLES: Record<ChannelPlatform, CatalogKey<typeof channelsManageCatalog>> = {
     slack: "channels.manage.channels",
     telegram: "channels.manage.groupChats",
     whatsapp: "channels.manage.groupChats",
     discord: "channels.manage.channels",
     teams: "channels.manage.channelsAndGroupChats",
+    linear: "channels.manage.channels",
 }
 
 /** A discovered place's stable identity: its kind and platform address. */
@@ -192,6 +212,7 @@ export const ChannelManagePanel = ({
     const t = useT(
         channelsActionsCatalog,
         channelsLabelsCatalog,
+        channelsLinearCatalog,
         channelsManageCatalog,
         channelsTeamsCatalog,
         commonCatalog,
@@ -201,6 +222,7 @@ export const ChannelManagePanel = ({
     const isWhatsApp = connection.platform === "whatsapp"
     const isDiscord = connection.platform === "discord"
     const isTeams = connection.platform === "teams"
+    const isLinear = connection.platform === "linear"
     const channels = hasChannels(connection.platform)
     const name = platformLabel(connection.platform)
     const connectionId = connection.connectionId
@@ -221,7 +243,7 @@ export const ChannelManagePanel = ({
     const elsewhere = scope === "elsewhere" || unassigned
     // "Who can message it" limits this agent's binding; the panel of another agent's
     // connection ("elsewhere") has no binding of this agent to limit.
-    const hasPeople = (isSlack || isTelegram) && !elsewhere
+    const hasPeople = (isSlack || isTelegram || isLinear) && !elsewhere
     const otherAgent = unassigned ? t("channels.manage.noAgent") : answeringAgentName(connection)
     const connectedOn = formatConnectedOn(connection.connectedAt)
     // Only a custom install has secrets of its own to replace.
@@ -259,13 +281,14 @@ export const ChannelManagePanel = ({
         }
     }, [actions, connectionId, name])
 
-    // What the empty place list says: how a place first appears. WhatsApp has no list.
+    // What the empty place list says: how a place first appears. WhatsApp and Linear have no list.
     const emptyPlaces: Record<ChannelPlatform, string | null> = {
         slack: t("channels.manage.emptySlack", {handle: inviteHandle}),
         telegram: t("channels.manage.emptyGroups", {handle}),
         discord: `${t("channels.manage.emptyDiscord", {handle})} ${t("channels.manage.discordPrivateChannelHint")}`,
         whatsapp: null,
         teams: t("channels.manage.emptyTeams", {handle}),
+        linear: null,
     }
 
     // --- the Discord invite link, from the connection's setup document ---------- //
@@ -442,6 +465,13 @@ export const ChannelManagePanel = ({
     const [tokenSaved, setTokenSaved] = useState(false)
     const [tokenError, setTokenError] = useState<string | null>(null)
 
+    // The form opens far below "Try it in Linear", so bring it into view.
+    const tokenFormRef = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (isLinear && tokenOpen && tokenFields)
+            tokenFormRef.current?.scrollIntoView?.({block: "nearest", behavior: scrollBehavior()})
+    }, [isLinear, tokenOpen, tokenFields])
+
     const openTokenForm = async () => {
         setTokenOpen(true)
         setTokenError(null)
@@ -497,8 +527,8 @@ export const ChannelManagePanel = ({
     useEffect(() => {
         if (elsewhere || !connectionId) return
         void loadSpaces()
-        void loadBehavior()
-    }, [elsewhere, connectionId, loadSpaces, loadBehavior])
+        if (!isLinear) void loadBehavior()
+    }, [elsewhere, connectionId, isLinear, loadSpaces, loadBehavior])
 
     const run = async (
         kind: "disconnect" | "connect-here" | "turn-on",
@@ -579,6 +609,9 @@ export const ChannelManagePanel = ({
     const {title} = connectionRowText(connection, hostedHandle)
     // The binding is off: nothing answers until it is turned on.
     const off = !!connection.agentOff
+    const linearName = connection.handle || agentName
+    // Linear cannot check the signing secret, so only a first message proves the setup.
+    const noMessageYet = isLinear && !revoked && !off && !connection.chats.length && !spaces?.length
     // One row per connection; the channels it sits in are listed inside it.
     const offPlaces = (spaces ?? [])
         .filter((space) => space.kind !== "private")
@@ -627,17 +660,44 @@ export const ChannelManagePanel = ({
         isTelegram && connection.handle
             ? `https://t.me/${connection.handle.replace(/^@/, "")}`
             : null
+    const openLink = telegramUrl
+        ? {url: telegramUrl, label: t("channels.manage.openInTelegram")}
+        : connection.linearUrlKey
+          ? {
+                url: `https://linear.app/${connection.linearUrlKey}`,
+                label: t("channels.linear.openInLinear"),
+            }
+          : null
 
     const tokenForm = tokenOpen ? (
         <div
+            ref={tokenFormRef}
             className="flex flex-col gap-3 rounded-lg bg-muted p-3"
             data-testid="channels-token-form"
         >
             {tokenError ? <Alert type="error" showIcon message={tokenError} /> : null}
+            {isLinear ? (
+                <div className="flex flex-col gap-0.5">
+                    <span className={BLOCK_TITLE}>{t("channels.linear.clientId")}</span>
+                    <span className="break-all text-code text-foreground">
+                        {connection.clientId}
+                    </span>
+                    <span className="text-meta text-muted-foreground">
+                        {t("channels.linear.clientIdFixed")}
+                    </span>
+                </div>
+            ) : null}
             {tokenFields ? (
                 tokenFields.map((field, index) => (
                     <label key={field.name} className="flex flex-col gap-1.5">
-                        <span className={BLOCK_TITLE}>{field.label}</span>
+                        <span className="flex items-center justify-between gap-2">
+                            <span className={BLOCK_TITLE}>{field.label}</span>
+                            {isLinear && revoked && index === 0 ? (
+                                <span className="text-meta text-muted-foreground">
+                                    {t("common.required")}
+                                </span>
+                            ) : null}
+                        </span>
                         {index > 0 || acceptsAnySecret(connection) ? (
                             <span className="text-meta text-muted-foreground">
                                 {t("channels.manage.leaveEmpty")}
@@ -799,7 +859,13 @@ export const ChannelManagePanel = ({
                         {platformLogo(connection.platform, 14)}
                         <span
                             className={`absolute -right-0.5 -top-0.5 size-2 rounded-round border border-solid border-background ${
-                                revoked ? "bg-destructive" : off ? "bg-border-strong" : "bg-success"
+                                revoked
+                                    ? "bg-destructive"
+                                    : off
+                                      ? "bg-border-strong"
+                                      : noMessageYet
+                                        ? "bg-muted-foreground"
+                                        : "bg-success"
                             }`}
                         />
                     </span>
@@ -811,7 +877,7 @@ export const ChannelManagePanel = ({
                             className={
                                 revoked
                                     ? "text-destructive"
-                                    : off
+                                    : off || noMessageYet
                                       ? "text-muted-foreground"
                                       : "text-success"
                             }
@@ -820,7 +886,9 @@ export const ChannelManagePanel = ({
                                 ? t("channels.manage.notAnswering")
                                 : off
                                   ? channelSharingCopy.off
-                                  : t("common.live")}
+                                  : noMessageYet
+                                    ? t("channels.linear.noMessageYet")
+                                    : t("common.live")}
                         </span>
                         {` · ${connectionKindLabel(connection)}`}
                         {isSlack && connection.handle ? ` · ${connection.handle}` : ""}
@@ -828,15 +896,15 @@ export const ChannelManagePanel = ({
                     </span>
                 }
                 actions={
-                    telegramUrl ? (
-                        <SimpleTooltip title={t("channels.manage.openInTelegram")}>
+                    openLink ? (
+                        <SimpleTooltip title={openLink.label}>
                             <Button
                                 variant="ghost"
                                 size="icon-compact"
                                 asChild
-                                aria-label={t("channels.manage.openInTelegram")}
+                                aria-label={openLink.label}
                             >
-                                <a href={telegramUrl} target="_blank" rel="noreferrer">
+                                <a href={openLink.url} target="_blank" rel="noreferrer">
                                     <ArrowSquareOut />
                                 </a>
                             </Button>
@@ -853,42 +921,53 @@ export const ChannelManagePanel = ({
                     <Warning size={16} className="mt-0.5 flex-none text-destructive" />
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                         <span className="text-label font-medium text-foreground">
-                            {isWhatsApp
-                                ? t("channels.manage.metaRejectedToken")
-                                : isTeams
-                                  ? t("channels.manage.microsoftRejectedSecret")
-                                  : revokedOffersToken
-                                    ? isDiscord
-                                        ? t("channels.manage.discordRevokedToken")
-                                        : t("channels.manage.telegramRevokedToken")
-                                    : t("channels.manage.appUninstalled", {platform: name})}
+                            {isLinear
+                                ? t("channels.linear.refusedTitle")
+                                : isWhatsApp
+                                  ? t("channels.manage.metaRejectedToken")
+                                  : isTeams
+                                    ? t("channels.manage.microsoftRejectedSecret")
+                                    : revokedOffersToken
+                                      ? isDiscord
+                                          ? t("channels.manage.discordRevokedToken")
+                                          : t("channels.manage.telegramRevokedToken")
+                                      : t("channels.manage.appUninstalled", {platform: name})}
                         </span>
                         <span className="text-label text-muted-foreground">
-                            {isWhatsApp
-                                ? t("channels.manage.revokedHelpWhatsApp", {
-                                      agent: agentName,
-                                  })
-                                : isTeams
-                                  ? t("channels.manage.revokedHelpTeams", {
+                            {isLinear
+                                ? t("channels.linear.refusedBody", {agent: agentName})
+                                : isWhatsApp
+                                  ? t("channels.manage.revokedHelpWhatsApp", {
                                         agent: agentName,
                                     })
-                                  : revokedOffersToken
-                                    ? t(
-                                          isDiscord
-                                              ? "channels.manage.revokedHelpDiscord"
-                                              : "channels.manage.revokedHelpTelegram",
-                                          {agent: agentName},
-                                      )
-                                    : t("channels.manage.revokedHelpApp", {
+                                  : isTeams
+                                    ? t("channels.manage.revokedHelpTeams", {
                                           agent: agentName,
-                                      })}
+                                      })
+                                    : revokedOffersToken
+                                      ? t(
+                                            isDiscord
+                                                ? "channels.manage.revokedHelpDiscord"
+                                                : "channels.manage.revokedHelpTelegram",
+                                            {agent: agentName},
+                                        )
+                                      : t("channels.manage.revokedHelpApp", {
+                                            agent: agentName,
+                                        })}
                         </span>
                         {revokedOffersToken ? (
                             tokenOpen ? null : (
-                                <div>
+                                <div className={`flex flex-wrap gap-2 ${isLinear ? "pt-1" : ""}`}>
                                     <Button size="sm" onClick={() => void openTokenForm()}>
-                                        {t("channels.manage.updateToken")}
+                                        {isLinear
+                                            ? t("channels.linear.updateCredentials")
+                                            : t("channels.manage.updateToken")}
                                     </Button>
+                                    {isLinear && onAdd ? (
+                                        <Button variant="outline" size="sm" onClick={onAdd}>
+                                            {t("channels.linear.connectNewApp")}
+                                        </Button>
+                                    ) : null}
                                 </div>
                             )
                         ) : onReconnect ? (
@@ -906,248 +985,278 @@ export const ChannelManagePanel = ({
 
             {offBlock}
 
-            {/* --- the two switches --- */}
-            <div className="flex flex-col">
-                <span className={SECTION_TITLE}>{t("channels.manage.answersIn")}</span>
-                {behaviorError ? <Alert type="error" showIcon message={behaviorError} /> : null}
-                {behaviorRows.map((row) => (
-                    <div key={row.key} className={`flex items-start gap-4 ${ROW}`}>
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="text-body text-foreground">{row.title}</span>
-                            <span className="text-label text-muted-foreground">{row.help}</span>
-                        </span>
-                        {behaviorSaving === row.key ? <Spinner size="small" /> : null}
-                        <Switch
-                            size="sm"
-                            checked={behavior?.[row.key] ?? true}
-                            disabled={behavior === null || behaviorSaving !== null}
-                            onCheckedChange={(value) => void toggleBehavior(row.key, value)}
-                            aria-label={row.title}
-                            data-testid={`channels-behavior-${row.key}`}
-                        />
+            {noMessageYet || (isLinear && tokenSaved && !revoked) ? (
+                <div
+                    className="flex flex-col gap-1.5 rounded-lg bg-muted p-3"
+                    data-testid="channels-linear-try"
+                >
+                    <span className={BLOCK_TITLE}>{t("channels.linear.tryTitle")}</span>
+                    <span className="text-label text-muted-foreground">
+                        {t("channels.linear.tryBody", {agent: linearName})}
+                    </span>
+                    <div className="pt-1">
+                        <Button variant="outline" size="sm" onClick={() => void openTokenForm()}>
+                            {t("channels.linear.updateSigningSecret")}
+                        </Button>
                     </div>
-                ))}
+                </div>
+            ) : null}
 
-                {/* --- where it answers --- */}
-                <div className="flex flex-col pt-5">
-                    <div className="flex items-center justify-between pb-1">
-                        <span className={SECTION_LABEL}>
-                            {isTeams
-                                ? t("channels.manage.channelsAndGroupChats")
-                                : channels
-                                  ? t("channels.manage.channelsItsIn")
-                                  : isWhatsApp
-                                    ? t("channels.manage.chats")
-                                    : t("channels.manage.groups")}
-                        </span>
-                        {discordInviteUrl ? (
-                            <Button variant="ghost" size="xs" asChild>
-                                <a
-                                    href={discordInviteUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    data-testid="channels-discord-invite-link"
+            {/* --- the two switches --- */}
+            {isLinear ? (
+                <div className="flex flex-col">
+                    <span className={SECTION_TITLE}>{t("channels.manage.answersIn")}</span>
+                    <LinearAnswers name={linearName} />
+                </div>
+            ) : (
+                <div className="flex flex-col">
+                    <span className={SECTION_TITLE}>{t("channels.manage.answersIn")}</span>
+                    {behaviorError ? <Alert type="error" showIcon message={behaviorError} /> : null}
+                    {behaviorRows.map((row) => (
+                        <div key={row.key} className={`flex items-start gap-4 ${ROW}`}>
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span className="text-body text-foreground">{row.title}</span>
+                                <span className="text-label text-muted-foreground">{row.help}</span>
+                            </span>
+                            {behaviorSaving === row.key ? <Spinner size="small" /> : null}
+                            <Switch
+                                size="sm"
+                                checked={behavior?.[row.key] ?? true}
+                                disabled={behavior === null || behaviorSaving !== null}
+                                onCheckedChange={(value) => void toggleBehavior(row.key, value)}
+                                aria-label={row.title}
+                                data-testid={`channels-behavior-${row.key}`}
+                            />
+                        </div>
+                    ))}
+
+                    {/* --- where it answers --- */}
+                    <div className="flex flex-col pt-5">
+                        <div className="flex items-center justify-between pb-1">
+                            <span className={SECTION_LABEL}>
+                                {isTeams
+                                    ? t("channels.manage.channelsAndGroupChats")
+                                    : channels
+                                      ? t("channels.manage.channelsItsIn")
+                                      : isWhatsApp
+                                        ? t("channels.manage.chats")
+                                        : t("channels.manage.groups")}
+                            </span>
+                            {discordInviteUrl ? (
+                                <Button variant="ghost" size="xs" asChild>
+                                    <a
+                                        href={discordInviteUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        data-testid="channels-discord-invite-link"
+                                    >
+                                        <Plus data-icon="inline-start" />
+                                        {t("channels.manage.addToServer")}
+                                    </a>
+                                </Button>
+                            ) : discordInviteError ? (
+                                <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={() => setDiscordInviteAttempt((n) => n + 1)}
+                                    data-testid="channels-discord-invite-retry"
+                                >
+                                    {t("common.tryAgain")}
+                                </Button>
+                            ) : null}
+                            {isSlack && !pickerOpen ? (
+                                <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={() => void openPicker()}
+                                    data-testid="channels-add-space"
                                 >
                                     <Plus data-icon="inline-start" />
-                                    {t("channels.manage.addToServer")}
-                                </a>
-                            </Button>
-                        ) : discordInviteError ? (
-                            <Button
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => setDiscordInviteAttempt((n) => n + 1)}
-                                data-testid="channels-discord-invite-retry"
-                            >
-                                {t("common.tryAgain")}
-                            </Button>
-                        ) : null}
-                        {isSlack && !pickerOpen ? (
-                            <Button
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => void openPicker()}
-                                data-testid="channels-add-space"
-                            >
-                                <Plus data-icon="inline-start" />
-                                {t("channels.manage.addChannel")}
-                            </Button>
-                        ) : null}
-                    </div>
-                    {discordInviteError ? (
-                        <Alert
-                            type="error"
-                            showIcon
-                            message={discordInviteError}
-                            data-testid="channels-discord-invite-error"
-                        />
-                    ) : null}
-                    {spacesError ? <Alert type="error" showIcon message={spacesError} /> : null}
-                    {places === null ? (
-                        <div
-                            className={`flex items-center gap-2 text-label text-muted-foreground ${ROW}`}
-                        >
-                            <Spinner size="small" /> {t("channels.labels.loading")}
-                        </div>
-                    ) : (
-                        places.map((space) => (
-                            <div
-                                key={space.id}
-                                className={`flex items-center gap-2.5 ${ROW}`}
-                                data-testid="channels-space"
-                            >
-                                <span className="flex flex-none text-muted-foreground">
-                                    {spaceIcon(space.kind, connection.platform)}
-                                </span>
-                                <span
-                                    className={`flex-1 truncate text-label ${
-                                        placeOff(space)
-                                            ? "text-muted-foreground"
-                                            : "text-foreground"
-                                    }`}
-                                >
-                                    {space.name}
-                                </span>
-                                <span className="flex-none text-label text-muted-foreground">
-                                    {placeOff(space)
-                                        ? t("channels.manage.off")
-                                        : space.kind === "private"
-                                          ? ""
-                                          : t("channels.manage.mentionsOnly")}
-                                </span>
-                            </div>
-                        ))
-                    )}
-
-                    {pickerOpen ? (
-                        <div
-                            className="mt-3 flex flex-col gap-2 rounded-lg bg-muted p-3"
-                            data-testid="channels-space-picker"
-                        >
-                            <span className="text-label text-muted-foreground">
-                                {t("channels.manage.pickerHint", {handle: inviteHandle})}
-                            </span>
-                            {pickerError ? (
-                                <Alert type="error" showIcon message={pickerError} />
+                                    {t("channels.manage.addChannel")}
+                                </Button>
                             ) : null}
-                            <Input
-                                value={pickerQuery}
-                                onChange={(e) => setPickerQuery(e.target.value)}
-                                placeholder={t("channels.manage.searchChannels")}
-                                className="text-label"
-                                data-testid="channels-space-search"
+                        </div>
+                        {discordInviteError ? (
+                            <Alert
+                                type="error"
+                                showIcon
+                                message={discordInviteError}
+                                data-testid="channels-discord-invite-error"
                             />
-                            {(() => {
-                                if (candidates === null)
+                        ) : null}
+                        {spacesError ? <Alert type="error" showIcon message={spacesError} /> : null}
+                        {places === null ? (
+                            <div
+                                className={`flex items-center gap-2 text-label text-muted-foreground ${ROW}`}
+                            >
+                                <Spinner size="small" /> {t("channels.labels.loading")}
+                            </div>
+                        ) : (
+                            places.map((space) => (
+                                <div
+                                    key={space.id}
+                                    className={`flex items-center gap-2.5 ${ROW}`}
+                                    data-testid="channels-space"
+                                >
+                                    <span className="flex flex-none text-muted-foreground">
+                                        {spaceIcon(space.kind, connection.platform)}
+                                    </span>
+                                    <span
+                                        className={`flex-1 truncate text-label ${
+                                            placeOff(space)
+                                                ? "text-muted-foreground"
+                                                : "text-foreground"
+                                        }`}
+                                    >
+                                        {space.name}
+                                    </span>
+                                    <span className="flex-none text-label text-muted-foreground">
+                                        {placeOff(space)
+                                            ? t("channels.manage.off")
+                                            : space.kind === "private"
+                                              ? ""
+                                              : t("channels.manage.mentionsOnly")}
+                                    </span>
+                                </div>
+                            ))
+                        )}
+
+                        {pickerOpen ? (
+                            <div
+                                className="mt-3 flex flex-col gap-2 rounded-lg bg-muted p-3"
+                                data-testid="channels-space-picker"
+                            >
+                                <span className="text-label text-muted-foreground">
+                                    {t("channels.manage.pickerHint", {handle: inviteHandle})}
+                                </span>
+                                {pickerError ? (
+                                    <Alert type="error" showIcon message={pickerError} />
+                                ) : null}
+                                <Input
+                                    value={pickerQuery}
+                                    onChange={(e) => setPickerQuery(e.target.value)}
+                                    placeholder={t("channels.manage.searchChannels")}
+                                    className="text-label"
+                                    data-testid="channels-space-search"
+                                />
+                                {(() => {
+                                    if (candidates === null)
+                                        return (
+                                            <div className="flex items-center gap-2 text-label text-muted-foreground">
+                                                <Spinner size="small" />{" "}
+                                                {t("channels.labels.looking")}
+                                            </div>
+                                        )
+                                    const fresh = candidates.filter((c) => !c.isConfigured)
+                                    const query = pickerQuery.trim().toLowerCase().replace(/^#/, "")
+                                    const shown = query
+                                        ? fresh.filter((c) =>
+                                              c.displayName
+                                                  .toLowerCase()
+                                                  .replace(/^#/, "")
+                                                  .includes(query),
+                                          )
+                                        : fresh
+                                    if (!shown.length)
+                                        return (
+                                            <span className="text-label text-muted-foreground">
+                                                {query
+                                                    ? t("channels.manage.noChannelMatches", {
+                                                          query: pickerQuery.trim(),
+                                                      })
+                                                    : t("channels.manage.noNewChannels")}
+                                            </span>
+                                        )
                                     return (
-                                        <div className="flex items-center gap-2 text-label text-muted-foreground">
-                                            <Spinner size="small" /> {t("channels.labels.looking")}
+                                        <div className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
+                                            {shown.map((candidate) => {
+                                                // A private channel the bot is not in: only a Slack
+                                                // member can invite it.
+                                                const blocked =
+                                                    candidate.membership === "invite_required"
+                                                return (
+                                                    <label
+                                                        key={`${candidate.kind}-${candidate.displayName}`}
+                                                        className={`${ROW_BUTTON} flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors duration-[var(--duration-fast)] ${
+                                                            blocked
+                                                                ? "cursor-not-allowed opacity-70"
+                                                                : "cursor-pointer hover:bg-accent"
+                                                        }`}
+                                                        data-testid="channels-space-candidate"
+                                                    >
+                                                        <Checkbox
+                                                            checked={picked.includes(
+                                                                candidateKey(candidate),
+                                                            )}
+                                                            disabled={blocked || adding}
+                                                            onCheckedChange={(value) =>
+                                                                togglePicked(
+                                                                    candidate,
+                                                                    value === true,
+                                                                )
+                                                            }
+                                                            aria-label={candidate.displayName}
+                                                        />
+                                                        <span className="flex flex-none text-muted-foreground">
+                                                            {spaceIcon(
+                                                                candidate.kind,
+                                                                connection.platform,
+                                                            )}
+                                                        </span>
+                                                        <span className="flex-1 truncate text-label text-foreground">
+                                                            {candidate.displayName}
+                                                        </span>
+                                                        {blocked ? (
+                                                            <span className="flex-none text-meta text-muted-foreground">
+                                                                {t(
+                                                                    "channels.manage.runInviteFirst",
+                                                                )}
+                                                            </span>
+                                                        ) : candidate.membership === "member" ? (
+                                                            <span className="flex-none text-meta text-muted-foreground">
+                                                                {t("channels.manage.inChannel")}
+                                                            </span>
+                                                        ) : null}
+                                                    </label>
+                                                )
+                                            })}
                                         </div>
                                     )
-                                const fresh = candidates.filter((c) => !c.isConfigured)
-                                const query = pickerQuery.trim().toLowerCase().replace(/^#/, "")
-                                const shown = query
-                                    ? fresh.filter((c) =>
-                                          c.displayName
-                                              .toLowerCase()
-                                              .replace(/^#/, "")
-                                              .includes(query),
-                                      )
-                                    : fresh
-                                if (!shown.length)
-                                    return (
-                                        <span className="text-label text-muted-foreground">
-                                            {query
-                                                ? t("channels.manage.noChannelMatches", {
-                                                      query: pickerQuery.trim(),
-                                                  })
-                                                : t("channels.manage.noNewChannels")}
-                                        </span>
-                                    )
-                                return (
-                                    <div className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
-                                        {shown.map((candidate) => {
-                                            // A private channel the bot is not in: only a Slack
-                                            // member can invite it.
-                                            const blocked =
-                                                candidate.membership === "invite_required"
-                                            return (
-                                                <label
-                                                    key={`${candidate.kind}-${candidate.displayName}`}
-                                                    className={`${ROW_BUTTON} flex items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors duration-[var(--duration-fast)] ${
-                                                        blocked
-                                                            ? "cursor-not-allowed opacity-70"
-                                                            : "cursor-pointer hover:bg-accent"
-                                                    }`}
-                                                    data-testid="channels-space-candidate"
-                                                >
-                                                    <Checkbox
-                                                        checked={picked.includes(
-                                                            candidateKey(candidate),
-                                                        )}
-                                                        disabled={blocked || adding}
-                                                        onCheckedChange={(value) =>
-                                                            togglePicked(candidate, value === true)
-                                                        }
-                                                        aria-label={candidate.displayName}
-                                                    />
-                                                    <span className="flex flex-none text-muted-foreground">
-                                                        {spaceIcon(
-                                                            candidate.kind,
-                                                            connection.platform,
-                                                        )}
-                                                    </span>
-                                                    <span className="flex-1 truncate text-label text-foreground">
-                                                        {candidate.displayName}
-                                                    </span>
-                                                    {blocked ? (
-                                                        <span className="flex-none text-meta text-muted-foreground">
-                                                            {t("channels.manage.runInviteFirst")}
-                                                        </span>
-                                                    ) : candidate.membership === "member" ? (
-                                                        <span className="flex-none text-meta text-muted-foreground">
-                                                            {t("channels.manage.inChannel")}
-                                                        </span>
-                                                    ) : null}
-                                                </label>
-                                            )
-                                        })}
-                                    </div>
-                                )
-                            })()}
-                            <div className="flex justify-end gap-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={adding}
-                                    onClick={() => setPickerOpen(false)}
-                                >
-                                    {t("common.cancel")}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    disabled={adding || !picked.length}
-                                    onClick={() => void addPicked()}
-                                    data-testid="channels-space-add"
-                                >
-                                    {adding ? <Spinner size="small" /> : null}
-                                    {picked.length > 1
-                                        ? t("channels.manage.addChannels", {
-                                              count: picked.length,
-                                          })
-                                        : t("channels.manage.addChannel")}
-                                </Button>
+                                })()}
+                                <div className="flex justify-end gap-2">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={adding}
+                                        onClick={() => setPickerOpen(false)}
+                                    >
+                                        {t("common.cancel")}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        disabled={adding || !picked.length}
+                                        onClick={() => void addPicked()}
+                                        data-testid="channels-space-add"
+                                    >
+                                        {adding ? <Spinner size="small" /> : null}
+                                        {picked.length > 1
+                                            ? t("channels.manage.addChannels", {
+                                                  count: picked.length,
+                                              })
+                                            : t("channels.manage.addChannel")}
+                                    </Button>
+                                </div>
                             </div>
-                        </div>
-                    ) : null}
+                        ) : null}
 
-                    {isWhatsApp || places?.length !== 0 ? null : (
-                        <span className="py-3 text-label text-muted-foreground">
-                            {emptyPlaces[connection.platform]}
-                        </span>
-                    )}
+                        {isWhatsApp || places?.length !== 0 ? null : (
+                            <span className="py-3 text-label text-muted-foreground">
+                                {emptyPlaces[connection.platform]}
+                            </span>
+                        )}
+                    </div>
                 </div>
-            </div>
+            )}
 
             {/* --- where Meta delivers messages (WhatsApp only) --- */}
             {isWhatsApp ? (
@@ -1182,7 +1291,7 @@ export const ChannelManagePanel = ({
                         <div className={`flex items-center gap-4 ${ROW}`}>
                             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="text-body text-foreground">
-                                    {isSlack
+                                    {isSlack || isLinear
                                         ? t("channels.manage.appCredentials")
                                         : isWhatsApp
                                           ? t("channels.manage.accessToken")
@@ -1222,11 +1331,13 @@ export const ChannelManagePanel = ({
                     <span className="text-label text-muted-foreground">
                         {isSlack
                             ? t("channels.manage.addAnotherWorkspace")
-                            : isWhatsApp
-                              ? t("channels.manage.addAnotherNumber")
-                              : connection.kind === "hosted"
-                                ? t("channels.manage.addOwnBotToo")
-                                : t("channels.manage.addAnotherBot")}
+                            : isLinear
+                              ? t("channels.linear.addAnotherWorkspace")
+                              : isWhatsApp
+                                ? t("channels.manage.addAnotherNumber")
+                                : connection.kind === "hosted"
+                                  ? t("channels.manage.addOwnBotToo")
+                                  : t("channels.manage.addAnotherBot")}
                     </span>
                     <Button variant="outline" size="sm" onClick={onAdd}>
                         {t("common.add")}
@@ -1234,7 +1345,7 @@ export const ChannelManagePanel = ({
                 </div>
             ) : null}
 
-            {connectionId ? (
+            {connectionId && connection.platform !== "linear" ? (
                 <ChannelAdvancedSection
                     platform={connection.platform}
                     connectionId={connectionId}
@@ -1261,12 +1372,17 @@ export const ChannelManagePanel = ({
                 {confirming ? (
                     <div className="flex w-full flex-col gap-2.5">
                         <span className="text-label text-foreground">
-                            {t(
-                                connection.status === "pending"
-                                    ? "channels.manage.disconnectPendingConfirm"
-                                    : "channels.manage.disconnectConfirm",
-                                {subject: disconnectSubject(connection), agent: agentName},
-                            )}
+                            {isLinear
+                                ? t("channels.linear.disconnectConfirm", {
+                                      agent: linearName,
+                                      workspace: connection.workspaceName ?? "",
+                                  })
+                                : t(
+                                      connection.status === "pending"
+                                          ? "channels.manage.disconnectPendingConfirm"
+                                          : "channels.manage.disconnectConfirm",
+                                      {subject: disconnectSubject(connection), agent: agentName},
+                                  )}
                         </span>
                         <div className="flex justify-end gap-2">
                             <Button

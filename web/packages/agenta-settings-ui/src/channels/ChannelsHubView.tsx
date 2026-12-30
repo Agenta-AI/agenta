@@ -14,6 +14,7 @@ import {
     agentConnectionsOf,
     connectionRowText,
     isLiveForAgent,
+    isWorkspacePlatform,
     platformLabel,
     summarizeConnection,
 } from "./helpers"
@@ -132,12 +133,11 @@ export const ChannelsHubView = ({
                     }
                     const summary = summarizeConnection(platform, connections[platform], agentId)
                     const mine = agentConnectionsOf(connections, platform)
-                    const connectedKey =
-                        platform === "slack"
-                            ? "channels.hub.workspacesConnected"
-                            : platform === "whatsapp"
-                              ? "channels.hub.numbersConnected"
-                              : "channels.hub.botsConnected"
+                    const connectedKey = isWorkspacePlatform(platform)
+                        ? "channels.hub.workspacesConnected"
+                        : platform === "whatsapp"
+                          ? "channels.hub.numbersConnected"
+                          : "channels.hub.botsConnected"
                     const canExpand = mine.length > 0 && !unavailable
                     // Answering as another agent is a choice to make here, so it reads as a warning.
                     const dotClass =

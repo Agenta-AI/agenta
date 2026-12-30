@@ -38,5 +38,11 @@
     "updated": "Actualizado {{ago}}",
     "whoCanMessage": "Quién puede escribirle",
     "wroteTo": "Escribió a {{handle}}",
-    "wroteToBot": "Personas que han escrito al bot"
+    "wroteToBot": "Personas que han escrito al bot",
+    "anyLinearMember": "Cualquier miembro del espacio de trabajo de Linear puede usar el agente.",
+    "leftLinear": "Ya no está en Linear",
+    "loadFailedLinear": "No se han podido cargar las personas de {{workspace}}.",
+    "loadingFromLinear": "Cargando personas desde Linear…",
+    "searchHelpLinear": "Busca personas en {{workspace}}.",
+    "searchPlaceholderLinear": "Nombre o correo electrónico en Linear"
 }

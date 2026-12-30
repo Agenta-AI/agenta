@@ -17,5 +17,6 @@
     "yourAgent": "tu agente",
     "yourWorkspace": "tu espacio de trabajo",
     "api": "API",
-    "disconnected": "{{platform}} desconectado"
+    "disconnected": "{{platform}} desconectado",
+    "addLinearWorkspace": "Añadir un espacio de trabajo de Linear"
 }
