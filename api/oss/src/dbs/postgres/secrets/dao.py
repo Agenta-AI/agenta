@@ -1158,7 +1158,10 @@ class SecretsDAO(SecretsDAOInterface):
                 found = await connection.execute(
                     select(SecretsDBE.id)
                     .where(
-                        *_platform_filter(organization_id=organization_id, kind=kind)
+                        *_platform_filter(organization_id=organization_id, kind=kind),
+                        # Compared as the enum on purpose: before the migration of the
+                        # kind this fails, and `create` must not make what cannot be stored.
+                        SecretsDBE.kind == kind,
                     )
                     .limit(1)
                 )

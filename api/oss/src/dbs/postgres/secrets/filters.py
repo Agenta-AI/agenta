@@ -1,7 +1,7 @@
-"""Conditions on the kind of a secret, for every query that must work before a migration.
+"""Conditions on the kind of a secret that also work before the migration of that kind.
 
 They compare the kind as text. Postgres refuses a whole query that names an enum label it
-does not have, so an API that is newer than its database could read no secret at all.
+does not have, and an API that is newer than its database must still read the other secrets.
 """
 
 from sqlalchemy import Text, cast, or_
