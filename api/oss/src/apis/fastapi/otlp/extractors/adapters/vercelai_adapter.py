@@ -25,13 +25,12 @@ def _try_parse_json(value: Any) -> Any:
     return value
 
 
-def _openai_service_tier(raw_metadata: Any) -> Optional[Tuple[str, Any]]:
-    """The tier OpenAI served the call with, from `ai.response.providerMetadata`."""
-    provider_meta = _try_parse_json(raw_metadata)
-    openai = provider_meta.get("openai") if isinstance(provider_meta, dict) else None
-    tier = openai.get("serviceTier") if isinstance(openai, dict) else None
-
-    return ("ag.meta.response.service_tier", tier) if isinstance(tier, str) else None
+def _parse_provider_metadata(raw_metadata: Any) -> Dict[str, dict]:
+    """The entries of `ai.response.providerMetadata`, by provider."""
+    metadata = _try_parse_json(raw_metadata)
+    if not isinstance(metadata, dict):
+        return {}
+    return {name: entry for name, entry in metadata.items() if isinstance(entry, dict)}
 
 
 # Operation ID -> node type mapping. The `.do*` spans are the single model calls, which
@@ -110,12 +109,12 @@ def _first_non_negative_int(*values: Any) -> Optional[int]:
 
 
 def _extract_anthropic_cache_metadata(
-    raw_metadata: Any,
+    anthropic: Dict[str, Any],
     transformed: Dict[str, Any],
     span_attributes: Dict[str, Any],
     features: SpanFeatures,
 ) -> None:
-    """Fill Anthropic cache counts and exclusivity marker from `ai.response.providerMetadata`.
+    """Fill Anthropic cache counts and exclusivity marker from Anthropic's provider metadata.
 
     Vercel AI SDK v5 omits cache-write counts (and in `generateText`, cache-read counts
     too) from `ai.usage.*` and keeps them in `ai.response.providerMetadata.anthropic`.
@@ -123,13 +122,6 @@ def _extract_anthropic_cache_metadata(
     v6 where `ai.usage.inputTokens` includes cache and `ai.usage.inputTokenDetails.*`
     is emitted.
     """
-    provider_meta = _try_parse_json(raw_metadata)
-    anthropic = (
-        provider_meta.get("anthropic") if isinstance(provider_meta, dict) else None
-    )
-    if not isinstance(anthropic, dict):
-        return
-
     anthropic_usage = (
         anthropic.get("usage") if isinstance(anthropic.get("usage"), dict) else {}
     )
@@ -236,8 +228,6 @@ VERCELAI_ATTRIBUTES_DYNAMIC: List[
         "ai.operationId",
         lambda v: ("ag.type.node", OPERATION_TYPE_MAP.get(v, "task")) if v else None,
     ),
-    # Provider metadata → OpenAI service tier
-    ("ai.response.providerMetadata", _openai_service_tier),
     # Telemetry metadata — user and session
     (
         "ai.telemetry.metadata.userId",
@@ -306,8 +296,14 @@ class VercelAIAdapter(BaseAdapter):
         # The parent span carries the metadata of its last step only, next to the usage of
         # all steps, so the metadata is read from the model call spans.
         if transformed_attributes.get("ag.type.node") == "chat":
+            provider_metadata = _parse_provider_metadata(
+                bag.span_attributes.get("ai.response.providerMetadata")
+            )
+            service_tier = provider_metadata.get("openai", {}).get("serviceTier")
+            if service_tier:
+                transformed_attributes["ag.meta.response.service_tier"] = service_tier
             _extract_anthropic_cache_metadata(
-                bag.span_attributes.get("ai.response.providerMetadata"),
+                provider_metadata.get("anthropic", {}),
                 transformed_attributes,
                 bag.span_attributes,
                 features,

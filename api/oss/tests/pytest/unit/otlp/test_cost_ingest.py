@@ -210,6 +210,20 @@ def test_openai_calls_are_priced_at_their_service_tier(
     assert _costs(span)["completion"] == pytest.approx(completion_cost)
 
 
+def test_every_tier_that_litellm_prices_is_used():
+    call = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-6-astra",
+        "gen_ai.usage.input_tokens": 1000,
+        "gen_ai.usage.output_tokens": 100,
+    }
+    standard = _ingest(call)
+    ultrafast = _ingest({**call, "openai.response.service_tier": "ultrafast"})
+
+    # The price list has a separate ultrafast price, at 6 times the standard one.
+    assert _costs(ultrafast)["total"] == pytest.approx(6 * _costs(standard)["total"])
+
+
 def test_service_tier_without_its_own_price_uses_the_standard_rate():
     span = _ingest(
         {

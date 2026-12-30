@@ -707,12 +707,11 @@ def _one_hour_cache_writes(meta: dict) -> bool:
 
 
 def _service_tier(meta: dict) -> Optional[str]:
-    """The OpenAI tier that served the call, when it bills other than the standard rate."""
+    """The service tier that served the call, for example OpenAI's `flex` or `priority`."""
     response = meta.get("response")
     tier = response.get("service_tier") if isinstance(response, dict) else None
-    tier = tier.strip().lower() if isinstance(tier, str) else None
 
-    return tier if tier in ("flex", "priority") else None
+    return tier if isinstance(tier, str) else None
 
 
 def _served_by_custom_connection(meta: dict) -> bool:
