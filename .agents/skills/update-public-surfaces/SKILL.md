@@ -27,7 +27,7 @@ These are pages, not files. Search inside each one; do not assume the list of fi
 | Self-hosting skill that users install | `skills/` |
 
 Outside the repo (manual only): X, LinkedIn, YouTube, Slack community, Product Hunt,
-cal.com demo page, GitHub repo description, topics and social preview, GitHub org profile.
+booking page (`agenta.ai/book-a-call`) and its Cal.com event, GitHub repo description, topics and social preview, GitHub org profile.
 
 Not surfaces: `docs/build/`
 (generated), `docs/drafts/` and `docs/blog/announcement-assets/` (unpublished drafts),
