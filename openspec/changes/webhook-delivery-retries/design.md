@@ -41,7 +41,7 @@ The entry has the task id `<delivery id>:<retry count>`, so a try that is planne
 ## Risks / Trade-offs
 
 - A receiver can get an event twice when it did the work but answered late or with a 5xx, or when a worker stops during a delivery. Every try has the same `Idempotency-Key`. The docs explain it.
-- The sorted set has no size limit. A receiver that stays down while its project makes many events fills Redis for up to 2 hours 36 minutes.
+- The sorted set has no size limit. A receiver that stays down while its project makes many events fills Redis for up to 2 hours 36 minutes. When Redis is full, it refuses new writes for all queues and streams.
 - A host name that does not resolve is final, as today. A lookup that times out, or that fails while the request connects, is first repeated up to five times inside the task.
 - When the events worker queues an event twice, one copy can succeed while the other waits for a new try. The receiver then gets the event again, and the record shows the result of the later try.
 - When the last try cannot read the subscription, or when a try that plans no new one cannot write its record, the record stays at `retrying`.
