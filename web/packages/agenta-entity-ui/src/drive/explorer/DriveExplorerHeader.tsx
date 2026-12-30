@@ -250,7 +250,7 @@ function FolderTools(props: DriveExplorerHeaderProps) {
     )
 }
 
-function FileTools({chrome, fileMenu}: DriveExplorerHeaderProps) {
+function FileTools({path, chrome, fileMenu}: DriveExplorerHeaderProps) {
     const t = useT(driveBrowserCatalog)
     const comments = usePreviewCommentMode()
     return (
@@ -278,6 +278,7 @@ function FileTools({chrome, fileMenu}: DriveExplorerHeaderProps) {
                 </PaneIconButton>
             ) : null}
             <PaneMoreMenu
+                sheetTitle={path.slice(path.lastIndexOf("/") + 1)}
                 items={[
                     ...chrome.menu,
                     ...fileMenu.map((item, index) => (index ? item : {...item, startsGroup: true})),

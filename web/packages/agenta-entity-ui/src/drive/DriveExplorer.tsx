@@ -614,7 +614,13 @@ function Explorer({
             modifiedAt: node?.modifiedAt ?? recent?.touchedAt,
         }
     }
-    const looked = page && isFolder && selected ? nodeByPath.get(selected) : undefined
+    // Only for an entry that shows: a search or a closed folder can hide the selected one.
+    const looked =
+        page && isFolder
+            ? rows
+                  .flatMap((row) => (row.kind === "entry" ? [row.node] : []))
+                  .find((node) => node.path === selected)
+            : undefined
     const quickLook = looked && !looked.isFolder && !uploadByPath.has(looked.path) ? looked : null
 
     const deletedCount = deleting?.isFolder ? (deleting.itemCount ?? deleting.children.length) : 0

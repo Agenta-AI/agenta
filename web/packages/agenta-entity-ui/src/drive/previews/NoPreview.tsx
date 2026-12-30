@@ -38,8 +38,6 @@ export const NoPreview = ({file, reason}: {file: DriveOpenFile; reason: NoPrevie
                 <Button
                     variant="outline"
                     size="sm"
-                    // Drawn at 28px, pressed at 44px on a phone.
-                    className="relative in-data-[part-size=phone]:after:absolute in-data-[part-size=phone]:after:inset-x-0 in-data-[part-size=phone]:after:-inset-y-2 in-data-[part-size=phone]:after:content-['']"
                     onClick={download}
                 >
                     <DownloadSimpleIcon />

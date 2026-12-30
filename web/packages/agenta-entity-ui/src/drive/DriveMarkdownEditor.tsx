@@ -86,6 +86,7 @@ export function DriveMarkdownEditor({
                         onViewApplied={onViewApplied}
                         immediate
                         toolbarContainer={toolbar}
+                        toolbarEveryTool
                         grow
                         onLinkClick={onLinkClick}
                     />

@@ -22,7 +22,7 @@ const CutPath = ({path}: {path: string}) => {
 
 const PLACE = {
     /** Under a file with no preview: the values follow the labels. */
-    view: {box: "px-4 pt-1 pb-4", list: "", value: "truncate"},
+    view: {box: "px-4 pt-1 pb-4 in-data-[part-size=phone]:pt-3", list: "", value: "truncate"},
     /** In the Quick Look column: the values end at its right edge, and a path wraps. */
     column: {box: "px-4 pt-3 pb-4", list: "mt-2", value: "text-right wrap-anywhere"},
 }

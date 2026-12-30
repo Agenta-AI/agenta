@@ -113,6 +113,8 @@ export interface MarkdownToolbarProps {
     disabled?: boolean
     /** "end": the tools sit at the end of the host's row. */
     align?: "start" | "end"
+    /** The style menu and every tool at each width; closer together where there is little room. */
+    everyTool?: boolean
 }
 
 // Quiet icon buttons; aria-pressed shows the kit's selected look.
@@ -184,7 +186,11 @@ const $currentBlockType = (): string => {
     return blockTypeOf($getRoot().getFirstChild())
 }
 
-export function MarkdownToolbar({disabled = false, align = "start"}: MarkdownToolbarProps) {
+export function MarkdownToolbar({
+    disabled = false,
+    align = "start",
+    everyTool = false,
+}: MarkdownToolbarProps) {
     const t = useT(uiEditorCatalog, commonCatalog)
     const [editor] = useLexicalComposerContext()
     const [active, setActive] = useState({
@@ -374,7 +380,9 @@ export function MarkdownToolbar({disabled = false, align = "start"}: MarkdownToo
 
     // The bar's own width; "wide" is a 640px pane without its insets.
     const roomRef = useRef<HTMLDivElement | null>(null)
-    const [room, setRoom] = useState<"wide" | "full" | "mid" | "min">("full")
+    const [measured, setRoom] = useState<"wide" | "full" | "mid" | "min">("full")
+    const room = everyTool ? "full" : measured
+    const tight = everyTool && (measured === "mid" || measured === "min")
     useEffect(() => {
         const el = roomRef.current
         if (!el || typeof ResizeObserver === "undefined") return undefined
@@ -650,6 +658,7 @@ export function MarkdownToolbar({disabled = false, align = "start"}: MarkdownToo
             className={cn(
                 "ag-scroll-fade-x flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                 align === "end" && "justify-end",
+                tight && "gap-0 [&>span[aria-hidden]]:mx-0.5 [&_[data-size=icon-sm]]:size-6 [&_[data-size=sm]]:pr-0.5",
             )}
         >
             {room === "wide" ? (

@@ -25,9 +25,12 @@ export const asMenuItem = (action: PaneAction): PaneMenuItem => ({
 /** The ··· of the bar and of a view header. */
 export function PaneMoreMenu({
     items,
+    sheetTitle,
     disabledReason,
 }: {
     items: readonly PaneMenuItem[]
+    /** What the rows act on. Only the phone's sheet shows it. */
+    sheetTitle?: string
     /** Off, and why. The button stays mounted and focusable, so a closing menu returns to it. */
     disabledReason?: string
 }) {
@@ -48,6 +51,11 @@ export function PaneMoreMenu({
                 </DropdownMenuTrigger>
             </span>
             <DropdownMenuContent align="end" className="min-w-50">
+                {sheetTitle ? (
+                    <div className="hidden truncate px-2 pt-1 pb-2 text-title font-semibold text-foreground max-sm:pointer-coarse:block">
+                        {sheetTitle}
+                    </div>
+                ) : null}
                 <RowMenuItems items={items} />
             </DropdownMenuContent>
         </DropdownMenu>

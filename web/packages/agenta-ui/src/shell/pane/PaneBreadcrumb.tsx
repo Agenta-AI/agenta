@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 
 import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
+import {FileName} from "../../composed/layout/file-name"
 import {cn} from "../../foundation/utils/cn"
 import {LIFT} from "../../foundation/utils/lift"
 import {CaretDownIcon, CaretRightIcon} from "../../icons/centred-icons"
@@ -163,33 +164,28 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
             return <>{title.node}</>
         case "menu":
             return (
-                <FullName text={title.text}>
-                    {/* The span keeps the tooltip's trigger and the menu's trigger apart. */}
-                    <span className="-mx-1 inline-flex max-w-[calc(100%+8px)] min-w-0">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger
-                                aria-label={title.label}
-                                aria-current={current ? "page" : undefined}
-                                className={cn(
-                                    CRUMB_BUTTON,
-                                    "mx-0 flex max-w-full items-center gap-1",
-                                    current && "text-foreground",
-                                )}
-                            >
-                                <span className={cn("min-w-0 truncate", LIFT.label)}>
-                                    {title.text}
-                                </span>
-                                <CaretDownIcon
-                                    aria-hidden
-                                    className="size-3 shrink-0 text-muted-foreground"
-                                />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="max-h-90 w-55">
-                                {title.children}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </span>
-                </FullName>
+                <span className="-mx-1 inline-flex max-w-[calc(100%+8px)] min-w-0">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            aria-label={title.label}
+                            aria-current={current ? "page" : undefined}
+                            className={cn(
+                                CRUMB_BUTTON,
+                                "mx-0 flex max-w-full items-center gap-1",
+                                current && "text-foreground",
+                            )}
+                        >
+                            <FileName name={title.text} className={LIFT.label} />
+                            <CaretDownIcon
+                                aria-hidden
+                                className="size-3 shrink-0 text-muted-foreground"
+                            />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="max-h-90 w-55">
+                            {title.children}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </span>
             )
         case "text":
             return (

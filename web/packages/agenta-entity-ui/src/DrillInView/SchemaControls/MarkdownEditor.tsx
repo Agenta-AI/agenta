@@ -72,6 +72,8 @@ export interface MarkdownEditorProps {
     toolbarContainer?: HTMLElement | null
     /** "end": the tools sit at the end of the host's row. */
     toolbarAlign?: "start" | "end"
+    /** The bar folds no tool in a narrow host. */
+    toolbarEveryTool?: boolean
     /** Shown while the editor loads, in place of the bar and the text. */
     loadingSkeleton?: ReactNode
     /** Fires once the Lexical editor has taken the requested view (the first paint may precede it). */
@@ -209,6 +211,7 @@ export function MarkdownEditor({
     view,
     toolbarContainer,
     toolbarAlign,
+    toolbarEveryTool,
     loadingSkeleton,
     onViewApplied,
     grow = false,
@@ -282,7 +285,11 @@ export function MarkdownEditor({
     )
 
     const tools = (
-        <MarkdownToolbar disabled={Boolean(disabled) || markdownView} align={toolbarAlign} />
+        <MarkdownToolbar
+            disabled={Boolean(disabled) || markdownView}
+            align={toolbarAlign}
+            everyTool={toolbarEveryTool}
+        />
     )
     const toolbar =
         toolbarContainer === undefined ? (
