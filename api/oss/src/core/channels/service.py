@@ -2554,22 +2554,28 @@ class ChannelsService:
             log.info("[CHANNELS] event=%s was already handled as an answer", event.id)
             return ChannelRouting()
 
+        unclear = None
         if (
             resolved_token is not None
             and pending_choice.interaction_id is not None
             # a click carries its card's own token, typed text names no card
             and _first_text(event.data.processed.content).strip() != resolved_token
-            and not await self._can_only_mean(
+        ):
+            unclear = await self._why_unclear(
                 project_id=project_id,
                 event=event,
                 space=space,
                 thread=thread,
                 capabilities=capabilities,
             )
-        ):
+        if unclear is not None:
             # Dropped: the approval stays open for a new answer.
             log.info(
-                "[CHANNELS] event=%s does not name the open approval=%s; ignored",
+                "[CHANNELS] typed answer ignored (%s): project=%s sender=%s "
+                "event=%s approval=%s",
+                unclear,
+                project_id,
+                _sender_id(event),
                 event.id,
                 pending_choice.interaction_id,
             )
@@ -2741,7 +2747,7 @@ class ChannelsService:
                 )
         return None
 
-    async def _can_only_mean(
+    async def _why_unclear(
         self,
         *,
         project_id: UUID,
@@ -2749,10 +2755,11 @@ class ChannelsService:
         space: ChannelSpace,
         thread: ChannelThread,
         capabilities: ChannelCapabilities,
-    ) -> bool:
-        """Can typed text only mean this thread's open approval? The card was in
-        the chat before the person wrote, the text is no reply to another message,
-        no other agent waited here since, and no other card came after it."""
+    ) -> Optional[str]:
+        """None when typed text can only mean this thread's open approval: the card
+        was in the chat before the person wrote, the text is no reply to another
+        message, no other agent waited here since, and no other card came after
+        it. Else what is unclear, for the log."""
         card = thread.data.pending_choice
         written_at = event.written_at
         if (
@@ -2760,7 +2767,7 @@ class ChannelsService:
             or card.accepted_at is None
             or written_at <= card.accepted_at
         ):
-            return False
+            return "not written after the approval was shown"
         quoted = event.data.processed.quoted_ref
         if quoted is not None:
             posted = (
@@ -2771,9 +2778,9 @@ class ChannelsService:
             )
             receipt = (posted and posted.data.external_locator) or {}
             if str(receipt.get("message_id") or receipt.get("ts")) != quoted:
-                return False
+                return "a reply to another message"
         locator = event.data.external_locator
-        return not await self.channels_dao.has_other_choice_since(
+        if await self.channels_dao.has_other_choice_since(
             project_id=project_id,
             thread_id=thread.id,
             space=space,
@@ -2784,7 +2791,9 @@ class ChannelsService:
             },
             since=written_at,
             shown_after=card.accepted_at,
-        )
+        ):
+            return "another approval in this conversation"
+        return None
 
     async def _agent_holding_thread(
         self,

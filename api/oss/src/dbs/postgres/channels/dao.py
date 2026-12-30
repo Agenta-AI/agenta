@@ -1565,6 +1565,8 @@ class ChannelsDAO(ChannelsDAOInterface):
         """A thread row changes only with its choice or when it closes, which is
         what `since` reads."""
         table = ChannelThreadDBE
+        choice = table.data["pending_choice"]
+        accepted_at = cast(choice["accepted_at"].astext, TIMESTAMP(timezone=True))
         if space.kind is ChannelSpaceKind.PRIVATE:
             in_conversation = table.space_id == space.id
         else:
@@ -1587,11 +1589,12 @@ class ChannelsDAO(ChannelsDAOInterface):
                     or_(
                         _awaits_choice(),
                         table.updated_at >= since,
-                        cast(
-                            table.data["pending_choice"]["accepted_at"].astext,
-                            TIMESTAMP(timezone=True),
-                        )
-                        > shown_after,
+                        and_(
+                            choice["posted_at"].astext.isnot(None),
+                            # A send with no clear result leaves no `accepted_at`,
+                            # and its card can still be in the chat.
+                            func.coalesce(accepted_at, table.updated_at) > shown_after,
+                        ),
                     ),
                 )
                 .limit(1)

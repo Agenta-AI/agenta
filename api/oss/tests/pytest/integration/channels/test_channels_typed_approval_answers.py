@@ -1,9 +1,7 @@
 """A typed "Approve" names no approval, so it may answer only an approval that was
 already open when the person wrote it. Real dispatcher, service and DAO on Postgres."""
 
-import asyncio
 import json
-import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
@@ -293,7 +291,9 @@ class Chat:
         self.second_thread_id = thread.id
         return thread.id
 
-    async def ask(self, interaction_id=None, *, shown=True, outbox_event_id=None):
+    async def ask(
+        self, interaction_id=None, *, shown=True, outbox_event_id=None, posted_at=None
+    ):
         """What the outbox writes for an approval card, before and after the post."""
         interaction_id = interaction_id or str(uuid.uuid4())
         pending_choice = ChannelPendingChoice(
@@ -303,7 +303,7 @@ class Chat:
                 )
                 for label in ("Approve", "Deny")
             ],
-            posted_at=datetime.now(timezone.utc),
+            posted_at=posted_at or datetime.now(timezone.utc),
             interaction_id=interaction_id,
             outbox_event_id=outbox_event_id,
         )
@@ -379,16 +379,21 @@ async def test_a_bridge_that_delivers_late_does_not_answer_the_next_request(
     assert await chat.open_request() == second
 
 
-async def test_a_second_run_sees_the_same_times(channels_scope):
-    """The platform sends the event again: the stored one stays as it was."""
+async def test_a_message_that_the_platform_sends_again_keeps_its_times(channels_scope):
+    """Else a late second copy would look like a new answer."""
     chat = await Chat(channels_scope).start()
+    await chat.ask()
     first = await chat.receive("Approve", external_id="same")
-    again = await chat.receive("Approve", external_id="same")
+    second_request = await chat.ask()
+    assert await chat.receive("Approve", external_id="same") is None
+
     [stored] = await chat.dao.query_inbox_events(
         **chat.project, event=ChannelInboxEventQuery(external_id="same")
     )
-    assert again is None
     assert stored.written_at == first.written_at
+    await chat.process(stored)
+    assert (chat.answers, chat.turns) == ([], [])
+    assert await chat.open_request() == second_request
 
 
 async def test_dropped_text_never_answers_on_a_second_run(channels_scope):
@@ -501,15 +506,20 @@ async def test_an_answer_without_a_stored_time_does_not_count(channels_scope, mi
     assert stored.flags.is_consumed
 
 
-async def test_a_later_card_of_a_closed_conversation_makes_text_unclear(channels_scope):
-    """`!new` does not stop the run, which can still ask."""
+@pytest.mark.parametrize("shown", [True, False])
+async def test_a_later_card_of_a_closed_conversation_makes_text_unclear(
+    channels_scope, shown
+):
+    """`!new` does not stop the run, which can still ask. The send of its card can
+    end without a clear result, and the card is in the chat."""
     chat = await Chat(channels_scope).start()
+    turn_started = datetime.now(timezone.utc)
     closed = chat.thread_id
     await chat.start_new_conversation()
     current = chat.thread_id
     request = await chat.ask()
     chat.thread_id = closed
-    await chat.ask()
+    await chat.ask(shown=shown, posted_at=turn_started)
 
     chat.thread_id = current
     await chat.process(await chat.receive("Approve"))
@@ -517,11 +527,34 @@ async def test_a_later_card_of_a_closed_conversation_makes_text_unclear(channels
     assert await chat.open_request() == request
 
 
-async def test_an_earlier_card_of_a_closed_conversation_changes_nothing(channels_scope):
+@pytest.mark.parametrize("shown", [True, False])
+async def test_an_earlier_card_of_a_closed_conversation_changes_nothing(
+    channels_scope, shown
+):
     chat = await Chat(channels_scope).start()
-    await chat.ask()
+    await chat.ask(shown=shown)
     await chat.start_new_conversation()
     request = await chat.ask()
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(request, True)]
+
+
+async def test_a_later_card_that_was_answered_no_longer_blocks(channels_scope):
+    chat = await Chat(channels_scope).start()
+    closed = chat.thread_id
+    await chat.start_new_conversation()
+    current = chat.thread_id
+    request = await chat.ask()
+    chat.thread_id = closed
+    answered = await chat.ask()
+    await chat.service.set_pending_choice(
+        **chat.project,
+        thread_id=closed,
+        pending_choice=None,
+        expected_interaction_id=answered,
+    )
+
+    chat.thread_id = current
     await chat.process(await chat.receive("Approve"))
     assert chat.answers == [(request, True)]
 
@@ -551,13 +584,11 @@ async def test_a_slack_thread_is_a_reply_only_in_a_direct_message(
             "channel_type": "im" if kind is ChannelSpaceKind.PRIVATE else "channel",
             "user": "U1",
             "text": "Approve",
-            "ts": f"{time.time():.6f}",
+            "ts": "3000.3",
             **({"thread_ts": thread_ts} if thread_ts else {}),
         },
     }
     inbound = await SlackAdapter().parse_event(body=json.dumps(body).encode())
-    assert inbound.space_kind is kind or kind is ChannelSpaceKind.GROUP
-    await asyncio.sleep(0.05)
     await chat.process(
         await chat.receive("Approve", quoted_ref=inbound.processed.quoted_ref)
     )

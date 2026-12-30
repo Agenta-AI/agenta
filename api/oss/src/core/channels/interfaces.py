@@ -564,11 +564,12 @@ class ChannelsDAOInterface(ABC):
     ) -> bool:
         """Does another thread of this conversation have a pending choice, or did
         it get, lose or close one `since`? A closed thread (`!new`) counts too when
-        its run asked later: its card came into the chat after `shown_after`. A DM is one conversation. In a shared
-        place a thread belongs to it by the `thread_fields` of its locator, not by
-        its key (an agent with one session for each message has other keys). There,
-        the same place on the project's other connections counts too, such as a
-        second Slack app in the channel."""
+        its run asked later: its card came into the chat after `shown_after`.
+
+        A DM is one conversation. In a shared place a thread belongs to it by the
+        `thread_fields` of its locator, not by its key (an agent with one session
+        for each message has other keys). There, the same place on the project's
+        other connections counts too, such as a second Slack app in the channel."""
         ...
 
     @abstractmethod
@@ -741,7 +742,8 @@ class ChannelsDAOInterface(ABC):
         event_id: UUID,
     ) -> Optional[ChannelInboxEvent]:
         """Set flags.is_consumed: the event answered a parked interaction, or was
-        dropped as unclear, and is never composed into a turn as conversation. Idempotent."""
+        dropped as unclear, and is never composed into a turn as conversation.
+        Idempotent."""
         ...
 
     @abstractmethod
