@@ -7,7 +7,7 @@ The shared parts of the channel pipeline that let a channel show that the agent 
 ## ADDED Requirements
 
 ### Requirement: Post before the turn starts
-The dispatcher SHALL call the optional adapter method `post_received` before it starts a turn, and after an approval answer that continues the run. It SHALL call it at most once for each message, and SHALL NOT call it for a message that waits in the queue. The interface default SHALL do nothing.
+The dispatcher SHALL call the optional adapter method `post_received` before it starts a turn, and after an approval answer that continues the turn. It SHALL call it at most once for each message, and SHALL NOT call it for a message that waits in the queue. The interface default SHALL do nothing.
 
 #### Scenario: Other channels
 - **WHEN** a Slack, Discord or Teams message starts a turn
@@ -18,7 +18,7 @@ The dispatcher SHALL call the optional adapter method `post_received` before it 
 - **THEN** the dispatcher SHALL NOT call `post_received`
 
 #### Scenario: Follow-up after an approval in Agenta
-- **WHEN** someone answered the approval in Agenta, the run ended, and a person writes a new message
+- **WHEN** someone answered the approval in Agenta, the turn ended, and a person writes a new message
 - **THEN** the dispatcher SHALL call `post_received`
 
 #### Scenario: Second Approve
@@ -32,8 +32,8 @@ When a channel declares `rendering.controls.steps: true`, the outbox SHALL post 
 - **WHEN** a turn runs on a channel that does not declare steps
 - **THEN** the outbox SHALL post no steps
 
-#### Scenario: End of the turn
-- **WHEN** the worker that posts the steps handles the end of the turn
+#### Scenario: End of the run
+- **WHEN** the worker that posts the steps handles the end of the run
 - **THEN** it SHALL finish a step that it already sends, SHALL post no more steps, and SHALL then post the answer
 
 #### Scenario: A step cannot be posted
@@ -41,18 +41,18 @@ When a channel declares `rendering.controls.steps: true`, the outbox SHALL post 
 - **THEN** the turn and its answer SHALL NOT be affected
 
 ### Requirement: No progress after an answer or during a question
-A progress post is `post_received`, the turn-start indicator or a step. On a channel that declares `rendering.controls.progress_reopens: true`, it SHALL NOT be posted after the answer, the failure or the question of its run, and SHALL NOT be posted while a question is open. The run that continues after an answer is a new run. This SHALL hold across workers, as long as the shared lock is available. The field SHALL be false by default.
+A progress post is `post_received`, the turn-start indicator or a step. On a channel that declares `rendering.controls.progress_reopens: true`, it SHALL NOT be posted after the answer, the failure or the question of its run, and SHALL NOT be posted while a question is open. After an approval, the turn continues with a new run. This SHALL hold across workers, as long as the shared lock is available. The field SHALL be false by default.
 
 #### Scenario: Another worker posts the answer
-- **WHEN** worker A runs the step loop and worker B handles the end of the turn
+- **WHEN** worker A runs the step loop and worker B handles the end of the run
 - **THEN** B SHALL wait for a step that A already sends, and A SHALL post no step after B posted the answer
 
 #### Scenario: Question
 - **WHEN** a run posted an approval, and a tool call of the same run is found later
 - **THEN** no step SHALL be posted
 
-#### Scenario: Run continues after an approval
-- **WHEN** a person approved, and the run continues
+#### Scenario: Turn continues after an approval
+- **WHEN** a person approved, and the turn continues
 - **THEN** "Thinking…" SHALL be posted for the new run
 
 #### Scenario: Late start event
@@ -90,7 +90,7 @@ When a turn waits for anything other than exactly one approval, the outbox SHALL
 
 #### Scenario: Form in a channel
 - **WHEN** an agent whose configuration lists `request_input` asks with a form in Linear, Slack or any other channel
-- **THEN** the person SHALL see the text, and the run SHALL continue after someone answers in Agenta
+- **THEN** the person SHALL see the text, and the turn SHALL continue after someone answers in Agenta
 
 #### Scenario: Two approvals at once
 - **WHEN** a turn waits for two approvals

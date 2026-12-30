@@ -69,7 +69,7 @@ Linear SHALL declare `progress_reopens: true`, so that the rule of `channel-prog
 
 #### Scenario: Finished session
 - **WHEN** the agent posted its answer
-- **THEN** no later activity of the same turn SHALL make the Linear session active again
+- **THEN** no later activity of the same run SHALL make the Linear session active again
 
 ### Requirement: API errors
 The adapter SHALL map a GraphQL error to the status code that the shared delivery rules use, also when the HTTP status is 200: 401 for authentication, 429 for `RATELIMITED`, 400 for an invalid or forbidden request, and 500 for the rest.

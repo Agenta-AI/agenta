@@ -14,7 +14,7 @@ On every channel, a label or a number SHALL answer an approval only if the perso
 - **THEN** B SHALL stay open, nothing SHALL be posted, and the agent SHALL NOT get the text
 
 #### Scenario: Two approvals in a row
-- **WHEN** a person approves A, the run continues and posts approval B
+- **WHEN** a person approves A, the turn continues and posts approval B
 - **THEN** only an answer that the person wrote after B was shown SHALL answer B
 
 #### Scenario: Reply to an old request
@@ -42,7 +42,7 @@ Another agent SHALL count as waiting when it has an open question in the same pl
 
 #### Scenario: Another agent stopped waiting
 - **WHEN** two agents waited, a person typed "approve", and then one of the approvals was answered with a button
-- **THEN** the typed text SHALL NOT answer the other approval, also not on a repeated run
+- **THEN** the typed text SHALL NOT answer the other approval, also not when the event is processed again
 
 ### Requirement: Time of an answer
 The time of an answer SHALL be the earlier of the platform's time and the time when Agenta stored the event. The time of an approval SHALL be the time when the platform accepted its message. If a time is missing or both are equal, the answer SHALL NOT count.
@@ -51,8 +51,8 @@ The time of an answer SHALL be the earlier of the platform's time and the time w
 - **WHEN** a platform delivers an old "Approve" late, or again after a failure, and a newer approval is open by then
 - **THEN** the newer approval SHALL stay open
 
-### Requirement: Repeated run of an answer
-A repeated run of an event that was an answer SHALL never answer a newer approval and SHALL never start a turn.
+### Requirement: Repeated answer event
+When an event that was an answer is processed again, after a second delivery or a retry, it SHALL never answer a newer approval and SHALL never start a turn.
 
 #### Scenario: Retry after a failure
 - **WHEN** the answer for A was admitted, the task failed after it, and approval B is open at the retry
