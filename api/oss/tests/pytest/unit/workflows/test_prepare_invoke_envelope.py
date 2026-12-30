@@ -729,15 +729,19 @@ async def test_expired_parent_refuses_detached_start_before_dispatch(prelude):
     prelude.service._stream_service_started.assert_not_awaited()
 
 
-@pytest.mark.parametrize("owner_connected", [True, False])
+@pytest.mark.parametrize("connection", ["owner", "other", "former_owner"])
 async def test_worker_binds_private_agent_and_session_only_for_owner_connection(
-    prelude, monkeypatch, owner_connected
+    prelude, monkeypatch, connection
 ):
     import oss.src.core.access.service as access_module
 
     world = SharingWorld()
     owner = world.add_member(uuid4())
-    creator = owner if owner_connected else world.add_member(uuid4())
+    creator = world.add_member(uuid4()) if connection == "other" else owner
+    linked_user_id = None
+    if connection == "former_owner":
+        linked_user_id = world.add_member(uuid4())
+        world.remove_member(owner)
     principals = InMemoryPrincipalsDAO()
     binding = principals.installation(
         project_id=world.project_id, created_by_id=creator
@@ -758,6 +762,7 @@ async def test_worker_binds_private_agent_and_session_only_for_owner_connection(
     envelope = make_envelope(
         kind="installation",
         principal_id=binding.id,
+        linked_user_id=linked_user_id,
         origin="installation",
         project_id=world.project_id,
         organization_id=world.organization_id,
@@ -774,9 +779,9 @@ async def test_worker_binds_private_agent_and_session_only_for_owner_connection(
     )
     assert get_request_memo() is None
     claims = _claims(credentials)
-    assert claims.get("run_agent_id") == (str(agent) if owner_connected else None)
+    assert claims.get("run_agent_id") == (str(agent) if connection == "owner" else None)
     assert claims.get("run_session_id") == (
-        session.session_id if owner_connected else None
+        session.session_id if connection == "owner" else None
     )
 
 
