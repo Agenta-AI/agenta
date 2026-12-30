@@ -24,7 +24,7 @@ When the last turn of the session waits for an approval or another answer, the s
 ### Requirement: Closed approvals
 After a stop that worked, and when an answer arrives for an approval that is already closed, the thread SHALL forget that approval. The answer SHALL be dropped without a retry.
 
-#### Scenario: Late answer
+#### Scenario: Answer to a closed approval
 - **WHEN** a person selects Approve after someone answered the same approval in Agenta
 - **THEN** nothing SHALL run a second time, and the next message in the conversation SHALL reach the agent as normal text
 
@@ -38,6 +38,13 @@ A stop SHALL reach only a turn that started before the stop event was stored, an
 #### Scenario: Next message
 - **WHEN** a person writes a new message after a stop
 - **THEN** the agent SHALL NOT receive the text of the stop command
+
+### Requirement: Platform that shows the stop itself
+On a channel that declares `rendering.controls.stop_shown: true`, the stop command SHALL NOT post "Stopping the current run." It SHALL post "Stopped." when it cancelled no running turn. The field SHALL be false by default.
+
+#### Scenario: Channel without the field
+- **WHEN** a person stops a run on a channel that offers the command and does not declare the field
+- **THEN** the channel SHALL show "Stopping the current run."
 
 ### Requirement: Text after a stop
 When a running turn is cancelled before it wrote any text, the outbox SHALL post "Stopped." on every channel and SHALL NOT post the failure message.

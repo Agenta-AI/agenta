@@ -72,7 +72,7 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [ ] 3.3 Map GraphQL errors to status codes, and turn the connection off on a refused credential.
 - [ ] 3.4 Unit tests for `linear-delivery`. Measure the time from the webhook to the first activity on a local stack.
 - [ ] 3.5 Linear's part of D16: send the label as the `value` of each option, and set `sent_at` from `agentActivity.createdAt`. **Depends on the separate pull request for approval answers**, which holds the shared rule for every channel and its tests.
-- [ ] 3.6 Shared: no progress after an answer or during a question (D9), with one Redis lock for each conversation. Test it with the dispatcher and two outbox workers.
+- [ ] 3.6 Shared: `rendering.controls.progress_reopens`, and no progress after an answer or during a question (D9), with one Redis lock for each conversation. Test it with the dispatcher and two outbox workers.
 - [ ] 3.7 Add `rendering.controls.stop_shown` and the one last message after a stop in Linear (D8). Test a stop during a run with and without text, during an approval, and after the turn ended.
 
 ## 4. Setup and settings screens (frontend) and docs

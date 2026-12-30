@@ -96,7 +96,7 @@ Agenta SHALL NOT use `agentSession.status` of an event to decide if an approval 
 
 #### Scenario: Answer to an open question
 - **WHEN** a person selects "Approve" and the event has the status `pending`
-- **THEN** Agenta SHALL use the open approval that it stored, and the answer SHALL count under the rule of `channel-progress`
+- **THEN** Agenta SHALL use the open approval that it stored, and the answer SHALL count under the rule of `channel-approval-answers`
 
 ### Requirement: Stop signal
 A `prompted` event with the signal `stop` SHALL run the shared stop command (`channel-stop`) and SHALL NOT post "Stopping the current run." The session SHALL end with exactly one `response`, because Linear itself shows that a stop was requested.
@@ -112,10 +112,6 @@ A `prompted` event with the signal `stop` SHALL run the shared stop command (`ch
 #### Scenario: Nothing runs
 - **WHEN** a stop arrives after the turn has ended
 - **THEN** the session SHALL end with "Stopped."
-
-#### Scenario: Other channels
-- **WHEN** a person uses the stop command on another channel that offers it
-- **THEN** the channel SHALL still show "Stopping the current run."
 
 ### Requirement: Ignored events
 The adapter SHALL ignore every event whose type is not `AgentSessionEvent` or whose action is neither `created` nor `prompted`.

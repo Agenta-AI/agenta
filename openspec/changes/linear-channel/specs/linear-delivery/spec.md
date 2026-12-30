@@ -65,7 +65,7 @@ The adapter SHALL post a single approval as an `elicitation` with the title, the
 - **THEN** the approval SHALL stay open, the session SHALL NOT show "Thinking…", the message SHALL wait in the queue, and a later "Approve" SHALL answer the approval
 
 ### Requirement: Session state
-The adapter SHALL NOT post a `thought` or an `action` after the answer of a turn, or while a question is open. `channel-progress` has the rule.
+Linear SHALL declare `progress_reopens: true`, so that the rule of `channel-progress` keeps a `thought` or an `action` out of a finished or waiting session.
 
 #### Scenario: Finished session
 - **WHEN** the agent posted its answer

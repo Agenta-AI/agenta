@@ -249,7 +249,7 @@ The capability declaration holds `channel`, the setup fields of D4 and these val
 | `conversation.units`, `conversation.default` | `thread` | Without it, core starts a new conversation for each message (`_channel_defaults`, `core/channels/service.py:3599`) |
 | `identity.scope` | `workspace` | A Linear user ID belongs to one workspace |
 | `identity.keys` | connection: `linear_organization_id`, `app_user_id`. Space and thread: `linear_organization_id`, `agent_session_id` | D12 and this decision |
-| `rendering.controls` | `update: false`, `ephemeral: false`, `indicator: "message"`, `steps: true`, `stop_shown: true` | D8, D9 and D10. In core, `ephemeral` means a message that one person sees. It is not Linear's ephemeral activity. |
+| `rendering.controls` | `update: false`, `ephemeral: false`, `indicator: "message"`, `steps: true`, `progress_reopens: true`, `stop_shown: true` | D8, D9 and D10. In core, `ephemeral` means a message that one person sees. It is not Linear's ephemeral activity. |
 | `rendering.buttons` | `supported: true`, `max: 2` | Without it, an approval becomes plain text |
 | `rendering.text` | `markdown`, 40,000 characters | The highest limit that core accepts |
 | `addressing.sigils.command`, `commands` | `!`, `stop` | D8 |
@@ -312,9 +312,9 @@ The list is a help, not a record, and these limits are accepted:
 - Steps stop after 20 minutes, the limit of the loop that exists (`outbox.py:82`).
 - Steps stop at the first approval, because the continued run has no turn-start event.
 
-**No progress after an answer or during a question.** The test showed that an `action` after a `response` makes a finished session active again, and that a `thought` during a question ends the wait for the person. Progress means `post_received`, the turn-start indicator and each step. `on_turn_ended` stops the step loop only in its own worker (`stop_progress`, `outbox.py:651`), and the dispatcher that calls `post_received` is another process. So on a channel with `steps: true`, one Redis lock for each conversation (`utils/locking.py`) covers both sides:
+**No progress after an answer or during a question.** The test showed that an `action` after a `response` makes a finished session active again, and that a `thought` during a question ends the wait for the person. Progress means `post_received`, the turn-start indicator and each step. The run that continues after an approval is a new run, so its "Thinking…" is allowed. `on_turn_ended` stops the step loop only in its own worker (`stop_progress`, `outbox.py:651`), and the dispatcher that calls `post_received` is another process. A new capability field, `rendering.controls.progress_reopens`, says that a progress post changes the state of a finished or waiting session. It is false by default, and only Linear sets it. On such a channel, one Redis lock for each conversation (`utils/locking.py`) covers both sides:
 
-- A progress post takes the lock and is dropped when it cannot. With the lock, it checks that its turn has no answer, failure or question yet, and that no question is open. Then it posts, with a timeout that is shorter than the lock.
+- A progress post takes the lock and is dropped when it cannot. With the lock, it checks that its run has no answer, failure or question yet, and that no question is open. Then it posts, with a timeout that is shorter than the lock.
 - An answer, a failure or a question waits for the lock and then posts. If Redis does not answer, it posts without the lock. A late step is then possible, but the answer is never lost.
 
 ### D10. How each message becomes an activity
@@ -383,11 +383,13 @@ The route answers 200 with the shared body. The other routes keep 202. Linear's 
 | `agent_session_id` | space and thread keys, reply locator | Linear's ID of the agent session. It is never called `session_id`, which is an Agenta session. |
 | `title` | locator, not a key | Issue identifier and title. It names the space in Agenta. |
 | `steps` | `rendering.controls` | The channel shows tool steps. |
+| `progress_reopens` | `rendering.controls` | A progress post changes the state of a finished or waiting session. |
 | `stop_shown` | `rendering.controls` | The platform itself shows that a stop was requested. |
 | `post_received`, `post_step` | adapter interface | The first activity and one tool step. Both are optional. |
 | `error` | `RenderPart` | The part tells the person that the run failed. |
 | `accepted_at` | `ChannelPendingChoice` | When the platform accepted the approval message. `posted_at` is earlier. |
-| `answered_interaction_id` | `ChannelInboxEventData` | The one approval that this event may answer. |
+| `written_at` | `ChannelInboxEvent`, computed | When the person wrote the message, at the latest. |
+| `quoted_ref` | `ChannelInboxEventProcessed` | The message that a reply quotes, where the platform names it. |
 
 ### D14. Disconnect
 
@@ -418,20 +420,24 @@ The same is true for typed text on the other channels: `resolve_pending_choice` 
 
 The rule covers only approvals, and only answers that name none: a label or a number. An answer with a choice token, such as a click in Slack, keeps its exact match. A label or a number counts only when all of this is true:
 
-1. **Written later than the approval was shown.** The time of the answer is `written_at`, the earlier of the platform's time (`sent_at`) and the time when Agenta stored the event. Where the platform gives no time, `sent_at` is the time of arrival. The time of the approval is `accepted_at`, a new field of `ChannelPendingChoice`. The database clock sets it when the platform has accepted the message. The same time is not later, and a missing time does not count.
-2. **No other agent waited.** No other agent had an open question in the same conversation when the person wrote, or since then. Otherwise the text does not say whom it answers.
+1. **Written later than the approval was shown.** The time of the answer is `written_at`, the earlier of the platform's time (`sent_at`) and the time when Agenta stored the event. Where the platform gives no time, `sent_at` is the time of arrival. The time of the approval is `accepted_at`, a new field of `ChannelPendingChoice`. The database clock sets it when the platform has accepted the approval message. It does not mean that the person approved. The same time is not later, and a missing time does not count.
+2. **No other agent waits.** No other agent has an open question in the same place, and this did not change since the person wrote. The same place is the same direct chat or the same thread, also through another connection of the project. Otherwise the text does not say whom it answers. Buttons still work.
 3. **No reply to another message.** Where the platform says which message a reply quotes, it must be the open approval.
-4. **One event, one approval.** Before Agenta sends the answer on, it stores on the event which approval the event answers. A second run of the event can answer only that approval, and it starts no turn.
+
+**A repeated run** of the same event is safe because of point 1. A newer approval is always accepted after the event was stored, so the event is too old for it. The event is marked as consumed before Agenta sends the answer on. A repeated run can still answer the same open approval, if the first run failed before that. In every other case it does nothing, and it never starts a turn.
 
 `accepted_at` is not `posted_at`, which is set before the post. Until the post is accepted, a label or a number does not count.
 
 **An answer that does not count** is dropped: the event is consumed, nothing is posted, and the agent does not get the text. The approval stays open, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
 
-**Other text** joins the queue, and the approval stays open. When no approval is open, "Approve" is a normal message to the agent. It cannot approve a tool call.
+**Other text** joins the queue, and the approval stays open. When the thread holds no approval, "Approve" is a normal message to the agent. It cannot approve a tool call. When the approval was already closed, for example in Agenta, the first "Approve" is dropped and the thread forgets the approval (D8).
 
 **In Linear,** `sent_at` is `agentActivity.createdAt`, which the test confirmed on the `prompted` events. An agent session belongs to one agent and Linear names no quoted message, so points 2 and 3 never apply there. The open approval that Agenta stored decides, never `agentSession.status`, which was `pending` while a question was open.
 
-**Accepted limit: a very quick answer.** Some platforms give the time in whole seconds, so an answer in the first moments can look older than the approval and is dropped. In a calculation for platform calls of up to 1 second, an answer that was sent 2 seconds or more after the request always counted. Linear gives milliseconds.
+**Accepted limits.** In these cases a label or a number is dropped, and the person sees no message. The approval stays open, and a button or Agenta still answers it.
+
+- **A very quick answer.** Some platforms give the time in whole seconds, so an answer in the first moments can look older than the approval. In a calculation for platform calls of up to 1 second, an answer that was sent 2 seconds or more after the request always counted. Linear gives milliseconds.
+- **Another agent in the thread that no longer waits.** Its approval was already answered in Agenta, its session was deleted, or its app was removed or switched off. This cannot happen in Linear.
 
 ## Risks / Trade-offs
 

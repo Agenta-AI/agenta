@@ -41,15 +41,19 @@ When a channel declares `rendering.controls.steps: true`, the outbox SHALL post 
 - **THEN** the turn and its answer SHALL NOT be affected
 
 ### Requirement: No progress after an answer or during a question
-On a channel that declares `steps: true`, a progress post is `post_received`, the turn-start indicator or a step. It SHALL NOT be posted after the answer, the failure or the question of its turn, and SHALL NOT be posted while a question is open. This SHALL hold across workers, as long as the shared lock is available.
+A progress post is `post_received`, the turn-start indicator or a step. On a channel that declares `rendering.controls.progress_reopens: true`, it SHALL NOT be posted after the answer, the failure or the question of its run, and SHALL NOT be posted while a question is open. The run that continues after an answer is a new run. This SHALL hold across workers, as long as the shared lock is available. The field SHALL be false by default.
 
 #### Scenario: Another worker posts the answer
 - **WHEN** worker A runs the step loop and worker B handles the end of the turn
 - **THEN** B SHALL wait for a step that A already sends, and A SHALL post no step after B posted the answer
 
 #### Scenario: Question
-- **WHEN** a turn posted an approval, and a tool call of the same turn is found later
+- **WHEN** a run posted an approval, and a tool call of the same run is found later
 - **THEN** no step SHALL be posted
+
+#### Scenario: Run continues after an approval
+- **WHEN** a person approved, and the run continues
+- **THEN** "Thinking…" SHALL be posted for the new run
 
 #### Scenario: Late start event
 - **WHEN** the turn-start event is handled after the answer was posted
@@ -58,55 +62,6 @@ On a channel that declares `steps: true`, a progress post is `post_received`, th
 #### Scenario: Lock not available
 - **WHEN** the shared lock cannot be taken because Redis does not answer
 - **THEN** the progress post SHALL be dropped, and the answer SHALL still be posted
-
-### Requirement: Answers that name no approval
-On every channel, a label or a number SHALL answer an approval only if the person wrote it later than the platform accepted that approval, no other agent had an open question in the same conversation since then, and the message is no reply to another message. An answer that does not count SHALL be consumed and dropped, and the approval SHALL stay open. An answer with a choice token SHALL keep its exact match.
-
-#### Scenario: Late answer
-- **WHEN** a person wrote "Approve" before approval B was shown, and the event is processed after it
-- **THEN** B SHALL stay open, nothing SHALL be posted, and the agent SHALL NOT get the text
-
-#### Scenario: Two approvals in a row
-- **WHEN** a person approves A, the run continues and posts approval B
-- **THEN** only an answer that the person wrote after B was shown SHALL answer B
-
-#### Scenario: Two agents in one thread
-- **WHEN** two agents wait for an answer in one thread, and a person types "approve"
-- **THEN** both approvals SHALL stay open, and a click on a button SHALL still answer its own approval
-
-#### Scenario: Reply to an old request
-- **WHEN** a person replies to approval A with "approve" on a platform that names the quoted message, and B is open
-- **THEN** B SHALL stay open
-
-#### Scenario: Typed answer
-- **WHEN** one approval is open and a person types "approve", "Deny" or "1" after it was shown
-- **THEN** it SHALL count as the answer
-
-#### Scenario: Other text
-- **WHEN** an approval is open and a person types "yes, but only for this one"
-- **THEN** the approval SHALL stay open, and the message SHALL wait in the queue
-
-#### Scenario: No open approval
-- **WHEN** no approval is open and a person writes "Approve"
-- **THEN** it SHALL be a normal message to the agent, and SHALL approve no tool call
-
-### Requirement: Time of an answer
-The time of an answer SHALL be the earlier of the platform's time and the time when Agenta stored the event. The time of an approval SHALL be the time when the platform accepted it. If a time is missing or both are equal, the answer SHALL NOT count.
-
-#### Scenario: Late delivery
-- **WHEN** a platform delivers an old "Approve" late, or again after a failure, and a newer approval is open by then
-- **THEN** the newer approval SHALL stay open
-
-### Requirement: One event answers one approval
-Before Agenta sends an answer on, it SHALL store on the event which approval the event answers. The event SHALL never answer another approval and SHALL never start a turn, also not on a retry or a second delivery.
-
-#### Scenario: Retry after a failure
-- **WHEN** the answer for A was admitted, the task failed after it, and approval B is open at the retry
-- **THEN** the retry SHALL NOT answer B
-
-#### Scenario: Failure before the admission
-- **WHEN** the task failed before the answer for A was admitted, and A is still open
-- **THEN** the retry SHALL answer A
 
 ### Requirement: Safe step labels
 A step and an approval SHALL name a tool with one shared rule: the tool name in words, without an MCP prefix. When the name is not a plain identifier, a step SHALL show "a tool". A step SHALL never contain the input or the output of the tool.

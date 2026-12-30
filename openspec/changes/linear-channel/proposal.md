@@ -28,16 +28,17 @@ Status: proposal, not built. The product questions D1, D7, D9 and D11 in `design
 - `linear-connection`: the prefilled app link, the three setup fields, the check with Linear and its error messages, the connection states, the access token, a refused credential and disconnect.
 - `linear-conversation`: the signature check, duplicates, how Linear sessions map to conversations, the text the agent receives, the stop signal, who can start the agent, and ignored events.
 - `linear-delivery`: the first activity, answers, errors, approvals and the mapping of Linear's API errors.
-- `channel-progress`: shared parts for a channel that shows progress: a first post before the turn starts, tool steps, the error mark on failure messages, and a text when the agent asks something that a chat cannot show.
+- `channel-progress`: shared parts for a channel that shows progress: a first post before the turn starts, tool steps, no progress after an answer or during a question, the error mark on failure messages, and a text when the agent asks something that a chat cannot show.
+- `channel-approval-answers`: which approval a typed answer counts for, on every channel.
 - `channel-stop`: what the stop command does in a chat. No channel offers this command today, so Linear is the first one to use it.
 
 ### Modified Capabilities
 
-None of the capabilities in `openspec/specs/` changes. `channel-progress` and `channel-stop` list the shared code that changes and what stays the same for the other channels.
+None of the capabilities in `openspec/specs/` changes. `channel-progress`, `channel-approval-answers` and `channel-stop` list the shared code that changes and what stays the same for the other channels.
 
 ## Impact
 
-Backend: a new `linear` adapter under `api/oss/src/core/channels/adapters/linear/`, its registry entry, the ingress route, four public endpoint entries in `api/oss/src/middlewares/auth.py`, and the secret kind `ChannelSecretKind.LINEAR`. The vault fields `client_secret` and `signing_secret` exist already. The inbox dispatcher and the sessions outbox change as `channel-progress` and `channel-stop` describe.
+Backend: a new `linear` adapter under `api/oss/src/core/channels/adapters/linear/`, its registry entry, the ingress route, four public endpoint entries in `api/oss/src/middlewares/auth.py`, and the secret kind `ChannelSecretKind.LINEAR`. The vault fields `client_secret` and `signing_secret` exist already. The inbox dispatcher and the sessions outbox change as `channel-progress`, `channel-approval-answers` and `channel-stop` describe.
 
 Frontend: Linear as a sixth platform in `@agenta/settings-ui`, its setup flow and its manage view. New credentials also turn a refused connection on again, for every channel. The design issue AGE-4665 owns the screens. This change owns the fields, their order, the error cases and the states. Docs: a "Connect Linear" guide under `docs/docs/guides/`.
 
