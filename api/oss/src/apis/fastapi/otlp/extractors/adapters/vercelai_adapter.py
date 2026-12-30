@@ -100,6 +100,32 @@ def _first_non_negative_int(*values: Any) -> Optional[int]:
     return None
 
 
+def _extract_google_thinking_tokens(
+    raw_metadata: Any, transformed: Dict[str, Any]
+) -> None:
+    """Mark the thinking tokens that Vercel AI SDK v5 leaves out of the output count.
+
+    Gemini bills them as output. v5 reports `candidatesTokenCount` alone as the output,
+    v6 reports the sum of both.
+    """
+    provider_meta = _try_parse_json(raw_metadata)
+    google = provider_meta.get("google") if isinstance(provider_meta, dict) else None
+    usage = google.get("usageMetadata") if isinstance(google, dict) else None
+    if not isinstance(usage, dict):
+        return
+
+    thoughts = _first_non_negative_int(usage.get("thoughtsTokenCount"))
+    candidates = _first_non_negative_int(usage.get("candidatesTokenCount"), 0)
+    output = _first_non_negative_int(
+        transformed.get("ag.metrics.unit.tokens.completion"), 0
+    )
+    if not thoughts or output != candidates:
+        return
+
+    transformed["ag.metrics.unit.tokens.reasoning"] = thoughts
+    transformed["ag.meta.usage.output_tokens_includes_reasoning"] = False
+
+
 def _extract_anthropic_cache_metadata(
     raw_metadata: Any,
     transformed: Dict[str, Any],
@@ -288,6 +314,10 @@ class VercelAIAdapter(BaseAdapter):
         # The parent span carries the metadata of its last step only, next to the usage of
         # all steps, so the metadata is read from the model call spans.
         if transformed_attributes.get("ag.type.node") == "chat":
+            _extract_google_thinking_tokens(
+                bag.span_attributes.get("ai.response.providerMetadata"),
+                transformed_attributes,
+            )
             _extract_anthropic_cache_metadata(
                 bag.span_attributes.get("ai.response.providerMetadata"),
                 transformed_attributes,

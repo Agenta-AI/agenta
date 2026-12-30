@@ -695,6 +695,21 @@ def _input_tokens_include_cache(meta: dict) -> bool:
     return marker is not False
 
 
+def _output_tokens_include_reasoning(meta: dict) -> bool:
+    """Whether the completion count already includes the reasoning tokens.
+
+    Absent means True, which is how most providers report it.
+    """
+    usage = meta.get("usage")
+    marker = (
+        usage.get("output_tokens_includes_reasoning")
+        if isinstance(usage, dict)
+        else None
+    )
+
+    return marker is not False
+
+
 def _one_hour_cache_writes(meta: dict) -> bool:
     """Whether the span's cache writes used the 1-hour TTL (`agenta.usage.cache_write_ttl`).
 
@@ -792,6 +807,8 @@ def calculate_costs(span_idx: Dict[str, OTelFlatSpan]):
 
         prompt_tokens = _token_count(tokens, ("prompt",))
         completion_tokens = _token_count(tokens, ("completion",))
+        if not _output_tokens_include_reasoning(meta):
+            completion_tokens += _token_count(tokens, ("reasoning",))
         cache_read_tokens = _token_count(tokens, CACHE_READ_TOKEN_KEYS)
         cache_write_tokens = _token_count(tokens, CACHE_WRITE_TOKEN_KEYS)
 
