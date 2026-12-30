@@ -488,7 +488,6 @@ async def test_text_written_while_two_agents_waited_never_moves_to_the_other(
         (SessionInteractionStatus.pending, False, False),
         (SessionInteractionStatus.responded, True, False),
         (SessionInteractionStatus.responded, False, True),
-        (None, False, True),  # deleted with its session
     ],
 )
 async def test_a_request_answered_in_agenta_does_not_block_the_other_agent(
@@ -508,16 +507,31 @@ async def test_a_request_answered_in_agenta_does_not_block_the_other_agent(
             second: SimpleNamespace(
                 status=SessionInteractionStatus.pending, updated_at=None
             ),
-            **(
-                {first: SimpleNamespace(status=status, updated_at=closed_at)}
-                if status
-                else {}
-            ),
+            first: SimpleNamespace(status=status, updated_at=closed_at),
         }
     )
     await chat.process(text)
     assert chat.answers == ([(second, True)] if counts else [])
     assert chat.turns == []
+
+
+async def test_text_is_unclear_once_when_the_other_session_was_deleted(channels_scope):
+    chat = await Chat(channels_scope).start()
+    await chat.ask()
+    chat.thread_id = await chat.second_agent_thread()
+    second = await chat.ask()
+    chat.service.interactions_service = _Interactions(
+        {
+            second: SimpleNamespace(
+                status=SessionInteractionStatus.pending, updated_at=None
+            )
+        }
+    )
+    await chat.process(await chat.receive("Approve"))
+    assert (chat.answers, chat.turns) == ([], [])
+
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(second, True)]
 
 
 async def test_the_newest_request_was_answered_in_agenta(channels_scope):

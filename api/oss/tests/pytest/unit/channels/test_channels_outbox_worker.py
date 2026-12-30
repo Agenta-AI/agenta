@@ -907,6 +907,47 @@ async def test_a_typed_answer_counts_only_once_the_platform_accepted_the_card(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("newer", [None, "row-newer"])
+async def test_a_card_answered_or_replaced_while_it_was_posted_stays_so(
+    worker, channels_dao, records_dao, newer
+):
+    session_id = "sess-posted"
+    _, thread = await _seed_connection_and_thread(channels_dao, session_id)
+    for record_type, attributes in (
+        (
+            "interaction_request",
+            {"id": "int-1", "payload": {"toolCall": {"name": "delete_file"}}},
+        ),
+        ("done", {"stopReason": "paused"}),
+    ):
+        records_dao.seed(
+            session_id=session_id,
+            turn_id="turn-1",
+            record_type=record_type,
+            attributes=attributes,
+        )
+    send, after_post = worker._send, []
+
+    async def post(**kwargs):
+        delivered = await send(**kwargs)
+        card = channels_dao.threads[thread.id].data.pending_choice
+        after_post.append(
+            card.model_copy(update={"interaction_id": newer}) if newer else None
+        )
+        await channels_dao.set_pending_choice(
+            project_id=PROJECT_ID, thread_id=thread.id, pending_choice=after_post[0]
+        )
+        return delivered
+
+    worker._send = post
+    await worker.on_turn_ended(
+        project_id=PROJECT_ID, thread=thread, turn_id="turn-1", session_id=session_id
+    )
+
+    assert channels_dao.threads[thread.id].data.pending_choice == after_post[0]
+
+
+@pytest.mark.asyncio
 async def test_card_without_a_pending_session_interaction_is_not_published(
     worker, channels_dao, records_dao
 ):

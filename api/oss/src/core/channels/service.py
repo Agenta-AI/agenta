@@ -2759,7 +2759,8 @@ class ChannelsService:
             return None, False
         asked = matching[0]
         was_open = {}
-        if len(threads) > 1:
+        # a click names its question, so the others do not matter to it
+        if len(threads) > 1 and event.kind is not ChannelEventKind.ACTION:
             for thread in threads:
                 was_open[thread.id] = await self._was_open_since(
                     project_id=project_id, thread=thread, moment=event.written_at
@@ -2796,7 +2797,15 @@ class ChannelsService:
                 interaction_id=UUID(pending_choice.interaction_id),
             )
         except InteractionNotFound:
-            return False  # gone with its session
+            # Deleted with its session, nobody knows when: in doubt this text answers
+            # nothing. The leftover goes, so the next one is clear.
+            await self.set_pending_choice(
+                project_id=project_id,
+                thread_id=thread.id,
+                pending_choice=None,
+                expected_interaction_id=pending_choice.interaction_id,
+            )
+            return True
         return (
             interaction.status is SessionInteractionStatus.pending
             or interaction.updated_at is None
