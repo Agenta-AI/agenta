@@ -2584,7 +2584,7 @@ web-mobile:
 
 {{- /* The ranges that the internet rule of the egress policies always leaves out
        (networkPolicy.egress.extraBlockedCidrs adds to them): the IPv4 list
-       of services/runner/src/tools/ssrf-guard-ranges.generated.json, which the runner's
+       of services/runner/src/tools/outbound_blocked_ranges.json, which the runner's
        outbound address guard uses, and a platform address on Azure. A chart cannot read a
        file outside its directory, so tests/test_network_policy.py compares the two lists. */ -}}
 {{- define "agenta.networkPolicy.defaultBlockedCidrs" -}}

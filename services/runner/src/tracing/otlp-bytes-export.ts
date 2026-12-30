@@ -5,6 +5,7 @@
  * the runner through a transport seam. Keeping this POST helper outside `otel.ts` prevents
  * runner networking code from being pulled into that extension bundle.
  */
+import { tenantDispatcher } from "../tools/ssrf-guard.ts";
 import type { Redactor } from "../redaction.ts";
 import { logExportProblem } from "./export-diagnostics.ts";
 import { isAgentaIngest, type AuthorizationProvider } from "./otel.ts";
@@ -84,13 +85,15 @@ export async function exportOtlpBytes(
     redactors: diagnostics.redactors,
   };
 
-  if (!authorization?.trim() && isAgentaIngest(target.endpoint)) {
+  const ownIngest = isAgentaIngest(target.endpoint);
+  if (!authorization?.trim() && ownIngest) {
     logExportProblem({ outcome: "skipped", ...problem });
     return { outcome: "skipped", durationMs: Date.now() - startedAt };
   }
 
   try {
     const response = await fetch(target.endpoint, {
+      ...(ownIngest ? {} : { dispatcher: tenantDispatcher() }),
       method: "POST",
       headers: {
         "content-type": "application/x-protobuf",

@@ -1,15 +1,4 @@
-"""Every copy of the address predicate answers the same, including for RFC 6598.
-
-The guard is duplicated on purpose: `api/oss/src/core/webhooks/utils.py` holds the API's
-only copy, `api/oss/src/core/gateways/mcps/oauth/registration.py` asks the inverse question
-about this deployment's own address, and the SDK and the runner carry their own because
-neither can import the API. Duplication is how `100.64.0.0/10` came to be missing from the
-whole set at once: nothing compared them.
-
-They are compared here, against the committed vector fixture that the runner's generated
-range table is built from, so a copy that gains a range the others lack fails rather than
-diverging quietly (P10).
-"""
+"""Check the shared address rule and its API callers."""
 
 import ipaddress
 import json
@@ -17,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from agenta.sdk.utils import net
 from oss.src.core.gateways.mcps.oauth import registration
 from oss.src.core.webhooks import utils as webhook_utils
 from oss.tests.pytest.unit.gateways.conftest import PUBLIC_ADDRESS
@@ -43,25 +33,17 @@ def _vectors() -> list:
 
 
 @pytest.mark.parametrize(
-    "host,blocked",
-    [(vector["host"], vector["blocked"]) for vector in _vectors()],
+    "host,blocked", [("100.64.0.1", True), (PUBLIC_ADDRESS, False)]
 )
-def test_the_webhook_predicate_agrees_with_every_vector(host, blocked):
-    ip = ipaddress.ip_address(host)
-
-    assert webhook_utils._is_blocked_ip(ip, allow_insecure=False) is blocked
-
-
-@pytest.mark.parametrize(
-    "host,blocked",
-    [(vector["host"], vector["blocked"]) for vector in _vectors()],
-)
-def test_the_registration_predicate_agrees_with_every_vector(host, blocked):
-    """The inverse question, asked about this deployment's own public address before it is
-    offered to an authorization server as a client identity document."""
-    ip = ipaddress.ip_address(host)
-
-    assert registration._is_public_ip(ip) is not blocked
+def test_api_address_checks(host, blocked, monkeypatch):
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
+    assert webhook_utils.is_internal_ip(host) is blocked
+    assert (
+        registration.is_publicly_resolvable(
+            "https://example.com", resolve=lambda _: [host]
+        )
+        is not blocked
+    )
 
 
 @pytest.mark.parametrize(
@@ -74,22 +56,16 @@ def test_the_registration_predicate_agrees_with_every_vector(host, blocked):
     ],
 )
 def test_carrier_grade_nat_is_refused(host):
-    """Named rather than left to the fixture, because this is the range that was missing
-    and a fixture regenerated from a guard that still lacks it would agree with itself.
-
-    A tenant supplies the endpoint URL, so an address here is reached on purpose, and the
-    relay attaches the connection's stored credential before it goes."""
     ip = ipaddress.ip_address(host)
 
-    assert webhook_utils._is_blocked_ip(ip, allow_insecure=False) is True
-    assert registration._is_public_ip(ip) is False
+    assert net.is_blocked_ip(ip, allow_insecure=False) is True
 
 
 @pytest.mark.parametrize("host", ["100.63.255.255", "100.128.0.0"])
 def test_the_addresses_either_side_of_it_are_untouched(host):
     ip = ipaddress.ip_address(host)
 
-    assert webhook_utils._is_blocked_ip(ip, allow_insecure=False) is False
+    assert net.is_blocked_ip(ip, allow_insecure=False) is False
 
 
 def test_the_opt_out_still_admits_it():
@@ -98,33 +74,33 @@ def test_the_opt_out_still_admits_it():
     what that switch is for."""
     ip = ipaddress.ip_address("100.64.0.1")
 
-    assert webhook_utils._is_blocked_ip(ip, allow_insecure=True) is False
+    assert net.is_blocked_ip(ip, allow_insecure=True) is False
 
 
-def _ipv4_vectors() -> list:
-    return [
-        (vector["host"], vector["blocked"])
-        for vector in _vectors()
-        if ipaddress.ip_address(vector["host"]).version == 4
-    ]
+def _ip_vectors():
+    for vector in _vectors():
+        try:
+            ip = ipaddress.ip_address(vector["host"].strip("[]"))
+        except ValueError:
+            continue
+        yield ip, vector["blocked"]
 
 
-@pytest.mark.parametrize("host,blocked", _ipv4_vectors())
+@pytest.mark.parametrize("ip,blocked", list(_ip_vectors()))
+def test_ip_vectors(ip, blocked):
+    assert net.is_blocked_ip(ip, allow_insecure=False) is blocked
+
+
+@pytest.mark.parametrize(
+    "host,blocked",
+    [(str(ip), blocked) for ip, blocked in _ip_vectors() if ip.version == 4],
+)
 def test_an_ipv4_mapped_address_gets_the_answer_of_the_address_it_carries(
     host, blocked
 ):
-    """`::ffff:a.b.c.d` reaches `a.b.c.d`, so every copy judges it as that address.
-
-    Python versions disagree on `::ffff:` addresses: some mark every one reserved (a public
-    address is then refused), and some do not mark `::ffff:127.0.0.1` as loopback. The
-    answer must not depend on the interpreter the API runs on."""
-    from agenta.sdk.utils import net as sdk_net
-
     mapped = ipaddress.ip_address(f"::ffff:{host}")
 
-    assert webhook_utils._is_blocked_ip(mapped, allow_insecure=False) is blocked
-    assert registration._is_public_ip(mapped) is not blocked
-    assert sdk_net._is_blocked_ip(mapped, allow_insecure=False) is blocked
+    assert net.is_blocked_ip(mapped, allow_insecure=False) is blocked
 
 
 class _MappedAsOldPythons(ipaddress.IPv6Address):
@@ -153,10 +129,6 @@ class _MappedAsOldPythons(ipaddress.IPv6Address):
 def test_the_answer_for_a_mapped_address_comes_from_the_address_it_carries(
     host, blocked
 ):
-    from agenta.sdk.utils import net as sdk_net
-
     mapped = _MappedAsOldPythons(host)
 
-    assert webhook_utils._is_blocked_ip(mapped, allow_insecure=False) is blocked
-    assert registration._is_public_ip(mapped) is not blocked
-    assert sdk_net._is_blocked_ip(mapped, allow_insecure=False) is blocked
+    assert net.is_blocked_ip(mapped, allow_insecure=False) is blocked

@@ -1,44 +1,17 @@
-"""The gateway's outbound boundary: the one way both planes reach a tenant-chosen address.
+"""Gateway preflight and connect-time checks use the gateway's own egress policy."""
 
-Every call the gateway makes to an address that came from tenant data, or from an upstream's
-own response, is built here. :func:`open_egress` resolves the hostname, refuses every
-resolved address that falls in a blocked range, pins the connection to the address it
-checked, and assembles the outbound headers from the allowlist in
-:mod:`oss.src.core.gateways.dtos`. :func:`egress_client` and :func:`harden_pooled_client`
-give that request a client that keeps no cookies and follows no redirects.
-
-Why one module (OD26). Registration validates a URL's format and its literal IP
-(`core/webhooks/utils.py::validate_url_format_and_literal_ip`) and deliberately defers name
-resolution to the point of use. A hostname that registers cleanly can therefore resolve to
-an internal address on its first call, and a single-box self-hosted install is exactly where
-"internal" is one hop away. The check that closes that gap existed once, in the MCP HTTP
-relay, and not on the LLM plane or in the MCP OAuth client; copies that drift are how the
-gap appeared in the first place, so there is now one.
-
-The six address predicates stay in `core/webhooks/utils.py`, which webhook delivery already
-uses: this module calls :func:`resolve_validated_ip` rather than restating them, so `api/`
-holds one copy. (The SDK's `agenta/sdk/utils/net.py` and the runner's `ssrf-guard.ts` are
-separate processes with their own copies; unifying those is not this module's job.)
-
-What does *not* come from webhooks is the decision to apply them. `AGENTA_INSECURE_EGRESS_ALLOWED`
-is an operator's switch for webhooks, and the gateway cannot inherit that answer, because its
-targets are tenant data and upstream-supplied URLs dialled with a provider
-credential attached. The gateway therefore owns `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
-(`env.gateway_egress.insecure_allowed`), which defaults to **false**: the range check and the
-https requirement are on unless an operator turns them off deliberately. Webhook delivery is
-untouched and still reads its own flag. A dev stack reaches its own containers through the
-narrow exemptions in :func:`exempt_hosts`, not by disabling the guard.
-"""
-
-import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from time import monotonic
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
-from typing import Any, Callable, Dict, Mapping, Optional, Set
-from urllib.parse import urlparse, urlunparse
+from typing import Any, Callable, Mapping, Optional, Set
+from urllib.parse import urlparse
 
 import httpx
+from agenta.sdk.utils.net import (
+    ResolverTimeout as ResolverTimeout,
+    resolve_checked,
+    tenant_client,
+)
 
 from oss.src.core.gateways.dtos import (
     forwardable_request_headers,
@@ -93,10 +66,10 @@ class EgressRefusedError(ValueError):
 class EgressTarget:
     """A checked, pinned target and the headers that may travel with it."""
 
-    url: str  # the request URL, host swapped for the checked literal address
+    url: str
     headers: httpx.Headers
-    extensions: Dict[str, Any] = field(default_factory=dict)
     original_url: str = ""
+    # Preflight only. The client checks every new connection.
     pinned_address: Optional[str] = None
 
     @property
@@ -134,28 +107,6 @@ def exempt_hosts() -> Set[str]:
     return hosts
 
 
-def _pin_to_resolved_address(url: str, address: str) -> tuple[str, str]:
-    """Swap the URL host for the literal checked address; return (pinned_url, Host header).
-
-    This is the TOCTOU close: the connection is made to the address the guard just checked,
-    so a name that re-resolves between the check and the connect cannot move the request. The
-    original authority travels as `Host` (and as the TLS SNI name, set by the caller from
-    `extensions`), so the upstream still routes and still presents a certificate for the name
-    that was registered.
-    """
-    parsed = urlparse(url)
-    host_literal = f"[{address}]" if ":" in address else address
-    pinned_netloc = f"{host_literal}:{parsed.port}" if parsed.port else host_literal
-    pinned_url = urlunparse(parsed._replace(netloc=pinned_netloc))
-
-    hostname = parsed.hostname or ""
-    host_header = f"[{hostname}]" if ":" in hostname else hostname
-    if parsed.port:
-        host_header = f"{host_header}:{parsed.port}"
-
-    return pinned_url, host_header
-
-
 # Name resolution runs on a pool of this module's own, not the loop's default one.
 #
 # `asyncio.to_thread` hands work to the executor the event loop shares with every other
@@ -165,8 +116,8 @@ def _pin_to_resolved_address(url: str, address: str) -> tuple[str, str]:
 # gateway. Bounding the wait releases the coroutine and does not release the worker, which
 # is the part the first attempt at this overstated (M18).
 #
-# A pool of our own contains that: stuck resolutions can exhaust these threads and nothing
-# else.
+# A pool of our own contains that for the check before a call. The check at the connection
+# runs on the lookup threads of `agenta.sdk.utils.net`, which every outbound client shares.
 #
 # But the wait is then two waits, and they are two different failures. One bound covering
 # both charged the queue to the resolution: with every thread busy, a request whose address
@@ -194,23 +145,6 @@ def _resolver_executor() -> ThreadPoolExecutor:
     return _resolver_pool
 
 
-class ResolverTimeout(TimeoutError):
-    """A resolution that did not finish, and which of the two waits ran out.
-
-    A `TimeoutError` because every caller already handles one; `saturated` is what they
-    read to tell "no thread was free" from "the resolver did not answer".
-    """
-
-    def __init__(self, *, saturated: bool, waited: float) -> None:
-        self.saturated = saturated
-        self.waited = waited
-        super().__init__(
-            "no resolver thread became free in time"
-            if saturated
-            else "the resolution did not finish in time"
-        )
-
-
 async def resolve_offloaded(
     resolve: Callable[[], Any],
     *,
@@ -222,40 +156,12 @@ async def resolve_offloaded(
     its own refusal, because what "could not resolve in time" means differs: a relay
     cannot proceed, and the registration check has a conservative answer it can give.
     """
-    loop = asyncio.get_running_loop()
-    # Read here rather than bound as a default, so the module constant is the value in
-    # force and a case can pin it without rewriting the signature.
-    bound = _RESOLVE_TIMEOUT_SECONDS if timeout is None else timeout
-    queue_bound = _RESOLVE_QUEUE_TIMEOUT_SECONDS
-    queued_at = monotonic()
-
-    began: asyncio.Future = loop.create_future()
-
-    def _run() -> Any:
-        # From the worker thread, so it marks the moment queueing ended rather than the
-        # moment the work was submitted.
-        loop.call_soon_threadsafe(lambda: began.done() or began.set_result(monotonic()))
-        return resolve()
-
-    running = loop.run_in_executor(_resolver_executor(), _run)
-
-    try:
-        async with asyncio.timeout(queue_bound):
-            await asyncio.shield(began)
-    except TimeoutError:
-        # Nothing has run, so the slot is still queued and giving it back is the one
-        # useful thing left to do: a caller that gave up must not leave work behind that
-        # occupies a thread the next caller is waiting for.
-        running.cancel()
-        raise ResolverTimeout(saturated=True, waited=monotonic() - queued_at) from None
-
-    try:
-        async with asyncio.timeout(bound):
-            return await running
-    except TimeoutError:
-        raise ResolverTimeout(
-            saturated=False, waited=monotonic() - began.result()
-        ) from None
+    return await resolve_checked(
+        resolve,
+        timeout=_RESOLVE_TIMEOUT_SECONDS if timeout is None else timeout,
+        queue_timeout=_RESOLVE_QUEUE_TIMEOUT_SECONDS,
+        executor=_resolver_executor(),
+    )
 
 
 async def open_egress(
@@ -279,6 +185,7 @@ async def open_egress(
         forwardable_request_headers(caller_headers or {}),
         above_caller,
     )
+    headers.pop("host", None)
 
     hostname = (urlparse(url).hostname or "").lower()
     if hostname and hostname in exempt_hosts():
@@ -333,15 +240,9 @@ async def open_egress(
             unresolvable="could not be resolved" in message,
         ) from exc
 
-    pinned_url, host_header = _pin_to_resolved_address(url, address)
-    headers["Host"] = host_header
-
     return EgressTarget(
-        url=pinned_url,
+        url=url,
         headers=headers,
-        # Without this the TLS handshake would use the literal address and every
-        # certificate would fail to verify.
-        extensions={"sni_hostname": urlparse(url).hostname},
         original_url=url,
         pinned_address=address,
     )
@@ -386,30 +287,23 @@ def egress_client(
     timeout: Optional[float] = None,
     transport: Optional[httpx.BaseTransport] = None,
 ) -> httpx.AsyncClient:
-    """A client for one outbound gateway call: no cookies, no redirects.
+    """Apply gateway policy even when a pooled connection is reused."""
+    if isinstance(transport, httpx.AsyncHTTPTransport):
+        raise ValueError("egress_client opens its own connections")
+    if transport is not None:
+        # In-process transports used by adapter tests.
+        return httpx.AsyncClient(
+            timeout=timeout,
+            transport=transport,
+            trust_env=False,
+            cookies=no_cookie_jar(),
+            follow_redirects=False,
+        )
+    return tenant_client(timeout=timeout, policy=_gateway_policy)
 
-    Redirects are never followed: a 302 is the upstream re-pointing the request at a host
-    nothing checked, which would undo the pin above. A caller that wants to follow one must
-    take the new location back through :func:`open_egress`.
-    """
-    return httpx.AsyncClient(
-        timeout=timeout,
-        transport=transport,
-        cookies=no_cookie_jar(),
-        follow_redirects=False,
-    )
 
-
-def harden_pooled_client(client: httpx.AsyncClient) -> httpx.AsyncClient:
-    """Apply the same two rules to a client pooled across calls.
-
-    The LLM relay keeps one client for the life of the process (a streaming response outlives
-    the method that opened it), so it cannot use :func:`egress_client` per call. Assigned
-    rather than passed to a constructor so an injected client is covered too.
-    """
-    client.cookies = no_cookie_jar()
-    client.follow_redirects = False
-    return client
+def _gateway_policy(url: httpx.URL) -> bool:
+    return env.gateway_egress.insecure_allowed or url.host in exempt_hosts()
 
 
 # --- reading a streamed response without lying about what was read ------------- #

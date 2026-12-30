@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
+from agenta.sdk.utils.net import log_egress_mode
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
@@ -420,6 +421,7 @@ async def lifespan(*args, **kwargs):
 
     await log_telemetry_status()
     schedule_install_ping()
+    log_egress_mode()
     schedule_startup_event()
 
     await _triggers_broker.startup()

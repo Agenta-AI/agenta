@@ -2,11 +2,9 @@ import asyncio
 from typing import List, Optional
 from uuid import UUID
 from datetime import datetime, timezone, timedelta
-from urllib.parse import urlparse, urlunparse
 
 import re
 
-import httpx
 import secrets
 import dns.resolver
 
@@ -20,7 +18,7 @@ from oss.src.utils.logging import get_module_logger
 
 from oss.src.services import db_manager
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
-from oss.src.core.webhooks.utils import resolve_validated_webhook_ip
+from agenta.sdk.utils.net import tenant_client
 from oss.src.core.secrets.dtos import (
     CreateSecretDTO,
     UpdateSecretDTO,
@@ -567,25 +565,9 @@ class OrganizationProvidersService:
     ) -> bool:
         """Test OIDC provider connection by fetching discovery document."""
         try:
-            # SSRF guard: resolve+range-block issuer_url, then pin to the literal IP (same
-            # pattern as webhooks/handlers) so a DNS-rebind after this check can't reach it.
-            resolved_ip = resolve_validated_webhook_ip(issuer_url)
-            parsed = urlparse(issuer_url)
-            host_literal = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
-            pinned_netloc = (
-                f"{host_literal}:{parsed.port}" if parsed.port else host_literal
-            )
-            pinned_issuer_url = urlunparse(parsed._replace(netloc=pinned_netloc))
-            discovery_url = (
-                f"{pinned_issuer_url.rstrip('/')}/.well-known/openid-configuration"
-            )
-
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                response = await client.get(
-                    discovery_url,
-                    headers={"Host": parsed.hostname or ""},
-                    extensions={"sni_hostname": parsed.hostname or ""},
-                )
+            discovery_url = f"{issuer_url.rstrip('/')}/.well-known/openid-configuration"
+            async with tenant_client(timeout=10.0) as client:
+                response = await client.get(discovery_url)
 
                 if response.status_code != 200:
                     return False

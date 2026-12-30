@@ -158,7 +158,6 @@ from oss.src.core.workflows.dtos import (
     WorkflowServiceRequest,
     WorkflowServiceRequestData,
 )
-from oss.src.core.gateways.dtos import no_cookie_jar
 from oss.src.core.gateways.egress import EgressRefusedError
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.utils.env import env
@@ -423,12 +422,14 @@ async def _invoke_child_workflow(
     )
     try:
         (
+            service_client,
             target_url,
             target_headers,
-            extensions,
-            mounts,
         ) = await WorkflowsService._open_service(
-            url=url, headers=headers, project_id=project_id
+            url=url,
+            headers=headers,
+            timeout=httpx.Timeout(timeout_s),
+            project_id=project_id,
         )
     except EgressRefusedError as e:
         return WorkflowServiceBatchResponse(
@@ -440,17 +441,11 @@ async def _invoke_child_workflow(
     try:
         # Redirects are never followed: a 3xx would re-point a credentialed request at a
         # host nothing checked.
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout_s),
-            follow_redirects=False,
-            cookies=no_cookie_jar(),
-            mounts=mounts,
-        ) as client:
+        async with service_client as client:
             raw_response = await client.post(
                 target_url,
                 json=payload,
                 headers=target_headers,
-                extensions=extensions,
             )
     except httpx.TimeoutException as e:
         WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)

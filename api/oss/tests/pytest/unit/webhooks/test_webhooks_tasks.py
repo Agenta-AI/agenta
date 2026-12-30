@@ -3,7 +3,8 @@
 Pure logic, no network or database involved.
 """
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
+import httpx
 
 import pytest
 
@@ -236,101 +237,23 @@ class TestContextAllowlists:
 
 
 # ---------------------------------------------------------------------------
-# send_webhook_request — connects to the pinned IP, not a re-resolved hostname
-# ---------------------------------------------------------------------------
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "authority", ["example.com", "example.com:8443", "[2001:db8::1]:9000"]
+)
+async def test_delivery_preserves_authority(authority):
+    url = f"https://{authority}/hook"
 
+    def handler(request):
+        assert str(request.url) == url
+        assert request.headers["host"] == authority
+        assert "sni_hostname" not in request.extensions
+        return httpx.Response(200)
 
-class TestSendWebhookRequestIpPin:
-    @pytest.mark.anyio
-    async def test_connects_to_resolved_ip_with_original_host_and_sni(self):
-        captured = {}
-
-        class _FakeClient:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *exc):
-                return False
-
-            async def post(self, url, *, content, headers, extensions):
-                captured["url"] = url
-                captured["headers"] = headers
-                captured["extensions"] = extensions
-                return AsyncMock(status_code=200)
-
-        with patch(
-            "oss.src.core.webhooks.delivery.httpx.AsyncClient",
-            return_value=_FakeClient(),
-        ):
-            await send_webhook_request(
-                url="https://example.com/hook",
-                resolved_ip="93.184.216.34",
-                payload_json="{}",
-                headers={"Content-Type": "application/json"},
-            )
-
-        assert captured["url"] == "https://93.184.216.34/hook"
-        assert captured["headers"]["Host"] == "example.com"
-        assert captured["extensions"] == {"sni_hostname": "example.com"}
-
-    @pytest.mark.anyio
-    async def test_pins_ipv6_literal_with_brackets(self):
-        captured = {}
-
-        class _FakeClient:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *exc):
-                return False
-
-            async def post(self, url, *, content, headers, extensions):
-                captured["url"] = url
-                captured["headers"] = headers
-                return AsyncMock(status_code=200)
-
-        with patch(
-            "oss.src.core.webhooks.delivery.httpx.AsyncClient",
-            return_value=_FakeClient(),
-        ):
-            await send_webhook_request(
-                url="https://example.com:8443/hook",
-                resolved_ip="2606:2800:220:1:248:1893:25c8:1946",
-                payload_json="{}",
-                headers={},
-            )
-
-        assert (
-            captured["url"] == "https://[2606:2800:220:1:248:1893:25c8:1946]:8443/hook"
+    with patch(
+        "oss.src.core.webhooks.delivery.tenant_client",
+        return_value=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    ):
+        await send_webhook_request(
+            url=url, payload_json="{}", headers={"host": "wrong.example"}
         )
-        # Host header keeps the original authority including the explicit port.
-        assert captured["headers"]["Host"] == "example.com:8443"
-
-    @pytest.mark.anyio
-    async def test_host_header_brackets_ipv6_literal_hostname(self):
-        captured = {}
-
-        class _FakeClient:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *exc):
-                return False
-
-            async def post(self, url, *, content, headers, extensions):
-                captured["headers"] = headers
-                return AsyncMock(status_code=200)
-
-        with patch(
-            "oss.src.core.webhooks.delivery.httpx.AsyncClient",
-            return_value=_FakeClient(),
-        ):
-            await send_webhook_request(
-                url="https://[2001:db8::1]:9000/hook",
-                resolved_ip="2001:db8::1",
-                payload_json="{}",
-                headers={},
-            )
-
-        # RFC 9110 host grammar: IPv6 literal must be bracketed, port preserved.
-        assert captured["headers"]["Host"] == "[2001:db8::1]:9000"

@@ -702,13 +702,19 @@ _EGRESS_INSECURE_WARNED = False
 
 
 class WebhooksConfig(BaseModel):
-    # AGENTA_WEBHOOKS_ALLOW_INSECURE / AGENTA_WEBHOOK_ALLOW_INSECURE are deprecated aliases; prefer AGENTA_INSECURE_EGRESS_ALLOWED.
-    allow_insecure: bool = (
-        os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
-        or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
-        or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-        or "false"
-    ).lower() in _TRUTHY
+    # Same names and order as `default_egress_allowed` in the SDK. Importing the SDK here
+    # would load LiteLLM in every process that reads the settings.
+    allow_insecure: bool = Field(
+        default_factory=lambda: (
+            (
+                os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
+                or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
+                or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
+                or "false"
+            ).lower()
+            in _TRUTHY
+        )
+    )
 
     model_config = ConfigDict(extra="ignore")
 

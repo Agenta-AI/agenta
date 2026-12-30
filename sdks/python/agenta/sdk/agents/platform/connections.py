@@ -16,7 +16,10 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
-from agenta.sdk.utils.net import assert_endpoint_url_allowed
+from agenta.sdk.utils.net import (
+    assert_endpoint_url_allowed,
+    custom_provider_egress_allowed,
+)
 
 from ..capabilities import (
     CLAUDE_MODEL_ALIASES,
@@ -550,7 +553,9 @@ def _custom_provider_candidate(
     endpoint_blocked = False
     if raw_url:
         try:
-            assert_endpoint_url_allowed(raw_url)
+            assert_endpoint_url_allowed(
+                raw_url, allow_insecure=custom_provider_egress_allowed()
+            )
         except ValueError:
             # Drop the blocked URL here (the candidate may not be the chosen one). A named
             # custom connection that IS chosen fails loud in `_resolve_from_secrets` instead of
