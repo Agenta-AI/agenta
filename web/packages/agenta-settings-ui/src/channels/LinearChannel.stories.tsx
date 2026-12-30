@@ -66,7 +66,7 @@ const LinearHost = ({
         ...overrides,
     }))
     return (
-        <div className={viewOpen ? "max-w-[640px]" : "max-w-[772px]"}>
+        <div className={viewOpen ? "max-w-160" : "max-w-193"}>
             {viewOpen ? null : (
                 <div className="mb-6 flex flex-col gap-1">
                     <h1 className="m-0 text-heading text-foreground">Channels</h1>
@@ -131,7 +131,7 @@ export const ListRefused: Story = {render: () => <LinearHost linear={linearRefus
 /** Settings > Channels: the platforms of the whole project. */
 export const SettingsList: Story = {
     render: () => (
-        <div className="max-w-[772px]">
+        <div className="max-w-193">
             <ChannelsSettingsPage
                 agents={[{id: AGENT_ID, name: AGENT_NAME}]}
                 agentId={AGENT_ID}
