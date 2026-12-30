@@ -62,7 +62,7 @@ For a `created` event the agent SHALL receive `promptContext`, or the issue's ti
 - **THEN** the agent SHALL receive the issue, its comments and the workspace's guidance as Linear formats them, and the space SHALL be named "ENG-12 Fix the login error"
 
 ### Requirement: Sender
-The sender SHALL be `agentSession.creator` for a `created` event and `agentActivity.user` for a `prompted` event, with the Linear user ID, the name and the platform "Linear".
+The sender SHALL be `agentSession.creator` for a `created` event and `agentActivity.user` for a `prompted` event, with the Linear user ID, the name and the platform "Linear". For a `prompted` event, `sent_at` SHALL be the `createdAt` of the activity.
 
 #### Scenario: Automation delegates an issue
 - **WHEN** an automation delegates an issue that has an assignee

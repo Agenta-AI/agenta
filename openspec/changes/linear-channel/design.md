@@ -11,7 +11,7 @@ Terms used in this document:
 - **activity**: one entry in an agent session. The agent creates `thought`, `action`, `elicitation`, `response` and `error` activities. A person's message is a `prompt` activity.
 - **signal**: an extra mark on an activity, for example `stop` on a person's message or `select` on an agent's question.
 - **client credentials token**: an access token that an app gets with its client ID and client secret, with no user and no browser step.
-- **choice token**: the value of an approval answer, `<interaction UUID>:approve` or `<interaction UUID>:deny`.
+- **choice token**: Agenta's internal value of an approval answer, `<interaction UUID>:approve` or `<interaction UUID>:deny`. Linear never gets it.
 - **turn**: one run of the agent for one message.
 
 ## Context
@@ -54,7 +54,7 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | Only `thought` and `action` can be `ephemeral`, which means that the next activity hides them. An `action` needs `action` and `parameter`. | agent interaction, SDK types |
 | A `select` signal on an `elicitation` shows 1 to 100 options with a `value` and an optional `label`. The answer arrives as a normal `prompted` event. A person can also answer in free text. | signals, SDK types |
 | `stop` arrives on a `prompted` event. The agent must stop and then send a `response` or an `error`. | signals |
-| A session becomes `stale` after 30 minutes without an activity, and a new activity recovers it. | best practices, search summary |
+| A session becomes `stale` after 30 minutes without an activity, and a new activity recovers it. The test did not show this after 31 minutes. | best practices, search summary |
 | Client credentials tokens act as the app, last 30 days and have no refresh token. Tokens with the same scopes can coexist, up to 1,000. A request with other scopes revokes the app's tokens. The grant must be turned on for the app. | OAuth |
 | A client credentials token reaches all public teams. An admin can change the team access on the app's page in Linear. | OAuth |
 | With `actor=app` in the browser flow, a workspace admin must approve the install. The access token lasts 24 hours. Its refresh token lasts 30 days and changes at each use. | agents, OAuth |
@@ -65,7 +65,21 @@ Sources: [agents](https://linear.app/developers/agents), [agent interaction](htt
 | Only a workspace admin can open the page where OAuth applications are created. On the Free plan every member is an admin. On Enterprise, workspace owners manage the approval of OAuth applications. | [API and webhooks](https://linear.app/docs/api-and-webhooks) and [members and roles](https://linear.app/docs/members-roles) in Linear's help |
 | An app user can send 5,000 requests per hour. A request over the limit gets 429 with the code `RATELIMITED`. | rate limits, search summary |
 
-Public projects do not agree on whether an app needs a browser install. One reports that a client credentials token with the scopes `app:assignable` and `app:mentionable` made the app user a delegate with no browser install ([adamstallard/shared-skills#2](https://github.com/adamstallard/shared-skills/pull/2)). A second one receives agent session events and says that it needs no browser flow ([nanderLP/hermes-linear-agent](https://github.com/nanderLP/hermes-linear-agent)). The project that the second one was copied from tells its users to install the app with `actor=app` ([infinityrobot/hermes-linear-agent](https://github.com/infinityrobot/hermes-linear-agent)). No Linear page answers this question, so task 0.1 tests it.
+**Results of the install test, part 1, on 2026-12-30.** A person created an app through the prefilled link in a real workspace. Task section 0 lists what is still open.
+
+| Observed | Result |
+| --- | --- |
+| Token request right after the creation, with no browser install | 200, the four scopes, 2,591,999 seconds (30 days) |
+| The app user after that | `isMentionable`, `isAssignable` and `supportsAgentSessions` are true. The agent is in the mention menu and in the delegate menu. The app's page has no install button. |
+| The client secret and the signing secret | Both can be read again on the app's page |
+| A wrong client secret | 400 with the error `invalid_secret` |
+| A selected option | The body holds the option's `value`, and Linear shows this value as the person's message. Free text arrives as the text. |
+| Stop, during work and during a question | A prompt with `signal: stop` and the body "stop". Linear shows "Stop requested". The session is `stopping` until a `response`, which completes it. |
+| An `action` after a `response` | The session is `active` again |
+| A `thought` while an `elicitation` is open | The session is `active` and no longer `awaitingInput` |
+| 15 seconds with no activity | The API shows `pending`, and the next `thought` makes the session `active` |
+| 31 minutes with no activity | The API still shows `active`, not `stale` |
+| The list of users | It holds members and app users. `app` marks the app users. |
 
 ## Goals / Non-Goals
 
@@ -97,7 +111,7 @@ The first option is chosen. The adapter stays the same if the third option repla
 | `display.iconUrl` | One fixed public Agenta PNG. Agent icons are symbols that the frontend draws, not image files, so the user changes the icon in Linear's form if they want another one. |
 | `developer.name` | "Agenta" |
 | `oauth.client_uri` | `https://agenta.ai` |
-| `oauth.redirect_uris` | `https://agenta.ai`. Linear needs one address. Without an approval step, nobody is sent to it. With the approval step of D15, it is the address of the static page, because the authorize address must name a registered redirect address. |
+| `oauth.redirect_uris` | `https://agenta.ai`. The test used this value. This design never sends a user to it. |
 | `oauth.grant_types` | `authorization_code` (Linear requires it) and `client_credentials` |
 | `webhook.url` | `{AGENTA_API_URL}/channels/linear/events/` |
 | `webhook.resourceTypes` | `AgentSessionEvent` only |
@@ -115,7 +129,7 @@ When the name in the manifest is not the agent's name, the screen shows it befor
 
 The token request always sends the same scopes in the same order: `read,write,app:assignable,app:mentionable`. A request with other scopes would revoke the tokens of the other processes. A later change of this list is therefore a change for every connection at once.
 
-If task 0.1 shows that the token alone does not add the agent to the workspace, the setup gets one more step: a Linear admin approves the install in the browser. D15 says when. Agenta still uses client credentials tokens after it.
+The test showed that the token alone is enough: no admin must approve an install in the browser.
 
 ### D4. Setup fields, order and errors
 
@@ -129,18 +143,15 @@ If task 0.1 shows that the token alone does not add the agent to the workspace, 
 
 | Case | Message |
 | --- | --- |
-| Linear refuses the client ID or the client secret | "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear." This text is provisional, see below. |
+| Linear refuses the client ID or the client secret | "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear." |
 | Client credentials are off for the app | "Turn on client credentials for this app in Linear, then try again." |
 | Linear refuses the agent scopes | "Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again." |
 | Linear does not answer, or any other error | "Could not check these values with Linear. Try again." |
 | The app is already connected to another project | The existing conflict message |
 
-**The text for a wrong client ID or client secret depends on task 0.2.** A third-party project says that Linear shows the client secret only once. We found no confirmation in Linear's documentation, and nobody tested it.
+Linear shows both secrets again on the app's page, so "Copy both again" is correct. Linear answered a wrong client secret with 400 and `invalid_secret`. The errors for client credentials that are off and for refused scopes are not known yet (task 0.3). Until then, a known error gets its text, and every other error gets "Could not check these values with Linear. Try again."
 
-- If Linear shows the secret again, the text in the table stays.
-- If Linear shows it only once, nobody can copy it again. The text becomes "Linear rejected this client ID or client secret. Check the client ID, and create a new client secret in Linear."
-
-Agenta checks the client ID and the client secret when the user continues from the fields. Task 0.1 checks if this also works before an admin approves an install, in case that step is necessary.
+Agenta checks the client ID and the client secret when the user selects "Connect Linear".
 
 Linear has no call that checks the signing secret. A wrong one makes every event fail the signature check. So after each save of the secrets, the screen asks the user to mention the agent in Linear, and names the signing secret as the likely cause when no answer comes.
 
@@ -159,7 +170,7 @@ The settings screen needs these states. Each one comes from data that exists tod
 | Credentials refused | `flags.is_active` is false | Enter the new client secret. If the app was deleted in Linear, connect a new app. | `revoked` |
 | Agent turned off | The agent binding is off | Turn it on, as on other channels | `connected` |
 
-**New secrets.** Agenta checks a new client secret with Linear before it writes anything. The form is shared by all channels. When the credentials were refused, it requires the first secret, as today, and sends `flags.is_active: true` with it, so that the connection turns on again. This is new for every channel. In every other state it does not send the flag. One more rule is only for Linear: when the credentials were not refused, any one secret is enough. The vault keeps an omitted value (`_carry_over_saved_value`, `core/secrets/services.py:315`), but the form requires the first secret today (`ChannelManagePanel.tsx:486`). The other channels keep that rule, because `edit_connection` passes only the new secrets to `verify_connection`, and the Slack and WhatsApp adapters refuse a check without the first one. When only the signing secret is new, the adapter makes no call to Linear. This matters if Linear shows the client secret only once (task 0.2), because the owner then cannot enter it again. The client ID cannot change: another client ID is another app with another app user, so it is a new connection.
+**New secrets.** Agenta checks a new client secret with Linear before it writes anything. The form is shared by all channels. When the credentials were refused, it requires the first secret, as today, and sends `flags.is_active: true` with it, so that the connection turns on again. This is new for every channel. In every other state it does not send the flag. One more rule is only for Linear: when the credentials were not refused, any one secret is enough. The vault keeps an omitted value (`_carry_over_saved_value`, `core/secrets/services.py:315`), but the form requires the first secret today (`ChannelManagePanel.tsx:486`). The other channels keep that rule, because `edit_connection` passes only the new secrets to `verify_connection`, and the Slack and WhatsApp adapters refuse a check without the first one. When only the signing secret is new, the adapter makes no call to Linear. The owner then does not need the client secret. The client ID cannot change: another client ID is another app with another app user, so it is a new connection.
 
 **Can Agenta tell the problems apart?**
 
@@ -170,7 +181,7 @@ The settings screen needs these states. Each one comes from data that exists tod
 | The connection expired | This cannot happen. Agenta gets a new token when it needs one, so there is no state for it. |
 | The webhook signing secret is wrong | Not as a state. Agenta sees a request with a wrong signature, but anyone can send such a request to the public address. A request that nobody signed must not change what the owner sees. The hint after each save names this cause. |
 
-A missing admin approval is one of the errors of the setup check. It becomes its own state, "Not installed yet", only under the conditions of D15. The state would then use the existing `flags.is_verified: false` and the status `pending`.
+No admin approval is necessary, so there is no state that waits for an admin.
 
 The buttons that open Linear use `https://linear.app/<linear_url_key>`. Task 0.2 records the address of the page where an admin changes the teams.
 
@@ -224,6 +235,8 @@ The stop command needs three shared corrections, because no channel has used it 
 
 A running turn that is cancelled before it wrote text now ends with "Stopped." in place of "The agent run failed and produced no answer." This is also correct for a turn that someone stops from Agenta, so the rule is the same on every channel. A cancelled turn that wrote text posts that text, as today. After a stop during an approval, "Stopping the current run." is the last message.
 
+**Proposed change to an approved text, not confirmed by Mahmoud.** Linear shows "Stop requested" by itself. "Stopping the current run." is then a second message with the same meaning, and as a `response` it completes the session before the run has ended. The proposal is for Linear only: post no "Stopping the current run." In each case one last message stays: the text written so far, or "Stopped." After a stop during an approval, Agenta posts "Stopped." too, because Linear waits for a `response`. Until Mahmoud confirms it, the approved texts stay as they are.
+
 A message that waits in the queue does not run at the stop, as today. It stays there and runs after the next turn ends. Linear does not show the queue, so the guide says this.
 
 ### D9. What people see while the agent works (decided 2026-12-28)
@@ -247,7 +260,15 @@ The step loop and the answer have one order. `on_turn_ended` stops the loop befo
 - A tool that starts in the last 2 seconds can be missing.
 - Steps stop after 20 minutes, the limit of the loop that exists (`outbox.py:82`). A much longer run can become stale in Linear until the answer arrives.
 - Steps stop at the first approval, because the continued run has no turn-start event.
-- If the end of the turn is handled by another worker, one step can arrive after the answer. Task 0.8 checks what Linear then shows.
+
+**No progress after an answer or during a question.** The test showed that an `action` after a `response` makes a finished session active again, and that a `thought` during a question ends the wait for the person. So neither may happen, also when two workers handle one turn. Progress means `post_received`, the turn-start indicator and each step.
+
+- One lock for each conversation, shared by all workers, covers a progress post and the post of an answer, a failure or a question. `on_turn_ended` alone is not enough, because it stops only the loop in its own worker.
+- With the lock, a progress post first checks that the turn has no such final post and that no question is open. If it has one, the post is dropped.
+- The post of an answer waits for a progress post that has started. The timeout of a progress post is shorter than the lock, so an answer never waits for long.
+- If the lock is not available, progress is dropped. An answer is still posted.
+
+This applies to channels with `steps: true`. The other channels keep their behavior.
 
 ### D10. How each message becomes an activity
 
@@ -272,9 +293,11 @@ Linear declares the `message` indicator with `update: false`. The outbox then po
 
 **Questions.** A question in the agent's final message is a `response`, and the person replies in the session. When the agent asks with a form (`request_input`), Linear cannot show the fields. When it waits for two approvals at once, a chat shows only the last one, and the run does not continue after that answer. One rule covers both: if the turn waits for anything other than exactly one approval, the outbox posts "The agent needs an answer that this chat cannot show. Open the session in Agenta to answer, or ask the agent's owner." and no buttons. New messages wait in the queue until someone answers in Agenta or stops the turn. This replaces an approval card that cannot work, on every channel. The text names the owner, because a person without an Agenta account cannot open the session. The text has no Linear words, so it fits every channel. In the website chat, a visitor may know neither Agenta nor the owner. The failure messages there have the same limit today, so this change adds no second text.
 
-**Approvals.** The `elicitation` body has the title, the sentence and the details of the call, with the same redaction as the other channels (`core/channels/render/approval.py`). The options are Approve and Deny, and each `value` is a choice token. Core accepts the token, the label or the number as an answer (`resolve_pending_choice`), so the approval works whether Linear returns the value or the label. The adapter marks a body that has the form of a choice token as an `ACTION`. Core then never sends an old one to the agent as text (D8, point 2). People approve in Linear, as the [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080) says, and only people that "Who can message it" allows can do it. Free text that is not an answer joins the queue of the session, as on other channels, and the approval stays open. The person can still type "Approve" or "Deny".
+**Approvals.** The `elicitation` body has the title, the sentence and the details of the call, with the same redaction as the other channels (`core/channels/render/approval.py`). The options are Approve and Deny, and each `value` is the same word, because Linear shows the value as the person's message. D16 says which approval an answer counts for. People approve in Linear, as the [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080) says, and only people that "Who can message it" allows can do it. Free text that is not an answer joins the queue of the session, as on other channels, and the approval stays open. The person can still type "Approve" or "Deny".
 
 **No activity IDs.** Linear accepts an ID for a new activity, but the outbox already claims each message before it posts it and never repeats a post with an unknown result. An ID would only help after a rare crash, so the adapter sends none.
+
+**A notice during an open approval.** A refusal to another person, or the note about a file that the agent cannot read, is a `response`. It can end the wait in Linear, although the approval is still open in Agenta. A typed "Approve" still works. This limit is accepted, and task 5.1 checks it.
 
 **API errors.** Linear can answer 200 with an `errors` list. The adapter turns the error into a status code that the shared rules understand (`core/channels/utils.py:224-254`): an authentication error is a 401, `RATELIMITED` is a 429, an input error is a 400, and an internal error is a 500. On a 401 the adapter asks for a new token once. When Linear refuses the client secret, or refuses the new token too, the adapter raises `ChannelCredentialRevoked`. The outbox then turns the connection off at the first indicator or answer. The first activity, notices and command replies only log the error, as today.
 
@@ -324,47 +347,51 @@ Linear can disable the webhook of an app that Agenta refuses for some time. The 
 
 When an admin deletes the app in Linear first, Agenta learns it at the next token or API call. The connection shows as connected until then. No event can arrive in that time, so nobody waits for an answer.
 
-### D15. Links for a Linear admin
+### D15. A link for a Linear admin
 
-Linear's help says that only an admin can create an app. An owner of the Agenta agent who is not a Linear admin therefore needs an admin in the first step, not only for an install. The [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080) shows the install button and a link for the admin together in the install step. The same pattern is needed in step 1, for the prefilled link. In this section, "approval" means the admin's approval of the install, not the approval of a tool. Two links are possible. Both open a page of Linear, need no Agenta account, and do not expire in Agenta.
+Linear's help says that only an admin can create an app. An owner of the Agenta agent who is not a Linear admin sends the prefilled link of D2 to an admin. The link opens a page of Linear, needs no Agenta account and does not expire in Agenta.
 
-**The prefilled link (D2).** It contains the agent's name, its description and the public webhook address. It contains no secret and no ID of the Agenta project, so the owner can send it to an admin. The admin creates the app and gives the three values back to the owner through a safe tool, such as a password manager.
+It contains the agent's name, its description and the public webhook address. It contains no secret and no ID of the Agenta project. The admin creates the app and gives the three values back to the owner through a safe tool, such as a password manager. One request to the admin is enough, because the app needs no install.
 
 | Option for the three values | Trade-off |
 | --- | --- |
 | **The admin gives them to the owner** | No new page. Two people handle the secrets, and Agenta cannot protect the way they send them. |
 | An Agenta page where an admin without an account enters them | The secrets go directly to Agenta. The link gives a stranger the right to write credentials into a project, so it needs a token, an expiry, one use and an audit. |
 
-**The install link.** It exists only if task 0.1 shows that an admin must approve the install. It is Linear's own authorize address, with the public client ID, the scopes, `actor=app` and a redirect address. It does not go through an Agenta address, so it does not have the 10 minute limit of the Slack link (`INSTALL_STATE_MAX_AGE_SECONDS`, `core/channels/adapters/slack/oauth.py:30`).
+The setup is the variant without an approval of the [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080): two steps, and the button "Connect Linear". There is no install link, no "Check approval" and no state "Not installed yet".
 
-A link that works for days is safe under these rules:
+### D16. Which approval an answer counts for
 
-- It contains no secret, no token and no Agenta ID. A person who finds it learns only the client ID, which is public.
-- Only an admin of the workspace that owns the app can approve it, because the app is private to that workspace.
-- The redirect address is a static page on `https://agenta.ai` with the text "You can close this tab. The setup continues in Agenta." The text is neutral: the page does not know the agent, and it does not know if the approval worked. It changes nothing in Agenta and ignores the code that Linear adds.
-- Agenta learns about the approval from Linear, not from that page. It sees neither an approval nor a cancelled install when it happens. The owner comes back and selects "Check approval", which sends the values to the check of D4 again. If the check fails because the app is not approved, the owner reads "Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again." There is no separate text for a cancelled install.
+Linear shows the value of the selected option as the person's message. The value is therefore the label, "Approve" or "Deny", and not the choice token. The answer then no longer names its approval. Linear also sends a selected option and typed text in the same form, so Agenta cannot tell them apart.
 
-**The button after the three fields is "Continue" when there is an approval step.** It promises no save. There is one rule: if the check of D4 passes, Agenta stores the connection, and if it fails, Agenta stores nothing. Agenta cannot store the values of a failed check, because the check returns the workspace and the app user, and they are the key of the connection. Task 0.1 shows which case is real:
+Today `resolve_pending_choice` already accepts a typed label without case, or the number of the option. It uses the approval that is open when the event is processed. So a late "Approve" can answer a newer approval, on every channel. A retry can do the same, because the routing resolves the answer again.
 
-- **The check fails before the approval.** Agenta stores nothing. "Check approval" works while the owner stays on the page. An owner who left the page enters the values again.
-- **The check passes before the approval.** Agenta stores the connection, but the same check cannot show if the approval exists. If another Linear call can show it, "Check approval" uses that call, and the row says "Not installed yet" until then. If no call can show it, there is no such state and no "Check approval". The connection is "Connected, nothing received yet", and the text names the missing approval as a second likely cause.
+The rule covers every channel. It covers answers that name no approval: a label or a number. An answer with a choice token, such as a click in Slack, keeps its exact match.
 
-Without an approval step, the button is "Connect Linear".
+1. **One open approval.** The answer can count only for the one approval that is open in the conversation. When the turn waits for two approvals, no text answers them (D10).
+2. **Written after the approval was posted.** The answer counts only if the person wrote it later than the platform accepted the approval. The same time is not later.
+3. **One event, one approval.** Before Agenta sends the answer on, it stores on the event which approval the event answers. A retry can use only that approval. If that approval is closed, the retry does nothing.
+4. **Doubt means no approval.** If a time is missing, the answer does not count.
 
-**One request to the admin, or two.** The install link needs the client ID, so it does not exist before the app does. An owner who is not an admin therefore asks the admin twice: to create the app, and later to approve the install. Task 0.1 checks if the admin can install the app in Linear directly after they create it.
+**The two times.** Both must come from the same clock.
 
-- If they can, one request is enough. Step 1 asks the admin to create and install the app, and then to return the three values. The install then comes before the fields, so the button is "Connect Linear". The install link and "Check approval" appear only if the check says that the app is not approved.
-- If they cannot, the owner sends two links, as described above.
+| Channel | Time of the answer | Time of the approval |
+| --- | --- | --- |
+| Linear | `agentActivity.createdAt` of the `prompted` event, in the field `sent_at` that exists | `createdAt` of the `elicitation` that `agentActivityCreate` returns |
+| Other channels | `created_at` of the stored event | The time when the platform accepted the message, by Agenta's clock |
 
-Task 0.1 also answers two other questions: if Linear completes the install when nobody exchanges the code, and if the check passes before the approval. If Linear needs the exchange, a long-lived link needs a public callback in Agenta, and this part must be designed and reviewed again before the build.
+The time of the approval is a new field, `accepted_at`, in `ChannelPendingChoice`. It is not `posted_at`, which is the time of the outbox row and can be the start of the turn. Agenta stores the approval before it posts it, and adds `accepted_at` after the post. In between, a label or a number does not count. The Linear adapter returns the time in the receipt of the post. Linear does not use the time of the stored event, because a delayed webhook is stored late and would look like a new answer. The type file of Linear's SDK lists `createdAt`, and part 2 of the install test confirms it.
+
+**What the person sees when an answer does not count.** An approval is open, and the text matches one of its options, but the answer is too old or has no time. Agenta drops it, marks the event as consumed and posts nothing. The agent does not get it as text. The approval stays open, and it is the last entry in the session, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
+
+**Typed text.** "approve" or "deny" in any case, and "1" or "2", count as an answer, as on the other channels. Every other text joins the queue, and the approval stays open. When no approval is open, "Approve" is a normal message to the agent, as today. It cannot approve a tool call, because only an open approval can be answered.
 
 ## Risks / Trade-offs
 
-- **The agent may need a browser install.** Task 0.1 tests it before the build. D15 has the extra step.
 - **Secrets travel between two people when the owner is not a Linear admin.** D15 lists the choice. The guide tells them to use a password manager.
 - **The 10 second limit depends on the queue.** The first activity needs the queue, the routing and at most one token request. If the inbox queue is slow, Linear shows the agent as unresponsive, and the first activity recovers the session. Task 3.4 measures the time.
 - **A wrong signing secret is silent.** Linear has no check for it. The "nothing received yet" state names the cause.
-- **A repeated approval answer as a label.** If Linear returns the label and not the value (task 0.5), a second delivery of "Approve" has the same event ID, but it could answer a newer approval. The dispatcher must then reject a repeated event before it resolves the answer.
+- **An answer names no approval.** Linear returns only the label. D16 has the rule. If a webhook of Linear holds no `createdAt`, a label cannot approve anything in Linear, and the rule must be designed again.
 - **Steps show tool names to everyone who can see the issue.** D9 lists the choice. Inputs and results never go out.
 - **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received.
 - **Text in an issue can try to instruct the agent.** This is the same as in every channel. The approval rules and the agent's own tool list are the limits.
@@ -373,4 +400,4 @@ Task 0.1 also answers two other questions: if Linear completes the install when 
 
 ## Migration
 
-None. Existing connections have no new required data. To roll back, remove the adapter from the registry: Linear then gets a 404, and the stored connections stay.
+None. Existing connections have no new required data. An approval that is open during the update has no `accepted_at`, so a label or a number cannot answer it. A click with a token still works, and people can answer it in Agenta. The same is true if Agenta stops between the post of an approval and the write of its time. To roll back, remove the adapter from the registry: Linear then gets a 404, and the stored connections stay.

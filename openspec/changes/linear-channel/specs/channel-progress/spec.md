@@ -40,6 +40,63 @@ When a channel declares `rendering.controls.steps: true`, the outbox SHALL post 
 - **WHEN** a step fails to post
 - **THEN** the turn and its answer SHALL NOT be affected
 
+### Requirement: No progress after an answer or during a question
+On a channel that declares `steps: true`, a progress post is `post_received`, the turn-start indicator or a step. It SHALL NOT be posted after the answer, the failure or the question of its turn, and SHALL NOT be posted while a question is open. This SHALL hold when different workers handle the start and the end of the turn.
+
+#### Scenario: Another worker posts the answer
+- **WHEN** worker A runs the step loop and worker B handles the end of the turn
+- **THEN** B SHALL wait for a step that A already sends, and A SHALL post no step after B posted the answer
+
+#### Scenario: Question
+- **WHEN** a turn posted an approval, and a tool call of the same turn is found later
+- **THEN** no step SHALL be posted
+
+#### Scenario: Late start event
+- **WHEN** the turn-start event is handled after the answer was posted
+- **THEN** no "Thinking…" SHALL be posted
+
+#### Scenario: Lock not available
+- **WHEN** the shared lock cannot be taken
+- **THEN** the progress post SHALL be dropped, and the answer SHALL still be posted
+
+### Requirement: Answers that name no approval
+A label or a number SHALL answer an approval only if it is the one open approval of the conversation, and only if the person wrote the answer later than the platform accepted that approval. Both times SHALL come from the same clock. If a time is missing or both are equal, the answer SHALL NOT count. This SHALL hold on every channel. An answer with a choice token SHALL keep its exact match.
+
+#### Scenario: Late answer
+- **WHEN** a person wrote "Approve" before approval B was posted, and the event is processed after it
+- **THEN** B SHALL stay open, the event SHALL be consumed, nothing SHALL be posted, and the agent SHALL NOT get the text
+
+#### Scenario: Delayed webhook in Linear
+- **WHEN** Linear delivers an "Approve" again after a failure, and a newer approval is open by then
+- **THEN** Agenta SHALL compare the time when the person wrote it, not the time when Agenta stored it, and SHALL NOT approve the newer one
+
+#### Scenario: Two approvals in a row
+- **WHEN** a person approves A, the run continues and posts approval B
+- **THEN** only an answer that the person wrote after B was posted SHALL answer B
+
+#### Scenario: Typed answer
+- **WHEN** an approval is open and a person types "approve", "Deny" or "1"
+- **THEN** it SHALL count as an answer under the same rule
+
+#### Scenario: Other text
+- **WHEN** an approval is open and a person types "yes, but only for this one"
+- **THEN** the approval SHALL stay open, and the message SHALL wait in the queue
+
+#### Scenario: No open approval
+- **WHEN** no approval is open and a person writes "Approve"
+- **THEN** it SHALL be a normal message to the agent, and SHALL approve no tool call
+
+### Requirement: One event answers one approval
+Before Agenta sends an answer on, it SHALL store on the event which approval the event answers. The event SHALL never answer another approval, also not on a retry or a second delivery.
+
+#### Scenario: Retry after a failure
+- **WHEN** the answer for A was admitted, the task failed after it, and approval B is open at the retry
+- **THEN** the retry SHALL NOT answer B
+
+#### Scenario: Failure before the admission
+- **WHEN** the task failed before the answer for A was admitted, and A is still open
+- **THEN** the retry SHALL answer A
+
 ### Requirement: Safe step labels
 A step and an approval SHALL name a tool with one shared rule: the tool name in words, without an MCP prefix. When the name is not a plain identifier, a step SHALL show "a tool". A step SHALL never contain the input or the output of the tool.
 

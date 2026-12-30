@@ -50,17 +50,17 @@ The Linear capability declaration SHALL declare three required fields in this or
 ### Requirement: Check with Linear
 `verify_connection` SHALL request a client credentials token, read the app user and the workspace with it, and return `linear_organization_id`, `linear_organization_name`, `linear_url_key`, `app_user_id`, `application_name` and `webhook_url`. Agenta SHALL store nothing when a step fails.
 
+#### Scenario: No install step
+- **WHEN** the app was created and nobody approved an install in a browser
+- **THEN** the check SHALL work, and the setup SHALL show no install step and no install link
+
 #### Scenario: Valid values
 - **WHEN** Linear returns a token and the workspace "Acme"
 - **THEN** the connection SHALL be stored as active and verified, with "Acme" as the workspace name
 
-#### Scenario: Wrong client ID or secret, and Linear shows the secret again
-- **WHEN** Linear refuses the client ID or the client secret, and task 0.2 showed that the client secret can be read again in Linear
+#### Scenario: Wrong client ID or secret
+- **WHEN** Linear refuses the client ID or the client secret, for example with `invalid_secret`
 - **THEN** the error SHALL be "Linear rejected this client ID or client secret. Copy both again from the app's page in Linear."
-
-#### Scenario: Wrong client ID or secret, and Linear shows the secret only once
-- **WHEN** Linear refuses the client ID or the client secret, and task 0.2 showed that Linear shows the client secret only once
-- **THEN** the error SHALL be "Linear rejected this client ID or client secret. Check the client ID, and create a new client secret in Linear."
 
 #### Scenario: Client credentials turned off
 - **WHEN** Linear answers that the app does not support client credentials
