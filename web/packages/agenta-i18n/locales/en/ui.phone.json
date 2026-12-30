@@ -1,7 +1,5 @@
 {
     "back": "Back",
     "backTo": "Back to {{title}}",
-    "cancel": "Cancel",
-    "closeSidebar": "Close sidebar",
-    "openSidebar": "Open the sidebar"
+    "cancel": "Cancel"
 }

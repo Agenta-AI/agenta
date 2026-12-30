@@ -170,24 +170,11 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
 })
 
 describe("a new secret", () => {
-    it("titles the dock with the secret and names the variable in the sentence", async () => {
-        await mount()
-        expect(screen.getByRole("heading").textContent).toBe("Stripe key")
-        expect(
-            screen.getByText(
-                /^The agent needs your Stripe key\. To bill the customer\. It is saved as/,
-            ),
-        ).toBeTruthy()
-        expect(
-            screen.getByRole("button", {name: "Change the variable name STRIPE_KEY"}),
-        ).toBeTruthy()
-        expect(screen.getByText("You cannot see the value again after you save it")).toBeTruthy()
-    })
-
     it("draws a web address in the reason as a short link that opens in a new tab", async () => {
         await mount({
             input: {...input, reason: "Create a token at https://www.github.com/settings/tokens/."},
@@ -203,10 +190,10 @@ describe("a new secret", () => {
 
     it("masks the value and the eye shows it", async () => {
         await mount()
+        type("sk-live-0123456789")
         expect(valueField().dataset.masked).toBe("true")
         press("Show value")
         expect(valueField().dataset.masked).toBeUndefined()
-        expect(valueField().className).toContain("font-mono")
         press("Hide value")
         expect(valueField().dataset.masked).toBe("true")
     })
@@ -404,6 +391,22 @@ describe("a saved secret", () => {
             expect.objectContaining({id: "s1", content: "sk_new"}),
         )
         expect(state.commit).not.toHaveBeenCalled()
+    })
+
+    it("on a phone, Change value in the sheet gives the focus to the field", async () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: /max-width|coarse/.test(query),
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }))
+        state.bindings = [stripeBinding]
+        state.secrets = [stripeRow]
+        await mount()
+        press("More options")
+        await act(async () => press("Change value"))
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+        expect(document.activeElement).toBe(valueField())
     })
 
     it("asks for a new value when the service refused the saved one, and can keep it", async () => {

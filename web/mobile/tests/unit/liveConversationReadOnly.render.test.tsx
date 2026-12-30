@@ -36,10 +36,7 @@ vi.mock("@agenta/entities/secret", async (importOriginal) => {
         personalAccountsAccessAtom: atom("on"),
     }
 })
-vi.mock("@agenta/entity-ui/secret", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    secretAttachView: {},
-}))
+vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
 vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useViewOpener: () => ({open: vi.fn(), drawer: null}),
@@ -300,6 +297,8 @@ vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,
 }))
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
+vi.mock("@/features/chat/ChatOriginLine", () => ({ChatOriginLine: () => null}))
+vi.mock("@/features/chat/ChildSessionLink", () => ({ChildSessionLink: () => null}))
 
 import {LiveConversation} from "@/features/chat/LiveConversation"
 import type {SessionReadOnly} from "@/features/chat/sessionReadOnly"

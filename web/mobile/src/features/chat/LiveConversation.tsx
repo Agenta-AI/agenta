@@ -96,7 +96,7 @@ import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMess
 import {modal} from "@agenta/ui/app-message"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
-import {cn} from "@agenta/ui/styles"
+import {usePaneFoot} from "@agenta/ui/pane"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {ChatsCircle} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
@@ -207,9 +207,7 @@ export const LiveConversation = ({
     emptyState,
     composerHeaderExtra,
     aboveComposer,
-    belowComposer,
-    newChatFooter,
-    newChatLayout,
+    afterMessages,
     composerPlaceholder,
     inputRef,
     composerFeatures,
@@ -262,12 +260,8 @@ export const LiveConversation = ({
     composerHeaderExtra?: ReactNode
     /** Directly above the composer while the chat is new (the builder page's quick actions). */
     aboveComposer?: ReactNode
-    /** Under the composer (the builder's quick actions). */
-    belowComposer?: ReactNode
-    /** At the bottom of a new chat, under everything else (the builder panel's recent chats). */
-    newChatFooter?: ReactNode
-    /** A new chat groups empty state, composer and `belowComposer` in the middle or at the top. */
-    newChatLayout?: "middle" | "top"
+    /** After the last message (the builder's ready requests); a new chat shows `emptyState`. */
+    afterMessages?: ReactNode
     /** The composer's placeholder when it is not gated. */
     composerPlaceholder?: string
     /** The host's handle on the composer input, so the host can write into it. */
@@ -302,6 +296,8 @@ export const LiveConversation = ({
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
     const isTouch = useIsTouch()
+    // In a pane, its toasts stay above the composer.
+    const paneFoot = usePaneFoot()
     const {quoteReply} = useTranscriptFeatures()
     // The composer reads "Message <agent>" in the agent's own chat.
     const skillNames = useAgentSkillNames(entityId)
@@ -973,6 +969,7 @@ export const LiveConversation = ({
             onReload: revalidate,
             onReply: canSendWords ? sendWords : undefined,
             messageAccessory: readUserMessageAccessory,
+            compact: builderChat && role === "embedded",
         }),
         [
             sessionId,
@@ -986,6 +983,8 @@ export const LiveConversation = ({
             canSendWords,
             sendWords,
             readUserMessageAccessory,
+            builderChat,
+            role,
         ],
     )
     // The last turn failed because the agent needs setup: the banner reads the server again.
@@ -996,8 +995,6 @@ export const LiveConversation = ({
     const empty = conversation.isEmpty && outgoing.length === 0
     const unread = empty && conversation.historyReadFailed
     const newChat = empty && !conversation.isHydrating && !conversation.historyReadFailed
-    // "middle" splits the free space above the group and the footer; "top" gives it to the footer.
-    const groupLayout = newChat ? newChatLayout : undefined
 
     // The messages took the place of Try again: the focus goes to them, not to the page.
     const readFailedRef = useRef(conversation.historyReadFailed)
@@ -1046,24 +1043,27 @@ export const LiveConversation = ({
                             </LoadingButton>
                         </div>
                     ) : null}
-                    {newChat ? (
-                        // Who you are about to talk to. A blank session is not an error state.
-                        <div
-                            className={`${groupLayout === "middle" ? "mx-auto mt-auto" : groupLayout === "top" ? "mx-auto" : "m-auto"} w-full max-w-[420px]`}
-                        >
-                            {emptyState ?? <AgentIntroCard entityId={entityId} />}
-                        </div>
-                    ) : null}
+                    {newChat
+                        ? // Who you are about to talk to. A blank session is not an error state.
+                          (emptyState ?? (
+                              <div className="m-auto w-full max-w-[420px]">
+                                  <AgentIntroCard entityId={entityId} />
+                              </div>
+                          ))
+                        : null}
                     <Transcript
                         // Messages that land after a failed load were always there: none arrives.
                         key={unread ? "unread" : "read"}
                         opening={
                             <>
-                                <ChatOriginLine
-                                    projectId={projectId}
-                                    base={`/w/${workspaceId}/p/${projectId}`}
-                                    sessionId={sessionId}
-                                />
+                                {/* A Builder chat says what each part is about. */}
+                                {builderChat ? null : (
+                                    <ChatOriginLine
+                                        projectId={projectId}
+                                        base={`/w/${workspaceId}/p/${projectId}`}
+                                        sessionId={sessionId}
+                                    />
+                                )}
                                 {conversation.historyUnavailable ? <HistoryGap /> : null}
                             </>
                         }
@@ -1073,6 +1073,7 @@ export const LiveConversation = ({
                         outgoing={outgoing}
                         scrollerRef={autoScroll.ref}
                     />
+                    {empty || !afterMessages ? null : <div className="pt-4">{afterMessages}</div>}
                 </ContentRail>
             </div>
         )
@@ -1252,18 +1253,11 @@ export const LiveConversation = ({
                 scrollRef={autoScroll.ref}
                 onScroll={autoScroll.onScroll}
                 embedded={parentOwnsShell}
-                scrollClassName={
-                    groupLayout === "middle"
-                        ? "basis-auto"
-                        : groupLayout === "top"
-                          ? "grow-0 basis-auto"
-                          : undefined
-                }
                 // Edge fades as a MASK, only where content is clipped — the Home list's rule, so
                 // the first message reads crisp at the top and the bottom says there is more.
                 scrollStyle={{maskImage: edgeMask, WebkitMaskImage: edgeMask}}
                 footer={
-                    <div className={groupLayout ? "relative flex grow flex-col" : "relative"}>
+                    <div ref={paneFoot} className="relative">
                         <FloatingRunBar
                             turns={visibleTurns}
                             run={run}
@@ -1291,16 +1285,7 @@ export const LiveConversation = ({
                         {/* Docked with the other strips, directly above the composer it disables —
                         the same place the desktop banner sits. */}
                         {hideComposer ? null : (
-                            <div
-                                className={cn(
-                                    "shrink-0 px-4",
-                                    // Under the builder's quick actions the composer has no top
-                                    // padding on a desktop: the banner keeps 8 px.
-                                    newChat &&
-                                        Boolean(aboveComposer) &&
-                                        "md:has-[[role=status]]:pb-2",
-                                )}
-                            >
+                            <div className="shrink-0 px-4">
                                 <ContentRail>
                                     {modelProviders.drawerOpen ? (
                                         <ProvidersDrawer
@@ -1332,11 +1317,6 @@ export const LiveConversation = ({
                             />
                         ) : (
                             <Composer
-                                // A new chat's group: 16 px under the intro, and the quick actions
-                                // 12 px under the box, 14 px on a phone.
-                                className={cn(
-                                    groupLayout && Boolean(belowComposer) && "pt-0 pb-3.5 md:pb-3",
-                                )}
                                 skipRequests={skipRequests}
                                 onDraftChange={setComposerHasDraft}
                                 entityId={entityId}
@@ -1389,7 +1369,6 @@ export const LiveConversation = ({
                                           ? modelSetupPlaceholder()
                                           : composerPlaceholder
                                 }
-                                hasTurns={!conversation.isEmpty}
                                 waitingOnUser={parkedOnUser}
                                 streaming={shouldShowStopControl({
                                     busy: streamingHere,
@@ -1416,17 +1395,12 @@ export const LiveConversation = ({
                                 }
                             />
                         )}
-                        {/* On the composer's column, in a pane or across a full page. */}
-                        {belowComposer ? <ContentRail>{belowComposer}</ContentRail> : null}
-                        {newChat && newChatFooter ? (
-                            <ContentRail className="mt-auto">{newChatFooter}</ContentRail>
-                        ) : null}
                     </div>
                 }
             >
                 {body}
             </ScreenScaffold>
-            {views.drawer}
+            {views.dialog}
         </ConnectionFocusProvider>
     )
 

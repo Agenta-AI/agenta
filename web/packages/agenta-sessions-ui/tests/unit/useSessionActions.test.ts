@@ -4,9 +4,10 @@
  * session (channel, API key, trigger) keeps today's verbs without Share.
  */
 import {act, createElement} from "react"
-import {createRoot, type Root} from "react-dom/client"
 
+import {deleteSessionRemote} from "@agenta/entities/session"
 import {atom} from "jotai"
+import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/entities/session", () => ({
@@ -24,13 +25,13 @@ vi.mock("@agenta/sessions/state", () => ({
 vi.mock("@agenta/shared/state", () => ({projectIdAtom: atom("project-1")}))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {error: vi.fn(), success: vi.fn()},
-    modal: {confirm: vi.fn()},
 }))
 vi.mock("@agenta/ui/utils", () => ({copyToClipboard: vi.fn(async () => true)}))
 vi.mock("@tanstack/react-query", () => ({
     useQueryClient: () => ({invalidateQueries: vi.fn(), setQueriesData: vi.fn()}),
 }))
 
+import {SessionDeleteHost} from "../../src/SessionDeleteHost"
 import {sessionMenuAccess, useSessionActions} from "../../src/useSessionActions"
 
 let container: HTMLDivElement
@@ -66,11 +67,11 @@ const readActions = () => {
     return actions as ReturnType<typeof useSessionActions>
 }
 
-const keysOf = (ownerUserId: string | null | undefined) => {
+const keysOf = (ownerUserId: string | null | undefined, archived = false) => {
     const actions = readActions()
     return actions
         .menuItems(
-            {sessionId: "session-1", appId: "agent-1", name: "Chat", ownerUserId},
+            {sessionId: "session-1", appId: "agent-1", name: "Chat", ownerUserId, archived},
             {onOpen: () => undefined},
         )
         .map((entry) => ("key" in entry ? entry.key : "divider"))
@@ -101,11 +102,40 @@ describe("session verbs by owner", () => {
         expect(keysOf(undefined)).toEqual(today)
     })
 
+    it("an archived session: a line between Unarchive and Delete", () => {
+        expect(keysOf(ME, true)).toEqual(["open", "archive", "divider", "delete"])
+    })
+
     it("the share key opens the host's dialog", () => {
         const actions = readActions()
         const target = {sessionId: "session-1", appId: "agent-1", ownerUserId: ME}
         act(() => actions.onMenuClick(target)({key: "share"}))
         expect(onShare).toHaveBeenCalledWith(target)
+    })
+
+    it("asks before a delete, and keeps Cancel off while it runs", async () => {
+        let finish: (ok: boolean) => void = () => undefined
+        vi.mocked(deleteSessionRemote).mockReturnValue(
+            new Promise<boolean>((resolve) => (finish = resolve)),
+        )
+        const actions = readActions()
+        const dialogRoot = createRoot(document.createElement("div"))
+        act(() => dialogRoot.render(createElement(SessionDeleteHost)))
+        act(() => actions.onMenuClick({sessionId: "session-1", appId: null})({key: "delete"}))
+        const button = (label: string) =>
+            [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
+                (item) => item.textContent === label,
+            )
+        // The host loads its dialog on first use.
+        await act(async () => void (await import("../../src/SessionDeleteDialog")))
+        await vi.waitFor(() => expect(button("Delete")).toBeDefined())
+        expect(deleteSessionRemote).not.toHaveBeenCalled()
+        await act(async () => button("Delete")?.click())
+        expect(deleteSessionRemote).toHaveBeenCalledOnce()
+        expect(button("Cancel")?.disabled).toBe(true)
+        await act(async () => finish(true))
+        expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+        act(() => dialogRoot.unmount())
     })
 
     it("tells the owner from everyone else", () => {

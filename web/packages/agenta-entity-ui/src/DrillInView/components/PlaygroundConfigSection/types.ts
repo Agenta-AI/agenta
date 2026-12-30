@@ -64,13 +64,6 @@ export interface ConfigSectionMoleculeAdapter {
     }
 }
 
-/** Evaluator preset definition */
-export interface EvaluatorPresetConfig {
-    key: string
-    name: string
-    values: Record<string, unknown>
-}
-
 export type ConfigViewMode = "form" | "json" | "yaml"
 
 export interface PlaygroundConfigSectionProps {
@@ -94,9 +87,8 @@ export interface PlaygroundConfigSectionProps {
      */
     stickyHeaderTop?: number
     /**
-     * Rendered instead of the generic pulse boxes while the config/schema is
-     * loading. Lets the caller show a layout-matched skeleton (e.g. the agent
-     * section-row list) when it knows the entity's shape before the data lands.
+     * For an agent's sections, which its schema draws: its own loading and empty states. Empty
+     * also stands for a schema that could not be read.
      */
-    loadingFallback?: React.ReactNode
+    fallbacks?: {loading: React.ReactNode; empty: React.ReactNode}
 }

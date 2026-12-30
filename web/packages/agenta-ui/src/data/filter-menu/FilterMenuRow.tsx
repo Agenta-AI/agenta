@@ -99,7 +99,7 @@ export const FilterMenuRow = ({
                 className={cn(
                     "box-border cursor-default appearance-none border-0 bg-transparent font-[inherit]",
                     "flex w-full min-h-8 items-center gap-2 rounded-control-sm px-2 py-1 text-left",
-                    "text-label text-muted-foreground outline-none focus-visible:bg-accent",
+                    "text-label text-muted-foreground outline-none focus-ring-inset",
                 )}
             >
                 {section.icon ? (
@@ -130,14 +130,12 @@ export const FilterMenuRow = ({
             onClick={() => (inline ? onActivate?.() : onOpenChange(true))}
             className={cn(
                 // Preflight is off app-wide, so the <button> reset is restated here.
-                "box-border cursor-pointer appearance-none border-0 bg-transparent font-[inherit]",
+                "ag-menu-row relative box-border cursor-pointer appearance-none border-0 bg-transparent font-[inherit]",
                 "flex w-full min-h-8 items-center gap-2 rounded-control-sm px-2 py-1 text-left",
-                "text-label text-foreground outline-none transition-colors",
-                "hover:bg-accent focus-visible:bg-accent",
-                // Driven by the controlled `open`, not `data-[state=open]`: the row is a
-                // PopoverAnchor, and an anchor never carries the state attribute a trigger does.
-                open && !inline && "bg-accent",
+                "text-label text-foreground outline-none focus-ring-inset",
             )}
+            // The fill waits on the row whose flyout the pointer is in.
+            data-selected-row={(open && !inline) || undefined}
         >
             {section.icon ? (
                 <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">

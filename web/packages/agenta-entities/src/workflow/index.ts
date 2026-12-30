@@ -42,7 +42,12 @@ import "./snapshotAdapter"
 // MOLECULE (Primary API)
 // ============================================================================
 
-export {workflowMolecule, type WorkflowMolecule, type WorkflowType} from "./state/molecule"
+export {
+    workflowMolecule,
+    type WorkflowMolecule,
+    type SchemaRead,
+    type WorkflowType,
+} from "./state/molecule"
 
 export {
     agentFlagsQueryOptions,
@@ -56,8 +61,7 @@ export {
 // Per-harness capability map from the `/inspect` response `meta` (agent playground picker).
 export {
     harnessCapabilitiesAtomFamily,
-    harnessCatalogFailedAtom,
-    retryHarnessCatalogAtom,
+    harnessCatalogFailureAtom,
     contextWindowForModel,
     modalitiesForModel,
     type HarnessCapabilities,
@@ -114,7 +118,6 @@ export {
     requirementFixMessage,
     isPersonalRequirement,
     modelRequirement,
-    requirementAtPath,
     requirementForItem,
     type AgentRequirementItem,
     type AgentRequirementsResult,
@@ -128,6 +131,7 @@ export {
 
 export {
     workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitOverlayAtomFamily,
     workflowBuildKitUiStateAtomFamily,
     agentaToolsAccessAtom,
     workflowBuildKitScopeAtomFamily,
@@ -637,10 +641,7 @@ export type {AgentSetupSelection, AgentSetupStatus} from "./agentSetup"
 
 export {agentRosterSearchAtom, matchesAgentQuery} from "./state/agentRoster"
 
-export {
-    commitAgentCredentialsAtom,
-    AGENT_CREDENTIALS_CONFLICT_MESSAGE,
-} from "./state/agentCredentials"
+export {commitAgentCredentialsAtom, AgentCredentialsError} from "./state/agentCredentials"
 
 export {buildKitDefaultPermission, resolveBuildKitPermissions} from "./buildKitPolicy"
 export {

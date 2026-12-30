@@ -23,8 +23,6 @@ const panel = (configuration: boolean): AgentPanelApi => ({
     close: vi.fn(async () => true),
     configTab: "agent",
     setConfigTab: vi.fn(),
-    full: false,
-    setFull: vi.fn(),
     phone: false,
     available: {files: true, configuration, builder: true},
 })
@@ -65,7 +63,14 @@ describe("Manage model providers", () => {
         const store = createStore()
         const wrapper = ({children}: {children: ReactNode}) => (
             <Provider store={store}>
-                <BuilderPaneContext.Provider value={{openModelProviders, openLink: () => null}}>
+                <BuilderPaneContext.Provider
+                    value={{
+                        openModelProviders,
+                        openAgent: () => {},
+                        onViewOpen: () => {},
+                        onRevisionHeld: () => {},
+                    }}
+                >
                     <BuilderChatContext.Provider value>{children}</BuilderChatContext.Provider>
                 </BuilderPaneContext.Provider>
             </Provider>

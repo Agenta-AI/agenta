@@ -1,8 +1,7 @@
 import {AddSubagentList, type SubagentOption} from "@agenta/entity-ui/drill-in"
+import {PaneShell} from "@agenta/ui/pane"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
-// The "pick the agents this agent can call" surface, sharing CatalogListRow,
-// ExpandableDescription and LogoMarks with the integration drawer.
 const meta = {
     title: "@agenta/entity-ui/DrillIn/AddSubagentList",
     component: AddSubagentList,
@@ -11,8 +10,8 @@ const meta = {
         docs: {
             description: {
                 component:
-                    "Add agents as subagents, in the home list's row and search. Clicking a " +
-                    "row adds it, clicking again removes it. The view that mounts it adds Done.",
+                    "The agents this agent can call. A row adds its agent at once; the bin of an " +
+                    "added row removes it.",
             },
         },
     },
@@ -22,6 +21,8 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const noop = () => undefined
+const add = async () => true
+const READY = {kind: "ready"} as const
 
 // Copied from the generated agent-icon catalog, which is a 1300-line module.
 const GLYPH = {
@@ -39,17 +40,14 @@ const GLYPH = {
         '<path d="M247.15,212.42l-56-112a8,8,0,0,0-14.31,0l-21.71,43.43A88,88,0,0,1,108,126.93,103.65,103.65,0,0,0,135.69,64H160a8,8,0,0,0,0-16H104V32a8,8,0,0,0-16,0V48H32a8,8,0,0,0,0,16h87.63A87.76,87.76,0,0,1,96,116.35a87.74,87.74,0,0,1-19-31,8,8,0,1,0-15.08,5.34A103.63,103.63,0,0,0,84,127a87.55,87.55,0,0,1-52,17,8,8,0,0,0,0,16,103.46,103.46,0,0,0,64-22.08,104.18,104.18,0,0,0,51.44,21.31l-26.6,53.19a8,8,0,0,0,14.31,7.16L148.94,192h70.11l13.79,27.58A8,8,0,0,0,240,224a8,8,0,0,0,7.15-11.58ZM156.94,176,184,121.89,211.05,176Z"/>',
 } as const
 /** Palette entries from AGENT_ICON_COLORS, so the tinted chips match the picker's own swatches. */
-const icon = (name: keyof typeof GLYPH, color: string) => ({name, color, path: GLYPH[name]})
+const icon = (name: keyof typeof GLYPH, color: string) => ({
+    icon: name,
+    name,
+    color,
+    path: GLYPH[name],
+})
 
-// Inline marks, never a remote CDN: a story that reaches the network fails in CI.
-const LOGO = {
-    github: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%2324292F%22%2F%3E%3Ctext%20x%3D%2212%22%20y%3D%2217%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22600%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EG%3C%2Ftext%3E%3C%2Fsvg%3E",
-    slack: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%234A154B%22%2F%3E%3Ctext%20x%3D%2212%22%20y%3D%2217%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22600%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3ES%3C%2Ftext%3E%3C%2Fsvg%3E",
-    linear: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%235E6AD2%22%2F%3E%3Ctext%20x%3D%2212%22%20y%3D%2217%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22600%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EL%3C%2Ftext%3E%3C%2Fsvg%3E",
-    notion: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%230F0F0F%22%2F%3E%3Ctext%20x%3D%2212%22%20y%3D%2217%22%20font-family%3D%22system-ui%2Csans-serif%22%20font-size%3D%2214%22%20font-weight%3D%22600%22%20fill%3D%22%23fff%22%20text-anchor%3D%22middle%22%3EN%3C%2Ftext%3E%3C%2Fsvg%3E",
-}
-
-/** Past two lines at the panel's width, which is what makes the Show more toggle appear. */
+/** Past two lines at the panel's width, so the row cuts it. */
 const LONG_DESCRIPTION =
     "Reads the full ticket thread including every attachment and prior escalation, decides the " +
     "severity against the current on-call policy, names the owning team, drafts the internal " +
@@ -62,136 +60,111 @@ const OPTIONS: SubagentOption[] = [
         name: "Support triage",
         description:
             "Reads an incoming support ticket, decides its severity, and names the team that owns it.",
-        icon: {...icon("headphones", "#0E7490"), icon: "headphones"},
-        model: "claude-sonnet-4-5",
-        provider: "Anthropic",
-        integrations: [
-            {key: "linear", name: "Linear", logo: LOGO.linear},
-            {key: "slack", name: "Slack", logo: LOGO.slack},
-        ],
+        icon: icon("headphones", "#0E7490"),
+        added: false,
     },
     {
         id: "wf-2",
         name: "Reply drafter",
         description: "Writes a first-draft reply in the team's voice, ready for a human to edit.",
-        icon: {...icon("pen-nib", "#7C3AED"), icon: "pen-nib"},
-        model: "claude-opus-4-1",
-        provider: "Anthropic",
-        integrations: [{key: "notion", name: "Notion", logo: null}],
+        icon: icon("pen-nib", "#7C3AED"),
+        added: false,
     },
     {
         id: "wf-3",
         name: "Release researcher",
         description:
             "Searches the changelog and the open issues, then summarizes what shipped since a given version.",
-        icon: {...icon("magnifying-glass", "#1668DC"), icon: "magnifying-glass"},
-        model: "gpt-5",
-        provider: "OpenAI",
-        integrations: [{key: "github", name: "GitHub", logo: LOGO.github}],
+        icon: icon("magnifying-glass", "#1668DC"),
+        added: false,
     },
     {
         id: "wf-4",
         name: "Bug reproducer",
         description:
             "Turns a bug report into a minimal reproduction and reports whether it still fails.",
-        icon: {...icon("bug", "#D61010"), icon: "bug"},
-        model: "claude-sonnet-4-5",
-        provider: "Anthropic",
-        integrations: [],
+        icon: icon("bug", "#D61010"),
+        added: false,
     },
     {
-        // No icon of its own: the card falls back to the robot glyph on a neutral chip.
+        // No icon of its own: the row falls back to the robot on a neutral tile.
         id: "wf-5",
         name: "Metrics reporter",
         description: "Pulls last week's numbers and writes the short version for the standup.",
-        model: "gpt-5-mini",
-        provider: "OpenAI",
-        integrations: [{key: "github", name: "GitHub", logo: LOGO.github}],
+        icon: null,
+        added: false,
     },
     {
         id: "wf-6",
         name: "Translator",
         description: "Rewrites a message in another language without losing the original tone.",
-        icon: {...icon("translate", "#389E0D"), icon: "translate"},
-        model: "claude-sonnet-4-5",
-        provider: "Anthropic",
-        integrations: [],
+        icon: icon("translate", "#389E0D"),
         added: true,
     },
 ]
 
 // The width of the agent panel.
 const Frame = (children: React.ReactNode) => (
-    <div className="flex h-[640px] w-[480px] flex-col bg-[var(--ag-colorBgContainer)]">
-        {children}
+    <div className="flex h-[640px] w-[480px] flex-col bg-background">
+        <PaneShell layout={{kind: "page"}}>{children}</PaneShell>
     </div>
 )
 
 /** Every row state the list can produce, in one screen. */
 export const Default: Story = {
-    args: {options: OPTIONS, onAdd: noop, onRemove: noop},
+    args: {options: OPTIONS, load: READY, onAdd: add, onRemove: noop},
     render: (args) => Frame(<AddSubagentList {...args} />),
 }
 
 /** A short list, which is what a young project actually looks like. */
 export const FewAgents: Story = {
-    args: {options: OPTIONS.slice(0, 2), onAdd: noop, onRemove: noop},
+    args: {options: OPTIONS.slice(0, 2), load: READY, onAdd: add, onRemove: noop},
     render: (args) => Frame(<AddSubagentList {...args} />),
 }
 
 /** Nothing to add yet. The copy points at the one thing that fixes it. */
 export const NoAgents: Story = {
-    args: {options: [], onAdd: noop, onRemove: noop},
+    args: {options: [], load: READY, onAdd: add, onRemove: noop},
     render: (args) => Frame(<AddSubagentList {...args} />),
 }
 
 /** First paint, before the project's agents resolve. */
 export const Loading: Story = {
-    args: {options: [], loading: true, onAdd: noop, onRemove: noop},
+    args: {options: [], load: {kind: "loading"}, onAdd: add, onRemove: noop},
     render: (args) => Frame(<AddSubagentList {...args} />),
 }
 
-/** The row's worst case: long name, long description, four apps. */
+/** The row's worst case: a long name and a long description. */
 export const LongContent: Story = {
     args: {
-        onAdd: noop,
+        load: READY,
+        onAdd: add,
         onRemove: noop,
         options: [
             {
                 id: "wf-long-a",
                 name: "Customer escalation triage and routing assistant for the support organization",
                 description: LONG_DESCRIPTION,
-                icon: {...icon("headphones", "#CA8A04"), icon: "headphones"},
-                model: "claude-sonnet-4-5-20250929-preview",
-                provider: "Anthropic",
-                integrations: [
-                    {key: "github", name: "GitHub", logo: LOGO.github},
-                    {key: "slack", name: "Slack", logo: LOGO.slack},
-                    {key: "linear", name: "Linear", logo: LOGO.linear},
-                    {key: "notion", name: "Notion", logo: null},
-                ],
+                icon: icon("headphones", "#CA8A04"),
+                added: false,
             },
             {
                 id: "wf-long-b",
                 name: "Support triage",
                 description: LONG_DESCRIPTION,
-                icon: {...icon("headphones", "#0E7490"), icon: "headphones"},
-                model: "claude-sonnet-4-5",
-                provider: "Anthropic",
-                integrations: [
-                    {key: "linear", name: "Linear", logo: LOGO.linear},
-                    {key: "slack", name: "Slack", logo: LOGO.slack},
-                ],
+                icon: icon("headphones", "#0E7490"),
+                added: false,
             },
         ],
     },
     render: (args) => Frame(<AddSubagentList {...args} />),
 }
 
-/** Every agent is already added, so every row is tinted and says "Added". */
+/** Every agent is already added, so only "On this agent" shows. */
 export const AllAlreadyAdded: Story = {
     args: {
-        onAdd: noop,
+        load: READY,
+        onAdd: add,
         onRemove: noop,
         options: OPTIONS.map((o) => ({...o, added: true})),
     },
@@ -201,11 +174,10 @@ export const AllAlreadyAdded: Story = {
 /** Two agents failed to load. The list says so and offers a retry, rather than hiding them. */
 export const SomeFailedToLoad: Story = {
     args: {
-        onAdd: noop,
+        load: {kind: "partial", failed: 2, onRetry: noop},
+        onAdd: add,
         onRemove: noop,
         options: OPTIONS.slice(0, 3),
-        failedCount: 2,
-        onRetry: noop,
     },
     render: (args) => Frame(<AddSubagentList {...args} />),
 }

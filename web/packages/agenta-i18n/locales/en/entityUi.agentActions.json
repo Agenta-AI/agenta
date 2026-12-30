@@ -22,10 +22,11 @@
     "waitingOnYou_other": "{{count}} waiting on you",
     "waitingCount_one": "{{count}} waiting",
     "waitingCount_other": "{{count}} waiting",
-    "couldNotRename": "Couldn't rename this agent",
+    "couldNotRename": "Could not rename this agent.",
     "couldNotUpdateDescription": "Couldn't update this agent's description",
-    "archiveConfirm": "\"{{name}}\" will be archived along with its variants and revisions. Its past sessions stay readable.",
-    "thisAgent": "This agent",
+    "archiveConfirm": "The agent and all its saved versions move to the archive. You can still read its past chats.",
     "archive": "Archive",
-    "couldNotArchive": "Couldn't archive this agent"
+    "couldNotArchive": "Could not archive this agent.",
+    "archiveTitle": "Archive {{name}}?",
+    "archiveTitleUnnamed": "Archive this agent?"
 }

@@ -1,38 +1,23 @@
-import {SkeletonBlock} from "@agenta/ui/ui"
+import {IconTile} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/ui"
 
-/**
- * An app's mark at row size.
- *
- * Three states, and the middle one matters: while the integrations catalog is still answering
- * there is no logo *yet*, which is not the same as an app that has none. Showing the letter tile
- * during the load made every row flash a placeholder that looked like a broken icon.
- */
+const LOGO = {16: "size-3", 20: "size-3.5", 24: "size-3.5", 40: "size-5.5"} as const
+
+/** An app's logo in a tile, or its first letter: 16px in a chip, 20px in a field, 24px in a row, 40px in a head. */
 export const AppIcon = ({
     logo,
     label,
-    loading = false,
+    size = 16,
 }: {
     logo?: string | null
     label: string
-    loading?: boolean
-}) => {
-    if (logo) {
-        return (
-            <img
-                src={logo}
-                alt=""
-                aria-hidden
-                className="size-4 shrink-0 rounded-sm object-contain"
-            />
-        )
-    }
-    if (loading) return <SkeletonBlock active className="size-4 shrink-0 rounded-sm" />
-    return (
-        <span
-            aria-hidden
-            className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-secondary text-caption font-medium uppercase text-muted-foreground"
-        >
-            {label.trim().charAt(0) || "?"}
-        </span>
-    )
-}
+    size?: 16 | 20 | 24 | 40
+}) => (
+    <IconTile size={size} aria-hidden className={size === 16 ? "bg-secondary" : undefined}>
+        {logo ? (
+            <img src={logo} alt="" className={cn("object-contain", LOGO[size])} />
+        ) : (
+            <span className="uppercase text-muted-foreground">{label.trim().charAt(0) || "?"}</span>
+        )}
+    </IconTile>
+)

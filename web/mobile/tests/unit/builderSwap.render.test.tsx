@@ -2,10 +2,11 @@
 /**
  * "Swap with the chat" and "Open in a new tab" (design D10): the swap opens the Builder panel on
  * the same chat before it navigates to a new empty session of the agent; the new tab's link names
- * the chat. The Expand icons show the menu, only on an agent tab in the pane and on every Builder
- * panel, on a hover or a keyboard focus of the icon.
+ * the chat. Full screen shows the menu on a hover or a keyboard focus of the icon.
  */
 import {sessionFilesPaneOpenAtomFamily} from "@agenta/entity-ui/drive"
+import {HoverMenuIcon} from "@agenta/ui/composed"
+import {PaneBar} from "@agenta/ui/pane"
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {createStore} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -15,10 +16,9 @@ import {
     panelStateKey,
 } from "../../src/features/agent-layout/agentPanelState"
 import {readBuilderChats} from "../../src/features/builder/builderChatLink"
-import {BuilderHeader} from "../../src/features/builder/BuilderHeader"
 import {readLastShownChat} from "../../src/features/builder/lastShownChat"
-import {openAgentInNewTab, openInNewTab, swapToAgent} from "../../src/features/builder/swapToAgent"
-import {PaneSplitMenu, showsPaneSplitMenu} from "../../src/features/builder-page/PaneSplitMenu"
+import {openAgentInNewTab, swapToAgent} from "../../src/features/builder/swapToAgent"
+import {useBuilderSplitMenu} from "../../src/features/builder/useBuilderSplitMenu"
 
 const pushed = vi.hoisted(() => ({paths: [] as string[]}))
 vi.mock("next/router", () => {
@@ -121,51 +121,23 @@ describe("swapToAgent", () => {
         expect(pushed.paths).toEqual([])
         open.mockRestore()
     })
-
-    it("opens a new tab under the app's base path", () => {
-        const open = vi.spyOn(window, "open").mockReturnValue(null)
-        openInNewTab("/w/w1/p/p1/agents/agent-1")
-        expect(open).toHaveBeenCalledWith("/m/w/w1/p/p1/agents/agent-1", "_blank", "noopener")
-        open.mockRestore()
-    })
-})
-
-describe("pane icon menu", () => {
-    it("shows only on an agent tab", () => {
-        expect(showsPaneSplitMenu({kind: "agent", id: "a", name: ""})).toBe(true)
-        expect(showsPaneSplitMenu({kind: "settings", id: "builder", name: ""})).toBe(false)
-        expect(showsPaneSplitMenu({kind: "files", id: "chat", name: ""})).toBe(false)
-        expect(showsPaneSplitMenu({kind: "automation", id: "x", name: ""})).toBe(false)
-        expect(showsPaneSplitMenu(null)).toBe(false)
-    })
-
-    it("lists the swap and the agent's new tab, with no caret", async () => {
-        const onSwap = vi.fn()
-        render(
-            <PaneSplitMenu agentName="Email Summary" onSwap={onSwap} onOpenInNewTab={vi.fn()}>
-                <button type="button">Expand</button>
-            </PaneSplitMenu>,
-        )
-        expect(screen.getAllByRole("button")).toHaveLength(1)
-        hover(screen.getByRole("button", {name: "Expand"}), "pointerEnter")
-        const items = await screen.findAllByRole("menuitem")
-        expect(items.map((item) => item.textContent)).toEqual([
-            "Swap with the chat",
-            "Open Email Summary in a new tab",
-        ])
-        fireEvent.click(items[0])
-        expect(onSwap).toHaveBeenCalled()
-    })
 })
 
 describe("icon menu", () => {
     const pane = (onExpand = vi.fn()) =>
         render(
-            <PaneSplitMenu agentName="Email Summary" onSwap={vi.fn()} onOpenInNewTab={vi.fn()}>
+            <HoverMenuIcon
+                items={["Swap", "Open in a new tab"].map((label) => ({
+                    key: label,
+                    icon: null,
+                    label,
+                    onSelect: vi.fn(),
+                }))}
+            >
                 <button type="button" onClick={onExpand}>
                     Expand
                 </button>
-            </PaneSplitMenu>,
+            </HoverMenuIcon>,
         )
 
     it("opens while the mouse rests on the icon, keeps the icon's click, closes after a leave", async () => {
@@ -212,26 +184,25 @@ describe("icon menu", () => {
 })
 
 describe("Builder panel icon menu", () => {
-    const header = (openInBuilderHref: string | null) =>
-        render(
-            <BuilderHeader
-                title="Email summary every morning"
-                isHistory={false}
-                menuRows={[]}
-                onBack={() => undefined}
-                onOpenChat={() => undefined}
-                onOpenHistory={() => undefined}
-                onNewChat={() => undefined}
-                openInBuilderHref={openInBuilderHref}
-                expand={{full: false, onToggle: () => undefined}}
-                onClose={() => undefined}
-            />,
-        )
+    const Bar = ({href}: {href: string | null}) => (
+        <PaneBar
+            tabs={[]}
+            active={null}
+            panelId="body"
+            onActivate={() => undefined}
+            fullScreen={{
+                on: false,
+                onToggle: () => undefined,
+                menu: useBuilderSplitMenu(href),
+            }}
+        />
+    )
+    const header = (href: string | null) => render(<Bar href={href} />)
 
     const href = "/w/w1/p/p1/builder/chat-1?tab=agent%3Aagent-1"
     const menuOf = async () => {
         header(href)
-        hover(screen.getByRole("button", {name: "Expand to full page"}), "pointerEnter")
+        hover(screen.getByRole("button", {name: "Full screen"}), "pointerEnter")
         return screen.findAllByRole("menuitem")
     }
 
@@ -256,7 +227,7 @@ describe("Builder panel icon menu", () => {
 
     it("has no menu while the panel picks its chat", async () => {
         header(null)
-        hover(screen.getByRole("button", {name: "Expand to full page"}), "pointerEnter")
+        hover(screen.getByRole("button", {name: "Full screen"}), "pointerEnter")
         await new Promise((resolve) => setTimeout(resolve, 300))
         expect(screen.queryAllByRole("menuitem")).toHaveLength(0)
     })

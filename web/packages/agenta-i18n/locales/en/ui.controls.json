@@ -26,7 +26,6 @@
     "previousPage": "Previous page",
     "resetToDefaults": "Reset to defaults",
     "resizePanes": "Resize panes",
-    "scrollToTop": "Scroll to top",
     "searchFilters": "Search filters, sort, group…",
     "selectAll": "Select all",
     "selectedCount": "{{count}} selected",
@@ -41,5 +40,7 @@
     "searchEllipsis": "Search…",
     "searchLabel": "Search {{label}}",
     "required": "Required",
-    "optional": "Optional"
+    "optional": "Optional",
+    "learnMore": "Learn more",
+    "reset": "Reset"
 }

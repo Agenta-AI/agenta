@@ -1,4 +1,4 @@
-import type {ComponentType, ReactNode} from "react"
+import type {ComponentType} from "react"
 
 /** The address of one configuration item. Same shape as the target segment of a builder operation. */
 export interface ConfigItemRef {
@@ -14,31 +14,35 @@ export type ViewTarget =
     | {kind: "project"}
 
 /**
- * "on_save": the chrome shows Cancel and Save; edits reach the target only on Save.
- * "immediate": edits reach the target at once; the chrome shows Done.
+ * "on_save": the footer shows Cancel and Save; edits reach the target only on Save.
+ * "immediate": edits reach the target at once; there is no Save.
  */
 export type ViewApply = "on_save" | "immediate"
 
-/** A view definition. A module exports it; nothing registers it globally. */
-export interface ViewDef<P> {
+/** A view definition. `R` is what it can hand to the view that opened it (`nav.finish`). */
+export interface ViewDef<P, R = void> {
     /** Stable id that names the view in tests and logs. Never stored. Example: "agent.skill". */
     id: string
     apply: ViewApply
-    /** A drawer container opens this view at its wide width (an editor). */
-    wide?: boolean
     /**
-     * A phone container shows this view to read only: it passes `readOnly`, and the chrome shows
-     * no Cancel, Save or Done. For views whose editing needs a desktop (long text, technical forms).
+     * The section of the root this view belongs to ("skills"). A host that knows it
+     * (`ViewStackHost.resolveSection`) draws it as the crumb after the root.
      */
+    section?: string
+    /** The root tab this view belongs to ("automations"), for a host that opens it from outside. */
+    tab?: string
+    /** A phone shows this view to read only: it gets `readOnly`, and there is no footer. */
     readOnlyOnPhone?: boolean
-    /**
-     * False: the chrome draws no action row (no Done) for this view. For a picker whose body
-     * carries its own primary action at the bottom, such as the Model providers list. Absent
-     * keeps the row.
-     */
+    /** False: no footer, for a view whose body has its own primary action. */
     actionRow?: false
-    /** The body. Use a `next/dynamic` component so the code loads on first open. */
-    Component: ComponentType<ViewProps<P>>
+    /** An "on_save" view that hands its result to the form under it: that form stays as it is. */
+    keepsParents?: true
+    /** The path leaves out the view under it ("Automations > Add an app trigger"). Back still goes there. */
+    coversOpener?: true
+    /** The path is only the level above and this view ("Model providers > OpenAI"). */
+    parentCrumbOnly?: true
+    /** The body. Use `lazyPaneContent`, so the code loads on first open and a failed load can retry. */
+    Component: ComponentType<ViewProps<P, R>>
 }
 
 /**
@@ -46,40 +50,44 @@ export interface ViewDef<P> {
  * puts its address at `params.item` (a `ConfigItemRef`); the stack reports it to a page that asks
  * (`ReportOpenViewItemContext`).
  */
-export interface ViewProps<P> {
+export interface ViewProps<P, R = void> {
     params: P
     target: ViewTarget
-    nav: ViewNav
-    /**
-     * The container shows this view to read only (a phone container, for a view with
-     * `readOnlyOnPhone`). The view shows its content with no edit control and no sentence about
-     * editing elsewhere. Absent means editable.
-     */
+    nav: ViewNav<R>
+    /** Show the content with no edit control. Absent means editable. */
     readOnly?: boolean
 }
 
+/** Opens a child view; `onResult` gets what it hands back with `nav.finish`. */
+export type ViewPush = <C, CR = void>(
+    view: ViewDef<C, CR>,
+    params: C,
+    target: ViewTarget,
+    onResult?: (result: CR) => void,
+) => Promise<boolean>
+
 /** What a view can ask of its stack. */
-export interface ViewNav {
-    depth: 1 | 2
+export interface ViewNav<R = void> {
     /**
      * Open a child view with its own target (most children pass the parent's target). Null at
-     * depth 2: two levels at most. A child with its own form (`apply: "on_save"`) opens only after
-     * the person saved or discarded the parent's edits; an "immediate" child is a picker and
-     * opens over the dirty parent.
+     * `MAX_DEPTH`. A child with its own form (`apply: "on_save"`) opens only after the person saved
+     * or discarded the edits under it. An "immediate" child is a picker and opens over them, and so
+     * does a child with `keepsParents`.
      */
-    push: (<C>(view: ViewDef<C>, params: C, target: ViewTarget) => Promise<boolean>) | null
+    push: ViewPush | null
     /**
      * Put another view in this view's place, at the same depth (guarded like back). For a picker
-     * whose choice is the next step: the crumb shows the new view, and its Save or Back returns
-     * to this view's parent. A new view with a form needs a clean parent, as with `push`.
+     * whose choice is the next step.
      */
-    replace: <C>(view: ViewDef<C>, params: C, target: ViewTarget) => Promise<boolean>
+    replace: <C, CR>(view: ViewDef<C, CR>, params: C, target: ViewTarget) => Promise<boolean>
+    /** Hands a value to the view that opened this one, and leaves without a question. */
+    finish: (result: R) => void
     /** Guarded back: asks first when this view's form is dirty. */
     back: () => Promise<boolean>
     /** Cancel: discards the local form without asking, then goes back. */
     cancel: () => void
     /**
-     * The action row's Save, for a view that draws its own Save inside the body
+     * This view's Save, for a view that draws its own Save inside the body
      * (`actionRow: false`): the same guarded save, and the view leaves when it lands.
      */
     save: () => Promise<void>
@@ -91,14 +99,21 @@ export interface ViewNav {
  */
 export type ViewSaveResult = boolean | "stay"
 
-/** What an "on_save" view reports. An "immediate" view reports nothing. */
+/** A step inside a view (`useViewStep`): a last crumb of its own, and what Back does on it. */
+export interface ViewInnerStep {
+    title: string
+    onBack: () => void
+}
+
+/** What an "on_save" view reports with `useViewForm`. An "immediate" view has no form. */
 export interface ViewForm {
     /**
      * True only when the form differs from what the view loaded. Opening a view and leaving it
      * with no change, or with a change undone, must not count: leaving a dirty form asks.
      */
     dirty: boolean
-    valid: boolean
+    /** Why Save cannot run, or null: its tooltip (on a phone a line), and the leave dialog. */
+    blocked: string | null
     /**
      * Write the edits. Resolve true on success. From Save the stack then goes back; before a
      * child form opens, the view mounts again from the saved data. Resolve false on failure.
@@ -110,14 +125,12 @@ export interface ViewForm {
      * person on the view, as "Keep editing" does.
      */
     save: () => Promise<ViewSaveResult>
-    /** Text of the unsaved-changes dialog for this view (it names what Save writes). */
+    /** The line of the unsaved-changes dialog, in place of "your changes to {title} are lost". */
     leaveDescription?: string
-    /** Why Save is disabled while the form is invalid ("Add a client ID"), as Save's tooltip. */
-    invalidReason?: string
     /** The Save button's label when the view names its action (for example "Connect"). */
     saveLabel?: string
-    /** The Save button's label while the save runs (for example "Checking…"). */
-    savingLabel?: string
+    /** The toast after a Save that did not land. */
+    saveErrorText?: string
     /**
      * `false`: no action row for now, for a step whose own controls go on (a choice of cards).
      * Leave it out to keep the view's row.
@@ -128,14 +141,15 @@ export interface ViewForm {
      * that Cancel closes (an upload step goes back to the file).
      */
     cancel?: () => void
-    /** What the header's Back does for now: a step inside the view goes to the step before. */
-    back?: () => void
-    /** The name of the step that `back` returns to, for the phone's back label. */
-    backTitle?: string
     /** The unsaved-changes dialog's title, in place of the generic one. */
     leaveTitle?: string
     /** `false`: the unsaved-changes dialog offers only Keep editing and Discard. */
     leaveCanSave?: false
+    /**
+     * The step waits for something outside the pane (a sign-in window): Save spins and is off, and
+     * the rest stays on. It is not a save that runs.
+     */
+    busy?: true
     /** Save stays enabled while the form is clean (a "Done" that only closes). */
     saveWhenClean?: true
     /** `false`: the view stays open after its Save lands. "Save changes" in the dialog still leaves. */
@@ -145,46 +159,28 @@ export interface ViewForm {
 /** For the container's root and for the container itself. */
 export interface ViewStack {
     /** Clear the stack and show one view at depth 1. Resolves false when the person kept editing. */
-    open: <P>(view: ViewDef<P>, params: P, target: ViewTarget) => Promise<boolean>
+    open: <P, R>(view: ViewDef<P, R>, params: P, target: ViewTarget) => Promise<boolean>
     /** Leave every view. Resolves false when the person chose "Keep editing". */
     closeAll: () => Promise<boolean>
-    /** Guarded back one level from the top view (what Escape does). Resolves true at the root. */
+    /** What Escape does: a step inside the top view goes back, else the top view does, guarded. Resolves true at the root. */
     back: () => Promise<boolean>
     /** True while any view has a dirty form or a save in flight. A picker on top does not hide a dirty parent. */
     dirty: boolean
     /** Number of open views, 0 at the root. */
-    depth: 0 | 1 | 2
+    depth: number
+    /** The top view's title. Null at the root, and while the title loads. */
+    title: string | null
 }
 
-/** The top view's form as the chrome draws it. */
-export type ViewChromeForm = ViewForm & {
-    saving: boolean
-    /** The last Save of this view failed; the view stays open with its edits. */
-    saveFailed: boolean
+/** One view to show, with the target it writes. */
+export interface ViewRequest<P = unknown> {
+    view: ViewDef<P>
+    params: P
+    target: ViewTarget
 }
 
-/** What a container draws around the open views. */
-export interface ViewChromeProps {
-    /** The root crumb first (when the container names its root), then one crumb per view. */
-    crumbs: {title: string; onSelect?: () => void}[]
-    apply: ViewApply
-    /**
-     * The chrome draws no action row: the top view is shown to read only, or it asks for none
-     * (`ViewDef.actionRow: false`).
-     */
-    hideActionRow: boolean
-    /** The top view is on a step after its first (`ViewForm.back`): the header shows Back. */
-    showBack?: boolean
-    form: ViewChromeForm | null
-    /** The slot at the left of the action row, where the top view's `ViewFooterStart` renders. */
-    footerStartRef: (element: HTMLElement | null) => void
-    /** The slot at the end of the header, before Widen and Close, for the top view's tools. */
-    headerEndRef?: (element: HTMLElement | null) => void
-    /** Guarded back one level. */
-    onBack: () => void
-    /** Discard the top view's form and go back one level, without a question. */
-    onCancel: () => void
-    /** Save the top view's form: ignored while a save runs; goes back one level on true. */
-    onSave: () => void
-    children: ReactNode
+/** The crumb of a section. `onSelect` runs once the views are left (it scrolls to the section). */
+export interface ViewSectionCrumb {
+    title: string
+    onSelect: () => void
 }

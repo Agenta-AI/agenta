@@ -1,6 +1,18 @@
 {
-    "added": "追加済み",
     "configLoadError": "このエージェントの設定を読み込めませんでした。",
     "removedState": "このサブエージェントはもうエージェントにありません。",
-    "agentStays": "エージェントはプロジェクトに残ります。"
+    "empty": "作業の一部をほかのエージェントに任せます。",
+    "notAnAgent": "エージェントではありません",
+    "removed": "{{name}} を削除しました。",
+    "undo": "元に戻す",
+    "description": "説明",
+    "descriptionHint": "エージェントはこの説明を読んで、このサブエージェントをいつ呼び出すかを判断します。使うタイミングを変えるには編集してください。",
+    "model": "モデル",
+    "noModel": "モデルなし",
+    "instructions": "指示",
+    "noInstructions": "指示なし",
+    "integrations": "インテグレーション",
+    "noConnectedApps": "接続済みのアプリはありません",
+    "skills": "スキル",
+    "noSkills": "スキルはありません"
 }

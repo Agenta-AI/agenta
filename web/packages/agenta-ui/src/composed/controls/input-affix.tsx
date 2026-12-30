@@ -2,7 +2,7 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {Eye, EyeSlash, MagnifyingGlass, XCircle} from "@phosphor-icons/react"
+import {CircleNotch, Eye, EyeSlash, MagnifyingGlass, X} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 import {type InputProps, Textarea, type TextareaProps, inputVariants} from "../../primitives/input"
@@ -96,7 +96,8 @@ export function InputAffix({
             data-slot="input-affix"
             className={cn(
                 inputVariants({variant, size}),
-                "inline-flex items-center gap-1",
+                "inline-flex items-center",
+                size === "compact-search" ? "gap-1.5" : "gap-2",
                 className,
             )}
         >
@@ -114,7 +115,7 @@ export function InputAffix({
                 onChange={handleChange}
                 onKeyDown={handleKeyDown}
                 className={cn(
-                    "min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-field-md text-foreground outline-none placeholder:text-muted-foreground",
+                    "min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-field-md font-normal text-foreground outline-none placeholder:text-muted-foreground",
                 )}
                 {...rest}
             />
@@ -129,7 +130,7 @@ export function InputAffix({
                     aria-label={t("ui.controls.clearInput")}
                     className="flex shrink-0 items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
                 >
-                    <XCircle size={14} weight="fill" />
+                    <X size={14} />
                 </button>
             ) : null}
         </span>
@@ -142,11 +143,19 @@ export function InputAffix({
  * NOT a reproduction of antd's `Input.Search`, which also renders a trailing search
  * button; that button was deliberately dropped.
  */
-export function SearchInput({prefix, ...props}: InputAffixProps) {
+export interface SearchInputProps extends InputAffixProps {
+    /** A search runs: a spinner at the end, before the ×. */
+    loading?: boolean
+}
+
+export function SearchInput({prefix, loading = false, ...props}: SearchInputProps) {
+    const size = props.size === "compact-search" ? 14 : 16
     return (
         <InputAffix
             data-slot="search-input"
-            prefix={prefix ?? <MagnifyingGlass size={14} />}
+            aria-busy={loading || undefined}
+            prefix={prefix ?? <MagnifyingGlass size={size} className="text-foreground" />}
+            suffix={loading ? <CircleNotch size={14} className="animate-spin" /> : undefined}
             allowClear
             {...props}
         />

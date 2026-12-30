@@ -10,7 +10,7 @@ import type {StoryScope} from "../.storybook/decorators/withAgentaData"
 
 /**
  * Fixture builders for the agent config panel's **Integrations** surfaces — the integration rows
- * in `ToolManagementList`, `IntegrationPermissionDrawer`, and `IntegrationCatalog`.
+ * in the integration rows, the integration view and `IntegrationCatalog`.
  *
  * `gatewayTool` carries no zod schemas of its own (its types come straight from the generated Fern
  * client), so drift protection here is the TYPE: every payload is annotated with the same
@@ -79,7 +79,7 @@ export const GITHUB_DETAIL: ToolCatalogIntegrationDetails = {
     key: "github",
     name: "GitHub",
     description: "Repos, issues and pull requests",
-    logo: null,
+    logo: "https://logos.composio.dev/api/github",
     categories: ["Developer Tools"],
     auth_schemes: ["oauth"],
     actions_count: GITHUB_TOOLS.length,
@@ -89,7 +89,7 @@ export const SLACK_DETAIL: ToolCatalogIntegrationDetails = {
     key: "slack",
     name: "Slack",
     description: "Messages, channels and reactions",
-    logo: null,
+    logo: "https://logos.composio.dev/api/slack",
     categories: ["Communication"],
     auth_schemes: ["oauth"],
     actions_count: 2,
@@ -99,7 +99,7 @@ export const LINEAR_DETAIL: ToolCatalogIntegrationDetails = {
     key: "linear",
     name: "Linear",
     description: "Issues and projects",
-    logo: null,
+    logo: "https://logos.composio.dev/api/linear",
     categories: ["Productivity"],
     auth_schemes: ["oauth"],
     actions_count: 4,

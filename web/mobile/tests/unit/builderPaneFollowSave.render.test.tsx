@@ -55,7 +55,6 @@ vi.mock("@agenta/entity-ui/drive", async () => {
 })
 vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/ui/view-stack")>()),
-    DrawerViewChrome: () => null,
     ViewStackHost: ({children}: {children: ReactNode}) => children,
     useViewStack: () => ({dirty: false}),
 }))
@@ -82,6 +81,15 @@ const pane = (
         workspaceId: "w",
         projectId: "p",
     })
+
+/** A segment takes the press, not the click. */
+const pick = (name: RegExp) =>
+    act(async () => void fireEvent.mouseDown(screen.getByRole("tab", {name}), {button: 0}))
+/** The segment's "Changed by the builder" badge. */
+const changed = (segment: string) =>
+    document
+        .querySelector(`[data-pane-segment="${segment}"]`)
+        ?.textContent?.includes("Changed by") ?? false
 
 afterEach(() => {
     cleanup()
@@ -111,7 +119,7 @@ describe("AgentPane follows a builder save", () => {
 describe("AgentPane Drives tab", () => {
     it("shows the agent's own drives, not the builder chat's session files", async () => {
         render(pane(null))
-        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Volumes/})))
+        await pick(/Volumes/)
         expect(driveProps.provider).toEqual({
             sessionId: "",
             artifactId: "agent-a",
@@ -130,7 +138,7 @@ describe("AgentPane auto-follow with an open view", () => {
     it("closes the open clean view, then shows Agent", async () => {
         const guardRef = guard(true)
         const view = render(pane(null, guardRef))
-        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Automations/})))
+        await pick(/Automations/)
         expect(selected()).toMatch(/Automations/)
         await act(async () =>
             view.rerender(pane({toolCallId: "c1", revisionId: "rev-1"}, guardRef)),
@@ -142,7 +150,7 @@ describe("AgentPane auto-follow with an open view", () => {
     it("stays on the tab when the view refuses to close", async () => {
         const guardRef = guard(true)
         const view = render(pane(null, guardRef))
-        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Automations/})))
+        await pick(/Automations/)
         guardRef.current.stack.closeAll.mockResolvedValue(false)
         await act(async () =>
             view.rerender(pane({toolCallId: "c1", revisionId: "rev-1"}, guardRef)),
@@ -164,7 +172,7 @@ describe("AgentPane follows a new test session", () => {
         current: {stack: {dirty, closeAll: vi.fn(async () => true)}, allowNext: vi.fn()},
     })
     const selected = () => screen.getByRole("tab", {selected: true}).textContent
-    const sessionsDot = () => screen.queryByTestId("pane-tab-sessions-dot")
+    const sessionsDot = () => changed("sessions")
 
     it("shows the session in the Sessions tab while following", async () => {
         const guardRef = guard()
@@ -174,7 +182,7 @@ describe("AgentPane follows a new test session", () => {
         )
         expect(selected()).toMatch(/Sessions/)
         expect(sessionPick.show).toHaveBeenCalledWith(testSession)
-        expect(sessionsDot()).toBeNull()
+        expect(sessionsDot()).toBe(false)
     })
 
     it("stays on the configuration and dots Sessions when following is off", async () => {
@@ -185,10 +193,10 @@ describe("AgentPane follows a new test session", () => {
         )
         expect(selected()).toMatch(/Agent/)
         expect(sessionPick.show).not.toHaveBeenCalled()
-        expect(sessionsDot()).not.toBeNull()
+        expect(sessionsDot()).toBe(true)
         // Opening Sessions clears the dot.
-        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Sessions/})))
-        expect(sessionsDot()).toBeNull()
+        await pick(/Sessions/)
+        expect(sessionsDot()).toBe(false)
     })
 
     it("dots Sessions after a click in the pane 4 seconds ago", async () => {
@@ -197,7 +205,7 @@ describe("AgentPane follows a new test session", () => {
         fireEvent.pointerDown(screen.getByTestId("builder-agent-pane"))
         await act(async () => view.rerender(pane(null, guardRef, {sessionRequest: follow()})))
         expect(selected()).toMatch(/Agent/)
-        expect(sessionsDot()).not.toBeNull()
+        expect(sessionsDot()).toBe(true)
     })
 
     it("dots Sessions while a form has edits", async () => {
@@ -205,7 +213,7 @@ describe("AgentPane follows a new test session", () => {
         const view = render(pane(null, guardRef))
         await act(async () => view.rerender(pane(null, guardRef, {sessionRequest: follow()})))
         expect(selected()).toMatch(/Agent/)
-        expect(sessionsDot()).not.toBeNull()
+        expect(sessionsDot()).toBe(true)
     })
 
     it("shows a session the person asked for, even after a recent click", async () => {
@@ -255,6 +263,6 @@ describe("AgentPane follows a new test session", () => {
             ),
         )
         expect(selected()).toMatch(/Sessions/)
-        expect(screen.queryByTestId("pane-tab-dot")).not.toBeNull()
+        expect(changed("agent")).toBe(true)
     })
 })

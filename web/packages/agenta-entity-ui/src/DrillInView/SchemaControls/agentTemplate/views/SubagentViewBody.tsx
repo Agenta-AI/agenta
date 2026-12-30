@@ -1,32 +1,40 @@
 import {useState} from "react"
 
-import {useDrillInUI} from "@agenta/editor/drill-in"
+import {useDrillInUI, type WorkflowReferenceBridge} from "@agenta/editor/drill-in"
 import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
-import {useViewForm, useViewTitle, type ConfigItemRef, type ViewProps} from "@agenta/ui/view-stack"
+import {AutosizeTextarea, ItemHero, ItemHeroSkeleton} from "@agenta/ui/composed"
+import {PaneBody, useIsPanePhone, type PaneAction} from "@agenta/ui/pane"
+import {Field} from "@agenta/ui/ui"
+import {
+    useViewForm,
+    useViewHeader,
+    useViewTitle,
+    type ConfigItemRef,
+    type ViewProps,
+} from "@agenta/ui/view-stack"
+import {ArrowSquareOut, Robot, Trash} from "@phosphor-icons/react"
 
-import {ReferenceToolFormView} from "../../ReferenceToolFormView"
-import {describeSubagent, toolReferenceSlug} from "../itemDescriptors"
-import {savedSubagentSlugs, SubagentCurrentName, SubagentOpenAgentButton} from "../SubagentAgent"
+import {toolReferenceSlug} from "../itemDescriptors"
+import {ResolvedSubagents, type SubagentFacts} from "../ResolvedSubagents"
+import {SubagentDetailParts} from "../SubagentDetailParts"
+import {SubagentMark} from "../SubagentMark"
 import {
     findSubagentIndex,
-    removeSubagentByRef,
     setSubagentDescription,
-    uniqueSlugRef,
     toolsOf,
+    uniqueSlugRef,
 } from "../subagentReference"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
+import {useSubagentRemoval} from "../useSubagentRemoval"
 
+import {ReadOnlyAgentBanner} from "./ReadOnlyAgentBanner"
 import {RemovedItemState} from "./RemovedItemState"
-import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
-import {RemoveFromAgentFooter} from "./RemoveFromAgentFooter"
 import type {SubagentViewParams} from "./subagentView"
 
-const ViewTitle = ({title}: {title: string}) => {
-    useViewTitle(title)
-    return null
-}
+const DESCRIPTION_ID = "agent-subagent-description"
 
 /**
  * Edits a copy of the subagent's description. Save applies it to the agent configuration;
@@ -35,9 +43,11 @@ const ViewTitle = ({title}: {title: string}) => {
  */
 const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) => {
     const t = useT(subagentViewsCatalog, configItemsCatalog)
-    const {workflowReference} = useDrillInUI()
-    const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
-    const tools = toolsOf(writer.agent)
+    const {workflowReference: bridge} = useDrillInUI()
+    const revisionId = target.kind === "agent_draft" ? target.revisionId : ""
+    const {agent, readOnly, save} = useAgentConfigWriter(revisionId)
+    const removeSubagent = useSubagentRemoval(revisionId)
+    const tools = toolsOf(agent)
     // By its slug when unique: a write elsewhere can drop the copied `name` that keyed it.
     const [itemRef] = useState<ConfigItemRef>(() => {
         const opened = findSubagentIndex(tools, params.item)
@@ -50,84 +60,137 @@ const SubagentViewBody = ({params, target, nav}: ViewProps<SubagentViewParams>) 
         typeof entry?.description === "string" ? entry.description : "",
     )
     const [draft, setDraft] = useState(original)
-    const [confirming, setConfirming] = useState(false)
     useViewForm({
         dirty: entry !== null && draft !== original,
-        valid: entry !== null && !writer.readOnly,
-        leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
-        save: async () => {
-            writer.update((agent) => ({
-                ...agent,
-                tools: setSubagentDescription(toolsOf(agent), itemRef, draft),
-            }))
-            return true
-        },
+        blocked: null,
+        actionRow: entry === null || readOnly ? false : undefined,
+        save: async () =>
+            save((current) => ({
+                ...current,
+                tools: setSubagentDescription(toolsOf(current), itemRef, draft),
+            })),
     })
 
-    if (!entry) {
-        return (
-            <>
-                <ViewTitle title={params.item.key.replace(/^@slug:/, "")} />
-                <RemovedItemState
-                    message={t("entityUi.subagentViews.removedState")}
-                    onBack={nav.cancel}
-                />
-            </>
-        )
-    }
+    if (!entry) return <RemovedSubagentView name={slugOf(params.item)} onBack={nav.cancel} />
 
     const slug = toolReferenceSlug(entry) ?? ""
-    const fallbackTitle = describeSubagent(entry).name
-    const remove = () => {
-        setConfirming(false)
-        writer.update((agent) => ({
-            ...agent,
-            tools: removeSubagentByRef(toolsOf(agent), itemRef),
-        }))
-        // The form belongs to the subagent that is gone: leave without asking.
-        nav.cancel()
-    }
-
-    const content = (name: string) => (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <ViewTitle title={name} />
-            <div className="min-h-0 flex-1 overflow-y-auto">
-                <ReferenceToolFormView
-                    value={{...entry, description: draft}}
-                    onChange={(next) =>
-                        setDraft(typeof next.description === "string" ? next.description : "")
-                    }
-                    disabled={writer.readOnly}
-                    name={name}
-                    configurationAction={
-                        workflowReference ? (
-                            <SubagentOpenAgentButton bridge={workflowReference} slug={slug} />
-                        ) : undefined
-                    }
-                />
-            </div>
-            {writer.readOnly ? null : <RemoveFromAgentFooter onClick={() => setConfirming(true)} />}
-            <RemoveFromAgentDialog
-                open={confirming}
-                name={name}
-                body={t("entityUi.subagentViews.agentStays")}
-                onConfirm={remove}
-                onCancel={() => setConfirming(false)}
-            />
-        </div>
-    )
-    return workflowReference ? (
-        <SubagentCurrentName
-            bridge={workflowReference}
-            slug={slug}
-            savedSlugs={savedSubagentSlugs(tools)}
-            fallback={fallbackTitle}
-        >
-            {content}
-        </SubagentCurrentName>
-    ) : (
-        content(fallbackTitle)
+    return (
+        <ResolvedSubagents bridge={bridge} tools={tools}>
+            {(factsOf) => {
+                const facts = factsOf(entry)
+                const header = {
+                    // The saved name would show first, then change.
+                    name: facts.nameLoading ? null : facts.name,
+                    onRemove: readOnly
+                        ? undefined
+                        : () => {
+                              removeSubagent({kind: "entry", tool: entry}, facts.label)
+                              // The form belongs to the subagent that is gone.
+                              nav.cancel()
+                          },
+                }
+                return (
+                    <>
+                        {bridge ? (
+                            <LinkedHeader bridge={bridge} slug={slug} {...header} />
+                        ) : (
+                            <Header {...header} />
+                        )}
+                        <PaneBody>
+                            <Hero facts={facts} />
+                            {readOnly ? <ReadOnlyAgentBanner /> : null}
+                            <Field
+                                label={t("entityUi.subagentViews.description")}
+                                tooltip={t("entityUi.subagentViews.descriptionHint")}
+                                htmlFor={DESCRIPTION_ID}
+                            >
+                                <AutosizeTextarea
+                                    id={DESCRIPTION_ID}
+                                    autoSize={{minRows: 2}}
+                                    className="leading-4.5"
+                                    value={draft}
+                                    disabled={readOnly}
+                                    onChange={(event) => setDraft(event.target.value)}
+                                />
+                            </Field>
+                            {bridge ? <SubagentDetailParts bridge={bridge} slug={slug} /> : null}
+                        </PaneBody>
+                    </>
+                )
+            }}
+        </ResolvedSubagents>
     )
 }
+
+const slugOf = (item: ConfigItemRef): string => item.key.replace(/^@slug:/, "")
+
+const RemovedSubagentView = ({name, onBack}: {name: string; onBack: () => void}) => {
+    const t = useT(subagentViewsCatalog)
+    useViewTitle(name)
+    return (
+        <RemovedItemState
+            icon={<Robot />}
+            message={t("entityUi.subagentViews.removedState")}
+            onBack={onBack}
+        />
+    )
+}
+
+interface HeaderProps {
+    /** Null while it loads. */
+    name: string | null
+    onRemove?: () => void
+}
+
+/** Split, so the bridge's hook is never called through an optional member. */
+const LinkedHeader = ({
+    bridge,
+    slug,
+    ...header
+}: HeaderProps & {bridge: WorkflowReferenceBridge; slug: string}) => {
+    const {detail} = bridge.useSubagentDetail(slug)
+    const href = detail?.workflowId ? bridge.agentHref?.(detail.workflowId) : null
+    return <Header {...header} href={href} />
+}
+
+/** The view's title, "Open agent" and the ··· menu. */
+const Header = ({name, onRemove, href}: HeaderProps & {href?: string | null}) => {
+    const t = useT(configItemsCatalog, integrationViewsCatalog)
+    useViewTitle(name)
+    const actions: PaneAction[] = href
+        ? [
+              {
+                  key: "open",
+                  label: t("entityUi.configItems.openAgent"),
+                  icon: <ArrowSquareOut />,
+                  display: "icon",
+                  onSelect: () => window.open(href, "_blank", "noreferrer"),
+              },
+          ]
+        : []
+    useViewHeader({
+        actions,
+        menu: onRemove
+            ? [
+                  {
+                      key: "remove",
+                      label: t("entityUi.integrationViews.removeFromAgent"),
+                      icon: <Trash />,
+                      tone: "destructive",
+                      onSelect: onRemove,
+                  },
+              ]
+            : undefined,
+    })
+    return null
+}
+
+const Hero = ({facts}: {facts: SubagentFacts}) =>
+    // The phone header has the name.
+    useIsPanePhone() ? null : facts.nameLoading ? (
+        <ItemHeroSkeleton meta={false} />
+    ) : (
+        <ItemHero mark={<SubagentMark icon={facts.icon} size={40} />} title={facts.label} />
+    )
 
 export default SubagentViewBody

@@ -6,9 +6,9 @@
  * the key reaches the surface, and the surface keeps the caret it just claimed.
  */
 import {act, createElement, type ReactNode} from "react"
-import {createRoot, type Root} from "react-dom/client"
 
 import {atom} from "jotai"
+import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/entities/session", () => ({
@@ -26,7 +26,6 @@ vi.mock("@agenta/sessions/state", () => ({
 vi.mock("@agenta/shared/state", () => ({projectIdAtom: atom("project-1")}))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {error: vi.fn(), success: vi.fn()},
-    modal: {confirm: vi.fn()},
 }))
 vi.mock("@agenta/ui/utils", () => ({copyToClipboard: vi.fn(async () => true)}))
 vi.mock("@tanstack/react-query", () => ({
@@ -123,12 +122,6 @@ describe("onMenuClick", () => {
 
         expect(onOpen).toHaveBeenCalledTimes(1)
         expect(onRename).not.toHaveBeenCalled()
-    })
-
-    it("does not throw where the surface renames by intercepting the key itself", () => {
-        const actions = readActions()
-
-        expect(() => act(() => actions.onMenuClick(target)({key: "rename"}))).not.toThrow()
     })
 
     it("offers rename on a live session and drops it on an archived one", () => {

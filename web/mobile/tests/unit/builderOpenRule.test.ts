@@ -2,11 +2,9 @@
 /**
  * Which builder chat the panel opens (the 2-day rule) and the age labels of the lists.
  */
-import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {describe, expect, it} from "vitest"
 
 import {chatAge, sessionToOpen} from "@/features/builder/openRule"
-import {READY_REQUESTS} from "@/features/builder/readyRequests"
 import type {BuilderChatRow} from "@/features/builder/useBuilderChatList"
 
 const NOW = Date.parse("2026-11-20T12:00:00Z")
@@ -47,18 +45,5 @@ describe("chatAge", () => {
         expect(chatAge(hoursAgo(5), NOW)).toEqual({unit: "hour", count: 5})
         expect(chatAge(hoursAgo(72), NOW)).toEqual({unit: "day", count: 3})
         expect(chatAge(null, NOW)).toBeNull()
-    })
-})
-
-describe("the ready requests of the panel", () => {
-    it("are four, each with a title, a line and a request that names the agent", () => {
-        const en = builderPanelCatalog.en as Record<string, string>
-        const text = (key: string) => en[key.replace("builder.panel.", "")]
-        expect(READY_REQUESTS).toHaveLength(4)
-        for (const {title, line, request} of READY_REQUESTS) {
-            expect(text(title)).toBeTruthy()
-            expect(text(line)).toBeTruthy()
-            expect(text(request)).toContain("{{agent}}")
-        }
     })
 })

@@ -1,15 +1,11 @@
 /**
- * The model providers views (F09 f1 to f3), all with the target `project`. The bodies load on
- * first open.
+ * The model providers views, all with the target `project`. The bodies load on first open.
  *
- * - `providerListView`: the list. A picker: it writes nothing and opens the other views.
- * - `providerAddView`: the catalog, grouped as Settings groups it. A picker: a picked row's form
- *   replaces it at the same depth (`nav.replace`), so Save goes back to the opener.
- * - `providerConnectionView`: one connection's form. Save writes the project's connection.
- * - `builtinModelsView`: the "Agenta" card. Read only, with Done.
- *
- * Names: the screen is "Model providers" (view ids `project.modelProviders.*`); the code calls
- * its parts `provider*`, and their text lives in the `entityUi.providerList` namespace.
+ * - `providerListView`: the list. It writes nothing and opens the other views.
+ * - `providerAddView`: the catalog. A picked row's form replaces it at the same depth, so Save
+ *   goes back to the opener.
+ * - `providerConnectionView`: one connection's form. Save writes the owner's connection.
+ * - `builtinModelsView`: Agenta's own models. Read only.
  */
 import {createElement} from "react"
 
@@ -17,43 +13,64 @@ import {defineView} from "@agenta/ui/view-stack"
 
 import {lazyView} from "../../DrillInView/SchemaControls/agentTemplate/views/lazyView"
 
-import {ProviderCatalogSkeleton} from "./ProviderCatalogSkeleton"
+import {ProviderAddLoading} from "./ProviderCatalogSkeleton"
+import {
+    BuiltinModelsLoading,
+    ProviderConnectionLoading,
+    ProviderListLoading,
+} from "./providerSkeletons"
+import type {ProviderRequest} from "./useProviderRequest"
 
-export type ProviderListViewParams = Record<string, never>
-export type ProviderAddViewParams = Record<string, never>
+export interface ProviderListViewParams {
+    /** The host runs prompts, not agents: API keys only; the organization's are shown, not usable. */
+    runs?: "prompts"
+}
+export interface ProviderAddViewParams extends ProviderListViewParams {
+    request?: ProviderRequest
+}
 export interface ProviderConnectionViewParams {
     /** The provider kind of the form (`openai`, `azure`, …). */
     kind: string
     /** The saved connection to edit. Absent for a new connection. */
     connectionId?: string
+    request?: ProviderRequest
 }
-export type BuiltinModelsViewParams = Record<string, never>
+export interface BuiltinModelsViewParams {
+    request?: ProviderRequest
+}
 
 export const providerListView = defineView<ProviderListViewParams>({
     id: "project.modelProviders",
     apply: "immediate",
-    // The list carries "Add a provider or subscription" at the bottom; no Done row (F09 f1, M12).
     actionRow: false,
-    Component: lazyView(() => import("./ProviderListViewBody")),
+    Component: lazyView(() => import("./ProviderListViewBody"), createElement(ProviderListLoading)),
 })
 
 export const providerAddView = defineView<ProviderAddViewParams>({
     id: "project.modelProviders.add",
+    parentCrumbOnly: true,
     apply: "immediate",
-    Component: lazyView(
-        () => import("./ProviderAddViewBody"),
-        createElement(ProviderCatalogSkeleton),
-    ),
+    actionRow: false,
+    Component: lazyView(() => import("./ProviderAddViewBody"), createElement(ProviderAddLoading)),
 })
 
 export const providerConnectionView = defineView<ProviderConnectionViewParams>({
     id: "project.modelProviders.connection",
+    parentCrumbOnly: true,
     apply: "on_save",
-    Component: lazyView(() => import("./ProviderConnectionViewBody")),
+    Component: lazyView(
+        () => import("./ProviderConnectionViewBody"),
+        ({params}) => createElement(ProviderConnectionLoading, params),
+    ),
 })
 
 export const builtinModelsView = defineView<BuiltinModelsViewParams>({
     id: "project.modelProviders.builtin",
+    parentCrumbOnly: true,
     apply: "immediate",
-    Component: lazyView(() => import("./BuiltinModelsViewBody")),
+    actionRow: false,
+    Component: lazyView(
+        () => import("./BuiltinModelsViewBody"),
+        createElement(BuiltinModelsLoading),
+    ),
 })

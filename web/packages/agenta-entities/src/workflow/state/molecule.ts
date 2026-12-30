@@ -32,6 +32,7 @@
  * @packageDocumentation
  */
 
+import {firstReadFailed} from "@agenta/shared/utils"
 import {atom} from "jotai"
 import {getDefaultStore} from "jotai/vanilla"
 import {atomFamily} from "jotai-family"
@@ -543,6 +544,35 @@ const configurationSelectorAtomFamily = atomFamily((workflowId: string) =>
     atom<Record<string, unknown> | null>((get) => {
         const entity = get(workflowEntityAtomFamily(workflowId))
         return resolveParameters(entity?.data) ?? null
+    }),
+)
+
+export type SchemaRead =
+    | {kind: "loading" | "ready"}
+    | {kind: "failed"; retrying: boolean; onRetry: () => void}
+
+/**
+ * The read of the type schemas that the parameters only name (`x-ag-type-ref`), such as an
+ * agent's "agent-template". Until they are there, a missing field says nothing about the workflow.
+ */
+const parametersSchemaReadAtomFamily = atomFamily((workflowId: string) =>
+    atom<SchemaRead>((get) => {
+        const stored = resolveParametersSchema(get(workflowEntityAtomFamily(workflowId))?.data)
+        const properties = (stored?.properties ?? {}) as Record<string, Record<string, unknown>>
+        const missing = Object.values(properties).flatMap((property) => {
+            const agType = property?.["x-ag-type-ref"]
+            if (typeof agType !== "string" || property.properties) return []
+            const query = get(agTypeSchemaAtomFamily(agType))
+            return query.data ? [] : [query]
+        })
+        const failed = missing.filter(firstReadFailed)
+        if (failed.length)
+            return {
+                kind: "failed",
+                retrying: failed.some((query) => query.isFetching),
+                onRetry: () => failed.forEach((query) => void query.refetch()),
+            }
+        return {kind: missing.length ? "loading" : "ready"}
     }),
 )
 
@@ -1471,6 +1501,8 @@ export const workflowMolecule = {
         configuration: configurationSelectorAtomFamily,
         /** Parameters schema with evaluator nesting applied */
         parametersSchema: parametersSchemaAtomFamily,
+        /** Whether the type schemas that the parameters name are loaded */
+        parametersSchemaRead: parametersSchemaReadAtomFamily,
         /** Input ports derived from schema/params/meta */
         inputPorts: inputPortsAtomFamily,
         /** Output ports derived from schema/flags/meta */

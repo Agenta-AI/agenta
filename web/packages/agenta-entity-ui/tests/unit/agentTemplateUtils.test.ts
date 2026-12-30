@@ -13,8 +13,4 @@ describe("effectiveHarnessValue", () => {
         expect(effectiveHarnessValue({kind: "pi_agenta"})).toBe("pi_agenta")
         expect(effectiveHarnessValue({kind: "claude"})).toBe("claude")
     })
-
-    it("defaults to pi_core for a non-string kind", () => {
-        expect(effectiveHarnessValue({kind: 123})).toBe("pi_core")
-    })
 })

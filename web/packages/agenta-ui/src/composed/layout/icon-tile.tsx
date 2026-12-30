@@ -8,7 +8,7 @@ import {cn} from "../../foundation/utils/cn"
  * IconTile is the Mark: the square that leads a row, a header or an empty state (CONS-01).
  * Five sizes by place: 16 inline, nav and menus; 20 pickers and chips; 24 list rows; 32 page and
  * dialog headers; 40 empty states. Neutral by default; `muted` has no fill; `brand` is only for
- * the brand mark on Home. Radius steps with size (4 / 6 / 8). The glyph takes `currentColor` and
+ * the brand mark on Home. Radius steps with size (4 to 24px, 6, 8). The glyph takes `currentColor` and
  * its size from the tile, so a caller passes a bare icon.
  */
 const iconTileVariants = cva(
@@ -18,12 +18,12 @@ const iconTileVariants = cva(
             size: {
                 16: "size-4 rounded-sm text-caption [&_svg]:size-2.5",
                 20: "size-5 rounded-sm text-caption [&_svg]:size-3",
-                24: "size-6 rounded-md text-caption [&_svg]:size-3.5",
+                24: "size-6 rounded-sm text-caption [&_svg]:size-3.5",
                 32: "size-8 rounded-md text-label [&_svg]:size-4",
                 40: "size-10 rounded-lg text-[15px] [&_svg]:size-5",
             },
             tone: {
-                neutral: "bg-secondary text-muted-foreground",
+                neutral: "bg-muted text-foreground",
                 muted: "bg-transparent text-muted-foreground",
                 brand: "bg-brand/15 text-foreground",
             },

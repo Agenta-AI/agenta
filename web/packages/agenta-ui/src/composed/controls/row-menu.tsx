@@ -1,0 +1,80 @@
+import type {ReactNode} from "react"
+
+import {CaretRightIcon} from "@phosphor-icons/react"
+
+import {
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuShortcut,
+} from "../../primitives/dropdown-menu"
+import {SimpleTooltip} from "../feedback/simple-tooltip"
+
+/** One row of a ··· menu, in a list row or in the pane header. */
+export interface RowMenuItem {
+    key: string
+    label: string
+    icon?: ReactNode
+    tone?: "default" | "destructive"
+    onSelect: () => void
+    /** Off, and why, as a tooltip. */
+    disabledReason?: string
+    shortcut?: readonly string[]
+    /** It opens one more list, not an action at once: a caret at its end. */
+    opensPicker?: boolean
+}
+
+/** The rows of a ··· menu; destructive rows come last, after a line, whatever the order. */
+export function RowMenuItems({
+    items,
+    disabledReason,
+}: {
+    items: readonly RowMenuItem[]
+    /** Every row is off for this one reason, in a tooltip under the menu. */
+    disabledReason?: string
+}) {
+    const safe = items.filter((item) => item.tone !== "destructive")
+    const destructive = items.filter((item) => item.tone === "destructive")
+    const option = (item: RowMenuItem) => (
+        <DropdownMenuItem
+            key={item.key}
+            aria-description={item.disabledReason}
+            variant={item.tone}
+            disabled={Boolean(disabledReason ?? item.disabledReason)}
+            onSelect={item.onSelect}
+        >
+            {item.icon}
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {item.shortcut ? (
+                <DropdownMenuShortcut>{item.shortcut.join("")}</DropdownMenuShortcut>
+            ) : null}
+            {item.opensPicker ? <CaretRightIcon aria-hidden className="ml-auto size-3.5" /> : null}
+        </DropdownMenuItem>
+    )
+    const row = (item: RowMenuItem) =>
+        item.disabledReason && !disabledReason ? (
+            // An item that is off takes no pointer, so what is around it has the tooltip.
+            <SimpleTooltip key={item.key} title={item.disabledReason} side="bottom">
+                <div className="[&+.ag-menu-row]:mt-0.5 [.ag-menu-row+&]:mt-0.5">
+                    {option(item)}
+                </div>
+            </SimpleTooltip>
+        ) : (
+            option(item)
+        )
+    const rows = (
+        <>
+            {safe.map(row)}
+            {safe.length > 0 && destructive.length > 0 ? <DropdownMenuSeparator /> : null}
+            {destructive.map(row)}
+        </>
+    )
+    return disabledReason ? (
+        <SimpleTooltip title={disabledReason} side="bottom">
+            <div role="group" aria-label={disabledReason}>
+                {rows}
+            </div>
+        </SimpleTooltip>
+    ) : (
+        rows
+    )
+}

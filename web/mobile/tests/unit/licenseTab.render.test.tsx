@@ -93,44 +93,6 @@ describe("License tab", () => {
             (node) => node.textContent?.trim() === label,
         ) as HTMLElement | undefined
 
-    it("before a key: the Community plan, the free key card, and the key behind a dialog", async () => {
-        fixture.license = community()
-        await mount()
-
-        expect(text()).toContain("Community")
-        expect(text()).toContain("Free")
-        expect(text()).toContain("You are on the free Community plan.")
-        expect(text()).toContain("Register this instance for free")
-        expect(text()).toContain("Send me a free key")
-        expect(text()).toContain("Have a license key?")
-        expect(document.querySelector("textarea")).toBeNull()
-        // No usage the API did not return.
-        expect(text()).not.toContain("Projects in this organization")
-
-        act(() => button("Add a license key")!.click())
-        await vi.waitFor(() => expect(document.querySelector("textarea")).not.toBeNull())
-    })
-
-    it("shows the project and organization usage with bars from the usage read", async () => {
-        fixture.license = community()
-        fixture.usage = {projects: {count: 1, limit: 1}, organizations: {count: 1, limit: 1}}
-        await mount()
-
-        await vi.waitFor(() => expect(text()).toContain("Projects in this organization"))
-        expect(text()).toContain("Organizations on this instance")
-        expect(document.querySelectorAll("[role=progressbar]")).toHaveLength(2)
-    })
-
-    it("names the count and the limit when an upgraded install is over the limit", async () => {
-        fixture.license = community()
-        fixture.usage = {projects: {count: 2, limit: 1}, organizations: {count: 3, limit: 1}}
-        await mount()
-
-        await vi.waitFor(() => expect(text()).toContain("2 projects, limit 1"))
-        expect(text()).toContain("3 organizations, limit 1")
-        expect(text()).not.toContain("2 of 1")
-    })
-
     it("after a free key: Community with a Registered badge and the Enterprise offer", async () => {
         fixture.license = {
             plan: "self_hosted_registered",

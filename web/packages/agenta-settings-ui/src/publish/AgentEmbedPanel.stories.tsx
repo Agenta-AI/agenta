@@ -1,5 +1,7 @@
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
+import {AgentPaneHost} from "../channels/storyFixtures"
+
 import {AgentEmbedPanel} from "./AgentEmbedPanel"
 import type {EmbedClient} from "./embedApi"
 
@@ -50,6 +52,20 @@ const meta = {
     title: "@agenta/settings-ui/Publish/AgentEmbedPanel",
     component: AgentEmbedPanel,
     parameters: {layout: "padded"},
+    // The agent pane's Channels tab opens Embed in place: "Channels › Embed" over the list, and an
+    // embed's settings under the back link "Embed".
+    decorators: [
+        (Story, {args}) =>
+            args.connectionId ? (
+                <AgentPaneHost back="Embed">
+                    <Story />
+                </AgentPaneHost>
+            ) : (
+                <AgentPaneHost back="Channels" current="Embed">
+                    <Story />
+                </AgentPaneHost>
+            ),
+    ],
     args: {
         client: fakeClient([EMBED]),
         projectId: "019d952f-0000-0000-0000-000000000000",

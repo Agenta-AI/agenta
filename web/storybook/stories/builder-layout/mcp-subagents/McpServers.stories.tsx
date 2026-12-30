@@ -1,7 +1,6 @@
 import {useEffect} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {mcpConnectView, mcpServerView} from "@agenta/entity-ui/mcpEndpoint"
 import {axios} from "@agenta/shared/api"
 import {useViewStack, ViewStackHost, type ViewTarget} from "@agenta/ui/view-stack"
@@ -22,8 +21,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -53,11 +50,26 @@ type RequestConfig = Parameters<
  * The server's tool list without a server: the credential mint and the three MCP calls of
  * `listMcpTools` get an answer here; every other request goes through. Installed once, and it
  * only matches the MCP gateway's own URLs, which no other story reaches.
+ *
+ * The mint goes through the generated gateway client, which calls `fetch`, not axios, so it is
+ * answered in `fetch`; the relay calls go through axios and are answered by the interceptor.
  */
 let installed = false
 const installLinearTools = () => {
     if (installed) return
     installed = true
+    const original = window.fetch
+    window.fetch = (input, init) => {
+        const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+        if (!url.split("?")[0].endsWith("/gateways/credentials")) return original(input, init)
+        return Promise.resolve(
+            new Response(JSON.stringify({credentials: "story"}), {
+                status: 200,
+                headers: {"content-type": "application/json"},
+            }),
+        )
+    }
     axios.interceptors.request.use((config: RequestConfig) => {
         const url = String(config.url ?? "")
         if (!url.endsWith("/gateways/credentials") && !url.includes("/gateways/mcps/custom/"))
@@ -89,7 +101,7 @@ const PanelFrame = ({frame, revisionId}: {frame: Frame; revisionId: string}) => 
             data-testid="agent-panel"
             className="ag-panel-raised flex h-[760px] w-[440px] flex-col border border-solid border-border"
         >
-            <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Open frame={frame} revisionId={revisionId} />
             </ViewStackHost>
         </div>

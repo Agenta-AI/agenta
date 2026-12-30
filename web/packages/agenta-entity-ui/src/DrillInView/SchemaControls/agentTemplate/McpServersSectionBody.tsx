@@ -1,12 +1,5 @@
-/**
- * The agent's MCP servers section body: the saved rows. A row opens the server's view; a row in
- * an old format opens the item form, which explains and repairs it. The row bin asks first
- * (F06 f2).
- *
- * It is a component rather than part of the panel so that the project's connection registry is
- * only fetched where a section renders one.
- */
-import {useCallback, useMemo, useState} from "react"
+/** The rows of the MCP servers section. A component, so the connections are read only where it shows. */
+import {useState} from "react"
 
 import {
     findCustomMcpEndpoint,
@@ -16,154 +9,171 @@ import {
 } from "@agenta/entities/mcpEndpoint"
 import {requirementForItem, type AgentRequirementItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
+import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
+import {McpServerMark} from "@agenta/ui/agent-icon"
+import {EmptyRow, ListRow} from "@agenta/ui/composed"
+import {useIsPanePhone} from "@agenta/ui/pane"
 import type {ConfigItemRef} from "@agenta/ui/view-stack"
+import {HardDrivesIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {ConfigItemList} from "./ConfigItemList"
-import {describeMcp} from "./itemDescriptors"
-import {type ItemRowStatus} from "./ItemRow"
-import {customMcpEndpoints, findMcpIndex, mcpItemNeedsRepair, mcpItemRef} from "./mcpRail"
-import {needsSetupStatus} from "./needsSetup"
+import {removeAction} from "./IntegrationRows"
+import {
+    customMcpEndpoints,
+    findMcpIndex,
+    mcpItemAddress,
+    mcpItemNeedsRepair,
+    mcpItemRef,
+} from "./mcpRail"
+import {withRequirement} from "./needsSetup"
+import {statusBadge, statusEnd, type ItemRowStatus} from "./statusBadge"
 import {useAgentRequirements} from "./useAgentRequirements"
+import type {McpRepairViewParams} from "./views/mcpRepairView"
 import {RemoveFromAgentDialog} from "./views/RemoveFromAgentDialog"
 
 export interface McpServersSectionBodyProps {
-    /** The agent's saved `mcps` array. */
+    /** The agent's saved `mcps`. */
     items: unknown[]
-    disabled?: boolean
-    /** Opens the structured form, for a row the server view cannot serve. */
-    openForm: (index: number, item: unknown) => void
-    /** Opens the server's view, by the item's key. */
+    disabled: boolean
     openServer: (item: ConfigItemRef) => void
-    /** Removes the server from the agent, after the row bin's question. */
+    /** For an entry the server view cannot serve. */
+    openRepair: (params: McpRepairViewParams) => void
     removeServer: (item: ConfigItemRef) => void
-    /** Removes an entry that has no name, by its index in `mcps`. */
+    /** Removes an entry with no address, by its place. */
     removeServerAt: (index: number) => void
-    /** The panel's draft and validation markers. Health is layered on top of them here. */
+    /** The draft and validation marks. The needs-setup check comes on top of them here. */
     statusFor: (item: unknown, index: number) => ItemRowStatus | undefined
+}
+
+/** An entry's connection, found by its own slug: a rename must keep the connection. */
+const serverOf = (item: unknown, endpoints: MCPEndpoint[], fallback: string) => {
+    const record: Record<string, unknown> = item && typeof item === "object" ? {...item} : {}
+    const slug = readMcpConnectionSlug(record)
+    const endpoint = slug ? findCustomMcpEndpoint(endpoints, slug) : undefined
+    const saved = typeof record.name === "string" ? record.name : ""
+    return {
+        record,
+        slug,
+        endpoint,
+        name: endpoint?.name || saved || slug || fallback,
+        /** What shows until the connections load: the tool prefix, never the slug. */
+        storedName: saved ? `${saved}_` : null,
+    }
+}
+
+/** The servers' names in one line, for the section list of a phone. */
+export function McpServerNames({items}: {items: unknown[]}) {
+    const t = useT(itemDescriptorsCatalog)
+    const query = useAtomValue(mcpEndpointsQueryAtom)
+    const endpoints = customMcpEndpoints(query.data)
+    const fallback = t("entityUi.itemDescriptors.mcpServer")
+    const names = items.map((item) => {
+        const {name, storedName} = serverOf(item, endpoints, fallback)
+        return query.isPending ? (storedName ?? fallback) : name
+    })
+    return <>{names.join(", ")}</>
+}
+
+interface ServerRow {
+    index: number
+    record: Record<string, unknown>
+    /** Null when it has no name, or two entries share every address: only the place names it. */
+    ref: ConfigItemRef | null
+    requirement: AgentRequirementItem | undefined
 }
 
 export function McpServersSectionBody({
     items,
     disabled,
-    openForm,
     openServer,
+    openRepair,
     removeServer,
     removeServerAt,
     statusFor,
 }: McpServersSectionBodyProps) {
-    const t = useT(integrationViewsCatalog)
-    // `item` is null for an entry with no name, which can only be removed where it is.
-    const [removing, setRemoving] = useState<{
-        item: ConfigItemRef | null
-        index: number
-        name: string
-    } | null>(null)
-    const endpointsQuery = useAtomValue(mcpEndpointsQueryAtom)
-
-    // `custom` only, which is the namespace an agent's connection reference names. A builtin
-    // or provider row is not something an agent adds by slug.
-    const endpoints = useMemo(() => customMcpEndpoints(endpointsQuery.data), [endpointsQuery.data])
-
-    /** The registered connection one saved item points at, or undefined when it is gone. */
-    const endpointForItem = useCallback(
-        (item: unknown): MCPEndpoint | undefined => {
-            // The slug the item points at, never one re-derived from its name: deriving one is
-            // how a renamed item silently repointed at a different connection.
-            const slug = readMcpConnectionSlug((item ?? {}) as Record<string, unknown>)
-            return slug ? findCustomMcpEndpoint(endpoints, slug) : undefined
-        },
-        [endpoints],
-    )
-    // The server's needs-setup check: a missing or turned-off server, or an expired sign-in.
+    const t = useT(configItemsCatalog, integrationViewsCatalog, itemDescriptorsCatalog)
+    const phone = useIsPanePhone()
+    const [removing, setRemoving] = useState<{row: ServerRow; name: string} | null>(null)
+    const query = useAtomValue(mcpEndpointsQueryAtom)
+    const endpoints = customMcpEndpoints(query.data)
     const requirements = useAgentRequirements()
-    const requirementFor = useCallback(
-        (item: unknown): AgentRequirementItem | undefined => {
-            if (!requirements) return undefined
-            const slug = readMcpConnectionSlug((item ?? {}) as Record<string, unknown>)
-            return requirementForItem(requirements, {kinds: ["mcp_server", "mcp_sign_in"], slug})
-        },
-        [requirements],
-    )
 
-    const statusForRow = useCallback(
-        (item: unknown, index: number): ItemRowStatus | undefined => {
-            const base = statusFor(item, index)
-            // A blocking problem outranks a draft marker and structural invalid stays first,
-            // the same order the tool rows use.
-            if (base?.tone === "invalid") return base
-            const req = requirementFor(item)
-            return req ? needsSetupStatus(req) : base
-        },
-        [statusFor, requirementFor],
-    )
-    /** Where a row goes when it is clicked; see {@link mcpItemNeedsRepair}. */
-    const openRow = useCallback(
-        (_kind: "mcp" | "tool" | "skill", index: number, item: unknown) => {
-            const record = (item ?? {}) as Record<string, unknown>
-            // Two identical entries share every address: then only the index names this one.
-            const address = mcpItemRef(item, items)
-            const ref = address && findMcpIndex(items, address) >= 0 ? address : null
-            // The server view signs in again, and sets up a missing or turned-off server.
-            if (!ref || mcpItemNeedsRepair(record)) {
-                openForm(index, item)
-                return
-            }
-            openServer(ref)
-        },
-        [items, openForm, openServer],
-    )
+    if (items.length === 0)
+        return (
+            <EmptyRow
+                icon={<HardDrivesIcon />}
+                docsHref="https://docs.agenta.ai/guides/add-an-mcp-server"
+            >
+                {t("entityUi.configItems.noMcpServersYet")}
+            </EmptyRow>
+        )
 
-    // The rows name a server as every other place does, by its connection's name
-    // ("audit2-mock"), not by the tool prefix the item stores ("audit2_mock").
-    const describeRow = useCallback(
-        (item: unknown) => {
-            const name = endpointForItem(item)?.name
-            return describeMcp(name ? {...(item as Record<string, unknown>), name} : item)
-        },
-        [endpointForItem],
-    )
+    const open = ({ref, record, index}: ServerRow) => {
+        // The server view signs in again, and sets up a missing or turned-off server.
+        if (ref && !mcpItemNeedsRepair(record)) openServer(ref)
+        else openRepair(ref ? {item: ref} : {index})
+    }
 
     return (
         <>
-            <ConfigItemList
-                kind="mcp"
-                items={items}
-                openEdit={openRow}
-                describeFor={describeRow}
-                removeItem={(_kind, index) => {
-                    const item = items[index]
-                    const ref = mcpItemRef(item, items)
-                    const endpoint = endpointForItem(item)
-                    setRemoving({
-                        // Two identical entries share every address: then only the index names
-                        // this one.
-                        item: ref && findMcpIndex(items, ref) >= 0 ? ref : null,
-                        index,
-                        name:
-                            endpoint?.name ||
-                            readMcpConnectionSlug((item ?? {}) as Record<string, unknown>) ||
-                            "",
-                    })
-                }}
-                closeEditor={noop}
-                disabled={disabled}
-                statusFor={statusForRow}
-            />
+            {items.map((item, index) => {
+                const fallback = t("entityUi.itemDescriptors.mcpServer")
+                const {record, slug, ...names} = serverOf(item, endpoints, fallback)
+                const title = query.isPending ? names.storedName : names.name
+                const name = title ?? fallback
+                const ref = mcpItemRef(item, items)
+                const row: ServerRow = {
+                    index,
+                    record,
+                    ref: ref && findMcpIndex(items, ref) >= 0 ? ref : null,
+                    requirement: requirements
+                        ? requirementForItem(requirements, {
+                              kinds: ["mcp_server", "mcp_sign_in"],
+                              slug,
+                          })
+                        : undefined,
+                }
+                const found = withRequirement(statusFor(item, index), row.requirement)
+                // A phone has no tooltip, so the badge gives the reason itself.
+                const status = phone && found?.reason ? {...found, label: found.reason} : found
+                const address = mcpItemAddress(record)
+                return (
+                    <ListRow
+                        key={index}
+                        mark={<McpServerMark size={24} />}
+                        title={title}
+                        nameLoading={query.isPending}
+                        end={
+                            address
+                                ? {kind: "value", text: address, badge: statusBadge(status)}
+                                : statusEnd(status)
+                        }
+                        actions={
+                            disabled || phone
+                                ? undefined
+                                : [
+                                      removeAction(
+                                          t("entityUi.configItems.removeName", {name}),
+                                          () => setRemoving({row, name}),
+                                      ),
+                                  ]
+                        }
+                        onOpen={() => open(row)}
+                    />
+                )
+            })}
             <RemoveFromAgentDialog
                 open={removing !== null}
                 name={removing?.name ?? ""}
                 body={t("entityUi.integrationViews.connectionStays")}
                 onConfirm={() => {
-                    if (removing?.item) removeServer(removing.item)
-                    else if (removing) removeServerAt(removing.index)
-                    setRemoving(null)
+                    if (removing?.row.ref) removeServer(removing.row.ref)
+                    else if (removing) removeServerAt(removing.row.index)
                 }}
                 onCancel={() => setRemoving(null)}
             />
         </>
     )
 }
-
-const noop = () => undefined

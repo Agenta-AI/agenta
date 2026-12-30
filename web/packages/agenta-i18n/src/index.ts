@@ -51,6 +51,18 @@ export const formatRelativeTime = (
     options: Intl.RelativeTimeFormatOptions = {style: "short", numeric: "auto"},
 ): string => new Intl.RelativeTimeFormat(formatLocale(), options).format(value, unit)
 
+/** How long ago, as "15h" or "6d", in the chosen language. */
+export const formatShortAge = (at: number, now = Date.now()): string => {
+    const minutes = Math.max(1, Math.round((now - at) / 60_000))
+    const [value, unit] =
+        minutes < 60
+            ? [minutes, "minute"]
+            : minutes < 24 * 60
+              ? [Math.round(minutes / 60), "hour"]
+              : [Math.round(minutes / (24 * 60)), "day"]
+    return formatNumber(value, {style: "unit", unit, unitDisplay: "narrow"})
+}
+
 /**
  * A list in the chosen language. The default is a plain enumeration: "a, b, c" in English,
  * "a、b、c" in Japanese and Chinese. `{type: "conjunction", style: "long"}` gives "a, b and c".

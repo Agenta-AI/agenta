@@ -4,7 +4,7 @@
     "configuration": "設定",
     "exportAgent": "エージェントをエクスポート",
     "files": "ファイル",
-    "history": "履歴",
+    "history": "バージョン履歴",
     "loadFailed": "セッションを読み込めませんでした",
     "newSession": "新しいセッション",
     "rename": "名前を変更",
@@ -12,5 +12,6 @@
     "sessions": "セッション",
     "shareConversation": "会話を共有",
     "untitledSession": "無題のセッション",
-    "backToSession": "{{name}} に戻る"
+    "backToSession": "{{name}} に戻る",
+    "updateToLatest": "最新バージョンに更新"
 }

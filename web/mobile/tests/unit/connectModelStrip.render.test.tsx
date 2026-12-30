@@ -14,7 +14,7 @@ vi.mock("@agenta/entity-ui/secretProvider", () => ({
 }))
 
 vi.mock("@agenta/ui/view-stack", () => ({
-    ViewDrawerHost: ({request}: {request: {view: {id: string}; target: {kind: string}}}) => (
+    RequestedView: ({request}: {request: {view: {id: string}; target: {kind: string}}}) => (
         <div role="dialog">{`${request.view.id} ${request.target.kind}`}</div>
     ),
 }))

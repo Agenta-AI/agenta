@@ -1,5 +1,6 @@
-import type {ConfigItemRef} from "@agenta/ui/view-stack"
-import {defineView} from "@agenta/ui/view-stack"
+import {personalAccountsAccessAtom} from "@agenta/entities/secret"
+import {defineView, type ConfigItemRef} from "@agenta/ui/view-stack"
+import {useAtomValue} from "jotai"
 
 import {lazyView} from "./lazyView"
 import {ToolPermissionsViewSkeleton} from "./ToolPermissionsViewSkeleton"
@@ -9,12 +10,16 @@ export interface IntegrationViewParams {
     item: ConfigItemRef
 }
 
-/**
- * One integration of the agent (F02 f6): the account, the default permission and the per-tool
- * permissions, as today. Every change writes the agent configuration at once; Done goes back.
- */
+const IntegrationViewSkeleton = () => (
+    <ToolPermissionsViewSkeleton
+        account={useAtomValue(personalAccountsAccessAtom) === "on" ? "switch-and-select" : "select"}
+    />
+)
+
+/** One integration of the agent: its account and what the agent may do with it. */
 export const integrationView = defineView<IntegrationViewParams>({
     id: "agent.integration",
     apply: "immediate",
-    Component: lazyView(() => import("./IntegrationViewBody"), <ToolPermissionsViewSkeleton />),
+    section: "integrations",
+    Component: lazyView(() => import("./IntegrationViewBody"), <IntegrationViewSkeleton />),
 })

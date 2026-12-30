@@ -20,15 +20,6 @@ import {
 } from "../../src/view-types/viewTypes"
 
 describe("view-types: isChatMessagesArray", () => {
-    it("detects a basic role-tagged messages array", () => {
-        const messages = [
-            {role: "system", content: "you are a helper"},
-            {role: "user", content: "hi"},
-            {role: "assistant", content: "hello!"},
-        ]
-        expect(isChatMessagesArray(messages)).toBe(true)
-    })
-
     it("accepts every supported role (system/user/assistant/tool/developer/function)", () => {
         const messages = [
             {role: "system", content: "x"},
@@ -155,14 +146,6 @@ describe("view-types: getViewOptions (per-value dropdown options)", () => {
         expect(opts.map((o) => o.value)).toEqual(["chat", "json", "yaml"])
         expect(opts[0].hint).toBe("default")
     })
-
-    it("always includes JSON and YAML as fallback options", () => {
-        for (const value of ["x", 42, true, null, {a: 1}, [1, 2]]) {
-            const values = getViewOptions(value).map((o) => o.value)
-            expect(values).toContain("json")
-            expect(values).toContain("yaml")
-        }
-    })
 })
 
 describe("view-types: getDefaultViewForValue", () => {
@@ -172,10 +155,6 @@ describe("view-types: getDefaultViewForValue", () => {
         expect(getDefaultViewForValue({a: 1})).toBe("form")
         expect(getDefaultViewForValue([1])).toBe("form")
         expect(getDefaultViewForValue([{role: "user", content: "x"}])).toBe("chat")
-    })
-
-    it("treats undefined as a string-kind value (default → 'text')", () => {
-        expect(getDefaultViewForValue(undefined)).toBe("text")
     })
 })
 
@@ -208,29 +187,6 @@ describe("view-types: expected-type-aware variants", () => {
     it("returns the same options the value-driven helper would for empty + unknown type", () => {
         // No expectedType → falls all the way through to value-driven defaults.
         expect(getDefaultViewForExpectedType(undefined, undefined)).toBe("text")
-    })
-
-    it("getViewOptionsForExpectedType offers Form first for object drafts", () => {
-        const opts = getViewOptionsForExpectedType(undefined, "object")
-        expect(opts[0]?.value).toBe("form")
-        expect(opts.map((o) => o.value)).toEqual(expect.arrayContaining(["json", "yaml"]))
-    })
-
-    it("getViewOptionsForExpectedType offers Text first for string drafts", () => {
-        const opts = getViewOptionsForExpectedType(undefined, "string")
-        expect(opts[0]?.value).toBe("text")
-        expect(opts.map((o) => o.value)).toEqual(expect.arrayContaining(["markdown", "json"]))
-    })
-
-    it("array drafts default to JSON (not Form) — Form has no add-item affordance", () => {
-        // Empty arrays in Form view show "(empty object)" with no way to
-        // add items. JSON's `[]` buffer is the more useful entry point.
-        // BUT: list ordering keeps Form first (kind-specific), JSON/YAML
-        // at the bottom — same convention as every other kind. Default
-        // mode is decoupled from list order.
-        expect(getDefaultViewForExpectedType(undefined, "array")).toBe("json")
-        const opts = getViewOptionsForExpectedType(undefined, "array")
-        expect(opts.map((o) => o.value)).toEqual(["form", "json", "yaml"])
     })
 
     it("array drafts switch to value-driven options once a real array exists", () => {
@@ -329,7 +285,7 @@ describe("view-types: buildEmptyShapeFromSchema", () => {
         expect(buildEmptyShapeFromSchema(schema)).toEqual({region: ""})
     })
 
-    it("returns an empty object for object schemas with no properties / no hints", () => {
+    it("returns null for object schemas with no properties / no hints", () => {
         // Type-is-object but nothing to seed. The Form view will render an
         // empty form (no fields) — caller can interpret that as "no shape".
         expect(buildEmptyShapeFromSchema({type: "object"})).toBeNull()

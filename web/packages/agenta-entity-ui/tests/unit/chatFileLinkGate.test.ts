@@ -288,16 +288,4 @@ describe("rehypeRefuseHostImages", () => {
             expect(img.properties.src).toBe(src)
         }
     })
-
-    it("runs before harden, next to the anchor respelling", () => {
-        const names = withExplicitRelativeLinks({raw: "raw", harden: "harden"}).map((plugin) =>
-            typeof plugin === "function" ? plugin.name : plugin,
-        )
-        expect(names).toEqual([
-            "raw",
-            "rehypeExplicitRelativeLinks",
-            "rehypeRefuseHostImages",
-            "harden",
-        ])
-    })
 })

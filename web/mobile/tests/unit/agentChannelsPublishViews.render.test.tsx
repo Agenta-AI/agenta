@@ -23,6 +23,7 @@ vi.mock("../../src/features/agents/useAgentChannels", () => ({
 vi.mock("@agenta/settings-ui", () => ({
     AgentApiPanel: () => null,
     AgentEmbedPanel: () => null,
+    useAgentEmbeds: () => ({embeds: {data: [{name: "Help center"}]}}),
     agentHostFromApiUrl: (url: string) => url.replace(/\/api$/, ""),
     AgentChannelsView: (props: Record<string, unknown>) => {
         seen.props = props
@@ -51,6 +52,7 @@ describe("AgentChannels", () => {
                 createElement(AgentChannels, {agentId: "a1", workspaceId: "w1", projectId: "p1"}),
             )
         })
+        expect(seen.props?.embedNames).toEqual(["Help center"])
         const api = seen.props?.api as ReactElement<Record<string, unknown>>
         expect(isValidElement(api)).toBe(true)
         expect(api.props).toMatchObject({

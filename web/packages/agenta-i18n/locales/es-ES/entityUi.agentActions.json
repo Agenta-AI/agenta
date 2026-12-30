@@ -24,10 +24,11 @@
     "waitingCount_one": "{{count}} pendiente",
     "waitingCount_many": "{{count}} pendientes",
     "waitingCount_other": "{{count}} pendientes",
-    "couldNotRename": "No se ha podido cambiar el nombre de este agente",
+    "couldNotRename": "No se pudo cambiar el nombre de este agente.",
     "couldNotUpdateDescription": "No se ha podido actualizar la descripción de este agente",
-    "archiveConfirm": "«{{name}}» se archivará junto con sus variantes y revisiones. Sus sesiones anteriores seguirán siendo legibles.",
-    "thisAgent": "Este agente",
+    "archiveConfirm": "El agente y todas sus versiones guardadas pasan al archivo. Podrás seguir leyendo sus chats anteriores.",
     "archive": "Archivar",
-    "couldNotArchive": "No se ha podido archivar este agente"
+    "couldNotArchive": "No se pudo archivar este agente.",
+    "archiveTitle": "¿Archivar {{name}}?",
+    "archiveTitleUnnamed": "¿Archivar este agente?"
 }

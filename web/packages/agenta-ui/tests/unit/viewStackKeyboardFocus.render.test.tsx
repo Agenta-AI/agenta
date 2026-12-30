@@ -4,24 +4,20 @@ import {useState} from "react"
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
+import {PaneShell} from "../../src/shell/pane"
 import {
     defineView,
     useViewForm,
     useViewStack,
+    useViewStep,
     useViewTitle,
     ViewStackHost,
-    type ViewChromeProps,
     type ViewDef,
 } from "../../src/shell/view-stack"
 
-afterEach(cleanup)
+import {openView} from "./pane/paneTestUtils"
 
-const Chrome = ({crumbs, children, onBack}: ViewChromeProps) => (
-    <div>
-        <button onClick={onBack}>{`back to ${crumbs.at(-2)?.title ?? ""}`}</button>
-        {children}
-    </div>
-)
+afterEach(cleanup)
 
 /** A view with no field: the stack focuses its container. */
 const readView: ViewDef<Record<string, never>> = defineView({
@@ -46,20 +42,32 @@ const fieldView: ViewDef<Record<string, never>> = defineView({
 /** A view with an inner step: the header Back, and Escape, return to the list first. */
 const stepView: ViewDef<Record<string, never>> = defineView({
     id: "test.step",
-    apply: "on_save",
+    apply: "immediate",
     Component: () => {
         const [inStep, setInStep] = useState(false)
         useViewTitle("history")
-        useViewForm({
-            dirty: false,
-            valid: true,
-            save: async () => true,
-            back: inStep ? () => setInStep(false) : undefined,
-        })
+        useViewStep(inStep ? {title: "step", onBack: () => setInStep(false)} : null)
         return inStep ? (
             <button>step body</button>
         ) : (
             <button onClick={() => setInStep(true)}>open step</button>
+        )
+    },
+})
+
+/** A rich editor drops the focus on Escape. */
+const editorView: ViewDef<Record<string, never>> = defineView({
+    id: "test.editor",
+    apply: "on_save",
+    Component: () => {
+        useViewTitle("editor")
+        useViewForm({dirty: true, blocked: null, save: async () => true})
+        return (
+            <input
+                aria-label="editor"
+                autoFocus
+                onKeyDown={(event) => event.key === "Escape" && event.currentTarget.blur()}
+            />
         )
     },
 })
@@ -73,6 +81,9 @@ const Root = () => {
             </button>
             <button onClick={() => void stack.open(fieldView, {}, {kind: "project"})}>
                 open field
+            </button>
+            <button onClick={() => void stack.open(editorView, {}, {kind: "project"})}>
+                open editor
             </button>
             <button onClick={() => void stack.open(stepView, {}, {kind: "project"})}>
                 open step view
@@ -93,9 +104,11 @@ const Root = () => {
 
 const renderHost = () =>
     render(
-        <ViewStackHost chrome={Chrome} rootTitle="Agent">
-            <Root />
-        </ViewStackHost>,
+        <PaneShell layout={{kind: "docked", size: "regular"}}>
+            <ViewStackHost rootTitle="Agent">
+                <Root />
+            </ViewStackHost>
+        </PaneShell>,
     )
 
 /** Click with the focus a real click gives the button. */
@@ -112,7 +125,7 @@ describe("ViewStackHost focus and Escape", () => {
         renderHost()
         await press("open read")
         await screen.findByText("read body")
-        const view = screen.getByTestId("panel-view")
+        const view = openView()!
         await waitFor(() => expect(document.activeElement).toBe(view))
         escape()
         await waitFor(() => expect(screen.queryByText("read body")).toBeNull())
@@ -125,11 +138,26 @@ describe("ViewStackHost focus and Escape", () => {
         await waitFor(() => expect(document.activeElement).toBe(field))
     })
 
+    it("Keep editing leaves the focus in the view, so the next Escape asks again", async () => {
+        renderHost()
+        await press("open editor")
+        const field = await screen.findByLabelText("editor")
+        await waitFor(() => expect(document.activeElement).toBe(field))
+        escape()
+        await screen.findByRole("alertdialog")
+        expect(document.activeElement).toBe(screen.getByRole("button", {name: "Keep editing"}))
+        escape()
+        await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+        await waitFor(() => expect(document.activeElement).toBe(openView()))
+        escape()
+        await screen.findByRole("alertdialog")
+    })
+
     it("back returns focus to the element that opened the view", async () => {
         renderHost()
         await press("open read")
         await screen.findByText("read body")
-        await act(async () => screen.getByText("back to Agent").click())
+        await act(async () => screen.getByRole("button", {name: "Back to Agent"}).click())
         await waitFor(() => expect(document.activeElement).toBe(screen.getByText("open read")))
     })
 
@@ -151,9 +179,9 @@ describe("ViewStackHost focus and Escape", () => {
         escape()
         await screen.findByText("open step")
         // Still in the view: only the step closed, and focus stays inside it.
-        const view = screen.getByTestId("panel-view")
+        const view = openView()!
         await waitFor(() => expect(view.contains(document.activeElement)).toBe(true))
         escape()
-        await waitFor(() => expect(screen.queryByTestId("panel-view")).toBeNull())
+        await waitFor(() => expect(openView()).toBeNull())
     })
 })

@@ -19,8 +19,7 @@ const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
  * relative to `web/`. Add your folder here when its strings are all in catalogs.
  *
  * A few files in translated folders still hold a hardcoded string and are left out of the
- * globs: audit/AuditEventDrawer.tsx, the auth AgentaBrand.tsx, and in navigation-ui
- * SessionSearchPalette.tsx, SidebarLogo.tsx and releaseItems.tsx.
+ * globs: audit/AuditEventDrawer.tsx, the auth AgentaBrand.tsx
  */
 export const ERROR_FOLDERS = [
     "mobile/src/components",
@@ -37,6 +36,7 @@ export const ERROR_FOLDERS = [
     "mobile/src/features/onboarding",
     "mobile/src/features/sessions",
     "mobile/src/features/settings",
+    "mobile/src/features/sidebar",
     "mobile/src/features/skills",
     "packages/agenta-auth-ui/src/!(AgentaBrand).tsx",
     "packages/agenta-automation-ui/src",
@@ -52,7 +52,7 @@ export const ERROR_FOLDERS = [
     "packages/agenta-entity-ui/src/testcase",
     "packages/agenta-entity-ui/src/workflow",
     "packages/agenta-home-ui/src",
-    "packages/agenta-navigation-ui/src/!(SessionSearchPalette|SidebarLogo|releaseItems).tsx",
+    "packages/agenta-navigation-ui/src",
     "packages/agenta-observability-ui/src/actions",
     "packages/agenta-observability-ui/src/analytics",
     "packages/agenta-observability-ui/src/cells",

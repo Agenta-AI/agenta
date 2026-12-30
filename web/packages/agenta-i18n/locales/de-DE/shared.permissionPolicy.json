@@ -1,10 +1,10 @@
 {
     "allowAll": "Alle zulassen",
-    "allowAllHelp": "Jedes Werkzeug läuft ohne Nachfrage",
+    "allowAllHelp": "Jedes Tool läuft ohne Nachfrage.",
     "allowReads": "Lesen zulassen",
-    "allowReadsHelp": "Lesen läuft, Schreiben fragt nach",
-    "ask": "Nachfragen",
-    "askHelp": "Ein Mensch genehmigt jeden Werkzeugaufruf",
+    "allowReadsHelp": "Lesen läuft direkt. Schreiben fragt zuerst.",
     "denyAll": "Alle ablehnen",
-    "denyAllHelp": "Jeder Werkzeugaufruf wird abgelehnt"
+    "denyAllHelp": "Jeder Tool-Aufruf wird abgelehnt.",
+    "askAll": "Immer nachfragen",
+    "askAllHelp": "Sie genehmigen jeden Tool-Aufruf."
 }

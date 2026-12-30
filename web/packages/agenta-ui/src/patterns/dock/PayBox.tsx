@@ -1,8 +1,8 @@
 import {Fragment, useState, type ReactNode} from "react"
 
 import {cn} from "../../foundation/utils/cn"
-import {HeightCollapse} from "../../layout/HeightCollapse"
 import {CollapseCaret} from "../../primitives/collapse-caret"
+import {HeightCollapse} from "../../primitives/height-collapse"
 
 export interface PayBoxDetail {
     label: ReactNode

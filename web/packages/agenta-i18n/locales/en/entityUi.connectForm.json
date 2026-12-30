@@ -1,12 +1,13 @@
 {
-    "popupBlocked": "Popup blocked. Redirecting in this tab.",
+    "popupBlocked": "Popup blocked. Opening sign-in in this tab.",
     "connectName": "Connect {{name}}",
     "name": "Name",
-    "required": "Required",
+    "required": "Enter a name for this connection.",
     "nameTaken": "Pick a name no other connection uses",
-    "namePlaceholder": "e.g. My {{name}} Account",
+    "namePlaceholder": "e.g. Support inbox",
     "authMethod": "Auth method",
     "apiKey": "API Key",
-    "submitFailed": "Couldn't start the connection — the server rejected it. Try again; if it keeps failing, this deployment's connections provider isn't configured.",
-    "connect": "Connect"
+    "submitFailed": "Could not start the connection.",
+    "connect": "Connect",
+    "finishInPopup": "Finish signing in in the popup"
 }

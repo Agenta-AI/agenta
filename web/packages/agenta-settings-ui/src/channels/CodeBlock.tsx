@@ -1,91 +1,109 @@
-import {useEffect, useState, type ReactNode} from "react"
+import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Button} from "@agenta/ui/ui"
-import {copyToClipboard} from "@agenta/ui/utils"
+import {GroupLabel, LoadingButton} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/ui"
 import {Check, Copy} from "@phosphor-icons/react"
 
+import {useCopied} from "./CopyField"
+
 export interface CodeBlockProps {
-    /** Shown in the header, e.g. a file name. */
+    /** Over the code, e.g. a file name. */
     label: string
     code: string
-    /** Wrap long lines instead of scrolling sideways. */
-    wrap?: boolean
-    /** The body's height cap, as a Tailwind class. No cap by default when `wrapBody` is set. */
+    /** The code's height cap, as a Tailwind class. No cap by default with `wrapBody`. */
     maxHeightClass?: string
-    /** More header actions, shown before Copy. */
+    /** More actions on the label line, before Copy. */
     actions?: ReactNode
-    /** Runs when the browser refuses the copy. Without it the code just stays on screen. */
+    /** Controls of the code, between the label and the code. */
+    children?: ReactNode
+    /** Runs when the browser refuses the copy. The code stays on screen to select either way. */
     onCopyError?: () => void
     /**
-     * Wraps the scrolling code, for example in a `FieldFold`. The padding and the background then
-     * sit around the wrapper, so what it adds below the code lines up with it, and the wrapper's
-     * line height is the code's, so a fold of N lines cuts at a line.
+     * Wraps the scrolling code, for example in a `FieldFold`. The padding is then around the
+     * wrapper, whose line height is the code's, so a fold of N lines cuts at a line.
      */
     wrapBody?: (body: ReactNode) => ReactNode
     "data-testid"?: string
 }
 
-/** Read-only code with a header (label and Copy) and a thin, hover-only scrollbar. */
+/** Read-only code under a label with Copy, which is only an icon beside `actions` or `children`. */
 export const CodeBlock = ({
     label,
     code,
-    wrap = false,
     maxHeightClass,
     actions,
+    children,
     onCopyError,
     wrapBody,
     "data-testid": testId,
 }: CodeBlockProps) => {
     const t = useT(commonCatalog)
-    const [copied, setCopied] = useState(false)
-
-    useEffect(() => {
-        if (!copied) return
-        const timer = setTimeout(() => setCopied(false), 1500)
-        return () => clearTimeout(timer)
-    }, [copied])
-
-    const copy = async () => {
-        // When the copy fails, the code stays on screen to select by hand.
-        if (await copyToClipboard(code)) setCopied(true)
-        else onCopyError?.()
+    const {copied, copy} = useCopied()
+    const copyCode = async () => {
+        if (!(await copy(code))) onCopyError?.()
     }
-
-    /* The scroll sits on a div: a global rule gives every <pre> a wide scrollbar. */
+    const copyLabel = copied ? t("common.copied") : t("common.copy")
+    const icon = copied ? <Check aria-hidden /> : <Copy aria-hidden />
     const body = (
-        <div
-            className={`ag-scroll-quiet overflow-auto ${maxHeightClass ?? (wrapBody ? "" : "max-h-64")}`}
+        <pre
+            className="m-0 whitespace-pre-wrap break-words font-mono text-code leading-5 text-foreground"
+            data-testid={testId}
         >
-            <pre
-                className={`m-0 text-code text-foreground ${wrapBody ? "leading-5" : "p-3 leading-relaxed"} ${
-                    wrap ? "whitespace-pre-wrap" : "w-max min-w-full whitespace-pre"
-                }`}
-                data-testid={testId}
-            >
-                {code}
-            </pre>
-        </div>
+            {code}
+        </pre>
     )
-
     return (
-        <div className="min-w-0 overflow-hidden rounded-lg border border-solid border-border">
-            <div className="flex items-center justify-between border-0 border-b border-solid border-border bg-muted py-1.5 pl-3 pr-2 text-meta text-muted-foreground">
-                {label}
-                <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-col gap-1.5">
+            {actions || children ? (
+                <div className="flex min-w-0 items-center gap-1">
+                    <div className="min-w-0 flex-1">
+                        <GroupLabel>{label}</GroupLabel>
+                    </div>
                     {actions}
-                    <Button variant="ghost" size="xs" onClick={() => void copy()}>
-                        {copied ? (
-                            <Check data-icon="inline-start" />
-                        ) : (
-                            <Copy data-icon="inline-start" />
-                        )}
-                        {copied ? t("common.copied") : t("common.copy")}
-                    </Button>
+                    <LoadingButton
+                        variant="ghost"
+                        size="icon-compact"
+                        className="size-control-xs shrink-0"
+                        aria-label={copyLabel}
+                        tooltip={copyLabel}
+                        onClick={() => void copyCode()}
+                    >
+                        {icon}
+                    </LoadingButton>
                 </div>
-            </div>
-            {wrapBody ? <div className="bg-background p-3 leading-5">{wrapBody(body)}</div> : body}
+            ) : (
+                <GroupLabel
+                    action={{
+                        kind: "text",
+                        label: copyLabel,
+                        icon,
+                        onSelect: () => void copyCode(),
+                    }}
+                >
+                    {label}
+                </GroupLabel>
+            )}
+            {children}
+            {wrapBody ? (
+                <div className="min-w-0 rounded-lg border border-solid border-border bg-background px-3 py-2.5 leading-5">
+                    {wrapBody(
+                        <div className={cn("ag-scroll-quiet overflow-auto", maxHeightClass)}>
+                            {body}
+                        </div>,
+                    )}
+                </div>
+            ) : (
+                <div
+                    className={cn(
+                        "ag-scroll-quiet overflow-auto rounded-lg bg-muted px-3 py-2.5",
+                        maxHeightClass ?? "max-h-64",
+                    )}
+                >
+                    {body}
+                </div>
+            )}
         </div>
     )
 }

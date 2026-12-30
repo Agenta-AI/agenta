@@ -113,5 +113,5 @@ export const Loading: Story = {
 }
 
 export const LoadError: Story = {
-    render: () => <SettingsHost rows={null} loadError="Could not load Channels. Try again." />,
+    render: () => <SettingsHost rows={null} loadError="Could not load channels." />,
 }

@@ -25,7 +25,6 @@ import {
     connectionNamespaceFrom,
     connectionScopeFrom,
     explicitAgentConnection,
-    isBedrockClaudeProfile,
     type AgentConnectionNamespace,
     type SecretOwnerScope,
 } from "@agenta/entities/secret"
@@ -217,31 +216,6 @@ export function harnessSupportsUserMcp(
 }
 
 /**
- * The provider families the harness can reach. A missing harness/capability is permissive
- * (returns `["*"]`, so the form shows a free-text provider field).
- */
-export function allowedProviders(
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-): string[] {
-    const entry = capsFor(capabilities, harness)
-    return entry?.providers?.length ? entry.providers : ["*"]
-}
-
-/**
- * The deployment surfaces the harness can consume (`direct` / `custom` / `bedrock` / `vertex_ai` /
- * ...). A custom_provider connection's kind is a DEPLOYMENT, not a provider family, so it is gated
- * against this list — not `allowedProviders`. A missing harness/capability is permissive (`["*"]`).
- */
-export function allowedDeployments(
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-): string[] {
-    const entry = capsFor(capabilities, harness)
-    return entry?.deployments?.length ? entry.deployments : ["*"]
-}
-
-/**
  * The connection modes the harness supports. A missing harness/capability is permissive (returns
  * both modes).
  */
@@ -254,118 +228,6 @@ export function allowedConnectionModes(
     return entry.connection_modes.filter(
         (m): m is ConnectionMode => m === "agenta" || m === "self_managed",
     )
-}
-
-/**
- * Whether the harness can reach the provider. A `"*"` entry matches any provider; otherwise the
- * match is case-insensitive on the provider family. A missing harness/capability is permissive.
- */
-export function harnessAllowsProvider(
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-    provider: string,
-): boolean {
-    const providers = allowedProviders(capabilities, harness)
-    if (providers.includes("*")) return true
-    return providers.some((p) => p.toLowerCase() === provider.toLowerCase())
-}
-
-/**
- * How the selected harness names a model: `"provider/id"` (Pi — value is the catalog id, provider
- * is derived from the group) or `"alias"` (Claude — value is the bare alias, provider is the
- * group). Defaults to `"provider/id"` when unknown.
- */
-export function modelSelectionMode(
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-): string {
-    return capsFor(capabilities, harness)?.model_selection ?? "provider/id"
-}
-
-// ---------------------------------------------------------------------------
-// Harness-filtered, unified model picker (provider + model in one control).
-// ---------------------------------------------------------------------------
-
-/** A grouped model option group, the shape SelectLLMProviderBase / GroupedChoiceControl expect. */
-export interface ModelOptionGroup {
-    label: string
-    options: {label: string; value: string; metadata?: Record<string, unknown>}[]
-}
-
-/** Optional per-model pricing metadata keyed `{provider: {modelId: {input, output}}}`. */
-export type ModelMetadataMap = Record<string, Record<string, Record<string, unknown>>>
-
-function titleizeProvider(provider: string): string {
-    return provider.charAt(0).toUpperCase() + provider.slice(1).replace(/_/g, " ")
-}
-
-/**
- * The picker option metadata a catalog entry contributes: pricing (as `{input, output}`, the shape
- * `SelectLLMProviderBase`'s cost tooltip reads) plus the curated `description`/`name`/`ratings` for
- * the tooltip. Undefined when the entry carries nothing worth a tooltip.
- */
-function catalogOptionMetadata(entry: ModelCatalogEntry): Record<string, unknown> | undefined {
-    const meta: Record<string, unknown> = {}
-    if (entry.pricing) {
-        if (entry.pricing.input_per_mtok != null) meta.input = entry.pricing.input_per_mtok
-        if (entry.pricing.output_per_mtok != null) meta.output = entry.pricing.output_per_mtok
-    }
-    if (entry.description) meta.description = entry.description
-    if (entry.name) meta.name = entry.name
-    if (entry.ratings) meta.ratings = entry.ratings
-    return Object.keys(meta).length ? meta : undefined
-}
-
-/**
- * Build the grouped model options for the harness. Prefers the curated `model_catalog` when the
- * backend publishes it (clean labels + description/pricing tooltip), grouping by `entry.provider`
- * and mapping each entry to `{label: entry.label ?? entry.name ?? entry.id, value: entry.id}`. Falls
- * back to the ids-only `models` map (provider -> ids/aliases) on an older backend, where pricing can
- * still ride along from the passed-in `metadata`. Each option's `value` is the model id/alias and
- * its group label is the provider — so selecting an option yields both the model and its provider.
- * Returns `[]` when the harness publishes neither (the caller then falls back to the schema catalog).
- */
-export function buildModelOptionGroups(
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-    metadata?: ModelMetadataMap | null,
-): ModelOptionGroup[] {
-    const caps = capsFor(capabilities, harness)
-
-    const catalog = caps?.model_catalog
-    if (catalog && catalog.length) {
-        // Group by provider, preserving first-seen provider order.
-        const order: string[] = []
-        const byProvider = new Map<string, ModelOptionGroup>()
-        for (const entry of catalog) {
-            if (!entry?.id) continue
-            let group = byProvider.get(entry.provider)
-            if (!group) {
-                group = {label: titleizeProvider(entry.provider), options: []}
-                byProvider.set(entry.provider, group)
-                order.push(entry.provider)
-            }
-            group.options.push({
-                label: entry.label ?? entry.name ?? entry.id,
-                value: entry.id,
-                metadata: catalogOptionMetadata(entry),
-            })
-        }
-        return order.map((p) => byProvider.get(p)!).filter((g) => g.options.length > 0)
-    }
-
-    const models = caps?.models
-    if (!models) return []
-    return Object.entries(models)
-        .filter(([, ids]) => Array.isArray(ids) && ids.length > 0)
-        .map(([provider, ids]) => ({
-            label: titleizeProvider(provider),
-            options: ids.map((id) => ({
-                label: id,
-                value: id,
-                metadata: metadata?.[provider]?.[id],
-            })),
-        }))
 }
 
 /**
@@ -492,104 +354,6 @@ export function providerForModel(
 }
 
 /**
- * Whether a model id is reachable under the harness (present in any of its published model
- * groups or a reachable custom_provider vault connection). A harness with no published models is
- * permissive (returns true) so the schema-catalog fallback path is not over-cleared. Use to clear
- * an unreachable model on harness switch.
- */
-export function harnessAllowsModel(
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-    modelId: string | null | undefined,
-    customSecrets?: VaultModelSource[] | null | undefined,
-    slug?: string | null | undefined,
-): boolean {
-    if (!modelId) return true
-
-    const caps = capsFor(capabilities, harness)
-    const catalog = caps?.model_catalog
-    const models = caps?.models
-    const hasCatalog = Boolean(catalog && catalog.length)
-    const hasModels = Boolean(models && Object.keys(models).length > 0)
-    const inHarnessCatalog =
-        (hasCatalog && catalog!.some((e) => e.id === modelId)) ||
-        (hasModels &&
-            Object.values(models!).some((ids) => Array.isArray(ids) && ids.includes(modelId)))
-
-    if (slug) {
-        let namesCustomConnection = false
-        if (customSecrets?.length) {
-            for (const secret of customSecrets) {
-                if (vaultSourceSlug(secret) !== slug) continue
-                namesCustomConnection = true
-                const kind = secret.provider?.toLowerCase() || null
-                const secretModels = reachableModelIds(secret)
-                if (!secretModels.includes(modelId)) continue
-                if (!kind || harnessReachesCustomProviderKind(capabilities, harness, kind))
-                    return true
-            }
-        }
-        // A slug naming a CUSTOM connection is the whole answer: that connection's models are the
-        // only ones it reaches. A slug naming none is a STANDARD connection — every pick persists
-        // one now — so the harness's own catalog decides. Deliberately NOT the other connections'
-        // models: a slug that resolves to nothing must not borrow another connection's model.
-        return namesCustomConnection ? false : inHarnessCatalog || (!hasCatalog && !hasModels)
-    }
-
-    if (inHarnessCatalog) return true
-
-    if (customSecrets?.length) {
-        for (const secret of customSecrets) {
-            const kind = secret.provider?.toLowerCase() || null
-            const secretModels = reachableModelIds(secret)
-            if (!secretModels.includes(modelId)) continue
-            if (!kind || harnessReachesCustomProviderKind(capabilities, harness, kind)) return true
-        }
-    }
-
-    // A harness with no published models at all is permissive (don't over-clear the schema-catalog
-    // fallback path).
-    if (!hasCatalog && !hasModels) return true
-    return false
-}
-
-// ---------------------------------------------------------------------------
-// Vault-hosted model options (Agenta-managed): a custom_provider connection's own models,
-// contributed to the model picker so they're selectable alongside the harness's static catalog.
-// Fed by the existing `GET /secrets/` via vaultSecretsQueryAtom (read-only).
-// ---------------------------------------------------------------------------
-
-/** A vault custom_provider entry rich enough to contribute model options (its own models). */
-export interface VaultModelSource {
-    /** The stored slug — the connection's identity. Absent on records that predate it. */
-    slug?: string
-    /** The connection name; the slug a record without a stored one is still addressed by. */
-    name?: string
-    /** The provider family (data.kind), e.g. "bedrock". */
-    provider?: string
-    /** The connection's own model ids (bare slugs). */
-    models?: string[]
-    /**
-     * The connection's `model_keys` — the fully qualified spelling ("<name>/<kind>/<model>") the
-     * picker actually persists for a credential-set connection. Distinct from `models`, which
-     * holds the bare slugs, so reachability has to accept both or a saved key reads as unavailable.
-     */
-    modelKeys?: string[]
-}
-
-/** The identity the resolver matches this connection on — its stored slug, else its name. */
-const vaultSourceSlug = (secret: VaultModelSource): string | null =>
-    secret.slug?.trim() || secret.name?.trim() || null
-
-/**
- * Every model id a connection can be addressed by: its bare slugs AND its `model_keys`. The picker
- * persists whichever the connection publishes (a credential-set connection publishes only keys), so
- * a check against `models` alone reads a valid saved config back as unreachable.
- */
-const reachableModelIds = (secret: VaultModelSource): string[] =>
-    [...(secret.models ?? []), ...(secret.modelKeys ?? [])].filter(Boolean)
-
-/**
  * The model FAMILY a hosted model id encodes, matched against the provider families the capability
  * map knows (union across harnesses — data-driven, no hardcoded vendor list). Deployment-hosted ids
  * carry the vendor structurally: bedrock `[region.]vendor.model` ("eu.anthropic.claude-haiku-4-5"),
@@ -629,8 +393,8 @@ export function soleHarnessProviderFamily(
 }
 
 /**
- * The provider FAMILY to persist for a vault-hosted model pick (a picker option carrying a
- * `connectionSlug`, per `vaultModelGroups`). Resolution order:
+ * The provider FAMILY to persist for a vault-hosted model pick (a picker option with a
+ * `connectionSlug`). Resolution order:
  *
  * 0. NONE for an OpenAI-compatible (`custom`) connection — see below;
  * 1. the family the model id itself encodes (`familyFromModelId` — deployment-hosted ids like
@@ -669,7 +433,7 @@ export function vaultPickedProviderFamily(
 // surface (azure/bedrock/vertex_ai/custom/sagemaker — a hosting mechanism, gated against what the
 // harness can *consume*) or a plain PROVIDER FAMILY (openai/anthropic/gemini/... — the "custom"
 // provider is really a second, differently-configured connection for a standard family, gated
-// against what the harness can *reach*). `CustomProviderForm` lets a connection be created under
+// against what the harness can *reach*). The connection form lets a connection be created under
 // either flavor (its provider Select offers both azure/bedrock/vertex_ai/custom AND every standard
 // provider), so both must be recognized here or one flavor's connections silently vanish.
 const DEPLOYMENT_KINDS = new Set(["direct", "custom", "azure", "bedrock", "vertex_ai", "sagemaker"])
@@ -679,7 +443,6 @@ const DEPLOYMENT_KINDS = new Set(["direct", "custom", "azure", "bedrock", "verte
 // the `openai` provider family — used both to default a provider-less pick and to gate visibility
 // (a harness must reach openai, not just consume the `custom` deployment).
 const OPENAI_COMPATIBLE_KIND = "custom"
-const OPENAI_COMPATIBLE_DEFAULT_FAMILY = "openai"
 
 /**
  * Whether a custom_provider `kind` names a DEPLOYMENT surface (a hosting mechanism, not itself a
@@ -690,68 +453,4 @@ const OPENAI_COMPATIBLE_DEFAULT_FAMILY = "openai"
  */
 export function isDeploymentProviderKind(kind: string | null | undefined): boolean {
     return !!kind && DEPLOYMENT_KINDS.has(kind.toLowerCase())
-}
-
-/**
- * Whether the harness can reach a custom_provider connection's kind — as a consumable deployment
- * surface when the kind names one, otherwise as a plain provider family.
- */
-function harnessReachesCustomProviderKind(
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-    kind: string,
-): boolean {
-    if (isDeploymentProviderKind(kind)) {
-        const consumable = allowedDeployments(capabilities, harness)
-        const deploymentOk =
-            consumable.includes("*") || consumable.some((d) => d.toLowerCase() === kind)
-        if (!deploymentOk) return false
-        // An OpenAI-compatible (`custom`) deployment resolves to the openai provider family, so the
-        // harness must ALSO reach openai — otherwise a Claude-only-Anthropic harness that consumes
-        // `custom` would still be offered an OpenAI-compatible connection it cannot run.
-        if (kind === OPENAI_COMPATIBLE_KIND)
-            return harnessAllowsProvider(capabilities, harness, OPENAI_COMPATIBLE_DEFAULT_FAMILY)
-        return true
-    }
-    const providers = allowedProviders(capabilities, harness)
-    return providers.includes("*") || providers.some((p) => p.toLowerCase() === kind)
-}
-
-/**
- * Grouped model options contributed by the vault's custom_provider connections, so a connection's
- * own models (e.g. a Bedrock connection's `eu.anthropic.claude-haiku-4-5`, or a second named
- * `openai`-kind connection's own models) are selectable in the model picker — not just the
- * harness's static catalog. Filtered to connections whose kind the harness can reach (see
- * `harnessReachesCustomProviderKind`); each group carries its connection slug in option metadata so
- * picking a model can reunite it with its agenta-managed credential. Skips connections with no
- * models.
- */
-export function vaultModelGroups(
-    secrets: VaultModelSource[] | null | undefined,
-    capabilities: HarnessCapabilitiesMap | null | undefined,
-    harness: string | null | undefined,
-): ModelOptionGroup[] {
-    if (!secrets?.length) return []
-
-    const groups: ModelOptionGroup[] = []
-    for (const secret of secrets) {
-        const slug = vaultSourceSlug(secret)
-        const kind = secret.provider?.toLowerCase() || null
-        // The LLM gateway serves agents only Claude inference profiles on Bedrock; the list
-        // also holds the models a classic prompt calls.
-        const models = (secret.models ?? []).filter(
-            (id) => !!id && (kind !== "bedrock" || isBedrockClaudeProfile(id)),
-        )
-        if (!slug || !models.length) continue
-        if (kind && !harnessReachesCustomProviderKind(capabilities, harness, kind)) continue
-        groups.push({
-            label: secret.name?.trim() || slug,
-            options: models.map((id) => ({
-                label: id,
-                value: id,
-                metadata: {connectionSlug: slug, provider: secret.provider},
-            })),
-        })
-    }
-    return groups
 }

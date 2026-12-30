@@ -1,113 +1,85 @@
-import {useState, type ReactNode} from "react"
+import {useRef, useState} from "react"
 
-import {richText, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import toolConnectionsCatalog from "@agenta/i18n/catalogs/entityUi.toolConnections"
 import {LoadingButton} from "@agenta/ui/composed"
-import {
-    Button,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@agenta/ui/ui"
-import {ArrowSquareOut} from "@phosphor-icons/react"
+import {PaneDialog} from "@agenta/ui/pane"
+import {Button} from "@agenta/ui/ui"
+import {ArrowSquareOutIcon} from "@phosphor-icons/react"
 
 /** A pending connection was never completed; this finishes its sign-in or deletes it. */
 export const FinishConnectionDialog = ({
-    open,
     name,
-    logo,
-    apiKey = false,
+    apiKey,
     onAuthorize,
     onDelete,
     onClose,
-    container = null,
 }: {
-    open: boolean
     /** The app's display name. */
-    name: ReactNode
-    logo: ReactNode
+    name: string
     /** An API-key connection: no sign-in to reopen, so it can only be deleted and reconnected. */
-    apiKey?: boolean
-    /** Starts the provider's sign-in; resolves once its window is open. */
+    apiKey: boolean
+    /** Starts the provider's sign-in and tells its own failure; ends once the window is open, or gone. */
     onAuthorize: () => Promise<void>
+    /** Absent for someone who may not delete the connection. */
     onDelete?: () => void
     onClose: () => void
-    /** A drawer panel to open inside, masking only that drawer. Absent = the page. */
-    container?: HTMLElement | null
 }) => {
-    const t = useT(toolConnectionsCatalog)
+    const t = useT(toolConnectionsCatalog, commonCatalog)
     const [authorizing, setAuthorizing] = useState(false)
-
+    // The end of a sign-in never closes what opened after Cancel.
+    const left = useRef(false)
+    const close = () => {
+        if (left.current) return
+        left.current = true
+        onClose()
+    }
+    const authorize = async () => {
+        setAuthorizing(true)
+        try {
+            await onAuthorize()
+            close()
+        } catch {
+            setAuthorizing(false)
+        }
+    }
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => (next ? undefined : onClose())}
-            // Contained runs non-modal: the host drawer already traps focus.
-            modal={!container}
-        >
-            <DialogContent
-                className="sm:max-w-[440px]"
-                container={container ?? undefined}
-                contained={!!container}
-            >
-                <DialogHeader className="gap-3 text-left">
-                    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted [&_img]:size-5 [&_img]:object-contain">
-                        {logo}
-                    </span>
-                    <div className="flex flex-col gap-1">
-                        <DialogTitle className="text-body font-medium leading-snug">
-                            {/* The name is a node, so it fills the tag rather than a placeholder. */}
-                            {richText(t("entityUi.toolConnections.finishConnecting"), {
-                                name: () => name,
-                            })}
-                        </DialogTitle>
-                        <DialogDescription className="text-body text-muted-foreground">
-                            {apiKey
-                                ? t("entityUi.toolConnections.apiKeyNeverVerified")
-                                : t("entityUi.toolConnections.signInNeverCompleted")}
-                        </DialogDescription>
-                    </div>
-                </DialogHeader>
-
-                <DialogFooter>
+        <PaneDialog
+            open
+            onClose={close}
+            title={t("entityUi.toolConnections.finishConnecting", {name})}
+            description={t(
+                apiKey
+                    ? "entityUi.toolConnections.apiKeyNeverVerified"
+                    : "entityUi.toolConnections.signInNeverCompleted",
+            )}
+            footer={
+                <>
                     {onDelete ? (
                         <Button
                             variant="ghost"
-                            // Full width in the stacked phone footer; pushed left above sm.
-                            className="w-full text-destructive hover:text-destructive sm:mr-auto sm:w-auto"
+                            className="text-destructive hover:text-destructive"
+                            disabled={authorizing}
                             onClick={() => {
-                                onClose()
+                                close()
                                 onDelete()
                             }}
                         >
                             {t("entityUi.toolConnections.delete")}
                         </Button>
                     ) : null}
-                    <Button variant="outline" onClick={onClose}>
-                        {t("entityUi.toolConnections.cancel")}
+                    <Button variant="ghost" onClick={close}>
+                        {t("common.cancel")}
                     </Button>
                     {apiKey ? null : (
-                        <LoadingButton
-                            loading={authorizing}
-                            onClick={async () => {
-                                setAuthorizing(true)
-                                try {
-                                    await onAuthorize()
-                                    onClose()
-                                } finally {
-                                    setAuthorizing(false)
-                                }
-                            }}
-                        >
+                        <LoadingButton loading={authorizing} onClick={() => void authorize()}>
+                            <ArrowSquareOutIcon data-icon="inline-start" />
                             {t("entityUi.toolConnections.authorize")}
-                            <ArrowSquareOut size={14} />
                         </LoadingButton>
                     )}
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                </>
+            }
+        />
     )
 }

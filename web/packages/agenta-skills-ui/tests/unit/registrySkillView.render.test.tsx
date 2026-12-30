@@ -2,36 +2,33 @@
  * The registry skill body: found by its workflow slug, and Save commits a new registry revision
  * with the revision the edit started from as its base. The agent configuration is not touched.
  */
-import {act, createElement} from "react"
+import {act} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewForm,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewForm,
-} from "@agenta/ui/view-stack"
+import {PaneShell} from "@agenta/ui/pane"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {atom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {commit, resolveAtom} = vi.hoisted(() => ({
+const {commit, revisions, resolveAtom} = vi.hoisted(() => ({
     commit: vi.fn(async (_args: Record<string, unknown>) => ({revision_id: "rev-4"})),
+    revisions: {
+        current: [
+            {
+                id: "rev-3",
+                version: "3",
+                skill: {name: "plain-writing", description: "Plain words", body: "# Write plainly"},
+            },
+        ],
+    },
     resolveAtom: {current: null as unknown},
 }))
 
 vi.mock("@agenta/skills", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/skills")>()),
     commitSkillRevision: commit,
-    fetchSkillRevisions: async () => [
-        {
-            id: "rev-3",
-            version: "3",
-            skill: {name: "plain-writing", description: "Plain words", body: "# Write plainly"},
-        },
-    ],
+    fetchSkillRevisions: async () => revisions.current,
     querySkillReferencedBy: async () => ({referenced_by: []}),
 }))
 vi.mock("@agenta/skills/state", () => ({
@@ -48,49 +45,11 @@ vi.mock("@agenta/shared/state", async (importOriginal) => ({
     projectIdAtom: (await import("jotai")).atom("proj-1"),
 }))
 vi.mock("@agenta/entity-ui/agent", () => ({AgentChip: () => null}))
-vi.mock("@agenta/entity-ui/drill-in", () => ({
-    SKILL_ACTION_ROW: "",
-    SkillBodySkeleton: () => null,
-    SkillViewSkeleton: () => null,
-    firstBadFile: () => undefined,
-    skillFilesOf: () => [],
-    slugifySkillName: (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-    useSkillDownloadAction: () => [],
-    // The form with no upload step open is the view's own form.
-    useSkillViewForm: (form: ViewForm) => {
-        useViewForm(form)
-        return {onUploadControl: () => undefined}
-    },
-    SkillViewHeader: ({name}: {name: string}) => createElement("h2", null, name),
-}))
-// The editor is the skill page's SkillEditor; a textarea for the description stands in for it.
-vi.mock("../../src/SkillEditor", () => ({
-    SkillEditor: ({
-        draft,
-        onChange,
-        readOnly,
-    }: {
-        draft: {description: string}
-        onChange: (next: Record<string, unknown>) => void
-        readOnly?: boolean
-    }) =>
-        createElement("textarea", {
-            "aria-label": "Description",
-            "data-read-only": String(Boolean(readOnly)),
-            value: draft.description,
-            onChange: (e: {target: {value: string}}) =>
-                onChange({...draft, description: e.target.value}),
-        }),
-}))
+vi.mock("@agenta/entity-ui/drill-in", async () => (await import("./drillInMock")).drillInMock)
 
 import RegistrySkillViewBody from "../../src/RegistrySkillViewBody"
 
-const Chrome = ({children, ...actions}: ViewChromeProps) => (
-    <div>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
+const DESCRIPTION = 'textarea[placeholder="When the agent should use this skill"]'
 
 const Opener = ({readOnlyOnPhone = false}: {readOnlyOnPhone?: boolean}) => {
     const stack = useViewStack()
@@ -166,16 +125,14 @@ describe("registry skill body", () => {
         await act(async () =>
             root.render(
                 <QueryClientProvider client={new QueryClient()}>
-                    <ViewStackHost chrome={Chrome}>
+                    <ViewStackHost>
                         <Opener />
                     </ViewStackHost>
                 </QueryClientProvider>,
             ),
         )
         await act(async () => buttonByText("open")?.click())
-        const description = (await find(
-            'textarea[aria-label="Description"]',
-        )) as HTMLTextAreaElement
+        const description = (await find(DESCRIPTION)) as HTMLTextAreaElement
         await act(async () => {
             const setter = Object.getOwnPropertyDescriptor(
                 HTMLTextAreaElement.prototype,
@@ -195,33 +152,76 @@ describe("registry skill body", () => {
         // A busy machine needs more than the default.
     }, 30_000)
 
-    it("a read-only view on a phone draws the form as text rows", async () => {
+    it("after a conflict, the next Save keeps what the other person changed", async () => {
+        commit.mockRejectedValueOnce({
+            statusCode: 400,
+            body: {detail: {code: "revision_conflict", message: "Moved head."}},
+        })
         await act(async () =>
             root.render(
                 <QueryClientProvider client={new QueryClient()}>
-                    <ViewStackHost chrome={Chrome} phone>
-                        <Opener readOnlyOnPhone />
-                    </ViewStackHost>
-                </QueryClientProvider>,
-            ),
-        )
-        await act(async () => buttonByText("open")?.click())
-        const form = await find('textarea[aria-label="Description"]')
-        expect(form.dataset.readOnly).toBe("true")
-    }, 30_000)
-
-    it("an editable view draws the form with its fields", async () => {
-        await act(async () =>
-            root.render(
-                <QueryClientProvider client={new QueryClient()}>
-                    <ViewStackHost chrome={Chrome}>
+                    <ViewStackHost>
                         <Opener />
                     </ViewStackHost>
                 </QueryClientProvider>,
             ),
         )
         await act(async () => buttonByText("open")?.click())
-        const form = await find('textarea[aria-label="Description"]')
-        expect(form.dataset.readOnly).toBe("false")
+        const field = await find(DESCRIPTION)
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+                field,
+                "Mine",
+            )
+            field.dispatchEvent(new Event("input", {bubbles: true}))
+        })
+        const [before] = revisions.current
+        const theirs = {id: "rev-4", version: "4", skill: {...before.skill, body: "Theirs"}}
+        revisions.current = [theirs, before]
+        await act(async () => buttonByText("Save")?.click())
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+        await act(async () => buttonByText("Save")?.click())
+        expect(commit).toHaveBeenCalledTimes(2)
+        expect(commit.mock.calls[1][0]).toMatchObject({
+            baseRevisionId: "rev-4",
+            skill: {description: "Mine", body: "Theirs"},
+        })
+        revisions.current = [before]
+    }, 30_000)
+
+    it("a read-only view on a phone has its fields off", async () => {
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={new QueryClient()}>
+                    <PaneShell layout={{kind: "phone"}}>
+                        <ViewStackHost>
+                            <Opener readOnlyOnPhone />
+                        </ViewStackHost>
+                    </PaneShell>
+                </QueryClientProvider>,
+            ),
+        )
+        await act(async () => buttonByText("open")?.click())
+        const form = await find(DESCRIPTION)
+        expect(form.hasAttribute("disabled")).toBe(true)
+    }, 30_000)
+
+    it("a skill that did not load is one line with Retry, and Retry reads it again", async () => {
+        const refetch = vi.fn()
+        resolveAtom.current = atom({isPending: false, isError: true, isFetching: false, refetch})
+        await act(async () =>
+            root.render(
+                <QueryClientProvider client={new QueryClient()}>
+                    <ViewStackHost>
+                        <Opener />
+                    </ViewStackHost>
+                </QueryClientProvider>,
+            ),
+        )
+        await act(async () => buttonByText("open")?.click())
+        const error = await find('[role="alert"]')
+        expect(error.textContent).toContain("Could not load this skill.")
+        await act(async () => buttonByText("Retry")?.click())
+        expect(refetch).toHaveBeenCalledOnce()
     }, 30_000)
 })

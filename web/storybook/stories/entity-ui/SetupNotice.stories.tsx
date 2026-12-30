@@ -1,5 +1,3 @@
-import {Button} from "@agenta/ui/ui"
-import {ArrowClockwise} from "@phosphor-icons/react"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {SetupNotice} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/SetupNotice"
@@ -34,11 +32,6 @@ export const SignInNeeded: Story = {
     args: {
         title: "Sign in to LinkedIn again",
         body: "The shared account is not signed in. The agent runs without LinkedIn until you reconnect it.",
-        action: (
-            <Button size="compact">
-                <ArrowClockwise data-icon="inline-start" />
-                Reconnect
-            </Button>
-        ),
+        action: {label: "Reconnect", onSelect: () => undefined},
     },
 }

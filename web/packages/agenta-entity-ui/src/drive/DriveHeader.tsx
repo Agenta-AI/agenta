@@ -7,7 +7,6 @@ import {useT} from "@agenta/i18n"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {getShortcut, shortcutAria, shortcutFaces} from "@agenta/shared/utils"
 import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
-import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {
     Button,
     DropdownMenu,
@@ -17,12 +16,10 @@ import {
     DropdownMenuTrigger,
     Spinner,
 } from "@agenta/ui/ui"
-import {PaneHeader} from "@agenta/ui/view-stack"
 import {
     ArrowClockwise,
     ArrowsInSimple,
     ArrowsOutSimple,
-    CaretDoubleRight,
     CaretLeft,
     CaretRight,
     ClockCountdown,
@@ -69,11 +66,8 @@ export interface DriveHeaderProps {
     onToggleTree: () => void
     /** For hosts whose close lives in this row. */
     onClose?: () => void
-    /** `panel`: the right-pane X at the row end, as the other pane contents draw it. */
-    closeVariant?: "close" | "collapse" | "panel"
     expanded?: boolean
     onToggleExpand?: () => void
-    expandPlacement?: "leading" | "before-options"
     partialErrored?: boolean
     onRetry?: () => void
     retrying?: boolean
@@ -116,10 +110,8 @@ export const DriveHeader = ({
     treeVisible,
     onToggleTree,
     onClose,
-    closeVariant = "close",
     expanded,
     onToggleExpand,
-    expandPlacement = "leading",
     partialErrored,
     onRetry,
     retrying,
@@ -128,14 +120,9 @@ export const DriveHeader = ({
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
     const {leaveTo, backLabel} = useBackTarget(canGoBack, crumbs)
-    const expandLabel =
-        expandPlacement === "before-options"
-            ? expanded
-                ? t("entityUi.driveExplorer.restoreFilesPane")
-                : t("entityUi.driveExplorer.expandFilesPane")
-            : expanded
-              ? t("entityUi.driveExplorer.collapseDrawer")
-              : t("entityUi.driveExplorer.expandDrawer")
+    const expandLabel = expanded
+        ? t("entityUi.driveExplorer.collapseDrawer")
+        : t("entityUi.driveExplorer.expandDrawer")
     const expandButton = onToggleExpand ? (
         <Tooltip title={expandLabel}>
             <Button
@@ -152,173 +139,139 @@ export const DriveHeader = ({
     ) : null
     const backShortcut = getShortcut("drive.back")
     const forwardShortcut = getShortcut("drive.forward")
-    const panel = closeVariant === "panel"
     return (
-        // The pane header the Configuration pane draws: Widen and Close keep their place across
-        // contents. Back's icon sits on the pane's 16 px line.
-        // A size container: below 22rem (the default Files pane is 20rem) Forward steps out, so Back,
-        // the path and a file's tools still fit on one line. Its shortcut keeps working.
-        <PaneHeader
-            className="@container/drive-header gap-1 pl-2.25"
-            onWiden={
-                panel && onToggleExpand
-                    ? {wide: Boolean(expanded), onToggle: onToggleExpand}
-                    : undefined
-            }
-            onClose={panel ? onClose : undefined}
-            actions={
-                <>
-                    {toolsRef ? (
-                        // No `min-w-0`: the slot never gets narrower than the controls a file view
-                        // puts in it, so the path shrinks instead of sitting under them.
-                        <div
-                            ref={toolsRef}
-                            data-header-tools=""
-                            className="flex flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
-                        />
-                    ) : null}
-                    <DrivePartialError
-                        partialErrored={partialErrored}
-                        onRetry={onRetry}
-                        retrying={retrying}
-                    />
-                    {expandPlacement === "before-options" && !panel ? expandButton : null}
-                    {filtersInToolbar ? null : (
-                        <Tooltip title={t("entityUi.driveExplorer.viewOptions")}>
-                            <span className="inline-flex">
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            aria-label={t("entityUi.driveExplorer.viewOptions")}
-                                            className={ROW_ICON_BTN}
-                                        >
-                                            <Funnel size={14} />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="min-w-55">
-                                        <DriveViewOptionItems
-                                            copyText={copyText}
-                                            ids={ids}
-                                            showOrigin={showOrigin}
-                                            showTemporary={showTemporary}
-                                            onToggleTemporary={onToggleTemporary}
-                                            showHidden={showHidden}
-                                            onToggleHidden={onToggleHidden}
-                                            inGitScope={inGitScope}
-                                            showGitignored={showGitignored}
-                                            onToggleGitignored={onToggleGitignored}
-                                        />
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </span>
+        // Below 22rem Forward steps out, so the rest fits on one line; its shortcut keeps working.
+        <div className="@container/drive-header group/drive-header box-border flex h-header shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted pl-2.25 pr-2.5">
+            {/* With a file's tools on the line, the path keeps up to half of it. */}
+            <div className="flex min-w-0 flex-[1_1_auto] items-center self-stretch group-has-[[data-header-tools]:not(:empty)]/drive-header:max-w-1/2">
+                <div className="flex min-w-0 flex-1 items-center gap-0.5">
+                    {onClose ? (
+                        <Tooltip title={t("entityUi.driveExplorer.close")}>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("entityUi.driveExplorer.close")}
+                                onClick={onClose}
+                                className={ROW_ICON_BTN}
+                            >
+                                <X size={14} />
+                            </Button>
                         </Tooltip>
-                    )}
+                    ) : null}
+                    {expandButton}
                     <Tooltip
-                        title={
-                            treeVisible
-                                ? t("entityUi.driveExplorer.hideFileTree")
-                                : t("entityUi.driveExplorer.showFileTree")
+                        title={backLabel}
+                        shortcut={
+                            backShortcut && canGoBack ? shortcutFaces(backShortcut) : undefined
                         }
                     >
                         <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={t("entityUi.driveExplorer.showFileTree")}
-                            aria-pressed={treeVisible}
-                            onClick={onToggleTree}
-                            className={treeVisible ? ROW_ICON_BTN_ON : ROW_ICON_BTN}
+                            aria-label={backLabel}
+                            aria-keyshortcuts={canGoBack ? shortcutAria("drive.back") : undefined}
+                            disabled={!canGoBack && !leaveTo}
+                            onClick={canGoBack ? onBack : leaveTo?.onNavigate}
+                            className={ROW_ICON_BTN}
                         >
-                            <SidebarSimple size={14} weight={treeVisible ? "fill" : undefined} />
+                            <CaretLeft size={14} />
                         </Button>
                     </Tooltip>
-                    {onClose && closeVariant === "collapse" ? (
-                        <Tooltip
-                            title={
-                                <span className="flex items-center gap-1.5">
-                                    {t("entityUi.driveExplorer.collapseFiles")}{" "}
-                                    <ShortcutKeys id="panel.files" tone="inverse" />
-                                </span>
-                            }
-                        >
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-keyshortcuts={shortcutAria("panel.files")}
-                                aria-label={t("entityUi.driveExplorer.collapseFilesPane")}
-                                onClick={onClose}
-                                className={ROW_ICON_BTN}
-                            >
-                                <CaretDoubleRight size={14} />
-                            </Button>
-                        </Tooltip>
-                    ) : null}
-                </>
-            }
-        >
-            <div className="flex min-w-0 flex-1 items-center gap-0.5">
-                {onClose && closeVariant === "close" ? (
-                    <Tooltip title={t("entityUi.driveExplorer.close")}>
+                    <Tooltip
+                        title={t("entityUi.driveExplorer.forward")}
+                        shortcut={forwardShortcut ? shortcutFaces(forwardShortcut) : undefined}
+                    >
                         <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={t("entityUi.driveExplorer.close")}
-                            onClick={onClose}
-                            className={ROW_ICON_BTN}
+                            aria-label={t("entityUi.driveExplorer.forward")}
+                            aria-keyshortcuts={shortcutAria("drive.forward")}
+                            disabled={!canGoForward}
+                            onClick={onForward}
+                            className={`${ROW_ICON_BTN} @max-[22rem]/drive-header:hidden`}
                         >
-                            <X size={14} />
+                            <CaretRight size={14} />
                         </Button>
                     </Tooltip>
-                ) : null}
-                {expandPlacement === "leading" ? expandButton : null}
-                <Tooltip
-                    title={backLabel}
-                    shortcut={backShortcut && canGoBack ? shortcutFaces(backShortcut) : undefined}
-                >
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={backLabel}
-                        aria-keyshortcuts={canGoBack ? shortcutAria("drive.back") : undefined}
-                        disabled={!canGoBack && !leaveTo}
-                        onClick={canGoBack ? onBack : leaveTo?.onNavigate}
-                        className={ROW_ICON_BTN}
-                    >
-                        <CaretLeft size={14} />
-                    </Button>
-                </Tooltip>
-                <Tooltip
-                    title={t("entityUi.driveExplorer.forward")}
-                    shortcut={forwardShortcut ? shortcutFaces(forwardShortcut) : undefined}
-                >
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("entityUi.driveExplorer.forward")}
-                        aria-keyshortcuts={shortcutAria("drive.forward")}
-                        disabled={!canGoForward}
-                        onClick={onForward}
-                        className={`${ROW_ICON_BTN} @max-[22rem]/drive-header:hidden`}
-                    >
-                        <CaretRight size={14} />
-                    </Button>
-                </Tooltip>
-                {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it.
+                    {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it.
                     It may shrink to nothing: on a full row it clips inside its own scroller rather
                     than pushing Back under the file's tools. */}
-                <div className="flex min-w-0 flex-1 items-center">
-                    <DriveBreadcrumb
-                        variant="icons"
-                        shown={selectedPath ?? ""}
-                        rootLabel={rootLabel}
-                        isFile={!isFolder}
-                        onNavigate={onNavigate}
-                        crumbs={crumbs}
-                    />
+                    <div className="flex min-w-0 flex-1 items-center">
+                        <DriveBreadcrumb
+                            variant="icons"
+                            shown={selectedPath ?? ""}
+                            rootLabel={rootLabel}
+                            isFile={!isFolder}
+                            onNavigate={onNavigate}
+                            crumbs={crumbs}
+                        />
+                    </div>
                 </div>
             </div>
-        </PaneHeader>
+            {toolsRef ? (
+                // No `min-w-0`: the path shrinks instead of sitting under a file view's controls.
+                <div
+                    ref={toolsRef}
+                    data-header-tools=""
+                    className="flex flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
+                />
+            ) : null}
+            <DrivePartialError
+                partialErrored={partialErrored}
+                onRetry={onRetry}
+                retrying={retrying}
+            />
+            {filtersInToolbar ? null : (
+                <Tooltip title={t("entityUi.driveExplorer.viewOptions")}>
+                    <span className="inline-flex">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("entityUi.driveExplorer.viewOptions")}
+                                    className={ROW_ICON_BTN}
+                                >
+                                    <Funnel size={14} />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-55">
+                                <DriveViewOptionItems
+                                    copyText={copyText}
+                                    ids={ids}
+                                    showOrigin={showOrigin}
+                                    showTemporary={showTemporary}
+                                    onToggleTemporary={onToggleTemporary}
+                                    showHidden={showHidden}
+                                    onToggleHidden={onToggleHidden}
+                                    inGitScope={inGitScope}
+                                    showGitignored={showGitignored}
+                                    onToggleGitignored={onToggleGitignored}
+                                />
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </span>
+                </Tooltip>
+            )}
+            <Tooltip
+                title={
+                    treeVisible
+                        ? t("entityUi.driveExplorer.hideFileTree")
+                        : t("entityUi.driveExplorer.showFileTree")
+                }
+            >
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("entityUi.driveExplorer.showFileTree")}
+                    aria-pressed={treeVisible}
+                    onClick={onToggleTree}
+                    className={treeVisible ? ROW_ICON_BTN_ON : ROW_ICON_BTN}
+                >
+                    <SidebarSimple size={14} weight={treeVisible ? "fill" : undefined} />
+                </Button>
+            </Tooltip>
+        </div>
     )
 }
 

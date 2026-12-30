@@ -9,6 +9,7 @@
  */
 import {act, type ReactNode} from "react"
 
+import type * as workflow from "@agenta/entities/workflow"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -31,7 +32,7 @@ vi.mock("@agenta/entity-ui/secret", async (importOriginal) => ({
 }))
 vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    useViewOpener: () => ({open: vi.fn(), drawer: null}),
+    useViewOpener: () => ({open: vi.fn(), dialog: null}),
 }))
 vi.mock("@agenta/chat/dock", async () =>
     (await import("./helpers/dockModuleMock")).dockModuleMock(),
@@ -135,12 +136,20 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const ready = atom(true)
     const notPending = atom(false)
     const name = atom("Support triage")
+    const real = await importOriginal<typeof workflow>()
     return {
-        ...(await importOriginal<object>()),
+        ...real,
         invalidateAgentCommittedRevisionCache: vi.fn(),
         builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
-        workflowMolecule: {selectors: {artifactName: () => name, artifactShared: () => ready}},
+        workflowMolecule: {
+            ...real.workflowMolecule,
+            selectors: {
+                ...real.workflowMolecule.selectors,
+                artifactName: () => name,
+                artifactShared: () => ready,
+            },
+        },
     }
 })
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))

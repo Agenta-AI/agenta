@@ -1,4 +1,5 @@
 {
-    "placeholder": "# Role\n\nDescribe what the agent does and how it should behave…",
-    "title": "Instructions"
+    "placeholder": "Role\nDescribe what the agent does and how it should behave.",
+    "title": "Instructions",
+    "loading": "Loading instructions"
 }

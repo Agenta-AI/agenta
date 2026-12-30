@@ -18,7 +18,7 @@ import {InvitedLinkDialog} from "@/features/settings/InvitedLinkDialog"
 const URL_VALUE = "https://app.example.com/m/auth?token=t"
 let root: Root | undefined
 
-const mount = (invited: {email: string; url: string} | null) => {
+const mount = (invited: {email: string; url: string}) => {
     root = createRoot(document.createElement("div"))
     act(() => root!.render(<InvitedLinkDialog invited={invited} onClose={vi.fn()} />))
 }
@@ -34,11 +34,6 @@ afterEach(() => {
 })
 
 describe("the invited user link dialog", () => {
-    it("stays closed until the API returned a link", () => {
-        mount(null)
-        expect(document.body.textContent).not.toContain("Invited user link")
-    })
-
     it("shows the person and the link, and copies the link", async () => {
         copy.mockResolvedValue(true)
         mount({email: "a@b.c", url: URL_VALUE})

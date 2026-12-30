@@ -66,7 +66,8 @@ const asIdentifier = (value: string): string =>
  *
  * Connections made outside the connect form often store their slug or integration key as their
  * name ("youtube-main", "google_maps"). With the app's name, such a connection reads as the app:
- * "youtube-main" → "YouTube". Without it, or with a real name, the name (else the slug) is shown.
+ * "youtube-main" → "YouTube". A name with a space ("Support desk") is a person's, also when the slug
+ * was made from it. Without the app's name, or with a real name, the name (else the slug) is shown.
  */
 export function connectionDisplayName(
     connection:
@@ -81,6 +82,6 @@ export function connectionDisplayName(
     const app = appName?.trim() ?? ""
 
     const identifiers = [slug, key].filter(Boolean).map(asIdentifier)
-    const nameIsIdentifier = !name || identifiers.includes(asIdentifier(name))
+    const nameIsIdentifier = !name || (!/\s/.test(name) && identifiers.includes(asIdentifier(name)))
     return nameIsIdentifier && app ? app : name || slug
 }

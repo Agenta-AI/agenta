@@ -5,12 +5,7 @@
  */
 import {act} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider, type Atom, type PrimitiveAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -18,8 +13,19 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 
 import {setupTokenOf} from "../../src/secretProvider/useSubscriptionToken"
 import {providerListView} from "../../src/secretProvider/views/providerViews"
+import {subscriptionViewFor} from "../../src/secretProvider/views/subscriptionViews"
 
-import {byText, change, click, findByText, keyDown, waitFor} from "./domHelpers"
+import {
+    byText,
+    change,
+    click,
+    currentCrumb,
+    findByText,
+    findCurrentCrumb,
+    keyDown,
+    waitFor,
+    isOff,
+} from "./domHelpers"
 
 const fx = vi.hoisted(() => ({
     atoms: {} as {
@@ -33,6 +39,7 @@ const fx = vi.hoisted(() => ({
     tokens: [] as string[],
     /** The vault refresh fails, so the connection stays as it was. */
     refreshFails: false,
+    request: {onSaved: vi.fn(), onLeft: vi.fn()},
 }))
 
 vi.mock("@agenta/entities/secret", async (importOriginal) => {
@@ -125,23 +132,6 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => ({
     invalidateAgentRequirements: () => undefined,
 }))
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) =>
-                crumb.onSelect ? (
-                    <button key={i} onClick={crumb.onSelect}>{`crumb:${crumb.title}`}</button>
-                ) : (
-                    <span key={i}>{`here:${crumb.title}`}</span>
-                ),
-            )}
-        </nav>
-        {children}
-        {/* As the real chromes: no action row for a view that asks for none. */}
-        {actions.hideActionRow ? null : <ViewFormActions {...actions} />}
-    </div>
-)
-
 const Opener = () => {
     const stack = useViewStack()
     return (
@@ -149,6 +139,21 @@ const Opener = () => {
             <button onClick={() => void stack.open(providerListView, {}, {kind: "project"})}>
                 open
             </button>
+            {/* What a chat card does: it waits for the answer. */}
+            {["chatgpt", "claude"].map((provider) => (
+                <button
+                    key={provider}
+                    onClick={() =>
+                        void stack.open(
+                            subscriptionViewFor(provider),
+                            {provider, start: true, request: fx.request},
+                            {kind: "project"},
+                        )
+                    }
+                >
+                    {`ask ${provider}`}
+                </button>
+            ))}
             <button onClick={() => void stack.closeAll()}>close all</button>
         </>
     )
@@ -163,7 +168,7 @@ const openList = async () => {
         root.render(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={store}>
-                    <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         <Opener />
                     </ViewStackHost>
                 </Provider>
@@ -171,15 +176,15 @@ const openList = async () => {
         ),
     )
     await click(byText("open"))
-    await findByText("here:Model providers")
+    await findCurrentCrumb("Model providers")
 }
 
 // The add view is the Settings catalog; a subscription row's Connect starts its sign-in.
 const pick = async (name: string) => {
-    await click(byText("Add a provider or subscription"))
+    await click(byText("Add provider", "button"))
     await findByText("", 'input[placeholder="Search providers"]')
-    await click(document.querySelector(`[role="button"][aria-label="Connect ${name}"]`))
-    await findByText(`here:${name}`)
+    await click(byText(name, "[data-row-press]"))
+    await findCurrentCrumb(name)
 }
 
 const button = (label: string) =>
@@ -211,12 +216,50 @@ beforeEach(() => {
     fx.cancelled = []
     fx.tokens = []
     fx.refreshFails = false
+    fx.request = {onSaved: vi.fn(), onLeft: vi.fn()}
 })
 
 afterEach(async () => {
     await act(async () => root.unmount())
     host.remove()
     document.body.innerHTML = ""
+})
+
+describe("a view that something asked for", {timeout: 30_000}, () => {
+    const left = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+    it("tells it saved once, not left, when ChatGPT is signed in", async () => {
+        await openList()
+        await click(byText("ask chatgpt"))
+        await findByText("KXRT-9P4M", "code")
+        await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
+        await waitFor(() => expect(currentCrumb("ChatGPT")).toBeUndefined())
+        await act(left)
+        expect(fx.request.onSaved).toHaveBeenCalledOnce()
+        expect(fx.request.onLeft).not.toHaveBeenCalled()
+    })
+
+    it("tells it saved once, not left, when the Claude token is stored", async () => {
+        await openList()
+        await click(byText("ask claude"))
+        await findCurrentCrumb("Claude")
+        await change(await findByText("", "main input, textarea, input"), "sk-ant-oat01-abc")
+        await click(button("Connect"))
+        await waitFor(() => expect(currentCrumb("Claude")).toBeUndefined())
+        await act(left)
+        expect(fx.tokens).toEqual(["sk-ant-oat01-abc"])
+        expect(fx.request.onSaved).toHaveBeenCalledOnce()
+        expect(fx.request.onLeft).not.toHaveBeenCalled()
+    })
+
+    it("tells it left once when the person goes back", async () => {
+        await openList()
+        await click(byText("ask chatgpt"))
+        await findByText("KXRT-9P4M", "code")
+        await click(button("Cancel"))
+        await waitFor(() => expect(fx.request.onLeft).toHaveBeenCalledOnce())
+        expect(fx.request.onSaved).not.toHaveBeenCalled()
+    })
 })
 
 describe("the setup token rule", () => {
@@ -234,7 +277,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
     it("shows the code; after Copy it says Copied and waits; the sign-in returns to the list", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         const text = document.body.textContent ?? ""
         for (const part of [
             "Waiting for you to sign in",
@@ -253,28 +296,28 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
         expect(document.body.textContent).toContain("Waiting for ChatGPT to confirm")
 
         await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
-        await findByText("here:Model providers")
-        expect(byText("ChatGPT", "li span")).toBeTruthy()
+        await findCurrentCrumb("Model providers")
+        expect(byText("ChatGPT", "[data-row-press]")).toBeTruthy()
         expect(fx.polling.size).toBe(0)
     })
 
     it("stays on the view and says so when the vault refresh after the sign-in fails", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         fx.refreshFails = true
 
         await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
-        await findByText("Agenta lost track of that sign-in. Check ChatGPT, then sign in again.")
-        expect(byText("here:ChatGPT")).toBeTruthy()
+        await findByText("Sign-in was lost. Sign in again.")
+        expect(currentCrumb("ChatGPT")).toBeTruthy()
     })
 
     it("Cancel ends the sign-in, stops the poll and returns to the list", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         await click(button("Cancel"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         await waitFor(() => expect(fx.cancelled).toEqual(["attempt-1"]))
         expect(fx.polling.size).toBe(0)
     })
@@ -282,25 +325,25 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
     it("closing the container stops the poll", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         expect(fx.polling.size).toBe(1)
         await click(byText("close all"))
-        await waitFor(() => expect(byText("here:ChatGPT")).toBeUndefined())
+        await waitFor(() => expect(currentCrumb("ChatGPT")).toBeUndefined())
         await waitFor(() => expect(fx.cancelled).toEqual(["attempt-1"]))
         expect(fx.polling.size).toBe(0)
     })
 
-    it("an expired code says so in a red line", async () => {
+    it("an expired code says so", async () => {
         await openList()
         await pick("ChatGPT")
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         await act(async () => store.set(fx.atoms.attemptState, "expired"))
-        await findByText("The sign-in code expired. Start again.", "p")
+        await findByText("The sign-in code expired. Start again.")
         expect(byText("Connect ChatGPT")).toBeTruthy()
         expect(fx.polling.size).toBe(0)
     })
 
-    it("Sign in again on the list row opens that connection's sign-in; Connect starts it", async () => {
+    it("the list row opens that connection's sign-in; Connect starts it", async () => {
         store.set(fx.atoms.connections, [
             {
                 id: "chatgpt-1",
@@ -312,14 +355,14 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
             },
         ])
         await openList()
-        await click(button("Sign in again"))
-        await findByText("here:ChatGPT")
+        await click(button("ChatGPT"))
+        await findCurrentCrumb("ChatGPT")
         expect(fx.started).toBe(0)
         await click(button("Connect ChatGPT"))
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         // From the list, Cancel goes back to the list.
         await click(button("Cancel"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         expect(fx.polling.size).toBe(0)
     })
 })
@@ -337,22 +380,22 @@ describe("ChatGPT view on a ready connection", {timeout: 30_000}, () => {
     it("opens to its status and starts nothing", async () => {
         store.set(fx.atoms.connections, [ready])
         await openList()
-        await click(button("Edit"))
-        await findByText("here:ChatGPT")
-        await findByText("Ready. Pick a ChatGPT model in any agent.")
+        await click(button("ChatGPT"))
+        await findCurrentCrumb("ChatGPT")
+        await findByText("Pick a ChatGPT model in any agent.")
         expect(fx.started).toBe(0)
     })
 
     it("a failed new sign-in stays on the view with its error", async () => {
         store.set(fx.atoms.connections, [ready])
         await openList()
-        await click(button("Edit"))
-        await findByText("here:ChatGPT")
+        await click(button("ChatGPT"))
+        await findCurrentCrumb("ChatGPT")
         await click(button("Sign in again"))
-        await findByText("KXRT-9P4M")
+        await findByText("KXRT-9P4M", "code")
         await act(async () => store.set(fx.atoms.attemptState, "expired"))
-        await findByText("The sign-in code expired. Start again.", "p")
-        expect(byText("here:ChatGPT")).toBeTruthy()
+        await findByText("The sign-in code expired. Start again.")
+        expect(currentCrumb("ChatGPT")).toBeTruthy()
     })
 })
 
@@ -362,7 +405,7 @@ describe("Claude token view", {timeout: 30_000}, () => {
         await pick("Claude")
         const text = document.body.textContent ?? ""
         for (const part of [
-            "Paste a token to run agents on your Pro or Max plan.",
+            "Run agents on your Claude Pro or Max plan.",
             "Run this command on your computer",
             "claude setup-token",
             "Sign in to Claude",
@@ -370,28 +413,18 @@ describe("Claude token view", {timeout: 30_000}, () => {
         ]) {
             expect(text).toContain(part)
         }
-        const field = document.querySelector('input[type="password"]') as HTMLInputElement
-        expect(button("Connect")?.disabled).toBe(true)
+        const field = document.querySelector("textarea") as HTMLTextAreaElement
+        expect(isOff(button("Connect"))).toBe(true)
         await change(field, "sk-ant-api03-abc")
-        expect(button("Connect")?.disabled).toBe(true)
+        expect(isOff(button("Connect"))).toBe(true)
         await change(field, "sk-ant-oat01-abc")
-        await waitFor(() => expect(button("Connect")?.disabled).toBe(false))
-        // Connect and Cancel are inside the card, Connect first; the stack draws no action row.
-        const card = button("Connect")?.closest("section")
-        expect(card?.textContent).toContain("Paste the token the command prints")
-        const inCard = [...(card?.querySelectorAll("button") ?? [])].map((b) => b.textContent)
-        expect(inCard.slice(-2)).toEqual(["Connect", "Cancel"])
-        expect(
-            [...document.querySelectorAll("button")].filter((b) => b.textContent === "Connect"),
-        ).toHaveLength(1)
-        expect(field.className).toContain("font-mono")
-        expect(byText("Claude Code", "a")?.className).toContain("underline")
+        await waitFor(() => expect(isOff(button("Connect"))).toBe(false))
         // Enter stores nothing: Connect is the one save path.
         await keyDown(field, "Enter")
         expect(fx.tokens).toEqual([])
         await click(button("Connect"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         expect(fx.tokens).toEqual(["sk-ant-oat01-abc"])
-        expect(byText("Claude", "li span")).toBeTruthy()
+        expect(byText("Claude", "[data-row-press]")).toBeTruthy()
     })
 })

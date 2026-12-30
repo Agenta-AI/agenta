@@ -34,7 +34,9 @@ export const useContextText = () => {
     const label = usePageLabel()
     return (subject: BuilderSubject, page: PagePart | undefined | null): string => {
         if (page?.kind === "pick") return page.item.name
-        const base = isListSubject(subject) ? t(LIST_COPY[subject.kind].all) : subject.name
+        const base = isListSubject(subject)
+            ? t(LIST_COPY[subject.kind].all)
+            : subject.name || t("builder.ask.unnamedAgent")
         return chipText(base, label(page))
     }
 }

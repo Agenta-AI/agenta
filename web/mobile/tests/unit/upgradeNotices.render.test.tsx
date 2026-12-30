@@ -5,7 +5,6 @@ import {
     newerVersions,
     type NewerVersion,
     type Release,
-    type SidebarConfig,
     type UpdateSize,
     type UpgradeMethod,
 } from "@agenta/navigation"
@@ -97,7 +96,6 @@ import {UpgradeBox} from "@/features/education/UpgradeBox"
 import {whatsNewAtom} from "@/features/education/whatsNewAtom"
 import {WhatsNewDialog} from "@/features/education/WhatsNewDialog"
 import {MaintenanceNoticeBar} from "@/features/maintenance/MaintenanceNoticeBar"
-import {useMobileHelpItem} from "@/features/nav/useMobileNavItems"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 // jsdom has no ResizeObserver; the bar measures itself with one.
@@ -167,108 +165,6 @@ describe("upgrade notices", () => {
     afterEach(() => {
         act(() => root.unmount())
         host.remove()
-    })
-
-    describe("help menu", () => {
-        let help: SidebarConfig | null = null
-        const Probe = () => {
-            help = useMobileHelpItem()
-            return null
-        }
-        const row = (key: string) => help?.submenu?.find((item) => item.key === key)
-        const renderNode = (node: ReactNode) => {
-            const box = document.createElement("div")
-            const nodeRoot = createRoot(box)
-            act(() => nodeRoot.render(<>{node}</>))
-            const html = box.innerHTML
-            act(() => nodeRoot.unmount())
-            return html
-        }
-
-        it.each([
-            ["minor", "New version: v0.131.0", "bg-warning", "text-warning"],
-            ["security", "Security update: v0.131.0", "bg-destructive", "text-destructive"],
-        ] as const)("names a %s update and colors the dot and arrow", (size, label, bg, fg) => {
-            behind({notInstalled: [release("v0.131.0"), release("v0.130.0")], size})
-            render(<Probe />)
-
-            const update = row("update-available")
-            expect(update?.title).toBe(label)
-            expect(update?.subtitle).toBe("2 releases behind")
-            expect(renderNode(update?.icon)).toContain(fg)
-            expect(renderNode(help?.icon)).toContain(bg)
-        })
-
-        it("shows a patch without an entry in the row, with a grey arrow and no dot", () => {
-            behind({
-                notInstalled: [],
-                running: "v0.132.0",
-                installed: release("v0.132.0", {patches: ["v0.132.1"]}),
-                size: "patch",
-            })
-            render(<Probe />)
-
-            const update = row("update-available")
-            expect(update?.title).toBe("New patch version: v0.132.1")
-            expect(update?.subtitle).toBe("1 release behind")
-            expect(renderNode(update?.icon)).toContain("text-muted-foreground")
-            expect(renderNode(help?.icon)).not.toContain("data-update-size")
-            act(() => update?.onClick?.({} as never))
-            expect(store.get(whatsNewAtom)).toEqual({releaseId: "v0.132.0"})
-        })
-
-        it("counts a minor and its patches as versions and names the newest patch", () => {
-            const minor = release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})
-            behind({notInstalled: [minor], running: "v0.131.3", size: "minor"})
-            render(<Probe />)
-
-            const update = row("update-available")
-            expect(update?.title).toBe("New version: v0.132.2")
-            expect(update?.subtitle).toBe("3 releases behind")
-            expect(renderNode(help?.icon)).toContain("bg-warning")
-            expect(renderNode(row("v0.132.0")?.suffix)).toContain("Not installed")
-            expect(row("v0.131.3")?.suffix).toBeUndefined()
-            act(() => update?.onClick?.({} as never))
-            expect(store.get(whatsNewAtom)).toEqual({releaseId: "v0.132.0"})
-        })
-
-        it("says 1 release behind for one missing release", () => {
-            behind({notInstalled: [release("v0.129.1")], running: "v0.129.0", size: "patch"})
-            render(<Probe />)
-            expect(row("update-available")?.subtitle).toBe("1 release behind")
-        })
-
-        it("opens the What's new dialog on the newest release, not the docs", () => {
-            behind({notInstalled: [release("v0.131.0"), release("v0.130.0")], size: "minor"})
-            render(<Probe />)
-
-            const update = row("update-available")
-            expect(update?.link).toBeUndefined()
-            act(() => update?.onClick?.({} as never))
-            expect(store.get(whatsNewAtom)).toEqual({releaseId: "v0.131.0"})
-        })
-
-        it("tags a missing release with a security fix", () => {
-            behind({
-                notInstalled: [release("v0.131.0"), release("v0.130.1", {securityFix: true})],
-                size: "security",
-            })
-            render(<Probe />)
-
-            const tagged = renderNode(row("v0.130.1")?.suffix)
-            expect(tagged).toContain("Security fix")
-            expect(tagged).toContain("bg-colorErrorBg")
-            expect(tagged).toContain("Not installed")
-            expect(renderNode(row("v0.131.0")?.suffix)).not.toContain("Security fix")
-        })
-
-        it("shows no update row and no dot when up to date (and on cloud)", () => {
-            store.set(atoms.current!.releases, [release("v0.131.0")])
-            render(<Probe />)
-
-            expect(row("update-available")).toBeUndefined()
-            expect(renderNode(help?.icon)).not.toContain("data-update-size")
-        })
     })
 
     describe("upgrade box", () => {

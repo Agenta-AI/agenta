@@ -1,4 +1,4 @@
-import {deliveryOutcome, runDotClass, runOutcomeLabel} from "@agenta/automation-ui"
+import {deliveryOutcome, runOutcomeLabel} from "@agenta/automation-ui"
 import type {TriggerDelivery} from "@agenta/entities/gatewayTrigger"
 import {describe, expect, it} from "vitest"
 
@@ -17,9 +17,8 @@ describe("a delivery skipped because the agent needs setup", () => {
         expect(deliveryOutcome(delivery("dispatched"))).toBe("pending")
     })
 
-    it("says why instead of reading as a run in flight", () => {
-        expect(runOutcomeLabel(delivery("skipped"))).toBe("Skipped: agent needs setup")
+    it("does not read as a run in flight", () => {
+        expect(runOutcomeLabel(delivery("skipped"))).toBe("Skipped")
         expect(runOutcomeLabel(delivery("dispatched"))).toBe("Running")
-        expect(runDotClass(delivery("skipped"))).not.toBe(runDotClass(delivery("dispatched")))
     })
 })

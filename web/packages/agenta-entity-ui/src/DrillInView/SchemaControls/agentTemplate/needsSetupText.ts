@@ -27,14 +27,6 @@ const REASON_KEYS: Record<string, CatalogKey<typeof needsSetupCatalog>> = {
 export const needsSetupReasonText = (reason: string | null | undefined): string | null =>
     reason && Object.hasOwn(REASON_KEYS, reason) ? tNow(REASON_KEYS[reason]) : null
 
-/** The row's button: sign in to what is there, or set up what is not. */
-export const needsSetupAction = (reason: string): string =>
-    tNow(
-        reason === "needs_sign_in"
-            ? "entityUi.needsSetup.actionReconnect"
-            : "entityUi.needsSetup.actionSetUp",
-    )
-
 const ASK_KEYS: Record<string, CatalogKey<typeof needsSetupCatalog>> = {
     project_admin: "entityUi.needsSetup.askProjectAdmin",
     organization_admin: "entityUi.needsSetup.askOrganizationAdmin",

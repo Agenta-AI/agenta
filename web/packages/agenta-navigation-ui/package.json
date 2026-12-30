@@ -12,27 +12,31 @@
         "check": "pnpm run types:check && pnpm run lint"
     },
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./sidebar": "./src/sidebar/index.ts",
+        "./sidebar.css": "./src/sidebar/sidebar.css",
+        "./sidebar-phone.css": "./src/sidebar/phone.css"
     },
     "dependencies": {
         "@agenta/i18n": "workspace:../agenta-i18n",
         "@agenta/navigation": "workspace:../agenta-navigation",
         "@agenta/ui": "workspace:../agenta-ui",
         "@phosphor-icons/react": "^2.1.10",
-        "clsx": "^2.1.1",
-        "lucide-react": "^0.479.0",
         "motion": "^12.0.0"
     },
     "peerDependencies": {
         "next": ">=14.0.0",
         "react": ">=18.0.0",
+        "react-dom": ">=18.0.0",
         "jotai": ">=2.9.0"
     },
     "devDependencies": {
         "@types/node": "^20.19.20",
         "@types/react": "^19.0.10",
+        "@types/react-dom": "^19.0.4",
         "next": "15.5.29",
         "react": "^19.0.0",
+        "react-dom": "^19.0.0",
         "typescript": "^5.9.3",
         "jotai": "^2.16.1"
     }

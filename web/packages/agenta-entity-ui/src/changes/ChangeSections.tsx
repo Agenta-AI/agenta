@@ -11,15 +11,16 @@
  *
  * Presentational only. Section open state is the caller's, so a host can persist or seed it.
  */
-import {useState} from "react"
+import {useId, useState} from "react"
 
 import type {ExtendedDiffLine} from "@agenta/editor/diff"
 import type {ChangeItem, ChangeSection, ScalarChange} from "@agenta/entities/workflow/commitDiff"
-import {useT} from "@agenta/i18n"
+import {useT, type CatalogKey} from "@agenta/i18n"
 import changeSectionsCatalog from "@agenta/i18n/catalogs/entityUi.changeSections"
 import {HeightCollapse} from "@agenta/ui/components"
 import {AdaptiveList} from "@agenta/ui/components/selection"
-import {DotsIcon} from "@agenta/ui/icons"
+import {GroupLabel, IconTile, ListGroup, ListRow} from "@agenta/ui/composed"
+import {SkillIcon, DotsIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {Badge, type BadgeProps} from "@agenta/ui/ui"
 import {
@@ -28,7 +29,6 @@ import {
     CaretRight,
     Cpu,
     FileText,
-    Compass,
     HardDrives,
     Minus,
     PencilSimple,
@@ -40,9 +40,8 @@ import {
 
 /** Inline text-diff rows before the "View full diff" link takes over. */
 export const INLINE_TEXT_DIFF_LINES = 6
-/** Row inset inside a card body; the version history summary sits on a tighter one. */
+/** Row inset inside a card body. */
 const ROW_PAD = "px-3.5"
-const SUMMARY_ROW_PAD = "px-2"
 const SUBGROUP_VISIBLE = 5
 const VIRTUALIZE_AT = 50
 
@@ -96,7 +95,7 @@ export const SECTION_ICON: Record<ChangeSection["id"], React.ReactNode> = {
     instructions: <FileText />,
     model: <Cpu />,
     mcps: <HardDrives />,
-    skills: <Compass />,
+    skills: <SkillIcon />,
     params: <SlidersHorizontal />,
 }
 
@@ -420,7 +419,7 @@ const CONTEXT_WORDS = 4
 /**
  * The changed lines of a text diff, without context: a removed line followed by one added line
  * drops the start they share, so the box shows what changed ("…and draft a first reply" →
- * "…and draft a first reply in plain words", S06).
+ * "…and draft a first reply in plain words").
  */
 export const summaryLines = (
     hunks: ExtendedDiffLine[],
@@ -460,68 +459,65 @@ export const summaryLines = (
     return out
 }
 
-/** The summary box of a text diff: every changed line, in the body font. The sign has its own
- * column, so a removed Markdown bullet does not look like "− -". */
+/** Every changed line of a text diff, in one quiet box. */
 function SummaryText({hunks}: {hunks: ExtendedDiffLine[]}) {
     return (
-        <>
+        <div className="rounded-lg bg-muted px-3 py-2.5 font-mono text-code text-foreground">
             {summaryLines(hunks).map((line, i) => (
-                <div
-                    key={i}
-                    // The design's flat tints (#eaf2e3, #f9e5e5): the success and error fills.
-                    className={cn(
-                        "flex px-2.5 py-1",
-                        line.type === "added" ? "bg-success/10" : "bg-destructive/10",
-                    )}
-                    style={{
-                        color: line.type === "added" ? "var(--success)" : "var(--destructive)",
-                    }}
-                >
-                    {/* Read out, as in HunkRows: the sign is what says added or removed. */}
-                    <span className="mr-1.5 w-2.5 shrink-0">
-                        {line.type === "added" ? "+" : "−"}
-                    </span>
+                <div key={i} className="flex">
+                    {/* Its own column, so a removed Markdown bullet does not read as "− -". */}
+                    <span className="w-4 shrink-0">{line.type === "added" ? "+" : "−"}</span>
                     <span className="min-w-0 whitespace-pre-wrap break-words">{line.content}</span>
                 </div>
             ))}
-        </>
+        </div>
     )
 }
 
-/**
- * One section as the version history draws it (S06): the icon, the title 13 / 500 and a plain
- * status at the right, then what changed in one bordered box. Always open, so no toggle.
- */
+const ITEM_KIND = {
+    added: "entityUi.changeSections.added",
+    removed: "entityUi.changeSections.removed",
+    edited: "entityUi.changeSections.changed",
+    changed: "entityUi.changeSections.changed",
+} as const satisfies Record<ChangeItem["kind"], CatalogKey<typeof changeSectionsCatalog>>
+
+/** One section of a version's changes: its label, then the changed rows or lines. */
 function SummarySection({section}: {section: ChangeSection}) {
     const t = useT(changeSectionsCatalog)
-    const status = section.textDiff
-        ? t("entityUi.changeSections.changed")
-        : section.scalarChanges
-          ? undefined
-          : section.tags.map((tag) => tag.label).join(" · ")
+    const id = useId()
+    const texts = section.items?.filter((item) => item.textDiff) ?? []
     return (
-        <div className="mb-3.5" data-testid="change-summary-section">
-            <div className="flex items-center gap-2 p-2">
-                <span className="inline-flex shrink-0 text-body leading-none text-muted-foreground">
-                    {SECTION_ICON[section.id]}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-label font-medium text-foreground">
-                    {section.title}
-                </span>
-                {status ? (
-                    <span className="shrink-0 text-meta text-muted-foreground">{status}</span>
-                ) : null}
-            </div>
-            <div className="mx-2 overflow-hidden rounded-md border border-solid border-border-muted text-label leading-5">
-                {section.items?.length ? (
-                    <CappedItems items={section.items} padX={SUMMARY_ROW_PAD} />
-                ) : null}
-                {section.scalarChanges ? (
-                    <ScalarRows changes={section.scalarChanges} padX={SUMMARY_ROW_PAD} />
-                ) : null}
-                {section.textDiff ? <SummaryText hunks={section.textDiff.hunks} /> : null}
-            </div>
-        </div>
+        <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+            <GroupLabel id={id}>{section.title}</GroupLabel>
+            {section.items?.length ? (
+                <ListGroup aria-label={section.title}>
+                    {section.items.map((item) => (
+                        <ListRow
+                            key={item.id}
+                            mark={<IconTile>{SECTION_ICON[section.id]}</IconTile>}
+                            title={item.label}
+                            meta={item.detail}
+                            end={{kind: "value", text: t(ITEM_KIND[item.kind])}}
+                        />
+                    ))}
+                </ListGroup>
+            ) : null}
+            {texts.map((item) =>
+                item.textDiff ? <SummaryText key={item.id} hunks={item.textDiff.hunks} /> : null,
+            )}
+            {section.scalarChanges ? (
+                <ListGroup aria-label={section.title}>
+                    {section.scalarChanges.map((change) => (
+                        <ListRow
+                            key={change.key}
+                            title={change.label ?? change.key}
+                            meta={`${change.beforeLabel ?? change.before ?? "—"} → ${change.afterLabel ?? change.after ?? "—"}`}
+                        />
+                    ))}
+                </ListGroup>
+            ) : null}
+            {section.textDiff ? <SummaryText hunks={section.textDiff.hunks} /> : null}
+        </section>
     )
 }
 
@@ -608,7 +604,7 @@ export function ChangeSections({
     )
 }
 
-/** The version history's summary of a version (S06): every section, open, read only. */
+/** What a version changed: every section, open, read only. */
 export function ChangeSummary({sections}: {sections: ChangeSection[]}) {
     return (
         <>

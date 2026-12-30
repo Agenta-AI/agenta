@@ -42,9 +42,6 @@ vi.mock("../../src/features/context/useBindProjectContext", () => ({
 vi.mock("../../src/features/context/useProjectPermission", () => ({
     useProjectPermission: () => false,
 }))
-vi.mock("../../src/features/settings/settingsNavScope", () => ({
-    useSettingsNavScope: () => null,
-}))
 vi.mock("../../src/features/page-layout/PageLayout", () => ({
     PageLayout: ({children}: {children: React.ReactNode}) => <main>{children}</main>,
 }))

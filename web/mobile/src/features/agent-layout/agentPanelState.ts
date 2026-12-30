@@ -1,8 +1,14 @@
+import {clampPaneWidth, PANE_DEFAULT_WIDTH} from "@agenta/ui/pane"
+import type {ViewRequest} from "@agenta/ui/view-stack"
 import {atom} from "jotai"
 import {atomFamily, atomWithStorage} from "jotai/utils"
 
 export type PanelContent = "files" | "configuration" | "builder"
 export type ConfigTab = "agent" | "automations" | "channels" | "access"
+
+/** The Configuration tab a view belongs to: its path starts there, and Back shows it. */
+export const viewTab = ({view}: ViewRequest): Extract<ConfigTab, "agent" | "automations"> =>
+    view.tab === "automations" ? "automations" : "agent"
 
 /** Stored per user and project. Open views and the full page are never stored. */
 interface AgentPanelState {
@@ -11,32 +17,23 @@ interface AgentPanelState {
     /** Width of the panel, the same for Files, Configuration and Builder. */
     width: number
     configTab: ConfigTab
+    /** The contents whose tab the person closed; "+" lists them. */
+    closedTabs: PanelContent[]
 }
-
-/** The right pane is the `panel-side` slot, 320 px; a drag may widen it. The real limit is the
- * room the page leaves (the session column keeps its minimum), so a large screen can use it. */
-export const PANEL_MIN = 320
-export const PANEL_MAX = 2400
-const PANEL_DEFAULT = 320
-/** Below this window width the panel lies over the conversation instead of pushing it. */
-export const OVERLAY_BELOW = 1100
-/** Below this window width a panel content opens full screen (the phone path). */
-export {PHONE_BELOW} from "@agenta/ui/phone"
 
 export const DEFAULT_PANEL_STATE: AgentPanelState = {
     content: null,
-    width: PANEL_DEFAULT,
+    width: PANE_DEFAULT_WIDTH,
     configTab: "agent",
+    closedTabs: [],
 }
 
-const CONTENTS: readonly PanelContent[] = ["files", "configuration", "builder"]
+/** In the order of their tabs. */
+export const PANEL_CONTENTS: readonly PanelContent[] = ["configuration", "files", "builder"]
 const TABS: readonly ConfigTab[] = ["agent", "automations", "channels", "access"]
 
 export const panelStateKey = (userId: string, projectId: string) =>
     `agenta:agent-panel:${userId}:${projectId}`
-
-export const clampPanelWidth = (width: number) =>
-    Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(width)))
 
 /** Reads a stored value; anything malformed falls back field by field. */
 export const parsePanelState = (raw: string | null): AgentPanelState => {
@@ -44,16 +41,19 @@ export const parsePanelState = (raw: string | null): AgentPanelState => {
     try {
         const value = JSON.parse(raw) as Partial<AgentPanelState>
         return {
-            content: CONTENTS.includes(value.content as PanelContent)
+            content: PANEL_CONTENTS.includes(value.content as PanelContent)
                 ? (value.content as PanelContent)
                 : null,
             width:
                 typeof value.width === "number" && Number.isFinite(value.width)
-                    ? clampPanelWidth(value.width)
-                    : PANEL_DEFAULT,
+                    ? clampPaneWidth(value.width)
+                    : PANE_DEFAULT_WIDTH,
             configTab: TABS.includes(value.configTab as ConfigTab)
                 ? (value.configTab as ConfigTab)
                 : "agent",
+            closedTabs: Array.isArray(value.closedTabs)
+                ? PANEL_CONTENTS.filter((content) => value.closedTabs?.includes(content))
+                : [],
         }
     } catch {
         return DEFAULT_PANEL_STATE
@@ -98,7 +98,12 @@ export const agentPanelStateAtomFamily = atomFamily((key: string) => {
         (get) => get(stored),
         (get, set, update: Partial<AgentPanelState>) => {
             const next = {...get(stored), ...update}
-            set(stored, {...next, width: clampPanelWidth(next.width)})
+            set(stored, {
+                ...next,
+                width: clampPaneWidth(next.width),
+                // The content on screen always has its tab.
+                closedTabs: next.closedTabs.filter((content) => content !== next.content),
+            })
         },
     )
 })
@@ -111,3 +116,12 @@ export const nextPanelContent = (
     open: PanelContent | null,
     clicked: PanelContent,
 ): PanelContent | null => (open === clicked ? null : clicked)
+
+/** The tab that shows once `closed` leaves the strip: the next one, else the one before. */
+export const nextPanelTab = (
+    tabs: readonly PanelContent[],
+    closed: PanelContent,
+): PanelContent | null => {
+    const index = tabs.indexOf(closed)
+    return tabs[index + 1] ?? tabs[index - 1] ?? null
+}

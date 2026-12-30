@@ -127,7 +127,6 @@ const AccountRow = ({
         <ConnectDrawer
             open={connectOpen}
             integrationKey={drawerFor}
-            description={account.why}
             onClose={() => {
                 setConnectOpen(false)
                 setDrawerSlug(null)

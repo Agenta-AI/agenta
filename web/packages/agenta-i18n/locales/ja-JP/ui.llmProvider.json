@@ -7,6 +7,9 @@
     "outputLabel": "出力：",
     "providers": "プロバイダー",
     "selectProvider": "プロバイダーを選択",
-    "signInToPick": "サブスクリプションの再サインインが必要です。「モデルプロバイダーを管理」を開いてサインインし直してください。",
-    "via": "経由"
+    "via": "経由",
+    "searchModels": "モデルを検索",
+    "loadingModels": "モデルを読み込み中",
+    "couldNotLoadModels": "モデルを読み込めませんでした。",
+    "noModelsMatch": "「{{query}}」に一致するモデルはありません"
 }

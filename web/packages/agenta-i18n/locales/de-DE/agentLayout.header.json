@@ -4,7 +4,7 @@
     "configuration": "Konfiguration",
     "exportAgent": "Agent exportieren",
     "files": "Dateien",
-    "history": "Verlauf",
+    "history": "Versionsverlauf",
     "loadFailed": "Sitzungen konnten nicht geladen werden",
     "newSession": "Neue Sitzung",
     "rename": "Umbenennen",
@@ -12,5 +12,6 @@
     "sessions": "Sitzungen",
     "shareConversation": "Unterhaltung teilen",
     "untitledSession": "Unbenannte Sitzung",
-    "backToSession": "Zurück zu {{name}}"
+    "backToSession": "Zurück zu {{name}}",
+    "updateToLatest": "Auf neueste Version aktualisieren"
 }

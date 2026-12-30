@@ -2,9 +2,9 @@
 import {describe, expect, it} from "vitest"
 
 import {
-    accountSourcePick,
     defaultAccountOf,
     hasAutomationWithoutPerson,
+    projectAccountFor,
     sharedAccountOptions,
     showAccountSwitch,
     USE_MY_DEFAULT,
@@ -65,16 +65,17 @@ describe("Your account", () => {
 })
 
 describe("Shared account", () => {
-    it("lists each project connection once and keeps a saved slug that is gone", () => {
+    it("lists each project connection once, without the ones another account uses", () => {
         const options = sharedAccountOptions(
             [
                 {slug: "acme-support", name: "acme-support"},
                 {slug: "acme-support", name: "dup"},
                 {slug: "acme-eu-support", name: ""},
+                {slug: "sales", name: "sales"},
             ],
-            {accountSource: "agent", connection: "old-slug"},
+            ["sales"],
         )
-        expect(options.map((o) => o.slug)).toEqual(["acme-support", "acme-eu-support", "old-slug"])
+        expect(options.map((o) => o.slug)).toEqual(["acme-support", "acme-eu-support"])
         expect(options[1].name).toBe("acme-eu-support")
     })
 })
@@ -115,21 +116,10 @@ describe("runs without a person", () => {
     })
 })
 
-describe("a pick on the switch", () => {
-    it("each person's own drops the slug", () => {
-        expect(accountSourcePick("user", {connection: "acme"}, [])).toEqual({
-            write: {accountSource: "user"},
-        })
-    })
-    it("one shared account keeps the saved slug, else takes the project's first connection", () => {
-        expect(accountSourcePick("agent", {connection: "acme"}, [{slug: "eu"}])).toEqual({
-            write: {accountSource: "agent", slug: "acme"},
-        })
-        expect(accountSourcePick("agent", {connection: ""}, [{slug: "eu"}])).toEqual({
-            write: {accountSource: "agent", slug: "eu"},
-        })
-    })
-    it("one shared account with no connection connects one first and writes nothing", () => {
-        expect(accountSourcePick("agent", {connection: ""}, [])).toEqual({connect: "project"})
+describe("a pick of Project", () => {
+    it("starts with the account the entry had, else the project's first one", () => {
+        expect(projectAccountFor("eu", [{slug: "acme"}, {slug: "eu"}])).toBe("eu")
+        expect(projectAccountFor("gone", [{slug: "acme"}])).toBe("acme")
+        expect(projectAccountFor("eu", [])).toBeUndefined()
     })
 })

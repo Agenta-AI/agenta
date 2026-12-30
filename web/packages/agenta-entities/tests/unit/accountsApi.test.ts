@@ -49,7 +49,7 @@ import {
     signOutPersonalMcp,
 } from "../../src/mcpEndpoint/api/api"
 
-const PROJECT = {queryParams: {project_id: "project-1"}}
+const PROJECT = {queryParams: {project_id: "project-1"}, maxRetries: 0}
 
 beforeEach(() => {
     vi.clearAllMocks()

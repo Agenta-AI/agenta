@@ -7,6 +7,7 @@
  * component here reads an env flag. Anything not yet portable — the agent roster — arrives as a
  * prop the app supplies, never an antd import here (eslint-enforced, see eslint.config.mjs).
  */
+export {NAMED_SESSION_QUERY_KEYS, withRenamedSession} from "./renameCache"
 export {SessionRow, type SessionRowProps} from "./SessionRow"
 export {SESSION_MENU_TREE_LIST, SessionCardList, type SessionCardListProps} from "./SessionCardList"
 export {
@@ -67,17 +68,21 @@ export {
     type SessionTabRailProps,
 } from "./SessionTabRail"
 export {withSessionShortcutKeys, withShortcutKey} from "./menuShortcut"
+export {SessionDeleteHost} from "./SessionDeleteHost"
 export {
     useSessionActions,
     sessionMenuAccess,
+    type SessionActionFailure,
     type SessionActionTarget,
+    type SessionActionWords,
     type SessionMenuAccess,
     type SessionLocalCache,
+    type SessionLinkResult,
     type UseSessionActionsOptions,
 } from "./useSessionActions"
 export {
     createSessionAutomationActions,
-    type SessionAutomationDrawerOpeners,
+    type SessionAutomationOpeners,
 } from "./sessionAutomationActions"
 export {default as SessionRowActions, type SessionRowTarget} from "./SessionRowActions"
 export {default as InlineRenameInput} from "./InlineRenameInput"

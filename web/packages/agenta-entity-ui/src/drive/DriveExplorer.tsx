@@ -127,13 +127,11 @@ export function DriveExplorer({
     driveIds,
     expanded: drawerExpanded = false,
     onToggleExpand,
-    expandPlacement,
     stagedFiles,
     onStagedChange,
     mirrored = false,
     initialShowTree = true,
     treePersistKey,
-    closeVariant = "close",
     readOnly = false,
     touch = false,
     crumbs,
@@ -154,14 +152,13 @@ export function DriveExplorer({
     onSelectionChange?: (item: DriveLinkItem) => void
     /** Render rows 1 + 2 and the rail search; defaults to "a close handler was given". */
     chrome?: boolean
-    /** Row 1's close: "×" (overlay) or "»" (docked). */
+    /** Row 1's ×, for a host with no close of its own. */
     onClose?: () => void
     /** Raw ids for the path menu (drive id + session/agent id) — the inspector affordance. */
     driveIds?: DriveId[]
     /** The host drawer is at expanded (near-full) width — reflected by row 1's expand toggle. */
     expanded?: boolean
     onToggleExpand?: () => void
-    expandPlacement?: "leading" | "before-options"
     /** Files dropped on a recents peek, staged (unwritten) until the user picks a destination folder
      * and clicks "Upload here" — shown as ghost tiles in the grid. The host owns the list. */
     stagedFiles?: DroppedFile[]
@@ -172,7 +169,6 @@ export function DriveExplorer({
     initialShowTree?: boolean
     /** Remember the tree's shown/hidden state and width across opens under this key. */
     treePersistKey?: string
-    closeVariant?: "close" | "collapse" | "panel"
     /** Open and download only: no upload, drop, paste, new item, rename, delete or edit (a phone). */
     readOnly?: boolean
     /** A touch screen (a phone): the header and the toolbar share one row. */
@@ -658,10 +654,8 @@ export function DriveExplorer({
         treeVisible,
         onToggleTree: toggleTree,
         onClose,
-        closeVariant,
         expanded: drawerExpanded,
         onToggleExpand,
-        expandPlacement,
         partialErrored: drive.partialErrored,
         onRetry: drive.retry,
         retrying: drive.isFetching,

@@ -6,6 +6,8 @@
 @import "@agenta/ui/design/theme.css";
 @import "@agenta/ui/design/theme.tailwind.css";
 @import "@agenta/auth-ui/auth.css";
+@import "@agenta/navigation-ui/sidebar.css";
+@import "@agenta/navigation-ui/sidebar-phone.css";
 /* Kept only for the `--ag-*` hue presets and hex shims that have no design-system equivalent
    (tag, type, env and chart hues, `--ag-c-*`, `--ag-rgba-*`, `--ag-zinc-*`). Every `--ag-*` name
    that does have one is re-pointed at the new theme in the legacy block below. */
@@ -17,6 +19,8 @@
 @import "@agenta/ui/focus.css";
 /* Bottom-docked sheets on compact windows (COMPACT-04). */
 @import "@agenta/ui/touch.css";
+/* The right pane's rules that must win over a utility. */
+@import "@agenta/ui/pane.css";
 /* The Lexical editor's own theme + Prism code tokens. Mobile renders the SAME editor (the chat
    composer and the config panel's JSON/YAML views), so it needs the same stylesheets — without
    them code blocks and editor chrome render untokenised. */
@@ -142,8 +146,8 @@
     --text-btn-lg--line-height: 20px;
     --text-field-sm: 12px;
     --text-field-sm--line-height: 1.6666666666666667;
-    --text-field-md: 14px;
-    --text-field-md--line-height: 1.4285714285714286;
+    --text-field-md: 13px;
+    --text-field-md--line-height: 20px;
     --text-field-lg: 16px;
     --text-field-lg--line-height: 1.5;
     /* The shared packages' `text-xs` step is 13/18 (oss/tailwind.config.ts), not Tailwind's 12/16. */
@@ -155,20 +159,18 @@
     /* The kit's Sheet, Dialog and Accordion animate with NAMED utilities
        (`animate-sheet-in-right`, `animate-overlay-in`, …). Tailwind only emits a utility it can
        resolve, so the keyframes and these names must exist here. */
-    /* Theme durations and easings only (MOTION-01): dialogs and sheets enter at duration-slow,
-       leave faster at duration-base. */
-    --animate-overlay-in: overlay-in var(--duration-base) var(--ease-out);
-    --animate-overlay-out: overlay-out var(--duration-base) var(--ease-in-out);
-    --animate-dialog-in: dialog-in var(--duration-slow) var(--ease-out);
-    --animate-dialog-out: dialog-out var(--duration-base) var(--ease-in-out);
-    --animate-popover-in: popover-in var(--duration-base) var(--ease-out);
+    /* Theme durations only (MOTION-01): each surface leaves one step faster than it enters. */
+    --animate-overlay-in: overlay-in var(--duration-fast) var(--ease-out);
+    --animate-overlay-out: overlay-out var(--duration-fast) var(--ease-in-out);
+    --animate-dialog-in: dialog-in var(--duration-base) var(--ease-out);
+    --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-in-out);
     --animate-sheet-in-right: sheet-in-right var(--duration-slow) var(--ease-out);
     --animate-sheet-out-right: sheet-out-right var(--duration-base) var(--ease-in-out);
     --animate-sheet-in-left: sheet-in-left var(--duration-slow) var(--ease-out);
     --animate-sheet-out-left: sheet-out-left var(--duration-base) var(--ease-in-out);
     --animate-sheet-in-top: sheet-in-top var(--duration-slow) var(--ease-out);
     --animate-sheet-out-top: sheet-out-top var(--duration-base) var(--ease-in-out);
-    --animate-sheet-in-bottom: sheet-in-bottom var(--duration-slow) var(--ease-out);
+    --animate-sheet-in-bottom: sheet-in-bottom var(--duration-base) var(--ease-out);
     --animate-sheet-out-bottom: sheet-out-bottom var(--duration-base) var(--ease-in-out);
     --animate-accordion-down: accordion-down var(--duration-base) var(--ease-in-out);
     --animate-accordion-up: accordion-up var(--duration-base) var(--ease-in-out);
@@ -235,8 +237,6 @@
     --color-hero-action-foreground: var(--brand-foreground);
     --shadow-dialog: var(--shadow-modal);
     --shadow-tertiary: var(--shadow-raised);
-    --shadow-drawer-right: var(--shadow-modal);
-    --shadow-drawer-left: var(--shadow-modal);
     --shadow-drawer-bottom: var(--shadow-modal);
     --shadow-switch-handle: var(--shadow-raised);
 }
@@ -345,9 +345,6 @@
     }
 }
 @keyframes overlay-out {
-    from {
-        opacity: 1;
-    }
     to {
         opacity: 0;
     }
@@ -355,7 +352,7 @@
 @keyframes dialog-in {
     from {
         opacity: 0;
-        transform: scale(0.9);
+        transform: scale(0.98);
     }
     to {
         opacity: 1;
@@ -369,30 +366,17 @@
     }
     to {
         opacity: 0;
-        transform: scale(0.9);
-    }
-}
-/* A list that opens from its trigger: it fades, settles from 6 px toward the trigger and sharpens.
-   `transform` composes with the side offset (`translate`), so the 4 px gap stays. */
-@keyframes popover-in {
-    from {
-        opacity: 0;
-        transform: translateY(var(--ag-popover-from, -6px)) scale(0.98);
-        filter: blur(2px);
-    }
-    60% {
-        opacity: 1;
-        filter: blur(0);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-        filter: none;
+        transform: scale(0.98);
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .animate-popover-in {
-        animation: none;
+    [data-slot="dialog-content"][data-state="open"],
+    [data-slot="alert-dialog-content"][data-state="open"] {
+        animation-name: overlay-in;
+    }
+    [data-slot="dialog-content"][data-state="closed"],
+    [data-slot="alert-dialog-content"][data-state="closed"] {
+        animation-name: overlay-out;
     }
 }
 /* The extra 1rem clears the kit Sheet's floating inset (lg:right-2 / lg:left-2). */
@@ -452,74 +436,10 @@
         transform: translateY(0);
     }
 }
+/* No start: a sheet dragged by a finger leaves from where it is. */
 @keyframes sheet-out-bottom {
-    from {
-        transform: translateY(0);
-    }
     to {
         transform: translateY(100%);
-    }
-}
-/* The agent layout's right pane (MOTION-01). Beside the page it grows from no width, so the page
-   column slides; over the page or full screen it slides in from the right edge. The content keeps
-   its width while the pane moves, so nothing reflows. */
-@keyframes ag-panel-push-in {
-    from {
-        width: 0;
-        min-width: 0;
-    }
-}
-@keyframes ag-panel-push-out {
-    to {
-        width: 0;
-        min-width: 0;
-    }
-}
-@keyframes ag-panel-slide-in {
-    from {
-        transform: translateX(100%);
-    }
-}
-@keyframes ag-panel-slide-out {
-    to {
-        transform: translateX(100%);
-    }
-}
-.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"]) {
-    overflow-x: clip;
-}
-.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"])
-    > [data-testid="agent-panel"] {
-    min-width: var(--ag-panel-w);
-}
-.ag-panel-motion[data-mode="push"][data-state="open"] {
-    animation: ag-panel-push-in var(--duration-base) var(--ease-out);
-}
-.ag-panel-motion[data-mode="push"][data-state="closed"] {
-    animation: ag-panel-push-out var(--duration-base) var(--ease-in-out) forwards;
-}
-.ag-panel-motion:not([data-mode="push"])[data-state="open"] {
-    animation: ag-panel-slide-in var(--duration-base) var(--ease-out);
-}
-.ag-panel-motion:not([data-mode="push"])[data-state="closed"] {
-    animation: ag-panel-slide-out var(--duration-base) var(--ease-in-out) forwards;
-}
-/* Back from the full page: a short settle, no width change, so nothing beside it reflows. */
-.ag-panel-motion[data-unfull][data-state="open"] {
-    animation: ag-panel-unfull var(--duration-base) var(--ease-out);
-}
-@keyframes ag-panel-unfull {
-    from {
-        opacity: 0.6;
-        transform: translateX(-24px);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .ag-panel-motion[data-state] {
-        animation: none;
-    }
-    .ag-panel-motion[data-unfull][data-state="open"] {
-        animation: none;
     }
 }
 @keyframes accordion-down {

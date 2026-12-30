@@ -25,7 +25,7 @@ import {createT, useT} from "@agenta/i18n"
 import toolSelectorCatalog from "@agenta/i18n/catalogs/entityUi.toolSelector"
 import {EmptyState, InputAffix} from "@agenta/ui/composed"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
-import {Button, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
+import {Button, GlideList, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
 import {
     CaretRight,
     Check,
@@ -270,10 +270,10 @@ function HoverableRow({
             onMouseEnter={onMouseEnter}
             onFocus={onMouseEnter}
             onClick={onClick}
+            data-selected-row={active || undefined}
             className={clsx(
-                "w-full border-none bg-transparent [font:inherit] text-left cursor-pointer",
-                "flex items-center gap-2 px-2 py-1.5 rounded-md",
-                active ? "bg-selected" : "hover:bg-accent dark:hover:bg-accent",
+                "ag-menu-row relative w-full border-none bg-transparent [font:inherit] text-left cursor-pointer",
+                "flex items-center gap-2 px-2 py-1.5 rounded-sm focus-ring-inset",
             )}
         >
             <div className="min-w-0 flex-1">{left}</div>
@@ -475,18 +475,18 @@ function BuiltinToolsPane({
                 />
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-1">
+            <GlideList className="flex-1 min-h-0 overflow-y-auto p-1">
                 {filteredTools.map((tool) => {
                     const selected = isSelected(tool)
                     return (
                         <button
                             key={`${tool.providerKey}-${tool.toolCode}`}
                             type="button"
+                            aria-pressed={selected}
                             onClick={() => handleToggle(tool)}
                             className={clsx(
-                                "w-full border-none bg-transparent [font:inherit] cursor-pointer",
-                                "flex items-center gap-2 px-2 py-1.5 rounded-md text-left",
-                                selected ? "bg-selected" : "hover:bg-accent dark:hover:bg-accent",
+                                "ag-menu-row relative w-full border-none bg-transparent [font:inherit] cursor-pointer",
+                                "flex items-center gap-2 px-2 py-1.5 rounded-sm text-left focus-ring-inset",
                             )}
                         >
                             <span className="min-w-0 flex-1 text-meta truncate">
@@ -509,7 +509,7 @@ function BuiltinToolsPane({
                         />
                     </div>
                 )}
-            </div>
+            </GlideList>
         </div>
     )
 }
@@ -689,7 +689,7 @@ function GatewayActionsPane({
                         />
                     </div>
                 ) : (
-                    <div className="flex flex-col">
+                    <GlideList className="flex flex-col">
                         {actions.map((action, index) => {
                             const slug = gatewayTools.buildToolSlug(
                                 connection.provider_key,
@@ -713,13 +713,11 @@ function GatewayActionsPane({
                                         type="button"
                                         onClick={() => void handleToggleAction(action)}
                                         disabled={isPending}
+                                        aria-pressed={selected}
                                         className={clsx(
-                                            "w-full border-none bg-transparent [font:inherit]",
-                                            "flex items-center gap-2 px-2 py-1.5 rounded-md text-left cursor-pointer",
+                                            "ag-menu-row relative w-full border-none bg-transparent [font:inherit]",
+                                            "flex items-center gap-2 px-2 py-1.5 rounded-sm text-left cursor-pointer focus-ring-inset",
                                             isPending && "opacity-70 cursor-wait",
-                                            selected
-                                                ? "bg-selected"
-                                                : "hover:bg-accent dark:hover:bg-accent",
                                         )}
                                     >
                                         <span className="min-w-0 flex-1 flex flex-col leading-tight">
@@ -751,7 +749,7 @@ function GatewayActionsPane({
                                 <Spinner size="small" />
                             </div>
                         )}
-                    </div>
+                    </GlideList>
                 )}
             </div>
         </div>
@@ -837,6 +835,8 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
         setRightSearch("")
         setActivePane(null)
     }, [])
+    // Closed for real: else it would open by itself once it is on again.
+    if (open && disabled) resetAndClose()
 
     const handleCreateInline = useCallback(() => {
         onAddTool(buildInlineFunctionTool(existingToolCount), {source: "custom"})
@@ -878,7 +878,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                     />
                 </div>
 
-                <div className="flex-1 min-h-0 overflow-y-auto p-1 flex flex-col gap-1">
+                <GlideList className="flex-1 min-h-0 overflow-y-auto p-1 flex flex-col gap-1">
                     <div>
                         <SectionHeader
                             icon={<Wrench size={12} />}
@@ -1042,7 +1042,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                             </div>
                         </div>
                     )}
-                </div>
+                </GlideList>
             </div>
 
             <div className="w-1/2 h-full bg-popover sm:w-[232px]">
@@ -1079,7 +1079,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
 
     return (
         <Popover
-            open={!disabled && open}
+            open={open}
             onOpenChange={(nextOpen) => {
                 if (disabled) return
                 if (!nextOpen) {
@@ -1090,7 +1090,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
             }}
         >
             {/* `disabled` is not forwarded here: `trigger` can be any node, and Radix would
-                merge the attribute onto a non-form element. Opening is gated by `open`. */}
+                merge the attribute onto a non-form element. Opening is gated in `onOpenChange`. */}
             <PopoverTrigger asChild>
                 {trigger ?? (
                     <Button variant="outline" size="sm" disabled={disabled}>

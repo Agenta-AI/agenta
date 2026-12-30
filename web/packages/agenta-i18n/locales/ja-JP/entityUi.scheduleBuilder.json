@@ -19,11 +19,12 @@
     "expression": "式",
     "cronAria": "Cron 式",
     "cronHelp": "UTC の 5 フィールド cron（例：0 9 * * * = 毎日 UTC 09:00）。",
-    "gridWarning": "Cron では、これらの時刻を 1 つのスケジュールにまとめられません。余分な実行が発生します。代わりに 2 つ目のスケジュールを追加してください。",
     "timeUtc": "時刻（UTC）",
     "runTimeAria": "実行時刻 {{time}}（UTC）",
     "removeTime": "{{time}} を削除",
     "add": "追加",
     "hoursChip": "{{hours}} 時間",
-    "cronPlaceholder": "分 時 日 月 曜日 (UTC)"
+    "cronPlaceholder": "分 時 日 月 曜日 (UTC)",
+    "timesConflict": "{{first}} と {{second}} は1つのスケジュールにまとめられません。2つ目のスケジュールを追加してください。",
+    "timesDuplicate": "{{time}} はすでにスケジュールに含まれています。"
 }

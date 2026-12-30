@@ -1,4 +1,4 @@
-import {WarningCircle} from "@phosphor-icons/react"
+import {Banner} from "@agenta/ui/composed"
 
 import OrganizationProjectsSection, {
     type OrganizationConnectionScope,
@@ -20,11 +20,6 @@ export const SubscriptionProjectsBlock = ({
             onChange={draft.setProjects}
             saved={draft.saved}
         />
-        {draft.error ? (
-            <p role="alert" className="m-0 flex items-center gap-1.5 text-destructive">
-                <WarningCircle size={14} />
-                {draft.error}
-            </p>
-        ) : null}
+        {draft.error ? <Banner tone="destructive">{draft.error}</Banner> : null}
     </div>
 )

@@ -43,26 +43,6 @@ describe("summaryLines", () => {
 })
 
 describe("ChangeSummary", () => {
-    it("shows each section with its plain status and its rows, with no toggle", () => {
-        const html = renderToStaticMarkup(
-            <ChangeSummary
-                sections={[
-                    {
-                        id: "tools",
-                        title: "Tools",
-                        tags: [{kind: "added", label: "1 added"}],
-                        totalCount: 1,
-                        items: [{id: "t1", label: "send_email", kind: "added"}],
-                    },
-                ]}
-            />,
-        )
-        expect(html).toContain("Tools")
-        expect(html).toContain("1 added")
-        expect(html).toContain("send_email")
-        expect(html).not.toContain("aria-expanded")
-    })
-
     it("shows every changed line of a text section, past the inline limit", () => {
         const hunks = Array.from({length: 8}, (_, i) => line("added", `rule ${i + 1}`))
         const html = renderToStaticMarkup(
@@ -78,7 +58,6 @@ describe("ChangeSummary", () => {
                 ]}
             />,
         )
-        expect(html).toContain("Changed")
         expect(html).toContain("rule 8")
     })
 })

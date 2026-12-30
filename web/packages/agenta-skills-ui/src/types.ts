@@ -44,11 +44,8 @@ export interface SkillSourceInfo {
     detached?: boolean
 }
 
-/** One agent chip/row in used-by and save-dialog contexts. */
+/** An agent that uses a skill. */
 export interface SkillUsageRef {
     id: string
     name: string
-    /** "latest" follows the head; "pinned" fixes pinnedVersion. */
-    mode: "latest" | "pinned"
-    pinnedVersion?: string
 }

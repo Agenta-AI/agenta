@@ -107,7 +107,7 @@ export const controlScale = {
         "btn-md": ["14px", {lineHeight: "20px"}] as [string, {lineHeight: string}],
         "btn-lg": ["14px", {lineHeight: "20px"}] as [string, {lineHeight: string}],
         "field-sm": ["12px", {lineHeight: "1.6666666666666667"}] as [string, {lineHeight: string}],
-        "field-md": ["14px", {lineHeight: "1.4285714285714286"}] as [string, {lineHeight: string}],
+        "field-md": ["13px", {lineHeight: "20px"}] as [string, {lineHeight: string}],
         "field-lg": ["16px", {lineHeight: "1.5"}] as [string, {lineHeight: string}],
         "badge-md": ["12px", {lineHeight: "1.8666666666666667"}] as [string, {lineHeight: string}],
     },

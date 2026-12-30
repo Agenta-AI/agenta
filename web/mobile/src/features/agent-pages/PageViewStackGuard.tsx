@@ -6,7 +6,7 @@ import {useRouter} from "next/router"
 /** What the page holds of the guarded stack: the stack, and a pass for its own next navigation. */
 export interface PageViewStackGuardApi {
     stack: ViewStack
-    /** The page's own next navigation (a tab switch it already asked about) goes through. */
+    /** The page's next navigation goes through once; the pass ends with it, or when no edits are left. */
     allowNext: () => void
 }
 
@@ -29,7 +29,7 @@ export const PageViewStackGuard = ({
         const api: PageViewStackGuardApi = {
             stack,
             allowNext: () => {
-                bypass.current = true
+                bypass.current = stack.dirty
             },
         }
         guardRef.current = api
@@ -50,7 +50,10 @@ export const PageViewStackGuard = ({
         }
     }, [router])
     useEffect(() => {
-        if (!stack.dirty) return
+        if (!stack.dirty) {
+            bypass.current = false
+            return
+        }
         const onRouteChangeStart = (url: string, {shallow}: {shallow: boolean}) => {
             if (bypass.current) {
                 bypass.current = false

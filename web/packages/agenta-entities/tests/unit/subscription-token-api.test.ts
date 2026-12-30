@@ -20,7 +20,7 @@ describe("setSubscriptionToken", () => {
 
         expect(client.setSubscriptionToken).toHaveBeenCalledWith(
             {secret_id: "claude-1", token: "sk-ant-oat01-abc"},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         expect(result).toEqual({id: "claude-1"})
     })

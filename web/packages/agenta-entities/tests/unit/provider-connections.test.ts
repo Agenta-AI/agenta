@@ -23,7 +23,7 @@ import {
     type HarnessCapabilityMap,
     type ProviderConnection,
 } from "../../src/secret/core/connections"
-import {activeModelsSummary, connectionModelCount} from "../../src/secret/core/connectionSummary"
+import {activeModelsSummary} from "../../src/secret/core/connectionSummary"
 import {buildConnectionModelGroups} from "../../src/secret/core/promptModelGroups"
 import {
     PROVIDER_CATALOG,
@@ -58,31 +58,14 @@ const connection = (overrides: Partial<ProviderConnection> = {}): ProviderConnec
 })
 
 describe("provider catalog", () => {
-    it("offers every provider once: 13 standard keys plus the 4 credential-set kinds", () => {
-        const kinds = PROVIDER_CATALOG.map((entry) => entry.kind)
-
-        expect(kinds).toContain("openai")
-        expect(kinds).toContain("xai")
-        expect(kinds).toHaveLength(17)
-        expect(new Set(kinds).size).toBe(kinds.length)
-    })
-
-    it("drops Aleph Alpha and ends on the OpenAI-compatible endpoint", () => {
-        const kinds = PROVIDER_CATALOG.map((entry) => entry.kind)
-
-        expect(kinds).not.toContain("alephalpha")
-        expect(kinds.at(-1)).toBe("custom")
-        expect(kinds).toEqual(expect.arrayContaining(["bedrock", "azure", "vertex_ai"]))
-    })
-
     it("keeps SageMaker out of the catalog while still reading a saved record as a credential set", () => {
         expect(PROVIDER_CATALOG.map((entry) => entry.kind)).not.toContain("sagemaker")
 
         expect(secretKindForProviderKind("sagemaker")).toBe(SecretKind.CustomProvider)
         expect(credentialFieldsForKind("sagemaker").map((field) => field.key)).toEqual([
-            "region",
             "accessKeyId",
             "accessKey",
+            "region",
         ])
         expect(
             toProviderConnections([
@@ -104,41 +87,11 @@ describe("provider catalog", () => {
         )
     })
 
-    it("hints the base URL in each provider's own terms", () => {
-        const baseUrlNote = (kind: string) =>
-            credentialFieldsForKind(kind).find((field) => field.key === "apiBaseUrl")?.note
-
-        // The `/v1` example is an OpenAI-compatible endpoint's, and nobody else's — one example,
-        // not a second one repeating the first inside a full URL.
-        expect(baseUrlNote("custom")).toBe("Include the version path, e.g. /v1.")
-        expect(baseUrlNote("azure")).toContain("openai.azure.com")
-        expect(baseUrlNote("azure")).not.toContain("/v1")
-        // Vertex is addressed by project and location, so an example here would only mislead.
-        expect(baseUrlNote("vertex_ai")).toBeUndefined()
-    })
-
-    it("leads the endpoint card with the URL that is the endpoint's identity", () => {
-        expect(credentialFieldsForKind("custom").map((field) => field.key)).toEqual([
-            "apiBaseUrl",
-            "apiKey",
-        ])
-    })
-
-    it("says the endpoint's key is conditional, because an open endpoint needs none", () => {
+    it("requires no key of an endpoint, because an open endpoint needs none", () => {
         const apiKey = credentialFieldsForKind("custom").find((field) => field.key === "apiKey")
 
-        expect(apiKey?.label).toBe("API key — if the endpoint requires one")
-        expect(credentialFieldsForKind("openai")[0].label).toBe("API key")
-    })
-
-    it("drops the per-field encryption disclaimer the card states once", () => {
-        const notes = [
-            ...credentialFieldsForKind("openai"),
-            ...credentialFieldsForKind("bedrock"),
-            ...credentialFieldsForKind("vertex_ai"),
-        ].map((field) => field.note)
-
-        expect(notes).not.toContain("This secret will be encrypted in transit and at rest.")
+        expect(apiKey?.required).toBeFalsy()
+        expect(credentialFieldsForKind("openai")[0].required).toBe(true)
     })
 })
 
@@ -794,10 +747,10 @@ describe("activeModelsSummary", () => {
     })
 })
 
-describe("one effective model set across all three surfaces", () => {
+describe("one effective model set on every surface", () => {
     // The founder's bug: for a connection with no saved list, the table said "Defaults", the
-    // drawer counted 3, and the completion picker offered the family's full 40-model catalog.
-    // All three now read `defaultModelsFor`, so they cannot answer differently.
+    // completion picker offered the family's full 40-model catalog.
+    // Both now read `defaultModelsFor`, so they cannot answer differently.
     const capabilities: HarnessCapabilityMap = {
         pi_core: {
             providers: ["openai"],
@@ -807,10 +760,9 @@ describe("one effective model set across all three surfaces", () => {
     }
     const noSavedList = connection()
 
-    it("agrees on the defaults: table, drawer count, and picker rows", () => {
+    it("agrees on the defaults: table and picker rows", () => {
         expect(defaultModelsFor(noSavedList, capabilities)).toEqual(["gpt-5.6-sol", "gpt-5.6-luna"])
         expect(activeModelsSummary(noSavedList, capabilities, MODELS_TEXT)).toBe("Defaults")
-        expect(connectionModelCount(noSavedList, capabilities)).toBe(2)
         expect(
             buildConnectionModelGroups({
                 connections: [noSavedList],
@@ -824,7 +776,6 @@ describe("one effective model set across all three surfaces", () => {
     it("agrees on a saved list too, defaults notwithstanding", () => {
         const saved = connection({models: ["gpt-4o"]})
 
-        expect(connectionModelCount(saved, capabilities)).toBe(1)
         expect(activeModelsSummary(saved, capabilities, MODELS_TEXT)).toBe("1 of 4 active")
         expect(
             buildConnectionModelGroups({connections: [saved], capabilities})[0].options.map(
@@ -1006,7 +957,7 @@ describe("probeProvider", () => {
 
         expect(fernProbeProvider).toHaveBeenCalledWith(
             {kind: "openai", provider: {key: "sk-one"}},
-            {queryParams: {project_id: "proj-1"}},
+            {queryParams: {project_id: "proj-1"}, maxRetries: 0},
         )
         expect(result?.credential.status).toBe("valid")
         expect(result?.discovery.models).toEqual(["gpt-5.5"])
@@ -1028,7 +979,7 @@ describe("probeProvider", () => {
         })
         expect(fernProbeProvider).toHaveBeenLastCalledWith(
             {provider: {url: "https://llm.example.com/v1"}, secret_id: "sec-1"},
-            {queryParams: {project_id: "proj-1"}},
+            {queryParams: {project_id: "proj-1"}, maxRetries: 0},
         )
         // Absent, not empty: the stored row names its own kind, and a disagreeing one is a 422.
         expect(fernProbeProvider.mock.lastCall?.[0]).not.toHaveProperty("kind")
@@ -1059,7 +1010,11 @@ describe("probeProvider", () => {
         })
         expect(fernProbeProvider).toHaveBeenLastCalledWith(
             {kind: "openai", provider: {key: "sk-one"}},
-            {queryParams: {project_id: "proj-1"}, abortSignal: controller.signal},
+            {
+                queryParams: {project_id: "proj-1"},
+                maxRetries: 0,
+                abortSignal: controller.signal,
+            },
         )
         controller.abort()
 

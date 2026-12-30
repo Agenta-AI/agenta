@@ -4,7 +4,7 @@
     "configuration": "Configuration",
     "exportAgent": "Export agent",
     "files": "Files",
-    "history": "History",
+    "history": "Version history",
     "loadFailed": "Could not load sessions",
     "newSession": "New session",
     "rename": "Rename",
@@ -12,5 +12,6 @@
     "sessions": "Sessions",
     "shareConversation": "Share the conversation",
     "untitledSession": "Untitled session",
-    "backToSession": "Back to {{name}}"
+    "backToSession": "Back to {{name}}",
+    "updateToLatest": "Update to latest version"
 }

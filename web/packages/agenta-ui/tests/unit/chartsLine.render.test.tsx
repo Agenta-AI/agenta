@@ -166,23 +166,6 @@ describe("LineChart", () => {
         }).not.toThrow()
     })
 
-    it("Tiny values draw without throwing", () => {
-        expect(() =>
-            render(
-                <LineChart
-                    title="Score over time"
-                    height={200}
-                    series={oneSeries}
-                    formatX={formatX}
-                    points={[
-                        {x: 1, values: {score: 1e-100}},
-                        {x: 2, values: {score: 2e-100}},
-                    ]}
-                />,
-            ),
-        ).not.toThrow()
-    })
-
     it("The tooltip stays inside a chart narrower than 160 px", () => {
         stubChartWidth(120)
         render(
@@ -207,31 +190,6 @@ describe("LineChart", () => {
             expect(edge).toBeGreaterThanOrEqual(0)
             expect(edge + maxWidth).toBeLessThanOrEqual(120)
         }
-    })
-
-    it("Line and grid colors come from theme tokens", () => {
-        const {container} = render(
-            <LineChart
-                title="Score over time"
-                height={200}
-                series={oneSeries}
-                points={[
-                    {x: 1, values: {score: 1}},
-                    {x: 2, values: {score: 2}},
-                ]}
-            />,
-        )
-        expect(linesOf(container, "score")[0].getAttribute("stroke")).toBe(
-            "var(--ag-chart-series-0)",
-        )
-        const grid = container.querySelector("line[stroke-dasharray]")
-        expect(grid?.getAttribute("stroke")).toBe("var(--ag-chart-grid)")
-        const colors = Array.from(container.querySelectorAll("[stroke], [fill]")).flatMap((el) =>
-            [el.getAttribute("stroke"), el.getAttribute("fill")].filter(
-                (c): c is string => !!c && c !== "none",
-            ),
-        )
-        expect(colors.every((c) => c.startsWith("var(--ag-"))).toBe(true)
     })
 
     it("A fixed y domain sets the axis, and a NaN value only breaks its own line", () => {

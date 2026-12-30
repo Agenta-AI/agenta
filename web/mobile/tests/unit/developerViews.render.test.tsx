@@ -1,18 +1,14 @@
 // @vitest-environment jsdom
 import {act, type ReactNode} from "react"
 
-import {NavMenu} from "@agenta/navigation-ui"
 import {activeUserIdAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {developerNavItems} from "@/features/developer/developerNavItems"
 import {DEVELOPER_VIEWS_ENV} from "@/features/developer/developerViewAccess"
 import {DeveloperViewGate} from "@/features/developer/DeveloperViewGate"
 import PlaygroundPage from "@/pages/w/[workspace_id]/p/[project_id]/apps/[app_id]/playground"
-
-import {TEST_DEVELOPER_VIEWS} from "./developerViewFixtures"
 
 vi.mock("@/features/developer/developerViews", async () => ({
     DEVELOPER_VIEWS: (await import("./developerViewFixtures")).TEST_DEVELOPER_VIEWS,
@@ -42,31 +38,11 @@ vi.mock("@/features/nav/AppShell", () => ({
     AppShell: ({children}: {children: ReactNode}) => <>{children}</>,
 }))
 
-// The prop the rail must pass is invisible in the DOM: expose it.
-vi.mock("next/link", () => ({
-    default: ({
-        href,
-        prefetch,
-        children,
-        ...props
-    }: {
-        href: string
-        prefetch?: boolean
-        children?: ReactNode
-    }) => (
-        <a href={href} data-prefetch={String(prefetch)} {...props}>
-            {children}
-        </a>
-    ),
-}))
-
 vi.mock("@agenta/auth-ui", () => ({
     NotFoundScreen: ({path}: {path?: string}) => <p data-testid="not-found">{path}</p>,
 }))
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
-
-const PROJECT = "/w/ws/p/pr"
 
 describe("developer views", () => {
     let root: Root
@@ -90,29 +66,6 @@ describe("developer views", () => {
         act(() => root.unmount())
         host.remove()
         vi.unstubAllEnvs()
-    })
-
-    describe("nav section", () => {
-        it("adds nothing when no view is enabled, or only a feature gate with no route", () => {
-            expect(developerNavItems(PROJECT, [])).toEqual([])
-            const gate = TEST_DEVELOPER_VIEWS.find((view) => view.id === "lab-gate")!
-            expect(developerNavItems(PROJECT, [gate])).toEqual([])
-        })
-
-        it("renders a Developer section whose links turn off prefetch", () => {
-            const [one] = TEST_DEVELOPER_VIEWS
-            render(
-                <NavMenu
-                    items={developerNavItems(PROJECT, [one])}
-                    collapsed={false}
-                    mode="inline"
-                />,
-            )
-            expect(host.textContent).toContain("Developer")
-            const links = Array.from(host.querySelectorAll("a"))
-            expect(links.map((link) => link.getAttribute("href"))).toEqual([`${PROJECT}/lab-one`])
-            expect(links.map((link) => link.dataset.prefetch)).toEqual(["false"])
-        })
     })
 
     describe("DeveloperViewGate", () => {

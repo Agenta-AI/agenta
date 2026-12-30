@@ -252,14 +252,13 @@
 @keyframes ag-overlay-in {
     from {
         opacity: 0;
-        transform: scaleY(0.8);
+        transform: translate(var(--ag-overlay-x, 0), var(--ag-overlay-y, -4px));
     }
 }
 
 @keyframes ag-overlay-out {
     to {
         opacity: 0;
-        transform: scaleY(0.8);
     }
 }
 
@@ -281,28 +280,37 @@
 }
 
 .ag-overlay-motion {
-    /* Radix publishes the origin matching the resolved side/align, so this is the edge the panel
-       is anchored to — the trigger's. Scaling Y from there makes the panel UNFOLD out of the
-       trigger (upward for `side="top"`, downward for `side="bottom"`) instead of inflating in
-       place. Same shape as antd's `slide-up`/`slide-down`, which every antd overlay here uses. */
+    /* It comes 4px from its trigger, so the side it opens on sets where it starts. */
     transform-origin: var(--radix-popper-transform-origin, center);
 }
 
+.ag-overlay-motion[data-side="top"] {
+    --ag-overlay-y: 4px;
+}
+
+.ag-overlay-motion[data-side="left"] {
+    --ag-overlay-x: 4px;
+    --ag-overlay-y: 0;
+}
+
+.ag-overlay-motion[data-side="right"] {
+    --ag-overlay-x: -4px;
+    --ag-overlay-y: 0;
+}
+
 .ag-overlay-motion[data-state="open"] {
-    /* The theme's popover timing (MOTION-01): `duration-base` in, `duration-fast` out. */
-    animation: ag-overlay-in var(--duration-base, 200ms) var(--ease-out, ease-out);
+    animation: ag-overlay-in var(--duration-fast, 120ms) var(--ease-out, ease-out);
 }
 
+/* `forwards`: Radix unmounts one frame after the end, and the panel must stay faded until then. */
 .ag-overlay-motion[data-state="closed"] {
-    animation: ag-overlay-out var(--duration-fast, 120ms) var(--ease-in-out, ease-in-out);
+    animation: ag-overlay-out var(--duration-fast, 120ms) var(--ease-in-out, ease-in-out) forwards;
 }
 
-/* Not `animation: none` — Radix would still wait for an `animationend` that never comes on the
-   closing frame. Collapse the duration instead, so the unmount stays immediate and correct. */
 @media (prefers-reduced-motion: reduce) {
-    .ag-overlay-motion[data-state="open"],
-    .ag-overlay-motion[data-state="closed"] {
-        animation-duration: 1ms;
+    .ag-overlay-motion[data-state][data-side] {
+        --ag-overlay-x: 0;
+        --ag-overlay-y: 0;
     }
 }
 
@@ -325,6 +333,15 @@
         transform var(--duration-base) var(--ease-out),
         height var(--duration-base) var(--ease-out),
         opacity var(--duration-fast) var(--ease-out);
+}
+
+/* A row of a `ListGroup` ends at the group's line; a flat row stands alone. */
+.ag-glide-list[data-variant="bordered"] > .ag-menu-glide {
+    border-radius: 0;
+}
+
+.ag-glide-list[data-variant="flat"] > .ag-menu-glide {
+    border-radius: var(--radius-md);
 }
 
 .ag-menu-glide[data-shown="true"] {
@@ -674,46 +691,212 @@
    `display: none` plays this again when it shows. One element per level animates: the header
    stays still and only the body moves.
    - `ag-view-enter` / `ag-view-enter-back`: the element itself (`ViewStep` sets them).
-   - `ag-view-enter-children`: each child, for a tab body that swaps.
    - `ag-view-root-back`: the stack's root as a view gives it back its place. The root's
      `[data-view-body]` moves if it marks one, else each child. */
 @keyframes ag-view-in {
     from {
         opacity: 0;
-        transform: translateX(4px);
+        transform: translateX(var(--ag-view-shift, 4px));
     }
 }
 
 @keyframes ag-view-in-back {
     from {
         opacity: 0;
-        transform: translateX(-4px);
+        transform: translateX(calc(-1 * var(--ag-view-shift, 4px)));
     }
 }
 
-.ag-view-enter,
-.ag-view-enter-children > * {
+.ag-view-enter {
     animation: ag-view-in var(--duration-base, 200ms) var(--ease-out, ease-out);
 }
 
 .ag-view-enter-back,
 .ag-view-root-back > :not(:has([data-view-body])),
 .ag-view-root-back [data-view-body] {
-    animation: ag-view-in-back var(--duration-base, 200ms) var(--ease-out, ease-out);
+    animation: ag-view-in-back var(--duration-fast, 120ms) var(--ease-out, ease-out);
 }
 
+/* Reduced motion keeps the fade. */
 @media (prefers-reduced-motion: reduce) {
-    .ag-view-enter,
-    .ag-view-enter-children > *,
-    .ag-view-enter-back,
-    .ag-view-root-back > :not(:has([data-view-body])),
-    .ag-view-root-back [data-view-body] {
-        animation: none;
+    :root {
+        --ag-view-shift: 0px;
     }
 }
 
+/* The right pane (`PaneFrame`). Its content keeps the settled width, so nothing reflows. */
+@keyframes ag-pane-grow {
+    from {
+        width: 0;
+        min-width: 0;
+    }
+}
+
+@keyframes ag-pane-shrink {
+    to {
+        width: 0;
+        min-width: 0;
+    }
+}
+
+@keyframes ag-pane-cover-in {
+    from {
+        opacity: 0;
+        transform: translateX(16px);
+    }
+}
+
+@keyframes ag-pane-cover-out {
+    to {
+        opacity: 0;
+        transform: translateX(16px);
+    }
+}
+
+@keyframes ag-pane-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+.ag-pane[data-moving] {
+    overflow: clip;
+}
+
+.ag-pane[data-mode="docked"][data-moving][data-state="open"] {
+    animation: ag-pane-grow var(--duration-base) var(--ease-out);
+}
+
+.ag-pane[data-mode="docked"][data-moving][data-state="closed"] {
+    animation: ag-pane-shrink var(--duration-fast) var(--ease-in) forwards;
+}
+
+.ag-pane:is([data-mode="page"], [data-mode="phone"])[data-moving][data-state="open"] {
+    animation: ag-pane-cover-in var(--duration-base) var(--ease-out);
+}
+
+.ag-pane:is([data-mode="page"], [data-mode="phone"])[data-moving][data-state="closed"] {
+    animation: ag-pane-cover-out var(--duration-fast) var(--ease-in) forwards;
+}
+
+.ag-pane[data-unfull][data-state="open"] {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* A row that comes to or leaves a `ListGroup`; its label folds with it, and with the 16px gap. */
+@keyframes ag-row-fold-in {
+    from {
+        height: 0;
+        margin-bottom: calc(-1 * var(--ag-fold-gap, 0px));
+        opacity: 0;
+    }
+}
+
+@keyframes ag-row-fold-out {
+    to {
+        height: 0;
+        margin-bottom: calc(-1 * var(--ag-fold-gap, 0px));
+        opacity: 0;
+    }
+}
+
+[data-fold="entering"],
+[data-fold="leaving"] {
+    /* A flex item keeps its content's height without this. */
+    min-height: 0;
+    overflow: clip;
+    interpolate-size: allow-keywords;
+}
+
+[data-fold="entering"] {
+    animation: ag-row-fold-in var(--duration-base) var(--ease-out);
+}
+
+[data-fold="leaving"] {
+    animation: ag-row-fold-out var(--duration-base) var(--ease-out) forwards;
+}
+
+[data-slot="list-group"]:is([data-fold="entering"], [data-fold="leaving"]) {
+    --ag-fold-gap: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-fold="entering"] {
+        animation-name: ag-fade-in;
+    }
+
+    [data-fold="leaving"] {
+        animation-name: ag-pane-fade-out;
+    }
+}
+
+/* A tab body or a loaded view that takes the place of another. */
+.ag-pane-swap {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-pane[data-moving][data-state="open"][data-mode] {
+        animation-name: ag-fade-in;
+    }
+
+    .ag-pane[data-moving][data-state="closed"][data-mode] {
+        animation-name: ag-pane-fade-out;
+    }
+}
+
+/* A pane dialog on a phone is a bottom sheet (`PaneDialog`, `ViewDialogHost`). */
+[data-pane-sheet][data-state="open"] {
+    animation: ag-menu-sheet-in var(--duration-base) var(--ease-out);
+}
+
+[data-pane-sheet][data-state="closed"] {
+    animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in) forwards;
+}
+
+/* Phone sizes, also in a pane under 360px: sizes only, sheets and touch are for a phone. */
+[data-part-size="phone"] {
+    --row-single: 44px;
+    --row-double: 52px;
+    --spacing-row-single: 44px;
+    --spacing-row-double: 52px;
+    --menu-row: 44px;
+}
+
+/* By variant and size: a tooltip or a menu on a button takes its `data-slot`. */
+[data-part-size="phone"] [data-variant][data-size]:not([data-size^="icon"], [data-variant="link"]) {
+    min-height: 44px;
+}
+
+[data-part-size="phone"]
+    :is([data-variant][data-size^="icon"], [data-slot="back-link"]):not(.absolute) {
+    position: relative;
+}
+
+[data-part-size="phone"] :is([data-variant][data-size^="icon"], [data-slot="back-link"])::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    min-width: 40px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+}
+
+[data-part-size="phone"]
+    :is(
+        [data-slot="input"],
+        [data-slot="input-affix"],
+        [data-slot="select-trigger"],
+        [data-slot="combobox-trigger"],
+        [data-slot="textarea"]
+    ) {
+    min-height: 44px;
+}
+
 /* COMPACT-04: a menu as a bottom sheet (`MenuSheet`). Up in `duration-base`, down in
-   `duration-fast`; a released drag that does not close settles back on `duration-base`. */
+   `duration-fast`. */
 @keyframes ag-menu-sheet-in {
     from {
         transform: translateY(100%);
@@ -746,10 +929,6 @@
     animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in-out);
 }
 
-.ag-menu-sheet[data-settling="true"] {
-    transition: transform var(--duration-base) var(--ease-out);
-}
-
 .ag-menu-sheet-scrim[data-state="open"] {
     animation: ag-menu-scrim-in var(--duration-base) var(--ease-out);
 }
@@ -760,10 +939,32 @@
 
 @media (prefers-reduced-motion: reduce) {
     .ag-menu-sheet,
+    [data-pane-sheet],
     .ag-menu-sheet-scrim {
         animation-duration: 1ms !important;
         transition: none !important;
     }
+}
+
+/* A dragged bottom sheet and its dimmed layer after the release (`SheetDrag`): back in place, or
+   on from the finger to the edge. */
+@media (prefers-reduced-motion: no-preference) {
+    [data-sheet-drag="settling"],
+    [data-sheet-drag="leaving"] {
+        transition-property: transform, opacity, box-shadow;
+        transition-duration: var(--duration-base);
+        transition-timing-function: var(--ease-out);
+    }
+    [data-sheet-drag="leaving"] {
+        transition-timing-function: var(--ease-in);
+    }
+    [data-sheet-drag="leaving"][data-state="closed"] {
+        animation-duration: var(--duration-base);
+        animation-timing-function: var(--ease-in);
+    }
+}
+[data-sheet-drag="moving"] {
+    transition: none;
 }
 
 /* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),

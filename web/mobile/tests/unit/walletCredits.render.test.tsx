@@ -9,7 +9,6 @@ import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {CreditsRemainingWidget} from "@/features/wallet/CreditsRemainingWidget"
 import {CreditsTab} from "@/features/wallet/CreditsTab"
 import type {WalletSummary, WalletUsage} from "@/features/wallet/walletApi"
 
@@ -136,50 +135,6 @@ const render = async (node: React.ReactNode): Promise<string> => {
     }
     return (host.textContent ?? "").replace(/\s+/g, " ").trim()
 }
-
-describe("the sidebar credits meter", () => {
-    it("shows credits left where the wallet is enforced", async () => {
-        api.summary.mockResolvedValue(summary("enforce"))
-        const shown = await render(
-            <CreditsRemainingWidget projectId="proj-1" settingsURL="/settings" collapsed={false} />,
-        )
-
-        expect(shown).toContain("Credits")
-        // The slim line rounds down below 10,000; the exact balance is in its tooltip.
-        expect(shown).toContain("1,234 of 5,000")
-        expect(host!.querySelector("a")?.getAttribute("href")).toBe("/settings?tab=credits")
-    })
-
-    it("shows 0 left when the balance is under the floor", async () => {
-        api.summary.mockResolvedValue(flooredSummary())
-        const shown = await render(
-            <CreditsRemainingWidget projectId="proj-1" settingsURL="/settings" collapsed={false} />,
-        )
-
-        expect(shown).toContain("0 of 75")
-        expect(host!.querySelector(".bg-border > span")?.getAttribute("style")).toContain(
-            "width: 0%",
-        )
-    })
-
-    it("is hidden in off mode", async () => {
-        api.summary.mockResolvedValue(summary("off"))
-        const shown = await render(
-            <CreditsRemainingWidget projectId="proj-1" settingsURL="/settings" collapsed={false} />,
-        )
-
-        expect(shown).toBe("")
-    })
-    it("does not read the summary while the sidebar is collapsed", async () => {
-        api.summary.mockResolvedValue(summary("enforce"))
-        const shown = await render(
-            <CreditsRemainingWidget projectId="proj-1" settingsURL="/settings" collapsed />,
-        )
-
-        expect(shown).toBe("")
-        expect(api.summary).not.toHaveBeenCalled()
-    })
-})
 
 describe("the Credits tab", () => {
     it("shows the balance, the credits behind it, and credits used in the range", async () => {

@@ -2,7 +2,7 @@
 /**
  * The Configuration page on a phone (M07): PageLayout with the Agent / Access
  * switch, a section opened from its row as its own screen, and the open views kept across a
- * section and a resize across the phone width. On a wide window an open view hides the page head.
+ * section and a resize across the phone width.
  */
 import {act, useContext, useState, type ReactNode} from "react"
 
@@ -40,6 +40,7 @@ vi.mock("@/features/chat/useTriggerTestRun", () => ({useTriggerTestRun: () => un
 vi.mock("@/features/chat/useStartBlankSession", () => ({startBlankSession: vi.fn()}))
 vi.mock("@/features/builder/pageContext", () => ({usePublishPageContext: () => undefined}))
 vi.mock("@/features/agent-pages/AgentBuilderButton", () => ({AgentBuilderButton: () => null}))
+vi.mock("@/features/agent-layout/AgentMenu", () => ({AgentMenu: () => null}))
 vi.mock("@/features/agent-layout/AgentChannelPresence", () => ({default: () => null}))
 vi.mock("@/features/context/useBindProjectContext", () => ({
     useBindProjectContext: () => undefined,
@@ -138,21 +139,14 @@ const button = (text: string) =>
 const click = (text: string) => act(async () => button(text)!.click())
 
 describe("Configuration page on a phone", () => {
-    it("shows the title and the Agent / Access switch", async () => {
-        await mount()
-        expect(host.querySelector("h1")?.textContent).toBe("Configuration")
-        const options = [...host.querySelectorAll('[role="radio"]')].map((node) => node.textContent)
-        expect(options).toEqual(["Agent", "Access"])
-        expect(host.querySelector('[data-testid="config-page"]')).not.toBeNull()
-    })
-
     it("opens a section from its row as its own screen, with a way back", async () => {
         await mount()
         await click("Integrations row")
         expect(host.querySelector('[data-testid="open-section"]')?.textContent).toBe("tools")
         expect(host.querySelector("h1")?.textContent).toBe("Integrations")
         expect(host.querySelector('[role="radiogroup"]')).toBeNull()
-        await click("Configuration")
+        const back = host.querySelector<HTMLElement>('[aria-label="Back to Configuration"]')
+        await act(async () => back!.click())
         expect(host.querySelector('[data-testid="open-section"]')).toBeNull()
         expect(host.querySelector('[role="radiogroup"]')).not.toBeNull()
     })
@@ -176,20 +170,5 @@ describe("Configuration page on a phone", () => {
         await mount()
         expect(button("Bumped 1")).toBeTruthy()
         expect(host.querySelector('[role="radiogroup"]')).toBeNull()
-    })
-
-    it("on a wide window an open view hides the page head; Back shows it on the same tab", async () => {
-        state.phone = false
-        await mount()
-        expect(host.querySelector('[data-testid="config-page"]')).not.toBeNull()
-        expect(host.querySelector("h1")?.closest(".hidden")).toBeNull()
-        await click("Open note")
-        // The view's own crumb is the header: no visible page title and no switch.
-        expect(host.querySelector("h1")?.closest(".hidden")).not.toBeNull()
-        expect(host.querySelector('[role="radiogroup"]')).toBeNull()
-        await click("Agent")
-        expect(button("Bumped 0")).toBeUndefined()
-        expect(host.querySelector("h1")?.closest(".hidden")).toBeNull()
-        expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("Agent")
     })
 })

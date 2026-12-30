@@ -1,12 +1,13 @@
-import {Chats, Compass, Lightning, Robot, type Icon} from "@phosphor-icons/react"
+import {AutomationIcon, SkillIcon} from "@agenta/ui/icons"
+import {Chats, Robot, type Icon} from "@phosphor-icons/react"
 
 import type {EntityKind} from "./entityLink"
 
 /** The product icon of each kind (`rules.json`, product icons). */
 export const ENTITY_ICONS: Record<EntityKind, Icon> = {
     agent: Robot,
-    skill: Compass,
-    automation: Lightning,
+    skill: SkillIcon,
+    automation: AutomationIcon,
     session: Chats,
 }
 

@@ -1,8 +1,7 @@
 /**
  * The agent kebab and the restore write behind it.
  *
- * The menu is one definition shared by the desktop overview header and the mobile roster, so the
- * first assertion is that a host passing none of the new props sees exactly today's menu.
+ * The menu is one definition shared by the desktop overview header and the mobile roster.
  */
 import {act, type ReactNode} from "react"
 
@@ -22,14 +21,12 @@ vi.mock("@agenta/entities/workflow", () => ({
 }))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {error: api.error, success: vi.fn()},
-    modal: {confirm: vi.fn()},
 }))
 // The menu content only mounts when open; render it inline so a static render can read it.
 vi.mock("@agenta/ui/ui", () => {
     const Pass = ({children}: {children?: ReactNode}) => <div>{children}</div>
     return {
         cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
-        Input: () => null,
         DropdownMenu: Pass,
         DropdownMenuContent: Pass,
         DropdownMenuTrigger: Pass,
@@ -55,25 +52,6 @@ const html = (props: Partial<Parameters<typeof AgentActionsMenu>[0]> = {}) =>
     )
 
 describe("AgentActionsMenu", () => {
-    it("Without the new props the agent menu is unchanged", () => {
-        expect(labels(html())).toEqual([
-            "Open configuration",
-            "Rename",
-            "Copy Slug",
-            "Archive agent",
-        ])
-    })
-
-    it("onOpenPlayground adds Open in playground after Open configuration", () => {
-        expect(labels(html({onOpenPlayground: noop}))).toEqual([
-            "Open configuration",
-            "Open in playground",
-            "Rename",
-            "Copy Slug",
-            "Archive agent",
-        ])
-    })
-
     it("onExport adds Export agent before Archive agent", () => {
         expect(labels(html({onExport: noop}))).toEqual([
             "Open configuration",

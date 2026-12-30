@@ -39,7 +39,7 @@ export const colors: ThemeVariable<ColorValue>[] = [
     {
         name: "muted",
         value: {light: "#f8f6f4", dark: "#151412"},
-        usage: "Sidebar, the right pane and grouped blocks. Separates an area by tone, not by a border.",
+        usage: "Sidebar, the right pane, grouped blocks and Marks. Separates an area by tone, not by a border.",
     },
     {
         name: "muted-foreground",
@@ -47,9 +47,19 @@ export const colors: ThemeVariable<ColorValue>[] = [
         usage: "Secondary text: descriptions, meta, timestamps, placeholders, inactive nav, icon buttons (≥4.5:1 on every surface).",
     },
     {
+        name: "sidebar-soft",
+        value: {light: "#4f4e4c", dark: "#bebcba"},
+        usage: "Names in the sidebar at rest: pages and sessions. 78% foreground on muted, so the open row and what needs you stand out.",
+    },
+    {
+        name: "sidebar-soft-icon",
+        value: {light: "#767472", dark: "#979694"},
+        usage: "Icons in the sidebar at rest, beside a sidebar-soft name: pages and group headings. 60% foreground on muted. Never text.",
+    },
+    {
         name: "secondary",
         value: {light: "#1f1e1c0a", dark: "#eeecea0a"},
-        usage: "Fill of quiet controls: secondary button, segmented control, chips, Marks, user chat turns. Ink at 4%, so it stays one step darker than any surface it sits on, hover included.",
+        usage: "Fill of quiet controls: secondary button, segmented control, chips, user chat turns. Ink at 4%, so it stays one step darker than any surface it sits on, hover included.",
     },
     {
         name: "accent",
@@ -268,6 +278,14 @@ export const textStyles: TextStyle[] = [
         usage: "Card and dialog titles.",
     },
     {
+        name: "text-body-lg",
+        family: "sans",
+        fontSize: "16px",
+        lineHeight: "24px",
+        fontWeight: 400,
+        usage: "Page and session names in the sidebar below 768px. Nowhere else.",
+    },
+    {
         name: "text-body",
         family: "sans",
         fontSize: "14px",
@@ -454,7 +472,7 @@ export const sizes: ThemeVariable[] = [
     {
         name: "mark-md",
         value: "24px",
-        usage: "Mark in one-line rows (row-single, 36px). Radius radius-md, icon 14, 8px to its text.",
+        usage: "Mark in list rows. Radius radius-sm, icon 14, 8px to its text.",
     },
     {
         name: "mark-lg",

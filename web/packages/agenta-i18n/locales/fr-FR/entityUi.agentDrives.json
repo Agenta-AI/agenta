@@ -1,12 +1,11 @@
 {
     "drives": "Volumes",
     "attachTitle": "Associer un volume",
-    "noDrives": "Aucun volume associé.",
     "home": "Accueil",
     "readOnly": "Lecture seule",
-    "readOnlyNote": "L’agent peut ouvrir les fichiers.",
+    "readOnlyNote": "Peut ouvrir les fichiers.",
     "readWrite": "Lecture et écriture",
-    "readWriteNote": "L’agent peut aussi ajouter, modifier et supprimer des fichiers.",
+    "readWriteNote": "Peut aussi modifier et supprimer.",
     "notAvailable": "Indisponible",
     "limitReached": "Un agent peut avoir jusqu’à 8 volumes.",
     "removeBody": "Le volume reste dans le projet.",
@@ -15,6 +14,11 @@
     "createNewDrive": "Créer un nouveau volume",
     "access": "Accès",
     "attach": "Associer",
-    "attachLeaveDescription": "Enregistrer vos modifications pour associer ce volume à l’agent, ou les abandonner ?",
-    "removedState": "Ce volume n’est plus dans l’agent."
+    "attachLeaveDescription": "Associer ce volume à l’agent, ou l’abandonner ?",
+    "removedState": "Ce volume n’est plus dans l’agent.",
+    "empty": "Conservez les fichiers de l’agent entre les exécutions.",
+    "projectDrives": "Volumes du projet",
+    "noDrivesYet": "Aucun volume pour l’instant",
+    "askAdmin": "Demandez à un administrateur du projet d’en créer un.",
+    "homeUnknown": "Impossible de charger les volumes de l’agent. Réessayez plus tard."
 }

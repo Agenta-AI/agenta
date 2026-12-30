@@ -1,7 +1,7 @@
 import type {KeyboardEvent, ReactNode, Ref} from "react"
 
 import {PageToolbar} from "@agenta/ui/composed"
-import {SkeletonBlock, cn} from "@agenta/ui/ui"
+import {GlideList, SkeletonBlock, cn} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 
 import {SettingsGroupHeading} from "./SettingsGroupHeading"
@@ -47,10 +47,6 @@ export interface SettingsCatalogGroup {
     onToggle?: () => void
     /** Shown with no rows too, e.g. a heading that is also the project switch. */
     keepWhenEmpty?: boolean
-    /** One row per line, like a table, in place of two columns. */
-    list?: boolean
-    /** One line under the heading that says what the group is for. */
-    description?: ReactNode
 }
 
 const FOCUS_RING = "outline-none focus-ring"
@@ -94,11 +90,10 @@ const CatalogRow = ({item}: {item: SettingsCatalogItem}) => {
             aria-disabled={item.disabled || undefined}
             className={cn(
                 // One row height per list (ROW-01): row-double with a description, row-single without.
-                "group/row -mx-3 box-border flex min-w-0 items-center gap-3 rounded-md px-3",
+                "group/row relative -mx-3 box-border flex min-w-0 items-center gap-3 rounded-md px-3",
                 item.description ? "h-row-double" : "h-row-single",
                 item.disabled && "cursor-not-allowed opacity-60",
-                open &&
-                    "cursor-pointer transition-colors duration-[var(--duration-fast)] hover:bg-accent",
+                open && "ag-menu-row cursor-pointer",
                 open && FOCUS_RING,
             )}
         >
@@ -154,8 +149,8 @@ const SkeletonRow = () => (
 const skeletonRows = (count: number) =>
     Array.from({length: count}, (_, index) => <SkeletonRow key={`skeleton-${index}`} />)
 
-/** A group's heading while it loads, the label's width roughly. */
-const SkeletonGroup = ({rows}: {rows: number}) => (
+/** The loading shape of one catalog group: its heading, then its rows. */
+const SettingsCatalogSkeleton = ({rows}: {rows: number}) => (
     <section className="flex flex-col gap-3" aria-hidden>
         <SkeletonBlock active className="h-4.5 w-24 rounded-sm" />
         <div className={ROW_GRID}>{skeletonRows(rows)}</div>
@@ -179,25 +174,13 @@ export const SettingsCatalogSection = ({
             onToggle={group.onToggle}
             action={group.action}
         />
-        {group.description ? (
-            <p className="-mt-1.5 m-0 text-body-sm text-muted-foreground">{group.description}</p>
-        ) : null}
         {group.collapsed ? null : group.items.length || group.pendingRows ? (
-            <div
-                // ROW-04: two-line rows 8 px apart, one-line rows 4 px.
-                className={
-                    group.list
-                        ? group.pendingRows || group.items.some((item) => item.description)
-                            ? "flex flex-col gap-2"
-                            : "flex flex-col gap-1"
-                        : ROW_GRID
-                }
-            >
+            <GlideList className={ROW_GRID}>
                 {group.items.map((item) => (
                     <CatalogRow key={item.key} item={item} />
                 ))}
                 {skeletonRows(group.pendingRows ?? 0)}
-            </div>
+            </GlideList>
         ) : null}
         {group.collapsed ? null : group.footer}
     </section>
@@ -252,8 +235,8 @@ export const SettingsCatalog = ({
             {loading ? (
                 // The page's own shape: what is connected, then what is available.
                 <div className="flex flex-col gap-8">
-                    <SkeletonGroup rows={4} />
-                    <SkeletonGroup rows={6} />
+                    <SettingsCatalogSkeleton rows={4} />
+                    <SettingsCatalogSkeleton rows={6} />
                 </div>
             ) : shown.length === 0 && !after ? (
                 empty

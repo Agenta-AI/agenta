@@ -1,9 +1,9 @@
 /**
  * Display text for the provider credential fields that `@agenta/entities` declares.
  *
- * The field config keeps English only as data; the forms that render it (the custom-provider form
- * and the connection card) read the active language from here, by field key. Read on every
- * render, so the text follows the language and a catalog that loads after the form opens.
+ * The field config keeps English only as data; the connection card reads the active language from
+ * here, by field key. Read on every render, so the text follows the language and a catalog that
+ * loads after the form opens.
  */
 import type {
     LlmEndpointProtocol,
@@ -17,7 +17,7 @@ const tNow = createT(customProviderFormCatalog)
 type FormKey = CatalogKey<typeof customProviderFormCatalog>
 
 /** Display text per field key. The field config in @agenta/entities keeps English only as data. */
-const FIELD_TEXT: Record<string, {label: FormKey; placeholder: FormKey}> = {
+const FIELD_TEXT: Record<string, {label: FormKey; placeholder?: FormKey}> = {
     name: {
         label: "entityUi.customProviderForm.nameLabel",
         placeholder: "entityUi.customProviderForm.namePlaceholder",
@@ -32,23 +32,18 @@ const FIELD_TEXT: Record<string, {label: FormKey; placeholder: FormKey}> = {
     },
     version: {
         label: "entityUi.customProviderForm.versionLabel",
-        placeholder: "entityUi.customProviderForm.versionPlaceholder",
     },
     region: {
         label: "entityUi.customProviderForm.regionLabel",
-        placeholder: "entityUi.customProviderForm.regionPlaceholder",
     },
     vertexProject: {
         label: "entityUi.customProviderForm.vertexProjectLabel",
-        placeholder: "entityUi.customProviderForm.vertexProjectPlaceholder",
     },
     vertexLocation: {
         label: "entityUi.customProviderForm.vertexLocationLabel",
-        placeholder: "entityUi.customProviderForm.vertexLocationPlaceholder",
     },
     vertexCredentials: {
         label: "entityUi.customProviderForm.vertexCredentialsLabel",
-        placeholder: "entityUi.customProviderForm.vertexCredentialsPlaceholder",
     },
     bearerToken: {
         label: "entityUi.customProviderForm.bearerTokenLabel",
@@ -68,20 +63,21 @@ const FIELD_TEXT: Record<string, {label: FormKey; placeholder: FormKey}> = {
     },
 }
 
+/** A value that shows the form of the answer, by `<field>/<provider kind>` first, then by field. */
+const EXAMPLE_VALUE: Record<string, string> = {
+    "apiBaseUrl/azure": "https://YOUR-RESOURCE.openai.azure.com",
+    "apiBaseUrl/vertex_ai": "https://us-central1-aiplatform.googleapis.com",
+    "apiBaseUrl/custom": "https://llm.example.com/v1",
+    version: "2025-04-01-preview",
+    vertexProject: "acme-support",
+    vertexLocation: "us-central1",
+    vertexCredentials: '{ "type": "service_account", … }',
+}
+
 /** A field's hint, by `<field>/<provider kind>` first, then by field. */
 const NOTE_TEXT: Record<string, FormKey> = {
     "apiBaseUrl/custom": "entityUi.customProviderForm.apiBaseUrlNoteCustom",
     "apiBaseUrl/azure": "entityUi.customProviderForm.apiBaseUrlNoteAzure",
-    apiKey: "entityUi.customProviderForm.secretNote",
-    vertexCredentials: "entityUi.customProviderForm.secretNote",
-    accessKeyId: "entityUi.customProviderForm.secretNote",
-    accessKey: "entityUi.customProviderForm.secretNote",
-    sessionToken: "entityUi.customProviderForm.secretNote",
-}
-
-/** Label overrides by `<field>/<provider kind>`, for the card's per-kind labels. */
-const CARD_LABEL_TEXT: Record<string, FormKey> = {
-    "apiKey/custom": "entityUi.customProviderForm.apiKeyLabelCustom",
 }
 
 /** The protocol options' labels, by protocol value. */
@@ -90,28 +86,27 @@ const PROTOCOL_OPTION_TEXT: Record<LlmEndpointProtocol, FormKey> = {
     anthropic: "entityUi.customProviderForm.protocolAnthropic",
 }
 
-const textFor = (map: Record<string, FormKey>, keys: string[]): FormKey | undefined => {
+const textFor = <T extends string>(map: Record<string, T>, keys: string[]): T | undefined => {
     const key = keys.find((candidate) => Object.hasOwn(map, candidate))
     return key ? map[key] : undefined
 }
 
 /**
  * A field in the active language. `note` is the field's resolved hint for `kind` (or none);
- * a field this module has no text for keeps its own. `perKindLabels` reads the card's per-kind
- * label overrides, which the custom-provider form does not use.
+ * a field this module has no text for keeps its own.
  */
 export const translateProviderField = (
     field: ProviderFieldConfig,
     kind: string,
-    {perKindLabels = false}: {perKindLabels?: boolean} = {},
 ): ProviderFieldConfig => {
     const text = Object.hasOwn(FIELD_TEXT, field.key) ? FIELD_TEXT[field.key] : undefined
-    const kindLabel = perKindLabels ? textFor(CARD_LABEL_TEXT, [`${field.key}/${kind}`]) : undefined
     const noteKey = field.note ? textFor(NOTE_TEXT, [`${field.key}/${kind}`, field.key]) : undefined
     return {
         ...field,
-        label: kindLabel ? tNow(kindLabel) : text ? tNow(text.label) : field.label,
-        placeholder: text ? tNow(text.placeholder) : field.placeholder,
+        label: text ? tNow(text.label) : field.label,
+        placeholder:
+            textFor(EXAMPLE_VALUE, [`${field.key}/${kind}`, field.key]) ??
+            (text?.placeholder ? tNow(text.placeholder) : field.placeholder),
         note: noteKey ? tNow(noteKey) : field.note,
     }
 }

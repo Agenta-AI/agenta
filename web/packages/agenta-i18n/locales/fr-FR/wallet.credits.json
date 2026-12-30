@@ -18,8 +18,6 @@
     "notInUse": "Cette organisation n’utilise pas de crédits.",
     "ofAmount": "sur {{amount}}",
     "purchased": "Achetés",
-    "remainingOfTotal": "{{remaining}} sur {{total}}",
-    "remainingTitle": "Crédits",
     "resets": "Réinitialisé le {{date}}",
     "resetsDaily": "Réinitialisé chaque jour",
     "statusEmpty": "Vide",

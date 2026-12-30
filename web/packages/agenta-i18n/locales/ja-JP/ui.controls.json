@@ -26,7 +26,6 @@
     "previousPage": "前のページ",
     "resetToDefaults": "初期設定に戻す",
     "resizePanes": "ペインのサイズを変更",
-    "scrollToTop": "先頭へスクロール",
     "searchFilters": "絞り込み、並べ替え、グループ化を検索…",
     "selectAll": "すべて選択",
     "selectedCount": "{{count}} 件を選択中",
@@ -41,5 +40,7 @@
     "searchEllipsis": "検索…",
     "searchLabel": "{{label}}を検索",
     "required": "必須",
-    "optional": "任意"
+    "optional": "任意",
+    "learnMore": "詳細を見る",
+    "reset": "リセット"
 }

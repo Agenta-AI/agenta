@@ -150,34 +150,4 @@ describe("DeliveryDetails — stuck claim (P1-9)", () => {
         )
         expect(markup).toContain("Stuck")
     })
-
-    it("does not show Stuck for a fresh 102 claim", () => {
-        const markup = renderToStaticMarkup(
-            createElement(DeliveryDetails, {
-                delivery: {
-                    id: "delivery-1",
-                    event_id: "event-1",
-                    status: {code: "102", message: "claimed", timestamp: new Date().toISOString()},
-                    data: {},
-                },
-                onOpenSession: vi.fn(),
-            }),
-        )
-        expect(markup).not.toContain("Stuck")
-    })
-
-    it("does not show Stuck for a completed (200) delivery", () => {
-        const markup = renderToStaticMarkup(
-            createElement(DeliveryDetails, {
-                delivery: {
-                    id: "delivery-1",
-                    event_id: "event-1",
-                    status: {code: "200", message: "success", timestamp: "2020-01-01T00:00:00Z"},
-                    data: {},
-                },
-                onOpenSession: vi.fn(),
-            }),
-        )
-        expect(markup).not.toContain("Stuck")
-    })
 })

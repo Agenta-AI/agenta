@@ -1,0 +1,190 @@
+/* Pane rules that must win over a utility or Sonner's own sheet. Unlayered on purpose. */
+
+/* While the pane opens or closes, its content keeps the settled width (less the 1px edge). */
+.ag-pane[data-moving] > [data-pane-content] {
+    width: calc(var(--ag-pane-w) - 1px);
+}
+
+/* A pane dialog on a phone is a bottom sheet (`PaneDialog`, `ViewDialogHost`). */
+:is([data-slot="alert-dialog-positioner"], [data-slot="dialog-positioner"]):has(
+    > [data-pane-sheet]
+) {
+    align-items: flex-end;
+    padding: 0;
+}
+
+/* A form or a view in a dialog looks as a question does: 20px at its edges, a title of
+   `text-title`, and a footer with a tint. */
+[data-pane-dialog]
+    :is(
+        [data-slot="pane-view-header"],
+        [data-slot="phone-screen-header"],
+        [data-slot="pane-body"],
+        [data-slot="pane-footer-notice"],
+        [data-slot="pane-footer-row"]
+    ) {
+    padding-inline: 20px;
+}
+
+[data-pane-dialog] [data-slot="pane-view-header"] {
+    height: auto;
+    padding-top: 16px;
+}
+
+/* A path of more than one level keeps the look of a path. */
+[data-pane-dialog] [data-slot="pane-view-header"] li:only-child > [data-slot="breadcrumb-page"] {
+    padding-inline: 0;
+    font-size: var(--text-title);
+    font-weight: var(--text-title--font-weight);
+    line-height: var(--text-title--line-height);
+}
+
+[data-pane-dialog] [data-slot="pane-body"] {
+    padding-block: 8px 20px;
+}
+
+[data-pane-dialog] [data-slot="pane-footer"] {
+    background: color-mix(in srgb, var(--secondary) 50%, transparent);
+}
+
+[data-pane-dialog] [data-slot="pane-footer-row"] {
+    padding-block: 16px;
+}
+
+/* On a phone it is one surface with no lines, and the buttons are one over the other with the
+   primary on top. */
+[data-pane-sheet] :is([data-pane], [data-slot="phone-screen-header"], [data-slot="pane-footer"]) {
+    border-width: 0;
+    background: transparent;
+}
+
+/* A sheet has the title of a dialog. */
+[data-pane-sheet] [data-slot="phone-screen-header"] {
+    height: var(--header-h);
+}
+
+[data-pane-sheet] [data-slot="phone-screen-title"] {
+    font-size: var(--text-title);
+    font-weight: var(--text-title--font-weight);
+    line-height: var(--text-title--line-height);
+}
+
+[data-pane-sheet] [data-slot="pane-footer-row"] {
+    padding-block: 0 20px;
+}
+
+[data-pane-sheet] [data-slot="pane-footer-buttons"] {
+    flex-direction: column-reverse;
+    align-items: stretch;
+}
+
+/* Remove, under Cancel. */
+[data-pane-sheet] [data-slot="pane-footer-start"] {
+    order: 1;
+}
+
+/* Field text at the phone size of the pane, and the placeholder that a rich field draws. */
+[data-part-size="phone"]
+    :is(input, textarea, [contenteditable="true"], [contenteditable="true"] + [aria-hidden] > *) {
+    font-size: 16px;
+}
+
+/* The toasts of a pane or its page (`PaneToaster`): 12px in, above what is fixed at the foot. */
+[data-pane-toaster] {
+    position: absolute;
+    right: 12px;
+    bottom: calc(max(var(--ag-pane-foot, 0px), env(safe-area-inset-bottom, 0px)) + 12px);
+    left: 12px;
+    /* Under the pane's dialogs: a toast that stays must not cover their buttons. */
+    z-index: 40;
+    height: 0;
+}
+
+/* A question whose Save did not work: its toast is over the scrim, and Retry takes the pointer. */
+:has(> [data-slot="alert-dialog-positioner"] > [data-toast-on-top]) [data-pane-toaster] {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    z-index: 60;
+    pointer-events: auto;
+}
+
+[data-pane-toaster] [data-sonner-toaster][data-y-position][data-x-position] {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: min(100%, var(--content-md));
+    margin-inline: auto;
+    transform: none;
+}
+
+/* A toast rises 8px and fades in 200ms; it leaves with a 120ms fade. */
+[data-pane-toaster] [data-sonner-toast]:not([data-mounted="true"]) {
+    --y: translateY(8px);
+}
+
+[data-pane-toaster] [data-sonner-toast]:not([data-swiping="true"]) {
+    transition:
+        transform 200ms var(--ease-out),
+        opacity 200ms var(--ease-out),
+        height 200ms var(--ease-out);
+}
+
+[data-pane-toaster] [data-sonner-toast][data-removed="true"][data-swipe-out="false"] {
+    transition: opacity 120ms ease-in;
+}
+
+[data-pane-toaster]
+    [data-sonner-toast][data-removed="true"][data-front="true"][data-swipe-out="false"] {
+    --y: translateY(0);
+}
+
+/* On a page the footer's line crosses the whole page, past the 760px column. */
+[data-pane-page] [data-slot="pane-footer"] {
+    position: relative;
+    border-top-color: transparent;
+}
+
+[data-pane-page] [data-slot="pane-footer"]::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 50%;
+    width: 100cqw;
+    height: 1px;
+    background: var(--border-muted);
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+/* Loading shapes in the pane breathe together, a little faster and lighter than elsewhere. */
+@keyframes ag-pane-skeleton {
+    50% {
+        opacity: 0.6;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-pane] [data-slot^="skeleton"].animate-pulse {
+        animation: ag-pane-skeleton 1.2s var(--ease-in-out) infinite;
+    }
+}
+
+/* Reduced motion keeps opacity only: a spinner of the pane, or of its dialogs, breathes in place. */
+@media (prefers-reduced-motion: reduce) {
+    :is([data-pane], .ag-pane) .animate-spin {
+        animation: ag-pane-skeleton 1.2s var(--ease-in-out) infinite;
+    }
+
+    [data-pane-toaster] [data-sonner-toast]:not([data-mounted="true"]) {
+        --y: translateY(0);
+    }
+
+    /* Sonner turns every transition off here with !important. */
+    [data-pane-toaster] [data-sonner-toast] {
+        transition: opacity 200ms var(--ease-out) !important;
+    }
+
+    [data-pane-toaster] [data-sonner-toast][data-removed="true"] {
+        transition: opacity 120ms ease-in !important;
+    }
+}

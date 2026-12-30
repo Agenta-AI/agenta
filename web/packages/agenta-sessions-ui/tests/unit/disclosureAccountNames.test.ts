@@ -3,7 +3,7 @@ import {describe, expect, it} from "vitest"
 import {
     defaultProviderLabel,
     disclosureAccountNames,
-    disclosurePersonalAccountNames,
+    disclosurePersonalAccounts,
 } from "../../src/sharing/result"
 
 const disclosure = (...integrations: string[]) => ({
@@ -47,6 +47,6 @@ describe("the disclosure's account names", () => {
             ],
         }
         expect(disclosureAccountNames(mixed)).toEqual(["Slack"])
-        expect(disclosurePersonalAccountNames(mixed)).toEqual(["Gmail"])
+        expect(disclosurePersonalAccounts(mixed)).toEqual([{name: "Gmail", integration: "gmail"}])
     })
 })

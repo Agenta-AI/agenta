@@ -32,6 +32,7 @@ const InlineRenameInput = ({
             value={rename.draft}
             aria-label={ariaLabel ?? t("sessions.rows.sessionName")}
             onChange={(event) => rename.setDraft(event.target.value)}
+            onFocus={(event) => event.currentTarget.select()}
             onBlur={() => void rename.commit()}
             onKeyDown={(event) => {
                 if (event.key !== "Enter" && event.key !== "Escape") return

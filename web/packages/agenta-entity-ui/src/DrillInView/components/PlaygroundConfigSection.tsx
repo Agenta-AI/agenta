@@ -48,14 +48,17 @@ import {
     isSiblingGroupKey,
     pickActiveData,
 } from "./PlaygroundConfigSection/schemaData"
-import type {ConfigViewMode, PlaygroundConfigSectionProps} from "./PlaygroundConfigSection/types"
+import type {
+    ConfigViewMode,
+    PlaygroundConfigSectionProps,
+    SchemaQueryResult,
+} from "./PlaygroundConfigSection/types"
 import {useFieldSlots} from "./PlaygroundConfigSection/useFieldSlots"
 import {useModelConfigurePopover} from "./PlaygroundConfigSection/useModelConfigurePopover"
 
 export type {
     ConfigSectionMoleculeAdapter,
     ConfigViewMode,
-    EvaluatorPresetConfig,
     PlaygroundConfigSectionProps,
 } from "./PlaygroundConfigSection/types"
 
@@ -71,7 +74,7 @@ function PlaygroundConfigSection({
     onRefinePrompt,
     viewMode: externalViewMode,
     stickyHeaderTop = 48,
-    loadingFallback,
+    fallbacks,
 }: PlaygroundConfigSectionProps) {
     const t = useT(playgroundConfigCatalog)
     const {llmProviderConfig} = useDrillInUI()
@@ -97,9 +100,12 @@ function PlaygroundConfigSection({
         ),
     )
     const renderIdRef = useRef(targetRevisionId)
+    // An agent's sections come from its schema; without one its value would draw as a raw object.
+    const canDraw = (data: unknown, query: SchemaQueryResult) =>
+        hasRenderableConfigSections(data) && (!fallbacks || Boolean(query.data?.agConfigSchema))
     if (
         renderIdRef.current !== targetRevisionId &&
-        (hasRenderableConfigSections(targetActiveData) || !targetSchemaQuery.isPending)
+        (canDraw(targetActiveData, targetSchemaQuery) || !targetSchemaQuery.isPending)
     ) {
         renderIdRef.current = targetRevisionId
     }
@@ -374,15 +380,10 @@ function PlaygroundConfigSection({
     })
 
     // ========== LOADING / EMPTY STATE ==========
-    const isConfigLoading = schemaQuery.isPending && !hasRenderableConfigSections(activeData)
+    const drawable = canDraw(activeData, schemaQuery)
 
-    if (isConfigLoading) {
-        if (loadingFallback) {
-            // px-4 pb-3 pt-1 mirrors the agent_config field-content wrapper the real sections (and
-            // the lazy control's Suspense fallback) render inside — without it the fallback skeleton
-            // shifts when the schema lands.
-            return <div className={clsx("px-4 pb-3 pt-1", className)}>{loadingFallback}</div>
-        }
+    if (!drawable && schemaQuery.isPending) {
+        if (fallbacks) return <>{fallbacks.loading}</>
         return (
             <div className={clsx("p-4 flex flex-col gap-3", className)}>
                 <div className="h-9 rounded bg-secondary animate-pulse" />
@@ -392,7 +393,8 @@ function PlaygroundConfigSection({
         )
     }
 
-    if (!hasRenderableConfigSections(activeData)) {
+    if (!drawable) {
+        if (fallbacks) return <>{fallbacks.empty}</>
         return (
             <div
                 className={clsx("flex flex-col items-center justify-center py-12 px-6", className)}

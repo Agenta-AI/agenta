@@ -1,11 +1,9 @@
 import {useState} from "react"
 
 import type {AgentSharingState, ShareDisclosure} from "@agenta/entities/sharing"
-import {
-    AgentPrivacyControl,
-    AgentPrivacyDialog,
-    type SharingWriteResult,
-} from "@agenta/entity-ui/sharing"
+import {AgentPrivacyPanel, type AgentPrivacyProps} from "@agenta/entity-ui/sharing"
+import type {SharingWriteResult} from "@agenta/sessions-ui/sharing"
+import {PaneBody, PaneShell} from "@agenta/ui/pane"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 const alice = {user_id: "u-alice", email: "alice@acme.com", name: "Alice Martin"}
@@ -33,59 +31,52 @@ const state = (over: Partial<AgentSharingState> = {}): AgentSharingState => ({
 })
 
 interface PrivacyStoryProps {
-    initial: AgentSharingState | null
-    loading?: boolean
-    loadError?: boolean
+    load: "loading" | "error" | AgentSharingState
     result?: SharingWriteResult
     channelsOff?: string[]
-    showDialog?: boolean
 }
 
-function Privacy({
-    initial,
-    loading,
-    loadError,
-    result = "ok",
-    channelsOff,
-    showDialog = true,
-}: PrivacyStoryProps) {
-    const [sharing, setSharing] = useState(initial)
-    const [open, setOpen] = useState(showDialog)
+function Privacy({load, result = "ok", channelsOff}: PrivacyStoryProps) {
+    const [state, setState] = useState(load)
     const [search, setSearch] = useState("")
-    const [toast, setToast] = useState<string | null>(null)
-    const props = {
+    const props: AgentPrivacyProps = {
+        agentId: "agent-1",
         agentName: "Support triage",
         projectName: "Acme support",
-        sharing,
-        disclosure: DISCLOSURE,
-        loading,
-        loadError,
-        onRetry: () => {},
+        load:
+            state === "loading"
+                ? {kind: "loading"}
+                : state === "error"
+                  ? {kind: "error", title: "Could not load access", onRetry: () => undefined}
+                  : {kind: "ready", value: {state, disclosure: DISCLOSURE}},
         owner: alice,
         channelsOff,
-        onOpenChannels: () => setToast("Open Channels"),
-        members: MEMBERS.filter((m) =>
-            (m.name ?? "").toLowerCase().startsWith(search.toLowerCase()),
-        ),
-        membersSearch: search,
-        onMembersSearch: setSearch,
-        onSetVisibility: async (visibility: "private" | "project") => {
-            if (result === "ok" && sharing) {
-                setSharing({...sharing, policy: {...sharing.policy, visibility}})
+        onOpenChannels: () => undefined,
+        members: {
+            list: MEMBERS.filter((m) =>
+                (m.name ?? "").toLowerCase().startsWith(search.toLowerCase()),
+            ),
+            search,
+            onSearch: setSearch,
+            status: "ready",
+            onRetry: () => undefined,
+        },
+        onSetVisibility: async (visibility) => {
+            if (result === "ok" && typeof state === "object") {
+                setState({...state, policy: {...state.policy, visibility}})
             }
             return result
         },
         onTransfer: async () => result,
         onTakeOwnership: async () => result,
-        onNotify: setToast,
     }
     return (
-        <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-end gap-2 border-0 border-b border-solid border-border p-2">
-                <AgentPrivacyControl {...props} />
-            </div>
-            <AgentPrivacyDialog {...props} open={open} onOpenChange={setOpen} />
-            {toast ? <p className="m-0 text-sm text-muted-foreground">Toast: {toast}</p> : null}
+        <div className="flex h-120 w-100 flex-col">
+            <PaneShell layout={{kind: "docked", size: "regular"}}>
+                <PaneBody>
+                    <AgentPrivacyPanel {...props} />
+                </PaneBody>
+            </PaneShell>
         </div>
     )
 }
@@ -98,7 +89,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    'The playground top bar dropdown (fixed 92 px) and the "Privacy and owner" dialog. Picking the other card opens its confirm; nothing changes before.',
+                    "The Access tab of the agent pane. Picking the other choice opens its confirm; nothing changes before.",
             },
         },
     },
@@ -106,13 +97,13 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const OwnerPrivate: Story = {args: {initial: state()}}
+export const OwnerPrivate: Story = {args: {load: state()}}
 export const OwnerShared: Story = {
-    args: {initial: state({policy: {visibility: "project", owner_user_id: alice.user_id}})},
+    args: {load: state({policy: {visibility: "project", owner_user_id: alice.user_id}})},
 }
 export const ReadOnlyNotOwner: Story = {
     args: {
-        initial: state({
+        load: state({
             policy: {visibility: "project", owner_user_id: alice.user_id},
             my_role: "viewer",
         }),
@@ -120,7 +111,7 @@ export const ReadOnlyNotOwner: Story = {
 }
 export const LockedOwnerLeft: Story = {
     args: {
-        initial: state({
+        load: state({
             policy: {visibility: "project", owner_user_id: alice.user_id},
             owner_is_active: false,
             my_role: "viewer",
@@ -129,7 +120,7 @@ export const LockedOwnerLeft: Story = {
 }
 export const TakeOwnership: Story = {
     args: {
-        initial: state({
+        load: state({
             policy: {visibility: "project", owner_user_id: alice.user_id},
             owner_is_active: false,
             my_role: "viewer",
@@ -139,7 +130,7 @@ export const TakeOwnership: Story = {
 }
 export const NoOwner: Story = {
     args: {
-        initial: state({
+        load: state({
             policy: {visibility: "project", owner_user_id: null},
             my_role: "viewer",
             can_take_ownership: true,
@@ -151,26 +142,16 @@ export const OwnerCameBack: Story = {
 }
 export const ConflictError: Story = {
     args: {
-        initial: state({policy: {visibility: "project", owner_user_id: alice.user_id}}),
+        load: state({policy: {visibility: "project", owner_user_id: alice.user_id}}),
         result: "conflict",
     },
-    parameters: {docs: {description: {story: 'Pick "Private" and confirm to see the 409 note.'}}},
+    parameters: {docs: {description: {story: 'Pick "Only me" and confirm to see the 409 note.'}}},
 }
 export const SlackStillOff: Story = {
     args: {
-        initial: state({policy: {visibility: "project", owner_user_id: alice.user_id}}),
+        load: state({policy: {visibility: "project", owner_user_id: alice.user_id}}),
         channelsOff: ["Slack"],
     },
 }
-export const Loading: Story = {args: {initial: null, loading: true}}
-export const LoadError: Story = {args: {initial: null, loadError: true}}
-export const ControlLoadError: Story = {
-    args: {initial: null, loadError: true, showDialog: false},
-    parameters: {
-        docs: {
-            description: {
-                story: "The top bar control alone after a failed load: open it to see the load error and Try again.",
-            },
-        },
-    },
-}
+export const Loading: Story = {args: {load: "loading"}}
+export const LoadError: Story = {args: {load: "error"}}

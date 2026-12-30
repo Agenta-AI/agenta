@@ -6,5 +6,7 @@
     "lineCount_one": "{{count}} línea",
     "lineCount_many": "{{count}} líneas",
     "lineCount_other": "{{count}} líneas",
-    "changed": "Cambiado"
+    "changed": "Cambiado",
+    "added": "Añadido",
+    "removed": "Eliminado"
 }

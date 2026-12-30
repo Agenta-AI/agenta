@@ -1,51 +1,90 @@
 /**
- * One provider connection as a form view. The form is the connection card: it reports whether it
- * has edits (`dirty`) and saves through `submit`, which resolves when the connection is stored.
- * Save writes the project's connection, refreshes the vault, then the stack goes back to the list.
+ * One provider connection as a form view. The form reports whether it has edits and what blocks
+ * Save. Save writes the owner's connection and refreshes the vault, then the stack goes back.
  */
 import {useCallback, useContext, useMemo, useRef, useState} from "react"
 
 import {
     isOrganizationConnection,
-    providerConnectionsAtom,
     providerTitleForKind,
     refreshVaultSecretsAtom,
+    type ProviderConnection,
 } from "@agenta/entities/secret"
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
+import {PaneBody} from "@agenta/ui/pane"
 import {
     useOptionalViewStack,
     useViewForm,
     useViewTitle,
     type ViewProps,
 } from "@agenta/ui/view-stack"
-import {useAtomValue, useSetAtom, useStore} from "jotai"
+import {useSetAtom, useStore} from "jotai"
 
+import type {OrganizationConnectionScope} from "../OrganizationProjectsSection"
 import ProviderConnectionCard, {type ProviderCardSaveState} from "../ProviderConnectionCard"
 import {providerDisplayTitle} from "../providerFieldText"
 
-import {ProviderOwnerChoiceContext} from "./providerOwnerChoice"
+import {ProviderOwnerChoiceContext, useProviderOwners} from "./providerOwners"
 import {providerSaveFollowUpAtom} from "./providerSaveFollowUp"
 import type {ProviderConnectionViewParams} from "./providerViews"
+import {SavedConnectionGate} from "./SavedConnectionGate"
+import {useProviderRequest} from "./useProviderRequest"
 
-const ProviderConnectionViewBody = ({params}: ViewProps<ProviderConnectionViewParams>) => {
+const ProviderConnectionViewBody = ({params, nav}: ViewProps<ProviderConnectionViewParams>) => {
     const t = useT(providerListCatalog)
-    const connections = useAtomValue(providerConnectionsAtom)
+    const [owner] = useProviderOwners()
+    const request = useProviderRequest(params.request)
     const own = useMemo(
-        () => connections.filter((connection) => !isOrganizationConnection(connection)),
-        [connections],
+        () =>
+            owner.kind === "organization"
+                ? [...owner.connections]
+                : owner.connections.filter((candidate) => !isOrganizationConnection(candidate)),
+        [owner],
     )
-    const connection = params.connectionId
-        ? (own.find((candidate) => candidate.id === params.connectionId) ?? null)
-        : null
+    const saved = own.find((connection) => connection.id === params.connectionId)
+    useViewTitle(
+        saved?.name ?? providerDisplayTitle(params.kind, providerTitleForKind(params.kind)),
+    )
+    return (
+        <SavedConnectionGate
+            connectionId={params.connectionId}
+            connections={own}
+            saveLabel={t("entityUi.providerList.saveConnection")}
+            onBack={() => void nav.back()}
+        >
+            {(connection) => (
+                <ConnectionForm
+                    kind={params.kind}
+                    connection={connection}
+                    connections={own}
+                    organization={owner.kind === "organization" ? owner.organization : undefined}
+                    onStored={request.saved}
+                />
+            )}
+        </SavedConnectionGate>
+    )
+}
+
+const ConnectionForm = ({
+    kind,
+    connection,
+    connections,
+    organization,
+    onStored,
+}: {
+    kind: string
+    connection: ProviderConnection | null
+    connections: ProviderConnection[]
+    organization: OrganizationConnectionScope | undefined
+    onStored: () => void
+}) => {
+    const t = useT(providerListCatalog)
     const ownerChoiceFor = useContext(ProviderOwnerChoiceContext)
     const refreshVault = useSetAtom(refreshVaultSecretsAtom)
     const store = useStore()
     const stackOpen = useOptionalViewStack()?.open
-    useViewTitle(
-        connection?.name ?? providerDisplayTitle(params.kind, providerTitleForKind(params.kind)),
-    )
 
     const [card, setCard] = useState<ProviderCardSaveState | null>(null)
     // The id the save stored, for the model picker's follow-up.
@@ -58,11 +97,13 @@ const ProviderConnectionViewBody = ({params}: ViewProps<ProviderConnectionViewPa
 
     useViewForm({
         dirty: card?.dirty ?? false,
-        valid: card?.canSave ?? false,
-        leaveDescription: t("entityUi.providerList.formLeaveDescription"),
+        blocked: card?.blocked ?? null,
         saveLabel: t("entityUi.providerList.saveConnection"),
+        actionRow: organization?.readOnly ? false : undefined,
         save: async () => {
-            if (!card || !(await card.submit())) return false
+            const result = card ? await card.submit() : false
+            if (result !== true) return result
+            onStored()
             // A project save does not refresh the vault by itself; the list and the picker
             // read it.
             await refreshVault()
@@ -78,17 +119,18 @@ const ProviderConnectionViewBody = ({params}: ViewProps<ProviderConnectionViewPa
     })
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col px-4 py-3">
+        <PaneBody>
             <ProviderConnectionCard
-                key={connection?.id ?? params.kind}
-                kind={params.kind}
+                key={connection?.id ?? kind}
+                kind={kind}
                 connection={connection}
-                connections={own}
-                ownerChoice={connection ? undefined : (ownerChoiceFor?.(params.kind) ?? undefined)}
+                connections={connections}
+                organization={organization}
+                ownerChoice={connection ? undefined : (ownerChoiceFor?.(kind) ?? undefined)}
                 onSaveStateChange={setCard}
                 onSaved={onSaved}
             />
-        </div>
+        </PaneBody>
     )
 }
 

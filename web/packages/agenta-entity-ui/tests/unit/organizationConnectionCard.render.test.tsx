@@ -82,14 +82,11 @@ const render = async (connection: ProviderConnection | null, readOnly: boolean) 
 
 /** Paste into the key field, as a person would; a paste starts the key check. */
 const pasteKey = async (value: string) => {
-    const input = host.querySelector<HTMLInputElement>('input[type="password"]')
+    const input = host.querySelector<HTMLTextAreaElement>("textarea")
     if (!input || input.disabled) throw new Error("no editable key field")
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-    await act(async () => {
-        input.dispatchEvent(new Event("paste", {bubbles: true}))
-        setValue?.call(input, value)
-        input.dispatchEvent(new Event("input", {bubbles: true}))
-    })
+    const paste = new Event("paste", {bubbles: true, cancelable: true})
+    Object.assign(paste, {clipboardData: {getData: () => value}})
+    await act(async () => void input.dispatchEvent(paste))
 }
 
 beforeEach(() => {
@@ -110,9 +107,16 @@ afterEach(async () => {
 describe("an organization connection in the card", () => {
     it("is locked for a member, and its list is fetched as saved when it opens", async () => {
         await render(companyKey(), true)
-        const inputs = [...host.querySelectorAll("input")]
-        expect(inputs.length).toBeGreaterThan(0)
-        expect(inputs.every((input) => input.disabled)).toBe(true)
+        const controls = [
+            ...host.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+                "input, textarea, [role=checkbox], [role=radio]",
+            ),
+        ]
+        const open = controls.filter(
+            (control) => !control.disabled && !("readOnly" in control && control.readOnly),
+        )
+        expect(controls.length).toBeGreaterThan(0)
+        expect(open).toEqual([])
 
         expect(probeMutation.mutateAsync).toHaveBeenCalledWith(
             expect.objectContaining({

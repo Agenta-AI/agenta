@@ -1,19 +1,18 @@
 import {useCallback, useEffect, useRef} from "react"
 
 import {mcpReconnectTarget} from "@agenta/entities/mcpEndpoint"
-import {providerConnectionsAtom} from "@agenta/entities/secret"
 import {
     parseGatewayTarget,
     useGatewayConnectFlow,
     type GatewayTarget,
 } from "@agenta/entity-ui/clientTools"
-import {McpConnectJourney} from "@agenta/entity-ui/mcpEndpoint"
-import {ProviderDrawer} from "@agenta/entity-ui/secretProvider"
+import {mcpConnectView} from "@agenta/entity-ui/mcpEndpoint"
+import {providerAddView} from "@agenta/entity-ui/secretProvider"
 import {richText, useT} from "@agenta/i18n"
 import connectionDockCatalog from "@agenta/i18n/catalogs/chat.connectionDock"
 import type {SettleClientTool} from "@agenta/shared/clientTools"
 import {Spinner} from "@agenta/ui/ui"
-import {useAtomValue} from "jotai"
+import {useViewOpener} from "@agenta/ui/view-stack"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
@@ -76,7 +75,44 @@ const ProviderKeyDockBody = ({
         [send],
     )
     const flow = useGatewayConnectFlow(target, meta, answerFlow)
-    const connections = useAtomValue(providerConnectionsAtom)
+
+    // The flow asks once per press; the view answers with the connection, or that the person left.
+    const opener = useViewOpener()
+    const latest = useRef({flow, open: opener.open})
+    latest.current = {flow, open: opener.open}
+    const {connectingEndpoint, connectingProvider} = flow
+    useEffect(() => {
+        if (!connectingProvider) return
+        const left = () => latest.current.flow.onProviderClosed()
+        void latest.current
+            .open(
+                providerAddView,
+                {
+                    request: {
+                        onSaved: () => latest.current.flow.onProviderSaved(),
+                        onLeft: left,
+                    },
+                },
+                {kind: "project"},
+            )
+            .then((opened) => (opened ? undefined : left()))
+    }, [connectingProvider])
+    useEffect(() => {
+        const reconnect = mcpReconnectTarget(connectingEndpoint)
+        if (!reconnect) return
+        const left = () => latest.current.flow.onMcpDialogClosed()
+        void latest.current
+            .open(
+                mcpConnectView,
+                {
+                    reconnect,
+                    onConnected: () => latest.current.flow.onMcpConnectSuccess(),
+                    onLeft: left,
+                },
+                {kind: "project"},
+            )
+            .then((opened) => (opened ? undefined : left()))
+    }, [connectingEndpoint])
 
     const connecting = flow.phase === "connecting"
     useEffect(() => {
@@ -159,22 +195,7 @@ const ProviderKeyDockBody = ({
             <DockShell {...header} footerStart={footerStart} actions={actions}>
                 {body}
             </DockShell>
-            {llm ? (
-                <ProviderDrawer
-                    open={flow.providerDrawerOpen}
-                    onClose={flow.onProviderClosed}
-                    context="playground"
-                    connections={connections}
-                    onSaved={flow.onProviderSaved}
-                />
-            ) : (
-                <McpConnectJourney
-                    open={!!flow.connectingEndpoint?.id}
-                    onClose={flow.onMcpDialogClosed}
-                    reconnect={mcpReconnectTarget(flow.connectingEndpoint)}
-                    onConnected={flow.onMcpConnectSuccess}
-                />
-            )}
+            {opener.dialog}
         </>
     )
 }

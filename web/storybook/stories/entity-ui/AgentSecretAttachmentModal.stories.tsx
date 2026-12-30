@@ -57,7 +57,7 @@ const seeded = (secrets = SECRETS) => ({
 const baseProps: AgentSecretAttachmentModalProps = {
     open: true,
     onClose: () => undefined,
-    target: {revisionId: "revision-story", label: "Repository assistant / Draft"},
+    agentName: "Repository assistant",
     bindings: [],
     baseRevisionId: "revision-story",
     defaultOwner: "user",
@@ -86,11 +86,6 @@ export const RequestedSecret: Story = {
             reason: "Authenticate the requested repository operation",
         },
     },
-}
-
-/** Create uses the same live SecretForm as Settings, including optional default metadata. */
-export const CreateNew: Story = {
-    args: {...baseProps, initialMode: "create", request: {name: "GitHub token"}},
 }
 
 /** JSON secrets remain in the vault but never appear in the agent attachment picker. */

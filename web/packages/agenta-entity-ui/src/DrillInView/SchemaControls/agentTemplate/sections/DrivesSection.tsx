@@ -1,9 +1,7 @@
 /**
- * Drives: the drives the agent lists (`drives`, with `home_drive`), a section after Skills. A row
- * shows the drive's name over its path in the session folder, and its access as an icon. A click
- * opens "Attach a drive" to change the access; the bin asks first. Every change edits the draft,
- * and the agent's Save commits it. The home drive has no remove and does not open: it stays read
- * and write.
+ * Volumes: the drives the agent lists (`drives`, with `home_drive`). A row opens the volume to
+ * change its access; the bin asks first. Every change edits the draft. The home drive has no remove
+ * and does not open: it stays read and write.
  */
 import {useState, type ReactNode} from "react"
 
@@ -20,20 +18,30 @@ import {workflowMolecule} from "@agenta/entities/workflow"
 import {createT, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
-import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
-import {SimpleTooltip} from "@agenta/ui/composed"
-import {HardDrive, House, LockSimple, PencilSimple, Plus} from "@phosphor-icons/react"
+import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
+import {
+    Banner,
+    EmptyRow,
+    IconTile,
+    ListRow,
+    RowBadgeView,
+    type ListRowAction,
+    type ListRowEnd,
+} from "@agenta/ui/composed"
+import {PaneConfirmDialog} from "@agenta/ui/pane"
+import {HardDrive, Trash} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useDriveNames} from "../../../../drive/useDriveNames"
-import {ItemRow, ItemRowSkeleton} from "../ItemRow"
-import {SectionAddButton} from "../SectionAddButton"
-import {SectionEmpty} from "../SectionEmpty"
-import {RemoveFromAgentDialog} from "../views/RemoveFromAgentDialog"
+import {usePhoneSections} from "../phoneSections"
 
-import type {SectionIndicatorFor, SectionResult} from "./types"
+import {loadingRows} from "./loadingRows"
+import type {SectionResult} from "./types"
 
-const tNow = createT(commonCatalog, modelHarnessCatalog, agentDrivesCatalog)
+const tNow = createT(commonCatalog, agentDrivesCatalog, settingsDrivesCatalog)
+const DOCS_HREF = "https://docs.agenta.ai/reference/agents/files-and-attachments"
 
 /** One drive the agent lists. `mount` is null while it loads and when it is not available. */
 export interface AgentDriveRow {
@@ -53,6 +61,8 @@ export interface AgentDriveRows {
     /** The home drive of a configuration without a `drives` list, which the first attach keeps:
      * null when it has none, undefined while the lookup is in flight or failed. */
     legacyHomeSlug: string | null | undefined
+    /** The home drive of a legacy configuration did not load, so the rows are unknown. */
+    failure: {retrying: boolean; onRetry: () => void} | null
 }
 
 /** The rows of the agent's drives, the home drive first when the configuration names one. */
@@ -85,6 +95,10 @@ export const useAgentDriveRows = (
                 : [],
             loading: state.isPending || namesLoading,
             legacyHomeSlug: state.isPending || state.isError ? undefined : (home?.slug ?? null),
+            failure:
+                state.isError && !home
+                    ? {retrying: state.isFetching, onRetry: state.refetch}
+                    : null,
         }
     }
     const known = !state.isPending && !state.isError
@@ -100,169 +114,154 @@ export const useAgentDriveRows = (
     })
     // The home drive first, as the files pane shows it.
     rows.sort((a, b) => Number(b.home) - Number(a.home))
-    return {rows, loading: state.isPending || namesLoading, legacyHomeSlug: null}
+    return {rows, loading: state.isPending || namesLoading, legacyHomeSlug: null, failure: null}
 }
 
 export interface DrivesSectionParams {
-    sectionIndicator: SectionIndicatorFor
     revisionId: string | null
     drives: AgentDriveRows
     disabled?: boolean
-    /** Opens "Attach a drive": a new drive, or the listed drive `slug`. */
+    /** Opens "Attach a volume": a new volume, or the listed one `slug`. */
     openAttach: (slug?: string) => void
     removeDrive: (slug: string) => void
+    onPhone: boolean
 }
 
 export const drivesSection = ({
-    sectionIndicator,
     revisionId,
     drives,
-    disabled,
+    disabled = false,
     openAttach,
     removeDrive,
+    onPhone,
 }: DrivesSectionParams): SectionResult => {
     if (!revisionId) return false
-    const count = drives.rows.length
-    const full = count >= MAX_AGENT_DRIVES
-    const attachLabel = tNow("entityUi.agentDrives.attachTitle")
+    const full = drives.rows.length >= MAX_AGENT_DRIVES
     return {
         key: "drives",
-        icon: <HardDrive size={14} />,
+        icon: <HardDrive />,
         title: tNow("entityUi.agentDrives.drives"),
-        summary: count ? tNow("entityUi.modelHarness.attachedCount", {count}) : tNow("common.none"),
-        empty: count === 0 && !drives.loading,
         phoneSummary: drives.rows.map((row) => row.name).join(", ") || tNow("common.none"),
-        indicator: sectionIndicator("drives"),
-        extra: !disabled ? (
-            <SectionAddButton
-                label={attachLabel}
-                tooltip={full ? tNow("entityUi.agentDrives.limitReached") : undefined}
-                disabled={full}
-                onClick={(event) => {
-                    // The button sits in the section header, which toggles on click.
-                    event.stopPropagation()
-                    openAttach()
-                }}
-            />
-        ) : undefined,
-        emptyAction: !disabled ? {label: attachLabel, onClick: () => openAttach()} : undefined,
-        phoneAction:
-            !disabled && !full
-                ? {
-                      label: attachLabel,
-                      icon: <Plus className="size-3.5" />,
-                      onClick: () => openAttach(),
-                  }
-                : undefined,
-        defaultOpen: false,
-        content: (
-            <DrivesSectionBody
-                drives={drives}
-                disabled={disabled}
-                openAttach={openAttach}
-                removeDrive={removeDrive}
-            />
-        ),
+        // A phone hides its button at the limit; the desktop says why the "+" is off.
+        add:
+            disabled || (full && onPhone)
+                ? undefined
+                : {
+                      kind: "action",
+                      label: tNow("entityUi.agentDrives.attachTitle"),
+                      disabledReason: full ? tNow("entityUi.agentDrives.limitReached") : undefined,
+                      onSelect: () => openAttach(),
+                  },
+        lines: onPhone ? 2 : 1,
+        foldKey: drives.loading ? "loading" : "volumes",
+        content: driveRows({drives, disabled, openAttach, removeDrive}),
     }
 }
 
-/** The access of a row as one icon, its word in the tooltip and for a screen reader. */
-const AccessIcon = ({label, children}: {label: string; children: ReactNode}) => (
-    <SimpleTooltip title={label}>
-        <span
-            role="img"
-            aria-label={label}
-            className="mr-1.5 inline-flex text-muted-foreground [&_svg]:size-3.5"
-        >
-            {children}
-        </span>
-    </SimpleTooltip>
-)
+type DriveRowsParams = Pick<DrivesSectionParams, "drives" | "openAttach" | "removeDrive"> & {
+    disabled: boolean
+}
 
-export const DrivesSectionBody = ({
-    drives,
+const driveRows = ({drives, ...rest}: DriveRowsParams): ReactNode => {
+    if (drives.loading) return loadingRows(Math.max(drives.rows.length, 1), tNow("common.loading"))
+    if (drives.failure)
+        return [
+            <Banner
+                key="failed"
+                tone="destructive"
+                actions={[
+                    {
+                        label: tNow("common.retry"),
+                        busy: drives.failure.retrying,
+                        onSelect: drives.failure.onRetry,
+                    },
+                ]}
+            >
+                {tNow("settings.drives.loadFailed")}
+            </Banner>,
+        ]
+    if (drives.rows.length === 0)
+        return [
+            <EmptyRow key="empty" icon={<HardDrive />} docsHref={DOCS_HREF}>
+                {tNow("entityUi.agentDrives.empty")}
+            </EmptyRow>,
+        ]
+    return drives.rows.map((row) => <DriveRow key={row.slug} row={row} {...rest} />)
+}
+
+const DriveRow = ({
+    row: {slug, name, home, access, missing},
     disabled,
     openAttach,
     removeDrive,
-}: {
-    drives: AgentDriveRows
-    disabled?: boolean
-    openAttach: (slug?: string) => void
-    removeDrive: (slug: string) => void
-}) => {
-    const t = useT(agentDrivesCatalog)
-    const [removing, setRemoving] = useState<string | null>(null)
-
-    if (drives.loading) {
-        return (
-            <div role="status" aria-busy className="flex flex-col gap-2">
-                <ItemRowSkeleton count={Math.max(drives.rows.length, 1)} />
-            </div>
-        )
-    }
-    if (drives.rows.length === 0)
-        return <SectionEmpty>{t("entityUi.agentDrives.noDrives")}</SectionEmpty>
-
+}: Omit<DriveRowsParams, "drives"> & {row: AgentDriveRow}) => {
+    const t = useT(agentDrivesCatalog, configItemsCatalog, integrationViewsCatalog, commonCatalog)
+    const onPhone = usePhoneSections() !== null
+    const [removing, setRemoving] = useState(false)
+    const path = `${home ? AGENT_FILES_DIR : driveDir(slug)}/`
+    const accessWord =
+        access === "read" ? t("entityUi.agentDrives.readOnly") : t("entityUi.agentDrives.readWrite")
+    const remove: ListRowAction | undefined =
+        disabled || home || onPhone
+            ? undefined
+            : {
+                  key: "remove",
+                  label: t("entityUi.configItems.removeName", {name}),
+                  icon: <Trash />,
+                  onSelect: () => setRemoving(true),
+              }
+    const end: ListRowEnd | undefined = missing
+        ? {
+              kind: "badge",
+              badge: {
+                  kind: "status",
+                  tone: "destructive",
+                  label: t("entityUi.agentDrives.notAvailable"),
+              },
+          }
+        : {kind: "value", text: onPhone ? accessWord : path}
+    // A volume that is not available opens on a phone, where its menu has the remove.
+    const opens = !disabled && !home && (!missing || onPhone)
     return (
-        <div className="flex flex-col gap-2">
-            {drives.rows.map((row) => {
-                const path = `${row.home ? AGENT_FILES_DIR : driveDir(row.slug)}/`
-                const access = row.home ? (
-                    <AccessIcon label={t("entityUi.agentDrives.home")}>
-                        <House />
-                    </AccessIcon>
-                ) : row.access === "read" ? (
-                    <AccessIcon label={t("entityUi.agentDrives.readOnly")}>
-                        <LockSimple />
-                    </AccessIcon>
-                ) : (
-                    <AccessIcon label={t("entityUi.agentDrives.readWrite")}>
-                        <PencilSimple />
-                    </AccessIcon>
-                )
-                return (
-                    <div key={row.slug} title={`${row.name}\n${path}`}>
-                        <ItemRow
-                            descriptor={{
-                                name: row.name,
-                                monoName: false,
-                                description: path,
-                                monoDescription: true,
-                                mono: "",
-                                icon: <HardDrive size={14} />,
-                                avatarClassName: "bg-secondary text-muted-foreground",
-                                tags: [],
-                                typeLabel: "",
-                                subtitle: "",
+        <>
+            <ListRow
+                mark={
+                    <IconTile>
+                        <HardDrive />
+                    </IconTile>
+                }
+                title={name}
+                titleChip={
+                    onPhone && home ? (
+                        <RowBadgeView
+                            badge={{
+                                kind: "status",
+                                tone: "default",
+                                label: t("entityUi.agentDrives.home"),
                             }}
-                            status={
-                                row.missing
-                                    ? {
-                                          tone: "invalid",
-                                          label: t("entityUi.agentDrives.notAvailable"),
-                                      }
-                                    : undefined
-                            }
-                            extra={row.missing ? undefined : access}
-                            disabled={disabled}
-                            onEdit={
-                                row.home || row.missing ? undefined : () => openAttach(row.slug)
-                            }
-                            onRemove={row.home ? undefined : () => setRemoving(row.slug)}
                         />
-                    </div>
-                )
-            })}
-            <RemoveFromAgentDialog
-                open={removing !== null}
-                name={drives.rows.find((row) => row.slug === removing)?.name ?? ""}
-                body={t("entityUi.agentDrives.removeBody")}
-                onConfirm={() => {
-                    if (removing) removeDrive(removing)
-                    setRemoving(null)
-                }}
-                onCancel={() => setRemoving(null)}
+                    ) : undefined
+                }
+                meta={onPhone ? <span className="font-mono">{path}</span> : undefined}
+                tooltip={
+                    <>
+                        <span className="font-mono">{path}</span>
+                        {` · ${home ? t("entityUi.agentDrives.home") : accessWord}`}
+                    </>
+                }
+                end={end}
+                actions={remove && [remove]}
+                onOpen={opens ? () => openAttach(slug) : undefined}
             />
-        </div>
+            <PaneConfirmDialog
+                open={removing}
+                onOpenChange={setRemoving}
+                title={t("entityUi.integrationViews.removeTitle", {name})}
+                description={t("entityUi.agentDrives.removeBody")}
+                confirmLabel={t("common.remove")}
+                tone="destructive"
+                onConfirm={() => removeDrive(slug)}
+            />
+        </>
     )
 }

@@ -1,12 +1,8 @@
 import {useEffect} from "react"
 
 import type {ProviderConnection, SecretKind} from "@agenta/entities/secret"
-import {
-    SubscriptionOwnerContext,
-    SubscriptionTokenCard,
-    subscriptionTokenView,
-} from "@agenta/entity-ui/secretProvider"
-import {DrawerViewChrome, useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
+import {ProviderOwnersContext, subscriptionTokenView} from "@agenta/entity-ui/secretProvider"
+import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {userEvent, within} from "storybook/test"
 
@@ -88,26 +84,21 @@ const OpenTokenView = ({connectionId}: {connectionId: string}) => {
 }
 
 interface StageProps {
-    surface: "view" | "card"
     connected: boolean
     answer: TokenAnswer
 }
 
-const Stage = ({surface, connected, answer}: StageProps) => {
+const Stage = ({connected, answer}: StageProps) => {
     useTokenRoute(answer)
     const connection = claude(connected ? "ready" : "pending_login")
-    return surface === "view" ? (
-        <SubscriptionOwnerContext.Provider value={{connections: [connection]}}>
+    return (
+        <ProviderOwnersContext.Provider value={[{kind: "project", connections: [connection]}]}>
             <div className="flex h-[640px] w-[440px] flex-col border border-solid border-border">
-                <ViewStackHost chrome={DrawerViewChrome}>
+                <ViewStackHost>
                     <OpenTokenView connectionId={connection.id} />
                 </ViewStackHost>
             </div>
-        </SubscriptionOwnerContext.Provider>
-    ) : (
-        <div className="w-[432px]">
-            <SubscriptionTokenCard connection={connection} />
-        </div>
+        </ProviderOwnersContext.Provider>
     )
 }
 
@@ -115,9 +106,8 @@ const meta = {
     title: "@agenta/entity-ui/SecretProvider/SubscriptionToken",
     component: Stage,
     parameters: {layout: "centered", agenta: {} satisfies AgentaDataParameters},
-    args: {surface: "view", connected: false, answer: "pending"},
+    args: {connected: false, answer: "pending"},
     argTypes: {
-        surface: {control: "inline-radio", options: ["view", "card"]},
         answer: {control: "inline-radio", options: ["pending", "rejected", "unverified"]},
     },
 } satisfies Meta<typeof Stage>
@@ -127,10 +117,9 @@ type Story = StoryObj<typeof meta>
 
 const TOKEN = "sk-ant-oat01-story-token"
 
-/** Type a token into the paste field and press Connect, opening the card's steps first. */
-const submitToken = async (canvasElement: HTMLElement, surface: StageProps["surface"]) => {
+/** Type a token into the paste field and press Connect. */
+const submitToken = async (canvasElement: HTMLElement) => {
     const screen = within(canvasElement.ownerDocument.body)
-    if (surface === "card") await userEvent.click(await screen.findByText("Connect Claude"))
     await userEvent.type(await screen.findByPlaceholderText("sk-ant-oat01-…"), TOKEN)
     await userEvent.click(await screen.findByRole("button", {name: "Connect"}))
 }
@@ -143,46 +132,22 @@ const openReplace = async (canvasElement: HTMLElement) => {
 export const ViewEmpty: Story = {}
 
 export const ViewChecking: Story = {
-    play: ({canvasElement}) => submitToken(canvasElement, "view"),
+    play: ({canvasElement}) => submitToken(canvasElement),
 }
 
 export const ViewRefused: Story = {
     args: {answer: "rejected"},
-    play: ({canvasElement}) => submitToken(canvasElement, "view"),
+    play: ({canvasElement}) => submitToken(canvasElement),
 }
 
 export const ViewUnverified: Story = {
     args: {answer: "unverified"},
-    play: ({canvasElement}) => submitToken(canvasElement, "view"),
+    play: ({canvasElement}) => submitToken(canvasElement),
 }
 
 export const ViewConnected: Story = {args: {connected: true}}
 
 export const ViewReplace: Story = {
     args: {connected: true},
-    play: ({canvasElement}) => openReplace(canvasElement),
-}
-
-export const CardEmpty: Story = {args: {surface: "card"}}
-
-export const CardChecking: Story = {
-    args: {surface: "card"},
-    play: ({canvasElement}) => submitToken(canvasElement, "card"),
-}
-
-export const CardRefused: Story = {
-    args: {surface: "card", answer: "rejected"},
-    play: ({canvasElement}) => submitToken(canvasElement, "card"),
-}
-
-export const CardUnverified: Story = {
-    args: {surface: "card", answer: "unverified"},
-    play: ({canvasElement}) => submitToken(canvasElement, "card"),
-}
-
-export const CardConnected: Story = {args: {surface: "card", connected: true}}
-
-export const CardReplace: Story = {
-    args: {surface: "card", connected: true},
     play: ({canvasElement}) => openReplace(canvasElement),
 }

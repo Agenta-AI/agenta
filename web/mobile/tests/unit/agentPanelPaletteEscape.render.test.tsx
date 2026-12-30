@@ -6,10 +6,9 @@ import {createRef} from "react"
 
 import type {PaletteSection, PaletteSpec} from "@agenta/editor/palette"
 import {RichChatInput, type RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {PaneFrame} from "@agenta/ui/pane"
 import {act, cleanup, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
-
-import {AgentPanelFrame} from "@/features/agent-layout/AgentPanelFrame"
 
 vi.stubGlobal(
     "ResizeObserver",
@@ -48,14 +47,15 @@ const draw = () => {
     const onClose = vi.fn()
     const ref = createRef<RichChatInputHandle>()
     render(
-        <AgentPanelFrame
+        <PaneFrame
             open
-            present
-            mode="overlay"
+            kind="docked"
             width={360}
-            resize={null}
-            panelRef={createRef()}
+            onWidthCommit={() => undefined}
+            pageMinWidth={360}
+            label="Builder"
             onClose={onClose}
+            page={null}
         >
             <RichChatInput
                 ref={ref}
@@ -63,7 +63,7 @@ const draw = () => {
                 slashCommands={slashCommands}
                 filePalette={filePalette}
             />
-        </AgentPanelFrame>,
+        </PaneFrame>,
     )
     return {onClose, ref}
 }

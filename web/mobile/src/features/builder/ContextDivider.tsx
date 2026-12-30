@@ -5,17 +5,15 @@ import {ChatDivider} from "../chat/ChatDivider"
 import {useStickyUntilNext} from "./useStickyUntilNext"
 
 /**
- * The divider over a group of builder messages: what they were sent about. It sticks to the top
- * while its messages scroll, and lets go when the next divider comes on screen.
+ * The divider over a group of builder messages: what they were sent about, and when. It sticks to
+ * the top while its messages scroll, and lets go when the next divider comes on screen.
  */
 export const ContextDivider = ({
     label,
-    mark,
     at,
     fullLabel,
 }: {
     label: ReactNode
-    mark?: ReactNode
     at?: string
     /** The whole label, for the tooltip and assistive tech. */
     fullLabel: string
@@ -28,11 +26,18 @@ export const ContextDivider = ({
             data-testid="builder-context-divider"
             ariaLabel={fullLabel}
             tooltip={fullLabel}
-            label={label}
-            mark={mark}
-            at={at}
+            label={
+                <span className="flex min-w-0">
+                    <span className="min-w-0 truncate">{label}</span>
+                    {at ? (
+                        <span className="shrink-0 whitespace-pre tabular-nums"> · {at}</span>
+                    ) : null}
+                </span>
+            }
             sticky={sticky}
             stuck={stuck}
+            // The first one sits 12px under the header.
+            className="mt-0 min-h-0 text-meta font-normal first:-mt-5"
         />
     )
 }

@@ -24,8 +24,6 @@
     "rename": "Rename",
     "filesOnly": "files only",
     "delete": "Delete",
-    "restoreFilesPane": "Restore files pane",
-    "expandFilesPane": "Expand files pane",
     "collapseDrawer": "Collapse drawer",
     "expandDrawer": "Expand drawer",
     "close": "Close",
@@ -40,8 +38,6 @@
     "copyLabel": "Copy {{label}}",
     "hideFileTree": "Hide file tree",
     "showFileTree": "Show file tree",
-    "collapseFiles": "Collapse files",
-    "collapseFilesPane": "Collapse files pane",
     "downloading": "Downloading…",
     "downloaded": "Downloaded"
 }

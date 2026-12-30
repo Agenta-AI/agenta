@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react"
+import {useMemo, useState} from "react"
 
 import type {
     DisclosedConnection,
@@ -28,7 +28,7 @@ import {
 } from "@agenta/ui/ui"
 import {LinkSimpleIcon, LockSimpleIcon, UsersThreeIcon} from "@phosphor-icons/react"
 
-import {joinNames, sessionRoleCopy, sessionSharingCopy as copy} from "./copy"
+import {joinNames, sessionRoleCopy, sessionSharingCopy as copy, shareDisclosureCopy} from "./copy"
 import {MemberPicker} from "./MemberPicker"
 import {PersonAvatar, personName, type SharingPerson} from "./people"
 import type {SharingWriteResult} from "./result"
@@ -117,14 +117,11 @@ export const SessionShareDialog = ({
 
     const isOwner = sharing?.my_role === "owner"
     const ready = Boolean(sharing) && !loading && !loadError
-    // Confirmations close when the state is unknown or no longer the owner's.
+    // Confirmations close when the dialog does, and when the state is unknown or no longer the
+    // owner's. Closed for real: else they would come back by themselves later.
     const writable = open && ready && isOwner
-    // A confirmation left pending when the dialog closes does not come back on its own later.
-    useEffect(() => {
-        if (open) return
-        setWidening(null)
-        setStopOpen(false)
-    }, [open])
+    if (!writable && widening) setWidening(null)
+    if (!writable && stopOpen) setStopOpen(false)
     const ownerId = sharing?.policy.owner_user_id ?? null
     const grants = sharing?.grants ?? []
     const visibility = sharing?.policy.visibility ?? "private"
@@ -375,7 +372,6 @@ export const SessionShareDialog = ({
                             {owner || ownerId ? (
                                 <div className="flex h-row-double items-center gap-2">
                                     <PersonAvatar
-                                        size="default"
                                         person={owner ?? {user_id: ownerId ?? "", email: ""}}
                                     />
                                     <div className="flex min-w-0 flex-1 flex-col">
@@ -411,7 +407,7 @@ export const SessionShareDialog = ({
                                         data-testid="session-grant-row"
                                         className="flex h-row-double items-center gap-2"
                                     >
-                                        <PersonAvatar person={person} size="default" />
+                                        <PersonAvatar person={person} />
                                         <div className="flex min-w-0 flex-1 flex-col">
                                             <span className="truncate text-label">
                                                 {nameOf(grant.user_id)}
@@ -527,7 +523,7 @@ export const SessionShareDialog = ({
             </SharingSurface>
 
             <AlertDialog
-                open={writable && widening !== null}
+                open={widening !== null}
                 onOpenChange={(next) => {
                     if (!next && !saving) setWidening(null)
                 }}
@@ -538,15 +534,15 @@ export const SessionShareDialog = ({
                         <AlertDialogDescription>{disclosureText.body}</AlertDialogDescription>
                         {disclosureText.personalAccounts.length ? (
                             <ul className="m-0 list-none p-0 text-body text-muted-foreground">
-                                {disclosureText.personalAccounts.map((line) => (
-                                    <li key={line}>{line}</li>
+                                {disclosureText.personalAccounts.map(({name}) => (
+                                    <li key={name}>{shareDisclosureCopy.personalAccount(name)}</li>
                                 ))}
                             </ul>
                         ) : null}
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel disabled={saving !== null}>
-                            {disclosureText.cancelLabel}
+                            {shareDisclosureCopy.back}
                         </AlertDialogCancel>
                         <LoadingButton
                             loading={saving !== null}
@@ -558,10 +554,7 @@ export const SessionShareDialog = ({
                 </AlertDialogContent>
             </AlertDialog>
 
-            <AlertDialog
-                open={writable && stopOpen}
-                onOpenChange={(next) => !saving && setStopOpen(next)}
-            >
+            <AlertDialog open={stopOpen} onOpenChange={(next) => !saving && setStopOpen(next)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>{copy.stopTitle}</AlertDialogTitle>

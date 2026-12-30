@@ -52,9 +52,12 @@ const STICKY = {height: "h-9", groupTop: "top-9"} as const
 /** With no visible header, a stuck group heading sits at the scroller's own top. */
 const groupTop = (hideHeader: boolean) => (hideHeader ? "top-0" : STICKY.groupTop)
 
-/** The card's box, shared by a tile and its skeleton: a soft fill, no border. */
-const CARD_CHROME =
-    "box-border flex min-w-0 flex-col gap-2 rounded-lg border-0 bg-muted p-4 text-left text-foreground"
+/** The card's box, shared by a tile and its skeleton: a soft fill, or a border on the surface. */
+const CARD_BOX = "box-border flex min-w-0 flex-col gap-2 rounded-lg text-left text-foreground"
+const CARD_LOOK = {
+    fill: "border-0 bg-muted p-4",
+    outline: "border border-solid border-border bg-transparent p-3",
+}
 
 /**
  * The list frame every table-shaped screen in this app shares: a header row, optional group
@@ -78,6 +81,7 @@ export const ListTable = <Row,>({
     view = "list",
     renderCard,
     cardMinWidth = 240,
+    cardLook = "fill",
     groupActions,
     onOpenRow,
     canOpenRow,
@@ -286,7 +290,7 @@ export const ListTable = <Row,>({
                             {skeletonHeading}
                             <div className="grid gap-3" style={{gridTemplateColumns: cardGrid}}>
                                 {Array.from({length: skeletonRows}, (_, tile) => (
-                                    <div key={tile} className={CARD_CHROME}>
+                                    <div key={tile} className={cn(CARD_BOX, CARD_LOOK[cardLook])}>
                                         <div className="flex items-center gap-2">
                                             <SkeletonBlock
                                                 active
@@ -479,7 +483,8 @@ export const ListTable = <Row,>({
                                                         {...openHandlers(row)}
                                                         className={cn(
                                                             "group",
-                                                            CARD_CHROME,
+                                                            CARD_BOX,
+                                                            CARD_LOOK[cardLook],
                                                             // Fill fades in and the card rises 2px (user decision), none under reduced motion.
                                                             opens(row) &&
                                                                 "cursor-pointer transition-[background-color,translate] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 hover:bg-accent motion-reduce:transition-none motion-reduce:hover:translate-y-0",

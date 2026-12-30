@@ -1,13 +1,28 @@
-import {useEffect, useLayoutEffect, useRef} from "react"
+import {useEffect, useLayoutEffect, useRef, type ComponentProps} from "react"
+
+import {cn} from "../foundation/utils/cn"
 
 /** The row the fill rests on: the highlighted one (Radix, cmdk, a listbox), else the chosen one. */
 const ACTIVE_ROW = ".ag-menu-row:is([data-glide-active],[data-highlighted],[data-selected=true])"
-const HOME_ROW = ".ag-menu-row:is([data-state=checked],[aria-checked=true],[aria-selected=true])"
+const HOME_ROW = [
+    ".ag-menu-row:is([data-state=checked],[aria-checked=true],[aria-selected=true])",
+    "[data-selected-row]",
+].join()
+/** Rows that are each on or off: such a list has no one chosen row. */
+const TOGGLE_ROW = "[role=menuitemcheckbox],[role=switch],[aria-multiselectable=true] *"
+/** Under the pointer, but no row to press: the fill goes. */
+const NO_ROW = "[data-group-row],button,a,input,textarea,label"
+const OFF_ROW = ":disabled,[aria-disabled=true]"
 const WATCHED = [
     "data-highlighted",
     "data-selected",
     "aria-selected",
+    "aria-checked",
+    "aria-disabled",
+    "aria-busy",
+    "disabled",
     "data-glide-active",
+    "data-selected-row",
     "data-state",
 ]
 
@@ -24,12 +39,25 @@ const boxIn = (row: HTMLElement, list: HTMLElement) => {
     return {left, top, width: row.offsetWidth, height: row.offsetHeight}
 }
 
+/** A row of a list in this list is that list's. */
+const isRowOf = (list: HTMLElement) => (row: Element) =>
+    row.parentElement?.closest(".ag-glide-list") === list
+
+export interface MenuGlideProps {
+    /** False: with no active and no chosen row it fades out; else it stays on the last active one. */
+    rest?: boolean
+    /** It follows the pointer itself, for rows with no highlight of their own. */
+    hover?: boolean
+    /** The chosen row draws a fill of its own: this one only follows the pointer. */
+    ownSelected?: boolean
+}
+
 /**
- * One hover fill that glides between a list's rows (SURF-05); mount it as the list's first child.
- * `hover` lets it follow the pointer itself, for rows with no highlight of their own.
- * `rest={false}` fades it out when no row is active (a list with no chosen row, as the queue).
+ * One hover fill that glides between a list's rows (SURF-05). When the pointer leaves, it goes back
+ * to the chosen row. A list of plain rows is a `GlideList`; a list with a highlight of its own
+ * mounts this as its first child.
  */
-export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?: boolean} = {}) {
+export function MenuGlide({rest = true, hover = false, ownSelected = false}: MenuGlideProps = {}) {
     const ref = useRef<HTMLSpanElement>(null)
 
     useEffect(() => {
@@ -44,7 +72,10 @@ export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?:
         }
         const over = (event: PointerEvent) => {
             if (event.pointerType === "touch" || !(event.target instanceof Element)) return
-            mark(event.target.closest(".ag-menu-row"))
+            const row = event.target.closest(".ag-menu-row")
+            if (row && isRowOf(list)(row)) mark(row.matches(OFF_ROW) ? null : row)
+            // Over the gap between two rows it stays, so it slides to the next one.
+            else if (row || list.contains(event.target.closest(NO_ROW))) mark(null)
         }
         const leave = () => mark(null)
         list.addEventListener("pointerover", over)
@@ -60,20 +91,27 @@ export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?:
         const glide = ref.current
         const list = glide?.parentElement
         if (!glide || !list) return
-        list.classList.add("ag-glide-list")
+        const added = !list.classList.contains("ag-glide-list")
+        if (added) list.classList.add("ag-glide-list")
         let shown = false
         const resize =
             typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => place())
 
         // The pointer leaving clears the highlight; the fill rests on the last active row.
         let lastActive: HTMLElement | null = null
+        let inside = false
         const observed = new WeakSet<HTMLElement>()
 
         const place = () => {
-            const active = list.querySelector<HTMLElement>(ACTIVE_ROW)
+            const find = (selector: string, not: string) =>
+                [...list.querySelectorAll<HTMLElement>(selector)].find(
+                    (each) => isRowOf(list)(each) && !each.matches(not),
+                ) ?? null
+            const active = find(ACTIVE_ROW, OFF_ROW)
             if (active) lastActive = active
-            const resting = rest && lastActive && list.contains(lastActive) ? lastActive : null
-            const row = active ?? resting ?? list.querySelector<HTMLElement>(HOME_ROW)
+            const home = ownSelected ? null : find(HOME_ROW, TOGGLE_ROW)
+            const last = rest && lastActive && list.contains(lastActive) ? lastActive : null
+            const row = active ?? (inside ? (last ?? home) : (home ?? last))
             if (!row && !rest && shown) {
                 // Fade out where it stands; the next hover lands on its row without a slide.
                 glide.dataset.shown = "false"
@@ -83,7 +121,7 @@ export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?:
             if (!row) {
                 // Drop the box at once, or a fill on a filtered-out row keeps the list scrollable.
                 glide.dataset.instant = "true"
-                Object.assign(glide.style, {height: "0px", transform: "translateY(0px)"})
+                Object.assign(glide.style, {height: "0px", transform: "none"})
                 void glide.offsetHeight
                 delete glide.dataset.instant
                 glide.dataset.shown = "false"
@@ -97,10 +135,9 @@ export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?:
             }
             const at = boxIn(row, list)
             const geometry = {
-                left: `${at.left}px`,
                 width: `${at.width}px`,
                 height: `${at.height}px`,
-                transform: `translateY(${at.top}px)`,
+                transform: `translate(${at.left}px, ${at.top}px)`,
             }
             // The first show only fades in: it lands on the row instead of sliding from the top.
             if (!shown) glide.dataset.instant = "true"
@@ -113,6 +150,15 @@ export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?:
             shown = true
         }
 
+        const enter = () => {
+            inside = true
+        }
+        const leave = () => {
+            inside = false
+            place()
+        }
+        list.addEventListener("pointerenter", enter)
+        list.addEventListener("pointerleave", leave)
         const observer = new MutationObserver(place)
         observer.observe(list, {
             subtree: true,
@@ -125,9 +171,30 @@ export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?:
         return () => {
             observer.disconnect()
             resize?.disconnect()
-            list.classList.remove("ag-glide-list")
+            list.removeEventListener("pointerenter", enter)
+            list.removeEventListener("pointerleave", leave)
+            if (added) list.classList.remove("ag-glide-list")
         }
-    }, [rest])
+    }, [rest, ownSelected])
 
     return <span ref={ref} aria-hidden data-slot="menu-glide" className="ag-menu-glide" />
+}
+
+/**
+ * A list of plain rows with the one hover fill. Its rows carry `ag-menu-row` (`MENU_ITEM` has it)
+ * and draw no fill; the chosen row has `aria-selected`, `aria-checked` or `data-selected-row`, and
+ * with `ownSelected` a fill of its own.
+ */
+export function GlideList({
+    ownSelected,
+    className,
+    children,
+    ...props
+}: ComponentProps<"div"> & Pick<MenuGlideProps, "ownSelected">) {
+    return (
+        <div {...props} className={cn("ag-glide-list", className)}>
+            <MenuGlide hover rest={false} ownSelected={ownSelected} />
+            {children}
+        </div>
+    )
 }

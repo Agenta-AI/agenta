@@ -39,13 +39,10 @@ const show = (previewKind: DriveFileKind, inConversation: boolean) => {
 const toggle = () => container.querySelector<HTMLButtonElement>('button[aria-label="Comment"]')
 
 describe("Comment toggle", () => {
-    it.each<DriveFileKind>(["spreadsheet", "csv", "html", "document", "presentation"])(
-        "shows for a %s in a conversation",
-        (kind) => {
-            show(kind, true)
-            expect(toggle()?.getAttribute("aria-pressed")).toBe("false")
-        },
-    )
+    it.each<DriveFileKind>(["spreadsheet", "html"])("shows for a %s in a conversation", (kind) => {
+        show(kind, true)
+        expect(toggle()?.getAttribute("aria-pressed")).toBe("false")
+    })
 
     it("hides outside a conversation", () => {
         show("spreadsheet", false)

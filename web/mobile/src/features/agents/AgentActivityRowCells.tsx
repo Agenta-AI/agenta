@@ -1,4 +1,4 @@
-import {useCallback, useMemo, type MouseEvent as ReactMouseEvent} from "react"
+import {useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentsActivity from "@agenta/i18n/catalogs/agents.activity"
@@ -88,7 +88,8 @@ export const AgentActivityRowCells = ({
 }) => {
     const t = useT(agentsActivity)
     const onCommit = useCallback((name: string) => onRenameRow(vm, name), [onRenameRow, vm])
-    const rename = useInlineRename({current: vm.title, onCommit})
+    const menuRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({current: vm.title, onCommit, returnFocusRef: menuRef})
 
     const onSelect = useCallback(
         (key: string) => {
@@ -155,6 +156,7 @@ export const AgentActivityRowCells = ({
 
             <span className="flex justify-end" onClick={swallow}>
                 <SessionRowMenu
+                    triggerRef={menuRef}
                     entries={entries}
                     onSelect={onSelect}
                     label={vm.title || t("agents.activity.untitledSession")}

@@ -1,14 +1,13 @@
 import {useEffect, useMemo} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {AgentEditorContext} from "@agenta/entity-ui/drill-in"
 import {userAtom} from "@agenta/shared/state"
 import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // Imported from source: the package barrel does not re-export the views.
-import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
+import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/configItemRef"
 import {integrationView} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/integrationView"
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {
@@ -24,8 +23,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -61,7 +58,7 @@ const PanelFrame = ({revisionId, hasChannel}: FrameProps) => {
                     data-testid="agent-panel"
                     className="ag-panel-raised flex h-[760px] w-[440px] flex-col border border-solid border-border"
                 >
-                    <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         <Open revisionId={revisionId} />
                     </ViewStackHost>
                 </div>
@@ -114,6 +111,23 @@ export const RunsWithoutPersonChannel: Story = {
 export const RunsWithoutPersonApiKey: Story = {
     args: {revisionId: ""},
     parameters: {agenta: agenta({source: "user", ownAccounts: true, apiKeyAutomation: true})},
+}
+
+/**
+ * Zendesk's tool catalog did not load (no cache entry, so the catalog request fails as it does
+ * with no backend): the per-tool list gives way to the error line, and the search hides.
+ */
+export const ToolsFailed: Story = {
+    args: {revisionId: ""},
+    parameters: {
+        agenta: {
+            ...agenta({source: "user", ownAccounts: true}),
+            queries: (scope: StoryScope) =>
+                integrationAccountQueries(scope, {source: "user", ownAccounts: true}).filter(
+                    ([key]) => !(key[2] === "integrationCatalog" && key[5] === "zendesk"),
+                ),
+        },
+    },
 }
 
 /** Personal accounts off: no switch, only "Shared account". */

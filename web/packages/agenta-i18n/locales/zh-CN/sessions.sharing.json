@@ -35,7 +35,6 @@
     "peopleSection": "有访问权限的人",
     "personalAccountsNote": "此 Agent 的某些项目使用每个人自己的账号。与你共享此对话的人可以看到它用你的账号做了什么。",
     "removeAccess": "移除访问权限",
-    "retry": "重试",
     "roleCannotSend": "他们在此项目中的角色无法发送。",
     "roleParticipantDescription": "可以阅读、发送消息并回复审批。",
     "roleParticipantLabel": "可发送",

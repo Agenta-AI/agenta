@@ -33,19 +33,19 @@ export interface CronValidationResult {
 /** Split + sanity-check a 5-field cron expression. */
 export function validateCron(expression: string): CronValidationResult {
     const trimmed = expression.trim()
-    if (!trimmed) return {valid: false, error: "Cron expression is required"}
+    if (!trimmed) return {valid: false, error: "Cron expression is required."}
 
     const fields = trimmed.split(/\s+/)
     if (fields.length !== 5) {
         return {
             valid: false,
-            error: `Expected 5 fields (minute hour day month weekday), got ${fields.length}`,
+            error: `Expected 5 fields (minute hour day month weekday), got ${fields.length}.`,
         }
     }
 
     for (let i = 0; i < fields.length; i++) {
         const fieldError = validateField(fields[i], FIELD_BOUNDS[i])
-        if (fieldError) return {valid: false, error: `Invalid ${FIELD_NAMES[i]}: ${fieldError}`}
+        if (fieldError) return {valid: false, error: `Invalid ${FIELD_NAMES[i]}: ${fieldError}.`}
     }
 
     return {valid: true}
@@ -78,69 +78,16 @@ function inBounds(value: number, bounds: {min: number; max: number}): boolean {
     return Number.isInteger(value) && value >= bounds.min && value <= bounds.max
 }
 
-/**
- * A best-effort human-readable description of a cron expression. Handles the
- * common shapes (every minute/hour, daily at HH:MM, weekly on a weekday); falls
- * back to echoing the raw expression for anything more exotic. `text` gives the
- * words.
- */
+/** An expression the builder cannot show: "Every 15 minutes", else the expression itself. */
 export function describeCron(expression: string, text: ScheduleText): string {
-    const {valid} = validateCron(expression)
-    if (!valid) return expression
-
-    const [minute, hour, dom, month, dow] = expression.trim().split(/\s+/)
-
-    if (minute === "*" && hour === "*" && dom === "*" && month === "*" && dow === "*")
-        return text.cronEveryMinute
-
-    const stepMatch = minute.match(/^\*\/(\d+)$/)
-    if (stepMatch && hour === "*" && dom === "*" && month === "*" && dow === "*")
-        return text.cronEveryMinutes(stepMatch[1])
-
-    if (minute === "0" && hour === "*" && dom === "*" && month === "*" && dow === "*")
-        return text.cronEveryHour
-
-    // "5 * * * *" fell through to the raw expression, which schedule lists show as a name.
-    if (/^\d+$/.test(minute) && hour === "*" && dom === "*" && month === "*" && dow === "*")
-        return text.cronEveryHourAt(pad(minute))
-
-    const hourStep = hour.match(/^\*\/(\d+)$/)
-    if (/^\d+$/.test(minute) && hourStep && dom === "*" && month === "*" && dow === "*")
-        return text.cronEveryHoursAt(hourStep[1], pad(minute))
-
-    const isTime = /^\d+$/.test(minute) && /^\d+$/.test(hour)
-    if (isTime && dom === "*" && month === "*") {
-        const time = `${pad(hour)}:${pad(minute)} UTC`
-        if (dow === "*") return text.cronEveryDayAt(time)
-        if (/^\d$/.test(dow)) return text.cronEveryWeekdayAt(text.dayLong(Number(dow)), time)
-        // "0 9 * * 1-5" / "0 9 * * 1,3" — a day set, not a single day.
-        if (/^[\d,-]+$/.test(dow)) {
-            const days = expandDayList(dow)
-            if (days.length)
-                return text.cronDaysAt(text.enumerate(days.map((day) => text.dayLong(day))), time)
-        }
+    if (!validateCron(expression).valid) return expression
+    const [minute, ...rest] = expression.trim().split(/\s+/)
+    if (rest.every((field) => field === "*")) {
+        if (minute === "*") return text.everyMinute
+        const step = minute.match(/^\*\/(\d+)$/)
+        if (step) return text.everyMinutes(step[1])
     }
-
-    return text.cronRaw(expression)
-}
-
-/** Expand a cron day-of-week list/range ("1-5", "1,3") into day indexes. */
-function expandDayList(dow: string): number[] {
-    const days = new Set<number>()
-    for (const part of dow.split(",")) {
-        const range = part.match(/^(\d)-(\d)$/)
-        if (range) {
-            for (let day = Number(range[1]); day <= Number(range[2]); day += 1) days.add(day % 7)
-            continue
-        }
-        if (/^\d$/.test(part)) days.add(Number(part))
-        else return []
-    }
-    return [...days].sort((a, b) => a - b)
-}
-
-function pad(value: string): string {
-    return value.padStart(2, "0")
+    return text.raw(expression)
 }
 
 /**

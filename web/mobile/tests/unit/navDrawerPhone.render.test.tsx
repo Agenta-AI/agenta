@@ -1,49 +1,46 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {atom, getDefaultStore} from "jotai"
-import {afterAll, afterEach, describe, expect, it, vi} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
-vi.mock("next/router", () => ({useRouter: () => ({asPath: "/w/ws/p/proj/sessions/s1"})}))
+const router = vi.hoisted(() => ({
+    asPath: "/w/ws/p/proj/sessions/s1",
+    events: {on: vi.fn(), off: vi.fn()},
+}))
+vi.mock("next/router", () => ({useRouter: () => router}))
 vi.mock("@agenta/ui/phone", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/ui/phone")>()),
     useIsPhone: () => true,
 }))
-vi.mock("@agenta/navigation-ui", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@agenta/navigation-ui")>()
-    const {useContext} = await import("react")
-    return {
-        ...actual,
-        SidebarShell: ({
-            onNavigate,
-            onDismiss,
-        }: {
-            onNavigate: () => void
-            onDismiss: () => void
-        }) => {
-            const layout = useContext(actual.SidebarLayoutContext)
-            return (
-                <div data-layout={layout}>
-                    <a
-                        href="/channels"
-                        onClick={(event) => {
-                            event.preventDefault()
-                            onNavigate()
-                        }}
-                    >
-                        Channels
-                    </a>
-                    <button type="button" onClick={onDismiss}>
-                        Close navigation
-                    </button>
-                </div>
-            )
-        },
-    }
-})
+vi.mock("@agenta/navigation-ui/sidebar", () => ({
+    SidebarToaster: () => null,
+    SidebarShell: ({
+        surface,
+        onNavigate,
+        onDismiss,
+    }: {
+        surface: string
+        onNavigate: () => void
+        onDismiss: () => void
+    }) => (
+        <div data-surface={surface}>
+            <a
+                href="/channels"
+                onClick={(event) => {
+                    event.preventDefault()
+                    onNavigate()
+                }}
+            >
+                Channels
+            </a>
+            <button type="button" onClick={onDismiss}>
+                Close navigation
+            </button>
+        </div>
+    ),
+}))
 vi.mock("@/features/support/crispChat", () => ({liveChatOpenAtom: atom(false)}))
 vi.mock("@/features/nav/railScope", () => ({useRailScope: () => ({id: "main"})}))
-// The drawer prefetches the agent sidebar; a stub keeps that load from outliving the test.
-vi.mock("@/features/agent-sidebar/agentSidebarScope", () => ({}))
 // The page's agent: an agent page or a session of that agent. Null until a session's row loads.
 const page = vi.hoisted(() => ({agentId: null as string | null}))
 vi.mock("@/features/agent-sidebar/useAgentSidebarSync", () => ({
@@ -52,13 +49,6 @@ vi.mock("@/features/agent-sidebar/useAgentSidebarSync", () => ({
 
 import {MAIN_SIDEBAR, selectedSidebarAtom} from "@/features/agent-sidebar/selectedSidebar"
 import {NavDrawer} from "@/features/nav/NavDrawer"
-
-// NavDrawer prefetches the agent sidebar with a fire-and-forget `import()`. On a slow runner
-// that load is still running when the file ends, and vitest fails the run with an
-// EnvironmentTeardownError. Wait for the same module before the environment goes away.
-afterAll(async () => {
-    await import("@/features/agent-sidebar/agentSidebarScope")
-})
 
 afterEach(() => {
     cleanup()
@@ -74,18 +64,25 @@ const open = () => {
 }
 
 describe("the sidebar sheet on a phone", () => {
-    it("opens from the menu button, 300 px wide, with the sidebar in its phone layout", async () => {
+    it("opens from the menu button with the sidebar in its phone layout", async () => {
         render(<NavDrawer workspaceId="ws" projectId="proj" />)
         const sheet = await open()
-        // The width is a Tailwind class; jsdom does not compute it into a style.
-        expect(sheet.classList.contains("w-[300px]")).toBe(true)
-        expect(sheet.querySelector("[data-layout]")?.getAttribute("data-layout")).toBe("phone")
+        expect(sheet.querySelector("[data-surface]")?.getAttribute("data-surface")).toBe("phone")
     })
 
     it("closes when a row opens a page", async () => {
         render(<NavDrawer workspaceId="ws" projectId="proj" />)
         await open()
         fireEvent.click(screen.getByRole("link", {name: "Channels"}))
+        await waitFor(() => expect(screen.queryByTestId("sidebar-sheet")).toBeNull())
+    })
+
+    it("closes when a page starts to load from somewhere else, such as the search", async () => {
+        render(<NavDrawer workspaceId="ws" projectId="proj" />)
+        await open()
+        const [, start] =
+            router.events.on.mock.calls.findLast(([name]) => name === "routeChangeStart") ?? []
+        act(() => start?.())
         await waitFor(() => expect(screen.queryByTestId("sidebar-sheet")).toBeNull())
     })
 
@@ -103,7 +100,7 @@ describe("the sidebar sheet on a phone", () => {
         page.agentId = "a1"
         render(<NavDrawer workspaceId="ws" projectId="proj" />)
         await open()
-        expect(selected()).toEqual({kind: "agent", agentId: "a1", from: "main"})
+        expect(selected()).toEqual({kind: "agent", agentId: "a1", from: "agents"})
     })
 
     it("outside an agent, keeps the main sidebar", async () => {
@@ -119,7 +116,7 @@ describe("the sidebar sheet on a phone", () => {
         page.agentId = "a1"
         rerender(<NavDrawer workspaceId="ws" projectId="proj" />)
         await waitFor(() =>
-            expect(selected()).toEqual({kind: "agent", agentId: "a1", from: "main"}),
+            expect(selected()).toEqual({kind: "agent", agentId: "a1", from: "agents"}),
         )
     })
 

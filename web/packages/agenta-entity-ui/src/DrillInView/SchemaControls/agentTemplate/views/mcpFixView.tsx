@@ -1,3 +1,5 @@
+import {ListGroupSkeleton} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
 import {defineView} from "@agenta/ui/view-stack"
 
 import {lazyView} from "./lazyView"
@@ -19,6 +21,11 @@ export interface McpFixViewParams {
 export const mcpFixView = defineView<McpFixViewParams>({
     id: "mcp.fix",
     apply: "immediate",
-    actionRow: false,
-    Component: lazyView(() => import("./McpFixViewBody")),
+    section: "mcp",
+    Component: lazyView(
+        () => import("./McpFixViewBody"),
+        <PaneBody>
+            <ListGroupSkeleton rows={3} mark end />
+        </PaneBody>,
+    ),
 })

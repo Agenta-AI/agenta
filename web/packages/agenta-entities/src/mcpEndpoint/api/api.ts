@@ -2,6 +2,7 @@
 // (`owner_kind=user`) and the gateway credential use the generated client.
 import {getGatewayClient, getGatewayMcpClient} from "@agenta/sdk/resources"
 import {axios, getAgentaApiUrl} from "@agenta/shared/api"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 
 import {USER_ACCOUNT_SOURCE, userItemKey, type AccountSource} from "../../accountChoice/items"
 import {safeParseWithLogging} from "../../shared"
@@ -167,7 +168,7 @@ export const beginMcpConnect = async (
 }
 
 const projectScopedRequest = (projectId?: string) =>
-    projectId ? {queryParams: {project_id: projectId}} : undefined
+    projectId ? {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT} : undefined
 
 /**
  * The caller starts their own OAuth sign-in (`owner_kind=user`). It reuses the discovery a
@@ -306,7 +307,7 @@ export const listMcpTools = async (
     const personal = accountSource === USER_ACCOUNT_SOURCE
     const minted = await getGatewayClient().issueGatewayCredentials(
         personal ? {item_keys: [userItemKey("mcp_server", slug)]} : {},
-        {queryParams: params},
+        {queryParams: params, ...SINGLE_ATTEMPT},
     )
     const credentials = minted?.credentials
     if (!credentials) throw new McpProtocolError("Could not authorize the tool list request.")

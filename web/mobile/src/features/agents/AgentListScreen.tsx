@@ -3,6 +3,7 @@ import {useCallback, useMemo} from "react"
 import {
     agentRosterSearchAtom,
     agentWorkflowsListQueryStateAtom,
+    invalidateWorkflowsListCache,
     matchesAgentQuery,
 } from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
@@ -98,6 +99,8 @@ export const AgentListScreen = ({
         ),
         query.isPending,
         query.isError,
+        Boolean(query.isFetching),
+        () => void invalidateWorkflowsListCache(),
     )
 
     // This list is already resolved client-side, so the term filters it in place — no refetch.

@@ -1,8 +1,8 @@
 import {useT} from "@agenta/i18n"
 import agentOverviewCatalog from "@agenta/i18n/catalogs/entityUi.agentOverview"
 import {PanelSection} from "@agenta/ui/components/presentational"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {LightningIcon} from "@phosphor-icons/react"
 
 import {SectionLoadError} from "./SectionLoadError"
 import {Tip} from "./Tip"
@@ -37,10 +37,9 @@ export const NextTriggersSection = ({agentId, agentNames}: NextTriggersSectionPr
                 rows.map((row) => (
                     <Tip key={row.id} title={row.tooltip} side="left">
                         <div className="box-border flex items-start gap-2 rounded-lg px-2 py-2.5">
-                            <LightningIcon
+                            <AutomationIcon
                                 size={16}
                                 className="mt-0.5 shrink-0 text-muted-foreground"
-                                weight="fill"
                             />
                             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="truncate text-label text-foreground">

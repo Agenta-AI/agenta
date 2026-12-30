@@ -93,10 +93,4 @@ describe("StorageFilesHeader files toggle", () => {
         ).not.toBeNull()
         unmount()
     })
-
-    it("does not render without a scope", () => {
-        const {host, unmount} = render(<StorageFilesHeader sessionId="session" />)
-        expect(host.querySelector("button")).toBeNull()
-        unmount()
-    })
 })

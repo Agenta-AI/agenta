@@ -6,7 +6,7 @@ import {
     buildSkillDownload,
     composeSkillMarkdown,
 } from "../../src/DrillInView/SchemaControls/skillDownload"
-import {scanSkillFiles} from "../../src/DrillInView/SchemaControls/skillUpload"
+import {readSkillUpload} from "../../src/DrillInView/SchemaControls/skillUpload"
 
 const unzipText = (content: string | Uint8Array): Record<string, string> => {
     if (typeof content === "string") throw new Error("expected zip bytes")
@@ -16,20 +16,6 @@ const unzipText = (content: string | Uint8Array): Record<string, string> => {
 }
 
 describe("composeSkillMarkdown", () => {
-    it("quotes the frontmatter and flattens the description the way the runner does", () => {
-        expect(
-            composeSkillMarkdown({
-                name: "pdf-tools",
-                description: "Use for PDFs: merge,\nsplit ",
-                body: "# PDF tools",
-                disable_model_invocation: true,
-            }),
-        ).toBe(
-            '---\nname: "pdf-tools"\ndescription: "Use for PDFs: merge, split"\n' +
-                "disable-model-invocation: true\n---\n\n# PDF tools\n",
-        )
-    })
-
     it("reads non-string fields as empty", () => {
         expect(composeSkillMarkdown({name: 3, description: null, body: {}})).toBe(
             '---\nname: ""\ndescription: ""\n---\n\n\n',
@@ -97,7 +83,7 @@ describe("buildSkillDownload", () => {
         const raw = Object.entries(unzipSync(download!.content as Uint8Array)).map(
             ([path, bytes]) => ({path, bytes}),
         )
-        expect(scanSkillFiles(raw)).toEqual({
+        expect(readSkillUpload(raw)).toMatchObject({
             candidates: [
                 {
                     dir: "pdf-tools",
@@ -115,7 +101,6 @@ describe("buildSkillDownload", () => {
                 },
             ],
             skipped: [],
-            fileCount: 3,
         })
     })
 

@@ -1,29 +1,28 @@
-import {createT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
-import {HardDrives, Plus} from "@phosphor-icons/react"
+import {LoadErrorRow} from "@agenta/ui/composed"
+import {HardDrivesIcon} from "@phosphor-icons/react"
 
-import {countSummary} from "../agentTemplateUtils"
-import {McpServersSectionBody, type McpServersSectionBodyProps} from "../McpServersSectionBody"
-import {SectionAddButton} from "../SectionAddButton"
+import {
+    McpServerNames,
+    McpServersSectionBody,
+    type McpServersSectionBodyProps,
+} from "../McpServersSectionBody"
 
-import type {AgentTemplateT, SectionIndicatorFor, SectionResult} from "./types"
-
-// Read when the section is built, so it is in the active language.
-const tNow = createT(commonCatalog)
+import type {AgentTemplateT, ModelHarness, SectionResult} from "./types"
 
 export interface AgentMcpSectionParams {
     t: AgentTemplateT
     hasMcp: boolean
+    /** The harness catalog did not load, so it is not known if the harness takes servers. */
+    catalogFailure: ModelHarness["catalogFailure"]
     fieldTitle: (field: string, fallback: string) => string
-    sectionIndicator: SectionIndicatorFor
     disabled?: boolean
     mcpServers: unknown[]
     /** Opens "Add MCP server". Undefined when the host has no view target. */
     openAddMcpServer: (() => void) | undefined
     openMcpServer: McpServersSectionBodyProps["openServer"]
+    openRepair: McpServersSectionBodyProps["openRepair"]
     removeMcpServer: McpServersSectionBodyProps["removeServer"]
     removeMcpServerAt: McpServersSectionBodyProps["removeServerAt"]
-    openForm: McpServersSectionBodyProps["openForm"]
     mcpStatusFor: McpServersSectionBodyProps["statusFor"]
 }
 
@@ -31,55 +30,50 @@ export interface AgentMcpSectionParams {
 export const agentMcpSection = ({
     t,
     hasMcp,
+    catalogFailure,
     fieldTitle,
-    sectionIndicator,
-    disabled,
+    disabled = false,
     mcpServers,
     openAddMcpServer,
     openMcpServer,
+    openRepair,
     removeMcpServer,
     removeMcpServerAt,
-    openForm,
     mcpStatusFor,
-}: AgentMcpSectionParams): SectionResult =>
-    hasMcp && {
-        key: "mcp",
-        icon: <HardDrives size={14} />,
+}: AgentMcpSectionParams): SectionResult => {
+    const onAdd = disabled ? undefined : openAddMcpServer
+    if (!hasMcp || (mcpServers.length === 0 && !openAddMcpServer)) return false
+    const base = {
+        key: "mcp" as const,
+        icon: <HardDrivesIcon />,
         title: fieldTitle("mcps", t("entityUi.agentTemplate.mcpServers")),
-        // "None" when empty, as the canvas draws the Agent tab.
-        summary: countSummary(mcpServers.length, "server") || tNow("common.none"),
-        empty: mcpServers.length === 0,
-        indicator: sectionIndicator("mcp"),
-        extra:
-            !disabled && openAddMcpServer ? (
-                <SectionAddButton
-                    label={t("entityUi.agentTemplate.addMcpServer")}
-                    onClick={openAddMcpServer}
-                />
-            ) : undefined,
-        docsHref: "https://docs.agenta.ai/guides/add-an-mcp-server",
-        emptyAction:
-            !disabled && openAddMcpServer
-                ? {label: t("entityUi.agentTemplate.addMcpServer"), onClick: openAddMcpServer}
-                : undefined,
-        phoneAction:
-            !disabled && openAddMcpServer
-                ? {
-                      label: t("entityUi.agentTemplate.addMcpServer"),
-                      icon: <Plus className="size-3.5" />,
-                      onClick: openAddMcpServer,
-                  }
-                : undefined,
-        defaultOpen: mcpServers.length > 0,
+    }
+    if (catalogFailure) {
+        const text = t("entityUi.agentTemplate.couldNotLoadMcpServers")
+        return {
+            ...base,
+            phoneSummary: text,
+            content: <LoadErrorRow text={text} {...catalogFailure} />,
+        }
+    }
+    return {
+        ...base,
+        phoneSummary: mcpServers.length ? <McpServerNames items={mcpServers} /> : undefined,
+        add: onAdd && {
+            kind: "action",
+            label: t("entityUi.agentTemplate.addMcpServer"),
+            onSelect: onAdd,
+        },
         content: (
             <McpServersSectionBody
                 items={mcpServers}
                 disabled={disabled}
-                openForm={openForm}
                 openServer={openMcpServer}
+                openRepair={openRepair}
                 removeServer={removeMcpServer}
                 removeServerAt={removeMcpServerAt}
                 statusFor={mcpStatusFor}
             />
         ),
     }
+}

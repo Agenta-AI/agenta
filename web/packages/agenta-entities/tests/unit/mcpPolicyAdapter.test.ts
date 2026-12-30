@@ -258,8 +258,8 @@ describe("the round trip", () => {
     })
 })
 
-describe("MCP_SUPPORTS_INHERIT", () => {
-    it("does not promise inherit beside a declared table, which MCP cannot say", () => {
+describe("inherit beside a per-tool table", () => {
+    it("reads back as ask, because MCP cannot say it", () => {
         // Declaring a table raises the floor to ask so a human sees a tool nobody has looked at.
         // An inherit default written against one therefore reads back as ask, deliberately.
         const next = fromGatewayPermissions(
@@ -285,12 +285,6 @@ describe("askWritesPolicy", () => {
             tool_permissions: {get_issue: "allow", list_issues: "allow"},
             new_tool_permission: "ask",
         })
-    })
-
-    it("differs from the shape a newly added server carries, which is nothing at all", () => {
-        // The two were one shape before, which is why the preset could not be told from the
-        // absence and its help line described behaviour the wire did not carry.
-        expect(askWritesPolicy(readOnly)).not.toEqual({})
     })
 
     it("reads back as itself", () => {

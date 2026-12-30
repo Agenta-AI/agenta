@@ -31,35 +31,40 @@ const {CONNECTED_ROW, OTHER_ROW} = vi.hoisted(() => ({
 /** Every reconnect this card has handed the sheet, newest last. */
 const {opened} = vi.hoisted(() => ({opened: [] as ({slug?: string; name?: string} | null)[]}))
 
-// The sheet stands in for itself and records what it is given. A journey opened without a
-// reconnect starts at address entry, which repairs nothing and invites a second connection.
+// The views stand in for themselves. A connect step opened without a reconnect starts at address
+// entry, which repairs nothing and invites a second connection.
 vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
-    McpConnectJourney: ({
-        open,
-        reconnect,
-    }: {
-        open: boolean
-        reconnect?: {slug?: string; name?: string} | null
-    }) => {
-        if (open) opened.push(reconnect ?? null)
-        return open ? <div data-testid="mcp-connect-journey" /> : null
-    },
+    mcpConnectView: {id: "mcp.connect"},
     mcpFixView: {id: "mcp.fix"},
 }))
 
-vi.mock("@agenta/ui/view-stack", () => ({
-    ViewDrawerHost: ({
-        request,
-    }: {
-        request: {params: {servers: {name: string; slug: string; needsOwnSignIn: boolean}[]}}
-    }) => (
-        <ul aria-label="servers to fix">
-            {request.params.servers.map(({name, slug, needsOwnSignIn}) => (
-                <li key={name}>{needsOwnSignIn ? `own sign-in: ${slug}` : name}</li>
-            ))}
-        </ul>
-    ),
-}))
+vi.mock("@agenta/ui/view-stack", async () => {
+    const {useEffect} = await import("react")
+    interface Params {
+        servers?: {name: string; slug: string | null; needsOwnSignIn: boolean}[]
+        reconnect?: {slug?: string; name?: string} | null
+    }
+    return {
+        RequestedView: ({
+            request: {view, params},
+        }: {
+            request: {view: {id: string}; params: Params}
+        }) => {
+            const connects = view.id === "mcp.connect"
+            useEffect(() => {
+                if (connects) opened.push(params.reconnect ?? null)
+            }, [connects, params.reconnect])
+            if (connects) return <div data-testid="mcp-connect-journey" />
+            return (
+                <ul aria-label="servers to fix">
+                    {params.servers?.map(({name, slug, needsOwnSignIn}) => (
+                        <li key={name}>{needsOwnSignIn ? `own sign-in: ${slug}` : name}</li>
+                    ))}
+                </ul>
+            )
+        },
+    }
+})
 
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => {
     const {atom} = await import("jotai")

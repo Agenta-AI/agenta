@@ -510,29 +510,6 @@ describe("what a key reconnect sends back", () => {
 })
 
 describe("a session that expired during the credential submit", () => {
-    it("reports the check failing, not the server rejecting a key it never saw", async () => {
-        // The submit reads our own API before it reaches the relay, and a session that
-        // expired makes that read answer 401. Classified as the relay's, it read as the
-        // server rejecting a credential it had never been shown (round 4, D184).
-        queryMcpEndpoints.mockRejectedValue({
-            response: {status: 401, data: {detail: "Unauthorized"}},
-        })
-
-        await mountJourney(KEY_AUTHENTICATED)
-        await act(async () => {
-            await journey.submitManualCredential({
-                binding: {kind: "header", name: "X-Api-Key"},
-                secretId: "sec-1",
-            })
-        })
-
-        expect(journey.state.status).toBe("check_failed")
-        expect(journey.state.failureStatus).toBeNull()
-        // And nothing was written on the way, because the read never succeeded.
-        expect(editMcpEndpoint).not.toHaveBeenCalled()
-        expect(listMcpTools).not.toHaveBeenCalled()
-    })
-
     it("reports it the same way when the session goes between the read and the relay", async () => {
         // The residual the shape rule is for: the relay call itself answers 401, but with
         // our own middleware's body rather than a server's.

@@ -142,15 +142,6 @@ describe("template create", () => {
         )
     })
 
-    it("records the template choice before the load", () => {
-        useNewAgentAction("/base").createFromTemplate("reviewer")
-        expect(mocks.captureIntent).toHaveBeenCalledWith({
-            source: "template",
-            properties: {template: "Reviewer", templateId: "reviewer", templateCategory: undefined},
-            intentValue: "Reviewer",
-        })
-    })
-
     it("stays on the page when the load fails", async () => {
         mocks.create.mockResolvedValue(null)
         const ok = await useNewAgentAction("/base").createFromPrompt({

@@ -1,5 +1,4 @@
 {
-    "addChannel": "Add a channel",
-    "connected": "Connected",
-    "intro": "Let people chat with {{agent}} in the apps they use."
+    "intro": "Let people message your agent from the apps they use.",
+    "alwaysOn": "Always on"
 }

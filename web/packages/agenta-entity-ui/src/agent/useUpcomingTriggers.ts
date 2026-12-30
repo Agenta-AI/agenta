@@ -1,7 +1,8 @@
 import {useCallback, useMemo} from "react"
 
 import {
-    describeCron,
+    describeSchedule,
+    eventName,
     nextCronRuns,
     triggerBoundAgentId,
     useTriggerSchedules,
@@ -111,7 +112,7 @@ export const useUpcomingTriggers = ({agentId, agentNames}: UseUpcomingTriggersAr
             .map((schedule, index): UpcomingTrigger => {
                 const expression = schedule.data?.schedule ?? ""
                 const [next] = nextCronRuns(expression, 1)
-                const cadence = describeCron(expression, scheduleTextNow())
+                const cadence = describeSchedule(expression, scheduleTextNow())
                 const agent = describeAgent(schedule.data?.references)
                 return {
                     id: schedule.id ?? `schedule-${index}`,
@@ -139,26 +140,23 @@ export const useUpcomingTriggers = ({agentId, agentNames}: UseUpcomingTriggersAr
                     isInScope(subscription.data?.references),
             )
             .map((subscription, index): UpcomingTrigger => {
-                const eventKey = subscription.data?.event_key ?? ""
+                const event = eventName(subscription.data?.event_key)
                 const agent = describeAgent(subscription.data?.references)
                 return {
                     id: subscription.id ?? `subscription-${index}`,
                     kind: "event",
-                    name:
-                        subscription.name ||
-                        eventKey ||
-                        tNow("entityUi.agentIntro.eventAutomation"),
+                    name: subscription.name || event || tNow("entityUi.agentIntro.eventAutomation"),
                     subtitle: agentId
                         ? subscription.name
-                            ? eventKey
+                            ? event
                             : ""
-                        : eventKey && subscription.name
-                          ? `${agent} · ${eventKey}`
+                        : event && subscription.name
+                          ? `${agent} · ${event}`
                           : agent,
                     detail: tNow("entityUi.agentIntro.onEvent"),
                     at: null,
-                    tooltip: eventKey
-                        ? tNow("entityUi.agentIntro.firesOn", {eventKey})
+                    tooltip: event
+                        ? tNow("entityUi.agentIntro.firesOn", {eventKey: event})
                         : tNow("entityUi.agentIntro.firesWhenEventArrives"),
                 }
             })

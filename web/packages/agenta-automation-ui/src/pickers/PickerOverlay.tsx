@@ -1,109 +1,105 @@
-import {type ReactNode} from "react"
+import {useRef, type ReactNode} from "react"
 
+import {useIsPanePhone} from "@agenta/ui/pane"
 import {
+    cn,
     Popover,
+    PopoverAnchor,
     PopoverContent,
     PopoverTrigger,
-    Sheet,
-    SheetContent,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
+    SheetDrag,
+    SheetHandle,
 } from "@agenta/ui/ui"
-
-import {useMediaQuery} from "../lib/useMediaQuery"
-import {cn} from "../lib/utils"
-
-/** The phone/desktop line every automation picker reads — the app's own `lg`. */
-export const PICKER_WIDE_QUERY = "(min-width: 64rem)"
-
-/** True from `lg` up: the picker is a popover, and its panels have room to sit side by side. */
-export const usePickerIsWide = () => useMediaQuery(PICKER_WIDE_QUERY)
+import {createPortal} from "react-dom"
 
 /**
- * The one overlay the automation pickers open from: a popover anchored to the field from `lg` up,
- * a bottom sheet below it.
- *
- * The design anchors these to the control, which is right on a desktop and wrong on a phone — a
- * 320px popover hanging off a full-width field is a sheet that forgot to be one. The two are
- * different trees, not two skins of one tree (different portals, different dismiss gestures,
- * different focus behaviour), so the breakpoint is read in JS: no CSS rule can swap a `Popover`
- * for a `Sheet`, and rendering both would mount every child twice.
- *
- * `lg` is the app's own phone/desktop line (`ScreenScaffold`),
- * so a picker changes shape at the same width the screen around it does. Crossing that line
- * remounts the children — an in-flight pick is lost, which only happens on a live window resize.
+ * What a field's button opens: a popover at the field's width, or a bottom sheet on a phone. One
+ * popover at every width, so crossing the phone edge keeps a pick in progress.
  */
 export const PickerOverlay = ({
     open,
     onOpenChange,
     title,
     trigger,
-    contentClassName,
+    phoneFooter,
     children,
 }: {
     open: boolean
     onOpenChange: (next: boolean) => void
-    /**
-     * Names the surface. The sheet shows it as its header; the popover only exposes it to
-     * assistive tech — anchored under the field's own label, a repeat of that label is noise.
-     */
     title: string
-    /** The field control itself — it IS the trigger, so it takes the open/close handlers. */
+    /** The field's button. It takes a ref. */
     trigger: ReactNode
-    contentClassName?: string
+    /** The sheet's buttons. A popover has none: a click outside closes it. */
+    phoneFooter: ReactNode
     children: ReactNode
 }) => {
-    // SSR default false: the server has no viewport, and a phone is the narrower guess to be
-    // wrong about — the sheet renders correctly at any width, a popover does not.
-    const isWide = usePickerIsWide()
-
-    if (isWide) {
-        return (
-            <Popover open={open} onOpenChange={onOpenChange}>
-                <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-                <PopoverContent
-                    align="start"
-                    aria-label={title}
-                    collisionPadding={16}
-                    // As wide as the control that opened it: a menu narrower than its own field
-                    // reads as a different surface rather than that field, opened.
-                    // Radix does not bound a popover's height, so a long event list ran off the
-                    // bottom of the window. `available-height` is the room left below the
-                    // trigger, less a margin so the panel never sits flush against the window
-                    // edge; the panes inside flex within it rather than each capping themselves
-                    // at a guess. Bounding by the viewport instead was tried and is worse: the
-                    // panel then hangs past the bottom of the window and takes Done with it.
-                    className={cn(
-                        "flex max-h-[calc(var(--radix-popover-content-available-height)-16px)] w-[var(--radix-popover-trigger-width)] flex-col gap-0 overflow-hidden p-0",
-                        contentClassName,
-                    )}
-                >
-                    {children}
-                </PopoverContent>
-            </Popover>
-        )
-    }
-
+    const phone = useIsPanePhone()
+    const field = useRef<HTMLButtonElement>(null)
+    const scrim = useRef<HTMLDivElement>(null)
+    // The sheet hangs on the bottom edge of the window.
+    const onPhone = useRef(phone)
+    onPhone.current = phone
+    const anchor = useRef({
+        getBoundingClientRect: () =>
+            onPhone.current || !field.current
+                ? new DOMRect(0, window.innerHeight, window.innerWidth, 0)
+                : field.current.getBoundingClientRect(),
+    })
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetTrigger asChild>{trigger}</SheetTrigger>
-            {/* The content panes below scroll on their own, so the sheet must not also scroll. */}
-            <SheetContent
-                // From the bottom, the kit's phone sheet shape: full width, as tall as its
-                // content up to 85% of the screen.
-                side="bottom"
-                // No description on a picker; declaring none keeps Radix from warning about it.
-                aria-describedby={undefined}
-                className="max-h-[85dvh] gap-0 overflow-hidden rounded-t-2xl p-0"
+        // Modal at every width: Radix mounts other content for each kind.
+        <Popover modal open={open} onOpenChange={onOpenChange}>
+            <PopoverAnchor virtualRef={anchor} />
+            <PopoverTrigger ref={field} asChild>
+                {trigger}
+            </PopoverTrigger>
+            {/* In the page before the content, so the content is above it. */}
+            {open
+                ? createPortal(
+                      <div
+                          ref={scrim}
+                          aria-hidden
+                          className={cn(
+                              "fixed inset-0 z-50 bg-overlay animate-overlay-in",
+                              !phone && "hidden",
+                          )}
+                      />,
+                      document.body,
+                  )
+                : null}
+            <PopoverContent
+                side={phone ? "top" : "bottom"}
+                align="start"
+                sideOffset={phone ? 0 : 4}
+                aria-label={title}
+                avoidCollisions={!phone}
+                collisionPadding={phone ? 0 : 16}
+                data-pane-sheet={phone ? "" : undefined}
+                data-part-size={phone ? "phone" : "regular"}
+                className={cn(
+                    "flex w-[var(--radix-popover-trigger-width)] flex-col gap-0 overflow-hidden p-0",
+                    phone
+                        ? "max-h-[85dvh] rounded-b-none rounded-t-xl px-2 pb-[calc(12px+env(safe-area-inset-bottom))] pt-5"
+                        : // The height left at the field; the panel scrolls inside it.
+                          "max-h-[calc(var(--radix-popover-content-available-height)-16px)]",
+                )}
             >
-                {/* The sheet primitives' own header: the same height and type as the
-                    automation drawer, which this opens beside. */}
-                <SheetHeader className="shrink-0">
-                    <SheetTitle>{title}</SheetTitle>
-                </SheetHeader>
-                {children}
-            </SheetContent>
-        </Sheet>
+                {phone ? (
+                    <>
+                        <SheetHandle />
+                        <SheetDrag onClose={() => onOpenChange(false)} scrim={scrim} />
+                        <p aria-hidden className="m-0 px-3 pt-2 text-title text-foreground">
+                            {title}
+                        </p>
+                    </>
+                ) : null}
+                {/* The same place in the tree at every width. */}
+                <div key="content" className="flex min-h-0 flex-1 flex-col">
+                    {children}
+                </div>
+                {phone ? (
+                    <div className="flex shrink-0 flex-col gap-2 px-3 pt-2">{phoneFooter}</div>
+                ) : null}
+            </PopoverContent>
+        </Popover>
     )
 }

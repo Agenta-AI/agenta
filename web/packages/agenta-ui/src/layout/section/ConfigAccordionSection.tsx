@@ -26,22 +26,14 @@
  * </ConfigAccordionSection>
  * ```
  */
-import {
-    createContext,
-    type ReactNode,
-    useCallback,
-    useContext,
-    useEffect,
-    useRef,
-    useState,
-} from "react"
+import {type ReactNode, useCallback, useEffect, useRef, useState} from "react"
 
 import {LockSimple} from "@phosphor-icons/react"
 
 import {IconTile} from "../../composed/layout/icon-tile"
 import {cn} from "../../foundation/utils/cn"
+import {HeightCollapse} from "../../primitives/height-collapse"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "../../primitives/tooltip"
-import {HeightCollapse} from "../HeightCollapse"
 
 import {
     ConfigRowCaret,
@@ -49,20 +41,6 @@ import {
     ConfigRowTrailing,
     ConfigRowTriangle,
 } from "./ConfigRowTrailing"
-
-/**
- * Whether the enclosing accordion section is currently expanded. Because the body stays MOUNTED while
- * collapsed (height-0 via {@link HeightCollapse}), a child can't rely on mount to know it just became
- * visible — an `autoFocus` fires while hidden and never again. Read this instead to (re)act on open,
- * e.g. focus a field when its section unfolds. Defaults to `true` outside a section, so a child used
- * elsewhere behaves as always-open.
- */
-const SectionOpenContext = createContext<boolean>(true)
-
-/** Read whether the enclosing {@link ConfigAccordionSection} is expanded. See {@link SectionOpenContext}. */
-export function useAccordionSectionOpen(): boolean {
-    return useContext(SectionOpenContext)
-}
 
 export type SectionIndicatorTone = "draft" | "invalid" | "incomplete" | "agent"
 
@@ -72,7 +50,7 @@ export type SectionIndicatorTone = "draft" | "invalid" | "incomplete" | "agent"
  * "agent" (the agent changed this in a self-commit) is deliberately DISTINCT from "draft"
  * blue — it uses the agent teal so it can't be read as the user's own unsaved edits.
  */
-export function sectionIndicatorColor(tone: SectionIndicatorTone): string {
+function sectionIndicatorColor(tone: SectionIndicatorTone): string {
     return tone === "invalid"
         ? "var(--destructive)"
         : tone === "incomplete"
@@ -525,11 +503,7 @@ export function ConfigAccordionSection({
                 >
                     {/* Top padding gives the body room below the header band (which carries the
                         fill + bottom divider), so it reads as content, not a header continuation. */}
-                    <div className={bodyClassName}>
-                        <SectionOpenContext.Provider value={isOpen}>
-                            {children}
-                        </SectionOpenContext.Provider>
-                    </div>
+                    <div className={bodyClassName}>{children}</div>
                 </HeightCollapse>
             )}
         </div>

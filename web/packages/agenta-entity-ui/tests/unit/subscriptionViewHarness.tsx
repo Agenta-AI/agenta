@@ -2,31 +2,11 @@
 import {useEffect, type ReactNode} from "react"
 
 import type {ProviderConnection} from "@agenta/entities/secret"
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 
 import type {OrganizationConnectionScope} from "../../src/secretProvider/OrganizationProjectsSection"
-import {
-    SubscriptionOwnerContext,
-    subscriptionViewFor,
-} from "../../src/secretProvider/views/subscriptionViews"
-
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`here:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        {/* As the real chromes: no action row for a view that asks for none. */}
-        {actions.hideActionRow ? null : <ViewFormActions {...actions} />}
-    </div>
-)
+import {ProviderOwnersContext} from "../../src/secretProvider/views/providerOwners"
+import {subscriptionViewFor} from "../../src/secretProvider/views/subscriptionViews"
 
 const Open = ({provider, connectionId}: {provider: string; connectionId?: string}) => {
     const stack = useViewStack()
@@ -47,15 +27,19 @@ export const SubscriptionViewStage = ({
     organization?: OrganizationConnectionScope
     wrap?: (node: ReactNode) => ReactNode
 }) => (
-    <SubscriptionOwnerContext.Provider
-        value={{connections: connection ? [connection] : [], organization}}
+    <ProviderOwnersContext.Provider
+        value={[
+            organization
+                ? {kind: "organization", connections: connection ? [connection] : [], organization}
+                : {kind: "project", connections: connection ? [connection] : []},
+        ]}
     >
         {wrap(
-            <ViewStackHost chrome={Chrome}>
+            <ViewStackHost>
                 <Open provider={provider} connectionId={connection?.id} />
             </ViewStackHost>,
         )}
-    </SubscriptionOwnerContext.Provider>
+    </ProviderOwnersContext.Provider>
 )
 
 /** The view bodies load on first open; load them once so no test waits on the import. */

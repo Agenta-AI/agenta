@@ -1,11 +1,11 @@
 import {useState} from "react"
 
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {
     ArchiveIcon,
     CalendarDotsIcon,
     ClockIcon,
-    LightningIcon,
     ListDashesIcon,
     MinusIcon,
     RobotIcon,
@@ -65,12 +65,12 @@ const buildSections = (
         {
             key: "type",
             label: "Type",
-            icon: <LightningIcon size={ICON} />,
+            icon: <AutomationIcon size={ICON} />,
             value: view.type,
             options: [
                 {value: "all", label: "All", icon: <StackIcon size={ICON} />},
                 {value: "chat", label: "Chat", icon: <TextTIcon size={ICON} />},
-                {value: "automation", label: "Automation", icon: <LightningIcon size={ICON} />},
+                {value: "automation", label: "Automation", icon: <AutomationIcon size={ICON} />},
             ],
             onChange: (type) => set({type}),
         },
@@ -136,7 +136,7 @@ const buildSections = (
             value: view.group,
             options: [
                 {value: "none", label: "None", icon: <MinusIcon size={ICON} />},
-                {value: "type", label: "Type", icon: <LightningIcon size={ICON} />},
+                {value: "type", label: "Type", icon: <AutomationIcon size={ICON} />},
                 {value: "agent", label: "Agent", icon: <RobotIcon size={ICON} />},
             ],
             onChange: (group) => set({group}),

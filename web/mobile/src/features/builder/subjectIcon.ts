@@ -1,4 +1,5 @@
-import {Chats, Compass, Lightning, Plugs, Robot, type Icon} from "@phosphor-icons/react"
+import {AutomationIcon, SkillIcon} from "@agenta/ui/icons"
+import {Chats, Plugs, Robot, type Icon} from "@phosphor-icons/react"
 
 import type {BuilderItemKind, BuilderSubject} from "./pageContext"
 
@@ -7,10 +8,10 @@ export const subjectIcon = (kind: BuilderSubject["kind"] | BuilderItemKind): Ico
     switch (kind) {
         case "skill":
         case "skills":
-            return Compass
+            return SkillIcon
         case "automation":
         case "automations":
-            return Lightning
+            return AutomationIcon
         case "session":
         case "sessions":
             return Chats

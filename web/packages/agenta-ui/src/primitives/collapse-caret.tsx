@@ -18,7 +18,7 @@ function CollapseCaret({open, size = 12, className}: CollapseCaretProps) {
             data-slot="collapse-caret"
             size={size}
             className={cn(
-                "shrink-0 text-muted-foreground transition-transform duration-[var(--duration-fast)] ease-[var(--ease-out)] motion-reduce:transition-none",
+                "shrink-0 text-muted-foreground transition-transform duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none",
                 open && "rotate-90",
                 className,
             )}

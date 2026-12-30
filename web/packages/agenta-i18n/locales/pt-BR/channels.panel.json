@@ -17,5 +17,7 @@
     "yourAgent": "seu agente",
     "yourWorkspace": "seu workspace",
     "api": "API",
-    "disconnected": "{{platform}} desconectado"
+    "disconnected": "{{platform}} desconectado.",
+    "connectionGone": "Esta conexão não está mais no agente.",
+    "viewLoadFailed": "Não foi possível carregar esta visualização"
 }

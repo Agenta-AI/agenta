@@ -9,9 +9,27 @@ import skillsGalleryCatalog from "@agenta/i18n/catalogs/skills.gallery"
 import {timeAgo} from "@agenta/shared/utils"
 import type {SkillOriginInfo, SkillRegistryItem} from "@agenta/skills"
 
-import type {SkillGallerySection} from "./SkillGallerySections"
-import type {SkillSourceNavEntry} from "./SkillsGalleryPage"
 import type {SkillListItem, SkillSourceInfo} from "./types"
+
+/** One group of the Skills page. */
+export interface SkillGallerySection {
+    key: string
+    label: string
+    /** e.g. "synced 3d ago" on an imported repo section. */
+    tag?: string
+    /** Set on imported-repo sections; enables the check-updates action. */
+    repository?: string
+    /** The section's skill workflow ids: what the updates check iterates. */
+    skillIds?: string[]
+    skills: SkillListItem[]
+}
+
+/** One source in the page's filter. */
+export interface SkillSourceNavEntry {
+    key: string
+    label: string
+    count: number
+}
 
 const tNow = createT(skillsGalleryCatalog)
 

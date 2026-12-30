@@ -1,7 +1,6 @@
 import {describe, expect, it, vi} from "vitest"
 
 import {
-    codeErrorText,
     codeParseError,
     parseCodeString,
     textMatchesValue,
@@ -88,20 +87,6 @@ describe("codeParseError on a backslash JSON does not allow", () => {
     })
 })
 
-describe("codeErrorText", () => {
-    it("says the decided sentence with the line", () => {
-        expect(codeErrorText({line: 5, problem: "missingComma"}, "json")).toBe(
-            "Not valid JSON: a comma is missing in line 5. The field keeps its last valid value until you fix it.",
-        )
-    })
-
-    it("leaves the line out when the parser gives none", () => {
-        expect(codeErrorText({line: null, problem: "other"}, "yaml")).toBe(
-            "Not valid YAML: the text has an error. The field keeps its last valid value until you fix it.",
-        )
-    })
-})
-
 describe("textMatchesValue", () => {
     it("compares an array with the array, so a typed array keeps its formatting", () => {
         const typed = '[\n  "a",   "b"\n]'
@@ -176,15 +161,4 @@ describe("text round trip", () => {
             }
         },
     )
-})
-
-describe("codeErrorText for the whole test case", () => {
-    it("says the test case keeps its last valid value", () => {
-        expect(codeErrorText({line: null, problem: "notObject"}, "json", "testcase")).toBe(
-            "Not valid JSON: the test case must be an object. The test case keeps its last valid value until you fix it.",
-        )
-        expect(codeErrorText({line: 3, problem: "missingComma"}, "yaml", "testcase")).toBe(
-            "Not valid YAML: a comma is missing in line 3. The test case keeps its last valid value until you fix it.",
-        )
-    })
 })

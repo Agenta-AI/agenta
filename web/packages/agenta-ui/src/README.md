@@ -20,14 +20,14 @@ src/
 ├── primitives/      # shadcn registry components (@agenta/ui/ui)
 ├── composed/        # kit parts built on the primitives (@agenta/ui/composed)
 │   ├── controls/    # InputNumber, Segmented, Cascader, pickers, LoadingButton, ...
-│   ├── layout/      # RightPane, SplitPane, PageToolbar, Divider, IconTile, ...
+│   ├── layout/      # ListGroup, ListRow, SplitPane, PageToolbar, Divider, IconTile, ...
 │   └── feedback/    # EmptyState, SkeletonRows, tooltips, notification, app-message
 ├── icons/           # marks and logos (@agenta/ui/icons, llm-icons, agent-icon)
 ├── layout/          # page frame and scroll (@agenta/ui/layout)
 │   ├── panel/       # SplitPanelLayout, FilterRailLayout, PanelSection, ...
 │   ├── section/     # SectionCard, ConfigAccordionSection, ...
 │   └── page-title/  # the tab title
-├── shell/           # app chrome that hosts screens: view-stack, phone, shortcuts, create-menu
+├── shell/           # app chrome that hosts screens: pane (the one right pane), view-stack, phone, shortcuts, create-menu
 ├── data/            # tables, lists, cells, filters
 │   ├── infinite-virtual-table/  # @agenta/ui/table
 │   ├── list-table/              # @agenta/ui/list-table
@@ -37,7 +37,7 @@ src/
 │   ├── presentational/          # @agenta/ui/components/presentational
 │   ├── selection/               # @agenta/ui/components/selection
 │   ├── select-llm-provider/     # @agenta/ui/select-llm-provider
-│   └── EntityCard.tsx, DropdownButton.tsx
+│   └── DropdownButton.tsx
 └── index.ts         # root barrel (kept for old callers; import a subpath instead)
 ```
 

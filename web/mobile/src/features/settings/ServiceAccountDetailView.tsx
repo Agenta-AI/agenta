@@ -8,12 +8,12 @@ import settingsMembersTabCatalog from "@agenta/i18n/catalogs/settings.membersTab
 import settingsServiceAccountsCatalog from "@agenta/i18n/catalogs/settings.serviceAccounts"
 import {useServiceAccountKeys, useServiceAccounts, type ApiKeyRow} from "@agenta/settings"
 import {ApiKeysPage, ServiceAccountDetail} from "@agenta/settings-ui"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {Button} from "@agenta/ui/ui"
 
 import {useProjectPermission} from "../context/useProjectPermission"
 
-import {apiErrorMessage} from "./apiErrorMessage"
 import {DeleteServiceAccountDialog} from "./DeleteServiceAccountDialog"
 import {KeyRevealDialog} from "./KeyRevealDialog"
 import {memberRoleLabel} from "./MemberRoleCell"
@@ -129,7 +129,9 @@ export const ServiceAccountDetailView = ({
                             try {
                                 await accounts.setRole(account, role)
                             } catch (cause) {
-                                setError(apiErrorMessage(cause, t("settings.membersTab.roleError")))
+                                setError(
+                                    serverErrorMessage(cause) ?? t("settings.membersTab.roleError"),
+                                )
                             } finally {
                                 setRolePending(false)
                             }

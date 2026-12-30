@@ -1,13 +1,10 @@
 {
     "cancel": "キャンセル",
-    "close": "閉じる",
     "discard": "破棄",
     "keepEditing": "編集を続ける",
+    "leaveLoses": "破棄すると、{{name}} への変更は失われます。",
     "save": "保存",
     "saveChanges": "変更を保存",
-    "saveFailed": "変更を保存できませんでした。もう一度お試しください。",
-    "saving": "保存中…",
-    "expandFull": "ページ全体に広げる",
-    "exitFull": "ページ全体表示を終了",
+    "saveFailed": "変更を保存できませんでした。",
     "unsavedChanges": "未保存の変更があります"
 }

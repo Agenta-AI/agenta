@@ -12,15 +12,18 @@
  * - Works with any entity controller pattern
  */
 
-import {Component, lazy, memo, Suspense, useMemo, type ReactNode} from "react"
+import {memo, useMemo} from "react"
 
 import {formatLabel} from "@agenta/editor/drill-in"
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {createT, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
+import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {lazyPaneContent} from "@agenta/ui/pane"
 import clsx from "clsx"
 
 import AgentConfigSkeleton from "./agentTemplate/AgentConfigSkeleton"
+import type {AgentTemplateControlProps} from "./AgentTemplateControl"
 import {BooleanToggleControl} from "./BooleanToggleControl"
 import {CodeEditorControl} from "./CodeEditorControl"
 import {EnumSelectControl} from "./EnumSelectControl"
@@ -34,65 +37,15 @@ import {PromptSchemaControl, isPromptSchema, isPromptValue} from "./PromptSchema
 import {hasGroupedChoices, resolveAnyOfSchema, shouldRenderObjectInline} from "./schemaUtils"
 import {TextInputControl} from "./TextInputControl"
 
-const tNow = createT(schemaControlsCatalog)
-
-// The agent config composite (sections + item drawers + markdown editor) is the heaviest
-// control in the registry and only renders for agent-template schemas — code-split it so
-// non-agent config panels never load it and agent panels load it behind its skeleton.
-const AgentTemplateControl = lazy(() =>
-    import("./AgentTemplateControl")
-        .then((m) => {
-            if (!m?.AgentTemplateControl) {
-                // Resolved, but the named export is missing (a circular import that has not
-                // finished initialising resolves the module with holes). React would then render
-                // `undefined` rather than reject, so name it here instead of failing opaquely.
-                const error = new Error(
-                    `[AgentTemplateControl] chunk loaded without its export (keys: ${Object.keys(m ?? {}).join(", ") || "none"})`,
-                )
-                console.error(error)
-                throw error
-            }
-            return {default: m.AgentTemplateControl}
-        })
-        .catch((error: unknown) => {
-            // A rejected lazy import leaves the Suspense fallback up forever when nothing
-            // catches it, which reads as "the config panel never loads" with no error anywhere.
-            console.error("[AgentTemplateControl] chunk failed to load", error)
-            throw error
-        }),
-)
-
-/**
- * Renders WHY the agent config did not load, instead of leaving its skeleton up forever.
- *
- * A `lazy()` import that rejects suspends until something catches it. With no boundary here the
- * panel sat on `AgentConfigSkeleton` indefinitely, indistinguishable from a slow network, and the
- * only trace was a console error nobody was looking at.
- */
-class AgentTemplateBoundary extends Component<{children: ReactNode}, {error: Error | null}> {
-    state: {error: Error | null} = {error: null}
-
-    static getDerivedStateFromError(error: Error) {
-        return {error}
-    }
-
-    componentDidCatch(error: Error, info: {componentStack?: string | null}) {
-        console.error("[AgentTemplateControl] failed to render", error, info.componentStack)
-    }
-
-    render() {
-        const {error} = this.state
-        if (!error) return this.props.children
-        return (
-            <div className="flex flex-col gap-1 rounded-lg border border-solid border-destructive/40 bg-destructive/10 px-3 py-2 text-meta text-destructive">
-                <span className="font-medium">
-                    {tNow("entityUi.schemaControls.configCouldNotLoad")}
-                </span>
-                <span className="break-words font-mono">{error.message}</span>
-            </div>
-        )
-    }
-}
+// The heaviest control here, and only an agent shows it: its own chunk, behind its skeleton.
+const AgentTemplateControl = lazyPaneContent<AgentTemplateControlProps>({
+    load: async () => {
+        const {AgentTemplateControl: Control} = await import("./AgentTemplateControl")
+        return (props) => <Control {...props} />
+    },
+    Loading: AgentConfigSkeleton,
+    useFailedTitle: () => useT(agentTemplateCatalog)("entityUi.agentTemplate.couldNotLoadAgent"),
+})
 
 /** Warm the agent-template chunk during idle time (e.g. as soon as the playground knows the
  * app is an agent), so its download + execution doesn't coincide with the revision/schema
@@ -499,25 +452,14 @@ export const SchemaPropertyRenderer = memo(function SchemaPropertyRenderer({
             )
 
         case "agent-template":
-            // Render the whole agent config (instructions, model, tools, runtime) as one
-            // composite control that reuses the model selector, tool picker, and enums.
-            // The Suspense fallback is the SAME skeleton the schema-loading gate shows,
-            // so the two gates read as one continuous frame while the chunk loads.
             return (
-                <AgentTemplateBoundary>
-                    <Suspense fallback={<AgentConfigSkeleton />}>
-                        <AgentTemplateControl
-                            schema={resolvedSchema}
-                            label={displayLabel}
-                            value={value as Record<string, unknown> | null}
-                            onChange={(v) => onChange(v)}
-                            description={tooltipDesc}
-                            withTooltip={withTooltip}
-                            disabled={disabled}
-                            className={className}
-                        />
-                    </Suspense>
-                </AgentTemplateBoundary>
+                <AgentTemplateControl
+                    schema={resolvedSchema}
+                    value={value as Record<string, unknown> | null}
+                    onChange={onChange}
+                    disabled={disabled}
+                    className={className}
+                />
             )
 
         case "prompt":

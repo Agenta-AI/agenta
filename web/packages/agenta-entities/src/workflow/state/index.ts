@@ -16,8 +16,7 @@ export {workflowMolecule, type WorkflowMolecule} from "./molecule"
 
 export {
     harnessCapabilitiesAtomFamily,
-    harnessCatalogFailedAtom,
-    retryHarnessCatalogAtom,
+    harnessCatalogFailureAtom,
     contextWindowForModel,
     modalitiesForModel,
     type HarnessCapabilities,
@@ -101,6 +100,7 @@ export {
     workflowIsDirtyAtomFamily,
     workflowIsEphemeralAtomFamily,
     workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitOverlayAtomFamily,
     workflowBuildKitUiStateAtomFamily,
     agentaToolsAccessAtom,
     workflowBuildKitScopeAtomFamily,

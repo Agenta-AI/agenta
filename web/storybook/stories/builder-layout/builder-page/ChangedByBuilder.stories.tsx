@@ -1,6 +1,5 @@
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {ConfigurationRoot} from "@/features/agent-layout/ConfigurationRoot"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {
     AgentEditorContext,
     SectionMarksContext,
@@ -19,8 +18,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -48,12 +45,11 @@ const ChangedSections = ({
                     data-testid="agent-panel"
                     className="ag-panel-raised flex h-[820px] w-[560px] flex-col border border-solid border-border"
                 >
-                    <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         <ConfigurationRoot
                             agentId={workflowId}
                             revisionId={revisionId}
                             sessionId="session"
-                            filesScope="session"
                             workspaceId="workspace"
                             projectId={projectId}
                             phoneSection={null}

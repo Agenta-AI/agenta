@@ -5,6 +5,8 @@
     --color-foreground: var(--foreground);
     --color-muted: var(--muted);
     --color-muted-foreground: var(--muted-foreground);
+    --color-sidebar-soft: var(--sidebar-soft);
+    --color-sidebar-soft-icon: var(--sidebar-soft-icon);
     --color-secondary: var(--secondary);
     --color-accent: var(--accent);
     --color-selected: var(--selected);
@@ -69,6 +71,10 @@
     --text-title--line-height: var(--text-title--line-height);
     --text-title--font-weight: var(--text-title--font-weight);
     --text-title--letter-spacing: var(--text-title--letter-spacing);
+    --text-body-lg: var(--text-body-lg);
+    --text-body-lg--line-height: var(--text-body-lg--line-height);
+    --text-body-lg--font-weight: var(--text-body-lg--font-weight);
+    --text-body-lg--letter-spacing: var(--text-body-lg--letter-spacing);
     --text-body: var(--text-body);
     --text-body--line-height: var(--text-body--line-height);
     --text-body--font-weight: var(--text-body--font-weight);

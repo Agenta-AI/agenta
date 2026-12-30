@@ -1,6 +1,7 @@
 import {useMemo} from "react"
 
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
@@ -35,6 +36,9 @@ export const useTriggerSubscriptions = () => {
         isLoading: query.isPending,
         isFetching: query.isFetching,
         error: query.error,
+        /** The read failed, and stays failed while Retry runs. */
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
         refetch: query.refetch,
     }
 }
@@ -63,5 +67,8 @@ export const useTriggerConnectionSubscriptions = (connectionId: string) => {
         count: query.data?.count ?? 0,
         isLoading: query.isPending,
         error: query.error,
+        /** The read failed, and stays failed while Retry runs. */
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
     }
 }

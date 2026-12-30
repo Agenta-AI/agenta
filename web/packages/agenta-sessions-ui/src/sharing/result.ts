@@ -64,8 +64,22 @@ export const disclosureAccountNames = (
         providerLabel,
     )
 
-/** The distinct display names of the items that use each person's own account. */
-export const disclosurePersonalAccountNames = (
+/** An app that uses each person's own account. */
+export interface PersonalAccountApp {
+    name: string
+    /** The key of the app in the tool catalog, for its logo. */
+    integration: string
+}
+
+/** The apps that use each person's own account, once per name. */
+export const disclosurePersonalAccounts = (
     disclosure: ShareDisclosure | null | undefined,
     providerLabel: (connection: DisclosedConnection) => string = defaultProviderLabel,
-): string[] => distinctNames((disclosure?.connections ?? []).filter(isPersonal), providerLabel)
+): PersonalAccountApp[] => {
+    const personal = (disclosure?.connections ?? []).filter(isPersonal)
+    return distinctNames(personal, providerLabel).map((name) => ({
+        name,
+        integration:
+            personal.find((connection) => providerLabel(connection) === name)?.integration ?? "",
+    }))
+}

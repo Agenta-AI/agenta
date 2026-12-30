@@ -1,13 +1,10 @@
 {
     "cancel": "Cancel",
-    "close": "Close",
     "discard": "Discard",
     "keepEditing": "Keep editing",
+    "leaveLoses": "If you discard them, your changes to {{name}} are lost.",
     "save": "Save",
     "saveChanges": "Save changes",
-    "saveFailed": "Couldn't save the change. Try again.",
-    "saving": "Saving…",
-    "expandFull": "Expand to full page",
-    "exitFull": "Exit full page",
+    "saveFailed": "Could not save your changes.",
     "unsavedChanges": "You have unsaved changes"
 }

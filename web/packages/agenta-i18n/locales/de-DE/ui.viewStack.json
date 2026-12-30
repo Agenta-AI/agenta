@@ -1,13 +1,10 @@
 {
     "cancel": "Abbrechen",
-    "close": "Schließen",
     "discard": "Verwerfen",
     "keepEditing": "Weiter bearbeiten",
+    "leaveLoses": "Wenn Sie sie verwerfen, gehen Ihre Änderungen an {{name}} verloren.",
     "save": "Speichern",
     "saveChanges": "Änderungen speichern",
-    "saveFailed": "Die Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-    "saving": "Speichern…",
-    "expandFull": "Auf ganze Seite erweitern",
-    "exitFull": "Ganze Seite verlassen",
+    "saveFailed": "Ihre Änderungen konnten nicht gespeichert werden.",
     "unsavedChanges": "Sie haben nicht gespeicherte Änderungen"
 }

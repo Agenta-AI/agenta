@@ -383,7 +383,6 @@ export {
 // Agent playground auto-commit: flushes the config draft to a revision on its own (#6126).
 export {
     agentAutoCommitStatusAtomFamily,
-    agentAutoCommitErrorAtomFamily,
     agentAutoCommitScheduledAtomFamily,
     flushAgentAutoCommitAtom,
     registerAgentAutoCommitHandler,

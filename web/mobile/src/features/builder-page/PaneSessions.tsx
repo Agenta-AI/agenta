@@ -8,7 +8,7 @@ import {
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import type {SessionStream} from "@agenta/entities/session"
 import {sessionListQueryOptions} from "@agenta/entities/session"
-import {livePollInterval} from "@agenta/navigation"
+import {sessionsPollInterval} from "@agenta/navigation/sidebar"
 import {useQuery} from "@tanstack/react-query"
 import {useStore} from "jotai"
 
@@ -42,7 +42,7 @@ export const paneSessionsQuery = (projectId: string, agentId: string) => {
 export const usePaneSessions = (projectId: string, agentId: string) =>
     useQuery({
         ...paneSessionsQuery(projectId, agentId),
-        refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
+        refetchInterval: (query) => sessionsPollInterval(query.state.data?.sessions),
     })
 
 /**

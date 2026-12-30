@@ -36,10 +36,10 @@ afterEach(() => {
     hidden = false
 })
 
-const mount = (anchor?: "top" | "bottom") => {
+const mount = () => {
     const host = document.createElement("div")
     document.body.appendChild(host)
-    act(() => createRoot(host).render(<AutoHeight anchor={anchor}>content</AutoHeight>))
+    act(() => createRoot(host).render(<AutoHeight>content</AutoHeight>))
     const clip = host.firstElementChild as HTMLElement
     const resize = (height: number) => {
         measured = height
@@ -49,19 +49,13 @@ const mount = (anchor?: "top" | "bottom") => {
 }
 
 describe("AutoHeight", () => {
-    it("mounts at its natural height, then follows the content with a height transition", () => {
+    it("mounts at its natural height, then follows the content", () => {
         const {clip, resize} = mount()
         expect(clip.style.height).toBe("")
-        expect(clip.className).toContain("transition-[height]")
         resize(48)
         expect(clip.style.height).toBe("48px")
         resize(104)
         expect(clip.style.height).toBe("104px")
-    })
-
-    it("measures a box that holds its children's margins", () => {
-        const {clip} = mount()
-        expect((clip.firstElementChild as HTMLElement).className).toContain("flow-root")
     })
 
     it("eases to 0 when the content empties", () => {
@@ -92,10 +86,5 @@ describe("AutoHeight", () => {
         now += 500
         resize(120)
         expect(clip.style.transition).toBe("")
-    })
-
-    it("pins its content to the bottom when anchored there, so it grows at its top edge", () => {
-        expect(mount("bottom").clip.className).toContain("justify-end")
-        expect(mount().clip.className).not.toContain("justify-end")
     })
 })

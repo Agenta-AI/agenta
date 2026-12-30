@@ -25,7 +25,7 @@ export const useToolIntegrationDetail = (integrationKey: string) => {
 
     return {
         integration: query.data?.integration ?? null,
-        isLoading: query.isPending,
+        isLoading: query.isLoading,
         error: query.error,
     }
 }

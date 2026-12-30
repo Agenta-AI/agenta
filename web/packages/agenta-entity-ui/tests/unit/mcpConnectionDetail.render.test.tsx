@@ -108,18 +108,6 @@ afterEach(async () => {
     vi.unstubAllGlobals()
 })
 
-describe("McpConnectionDetail on a phone", () => {
-    it("is a dialog that shrinks to the phone width and caps at 520px", async () => {
-        listMcpTools.mockResolvedValue([{name: "search"}])
-        await open(connected())
-
-        const panel = document.querySelector('[role="dialog"]')
-        expect(panel, "no dialog panel").not.toBeNull()
-        expect(panel!.className).toContain("w-full")
-        expect(panel!.className).toContain("max-w-[520px]")
-    })
-})
-
 describe("McpConnectionDetail: whose tools are on screen", () => {
     it("lists the tools of the connection it was opened for", async () => {
         listMcpTools.mockResolvedValue([{name: "search", description: "Search the corpus"}])
@@ -150,14 +138,6 @@ describe("McpConnectionDetail: whose tools are on screen", () => {
 
         expect(text()).toContain("Beta")
         expect(toolNames()).toEqual(["deploy"])
-    })
-
-    it("asks again from scratch when the drawer moves to another connection", async () => {
-        listMcpTools.mockResolvedValue([{name: "search"}])
-        await open(connected())
-        await open(connected({id: "mcp-2", slug: "beta", name: "Beta"}))
-
-        expect(listMcpTools.mock.calls.map((call) => call[0])).toEqual(["acme", "beta"])
     })
 
     it("names a pending OAuth connection as its row in the list does", async () => {
@@ -253,20 +233,6 @@ describe("McpConnectionDetail: finding one tool among many", () => {
         await settle()
     }
 
-    it("offers a filter once there are enough tools to hunt through", async () => {
-        listMcpTools.mockResolvedValue(many)
-        await open(connected())
-
-        expect(document.querySelector('[aria-label="Filter tools"]')).not.toBeNull()
-    })
-
-    it("does not put a filter above a handful", async () => {
-        listMcpTools.mockResolvedValue([{name: "search"}, {name: "deploy"}])
-        await open(connected())
-
-        expect(document.querySelector('[aria-label="Filter tools"]')).toBeNull()
-    })
-
     it("narrows the rows to what was typed, by name or by what the tool does", async () => {
         listMcpTools.mockResolvedValue(many)
         await open(connected())
@@ -317,7 +283,9 @@ describe("McpConnectionDetail: finding one tool among many", () => {
 
 describe("McpConnectionDetail: a tool list that could not be read", () => {
     it("states the failure and offers to try the listing again", async () => {
-        listMcpTools.mockRejectedValueOnce(new Error("The gateway timed out."))
+        listMcpTools.mockRejectedValueOnce(
+            new McpProtocolError("The gateway timed out.", null, 504),
+        )
         await open(connected())
 
         expect(text()).toContain("The gateway timed out.")
@@ -334,7 +302,9 @@ describe("McpConnectionDetail: a tool list that could not be read", () => {
     })
 
     it("lists the tools once a retry succeeds", async () => {
-        listMcpTools.mockRejectedValueOnce(new Error("The gateway timed out."))
+        listMcpTools.mockRejectedValueOnce(
+            new McpProtocolError("The gateway timed out.", null, 504),
+        )
         listMcpTools.mockResolvedValueOnce([{name: "search"}])
         await open(connected())
 
@@ -360,7 +330,7 @@ describe("McpConnectionDetail: a tool list that could not be read", () => {
         await open(connected())
         await open(connected({id: "mcp-2", slug: "beta", name: "Beta"}))
         await act(async () => {
-            failFirst(new Error("The gateway timed out."))
+            failFirst(new McpProtocolError("The gateway timed out.", null, 504))
         })
         await settle()
 

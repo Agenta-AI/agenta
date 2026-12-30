@@ -9,6 +9,8 @@ import {useT} from "@agenta/i18n"
 import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
+import {firstReadFailed} from "@agenta/shared/utils"
+import {useSystemBack} from "@agenta/ui/view-stack"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 import Router from "next/router"
@@ -20,9 +22,9 @@ import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
-import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
 import {useChildSessionsView} from "../chat/useChildSessionsView"
+import {useComposerPrefill} from "../chat/useComposerPrefill"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
@@ -50,7 +52,10 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
+import {BuilderChatLoading} from "./states/BuilderChatLoading"
+import {BuilderComposerLoading} from "./states/BuilderComposerLoading"
 import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
+import {giveTypedDraft} from "./typedWhileLoading"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /** The builder's agent is the platform's: its `/` commands are not the person's to change. */
@@ -75,8 +80,7 @@ export const BuilderChat = ({
     projectId,
     userId,
     onClose,
-    showClose = true,
-    expand,
+    onPageHref,
     phone = false,
     autoFocus = false,
 }: BuilderPanelProps & {userId: string}) => {
@@ -111,10 +115,17 @@ export const BuilderChat = ({
     // panel showed a chat, the last shown chat wins, so a remount on the same page keeps it.
     const [builderSessionId, setBuilderSessionId] = useState<string | null>(() => {
         const last = readLastShownChat(userId, projectId)
-        if (last?.subject === key) return last.builderSessionId
-        return givenSubject.kind === "agent" ? readBuilderChatParam() : null
+        const known =
+            last?.subject === key
+                ? last.builderSessionId
+                : givenSubject.kind === "agent"
+                  ? readBuilderChatParam()
+                  : null
+        if (known) giveTypedDraft(known)
+        return known
     })
     const [view, setView] = useState<"chat" | "history">("chat")
+    useSystemBack(phone && view === "history" ? 1 : 0, "view", () => setView("chat"))
 
     const recent = useBuilderChatList({userId, projectId, subjectKey: key})
     const liveness = useLivenessPoll(projectId)
@@ -142,10 +153,11 @@ export const BuilderChat = ({
     const ruleReady = builderSessionId === null && !recent.pending && !liveness.isLoading
     useEffect(() => {
         if (!ruleReady) return
-        setBuilderSessionId(
+        const opens =
             (!recent.failed && sessionToOpen(recent.rows, Date.now(), isRunning)) ||
-                newBuilderSessionId(),
-        )
+            newBuilderSessionId()
+        giveTypedDraft(opens)
+        setBuilderSessionId(opens)
     }, [ruleReady, recent.failed, recent.rows, isRunning])
     useEffect(() => {
         if (builderSessionId) setLastShownChat(userId, projectId, key, builderSessionId)
@@ -175,14 +187,26 @@ export const BuilderChat = ({
         [store, queryClient, subject, key, userId, projectId, builderSessionId, bumpLinkVersion],
     )
 
+    const pageHref = builderSessionId
+        ? builderChatHref({
+              workspaceId,
+              projectId,
+              sessionId: builderSessionId,
+              tab:
+                  subject.kind === "agent" || subject.kind === "automation"
+                      ? {kind: subject.kind, id: subject.id}
+                      : null,
+          })
+        : null
+    useEffect(() => onPageHref(pageHref), [pageHref, onPageHref])
+
     const header = useSessionHeader(projectId, isUnlinked ? "" : builderSessionId)
-    const title =
-        (!isUnlinked &&
-            (header.data?.name?.trim() ||
-                recent.rows
-                    .find((entry) => entry.session_id === builderSessionId)
-                    ?.name?.trim())) ||
-        t("builder.panel.newChat")
+    const storedName = isUnlinked
+        ? undefined
+        : header.data?.name?.trim() ||
+          recent.rows.find((entry) => entry.session_id === builderSessionId)?.name?.trim()
+    const nameLoading = !builderSessionId || (!isUnlinked && !storedName && header.isPending)
+    const title = storedName || (nameLoading ? null : t("builder.panel.newChat"))
 
     const liveStream = useMemo(
         () => liveness.data?.find((stream) => stream.session_id === builderSessionId),
@@ -200,15 +224,18 @@ export const BuilderChat = ({
     const openAgent = useMemo<OpenAgent | null>(
         () =>
             builderSessionId
-                ? (agent) =>
-                      void swapToAgent({
-                          store,
-                          userId,
-                          projectId,
-                          workspaceId,
-                          chatId: builderSessionId,
-                          agentId: agent.id,
-                      })
+                ? // A view of the agent (its version history) opens over the chat.
+                  (agent, view) =>
+                      view
+                          ? undefined
+                          : void swapToAgent({
+                                store,
+                                userId,
+                                projectId,
+                                workspaceId,
+                                chatId: builderSessionId,
+                                agentId: agent.id,
+                            })
                 : null,
         [builderSessionId, projectId, store, userId, workspaceId],
     )
@@ -233,6 +260,7 @@ export const BuilderChat = ({
 
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
+    useComposerPrefill(inputRef)
     const fillComposer = useCallback((text: string) => {
         const input = inputRef.current
         if (!input) return
@@ -254,14 +282,31 @@ export const BuilderChat = ({
         return () => cancelAnimationFrame(frame)
     }, [autoFocus, ready])
 
+    const readyRequests = isUnlinked ? (
+        <QuickActions subject={subject} onPick={fillComposer} />
+    ) : null
+    const contextChip = <ContextChip projectId={projectId} subject={subject} />
+    // No builder in this project shows the same line as a read that failed.
+    const unreachable = firstReadFailed(builder) || (!builder.isPending && !builderRevisionId)
     let body
-    if (builder.isPending || !builderSessionId) body = <ChatLoading />
-    else if (!builderRevisionId)
+    if (unreachable)
         body = (
             <ChatUnreachable
+                title={t("builder.panel.unreachable")}
                 onRetry={() => void builder.refetch()}
                 retrying={builder.isFetching}
-                quiet
+            />
+        )
+    else if (!builderRevisionId || !builderSessionId)
+        body = (
+            <BuilderChatLoading
+                composer={
+                    <BuilderComposerLoading
+                        placeholder={t("builder.panel.placeholder")}
+                        sessionId={builderSessionId ?? undefined}
+                        header={contextChip}
+                    />
+                }
             />
         )
     else
@@ -284,36 +329,26 @@ export const BuilderChat = ({
                     inputRef={inputRef}
                     composerFeatures={NO_SLASH}
                     composerPlaceholder={t("builder.panel.placeholder")}
-                    composerHeaderExtra={<ContextChip projectId={projectId} subject={subject} />}
-                    emptyState={<NewChatIntro subject={subject} phone={phone} />}
-                    // New chat group in the middle (S07), at the top on a phone (M04).
-                    newChatLayout={phone ? "top" : "middle"}
-                    belowComposer={
-                        isUnlinked ? (
-                            // The rows' text sits on the composer's edge; the hover fill hangs out.
-                            <div className="px-1">
-                                <QuickActions
-                                    subject={subject}
-                                    onPick={fillComposer}
-                                    phone={phone}
-                                />
+                    composerHeaderExtra={contextChip}
+                    emptyState={
+                        <div className="flex flex-col gap-4 pt-8">
+                            <div className="pb-5">
+                                <NewChatIntro subject={subject} />
                             </div>
-                        ) : null
-                    }
-                    newChatFooter={
-                        isUnlinked ? (
-                            <div className={phone ? "px-2 pt-2 pb-5" : "px-2 pt-3 pb-3.5"}>
+                            {readyRequests}
+                            {isUnlinked ? (
                                 <RecentChats
                                     rows={recent.rows}
                                     failed={recent.failed}
+                                    retrying={recent.retrying}
                                     onRetry={recent.retry}
                                     onOpen={show}
                                     onViewAll={() => setView("history")}
-                                    phone={phone}
                                 />
-                            </div>
-                        ) : null
+                            ) : null}
+                        </div>
                     }
+                    afterMessages={readyRequests}
                     userMessageAccessory={sentContextDivider}
                     onMessagesChanged={onChildMessages}
                 />
@@ -323,46 +358,40 @@ export const BuilderChat = ({
 
     return (
         <div data-testid="builder-panel" className="flex h-full min-h-0 flex-col">
-            <BuilderHeader
-                title={title}
-                isHistory={view === "history"}
-                menuRows={recent.rows.slice(0, TITLE_MENU_CHATS)}
-                onBack={() => setView("chat")}
-                onOpenChat={show}
-                onOpenHistory={() => setView("history")}
-                onNewChat={() => show(newBuilderSessionId())}
-                openInBuilderHref={
-                    builderSessionId
-                        ? builderChatHref({
-                              workspaceId,
-                              projectId,
-                              sessionId: builderSessionId,
-                              tab:
-                                  subject.kind === "agent" || subject.kind === "automation"
-                                      ? {kind: subject.kind, id: subject.id}
-                                      : null,
-                          })
-                        : null
-                }
-                onClose={onClose}
-                showClose={showClose}
-                expand={expand}
-                phone={phone}
-                backTitle={onSessionPage ? tPhone("agentLayout.phone.session") : undefined}
-            />
             {view === "history" ? (
                 <ChatHistory
                     userId={userId}
                     projectId={projectId}
                     subjectKey={key}
                     emptyText={
-                        subject.kind === "agent" ? undefined : tAsk("builder.ask.noChatsYet")
+                        subject.kind === "agent"
+                            ? t("builder.panel.noChatsYet")
+                            : tAsk("builder.ask.noChatsYet")
                     }
+                    onBack={() => setView("chat")}
                     onOpen={show}
                     onNewChat={() => show(newBuilderSessionId())}
-                    phone={phone}
                 />
-            ) : null}
+            ) : (
+                <BuilderHeader
+                    title={title}
+                    sessionId={builderSessionId}
+                    menuRows={recent.rows.slice(0, TITLE_MENU_CHATS)}
+                    onOpenChat={show}
+                    onOpenHistory={() => setView("history")}
+                    onNewChat={() => show(newBuilderSessionId())}
+                    back={
+                        phone
+                            ? {
+                                  title: onSessionPage
+                                      ? tPhone("agentLayout.phone.session")
+                                      : undefined,
+                                  onBack: onClose,
+                              }
+                            : undefined
+                    }
+                />
+            )}
             {/* The builder chat is the "embedded" conversation: its keys answer only while the
                 focus is in it, never the session's own approval card. It stays mounted under the
                 history, so its composer text and scroll position are there on the way back. */}

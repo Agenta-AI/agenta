@@ -27,6 +27,7 @@ import {
 import {richText, useT} from "@agenta/i18n"
 import secretDockCatalog from "@agenta/i18n/catalogs/chat.secretDock"
 import dockCatalog from "@agenta/i18n/catalogs/ui.dock"
+import {SecretField} from "@agenta/ui/composed"
 import {
     DockBanner,
     ScopeSegment,
@@ -55,7 +56,6 @@ import {
     type SecretDockRequest,
     type VaultRead,
 } from "./secretDockState"
-import {SecretField} from "./SecretField"
 
 type Secret = AgentSecretBinding["secret"]
 
@@ -142,6 +142,7 @@ export const SecretDockBody = ({
     const [problem, setProblem] = useState<Problem | null>(null)
     // Null follows the request; Change value and Keep saved value override it.
     const [entryChoice, setEntryChoice] = useState<boolean | null>(null)
+    const entryAsked = useRef(false)
     const [editingEnv, setEditingEnv] = useState(false)
     const [envVar, setEnvVar] = useState(request.envVar)
     const [scope, setScope] = useState<DockScope>(() => defaultDockScope(agentShared))
@@ -269,14 +270,14 @@ export const SecretDockBody = ({
         initialName: request.name,
         initialDefaultEnvVar: request.envVar,
         ownerKind: savesPersonal ? "user" : undefined,
-        silent: true,
     })
     const conflict = problem === "save-failed" && !!form.slugError
 
-    // A phone keyboard would cover the dock as it arrives, so there the field waits for a tap.
+    // A phone keyboard would cover the dock as it arrives, so there the field waits for a tap;
+    // Change value is one, and its button leaves with the answer.
     useEffect(() => {
-        if (!entry || typingElsewhere()) return
-        if (hasCoarsePointer()) return
+        if (!entry) return
+        if (!entryAsked.current && (typingElsewhere() || hasCoarsePointer())) return
         valueRef.current?.focus()
     }, [entry])
 
@@ -372,13 +373,13 @@ export const SecretDockBody = ({
             const base = inPlace ? targetId : await baseRevision()
             if (!base) return false
             const saved = await form.submit()
-            if (!saved) {
+            if (saved.kind !== "saved") {
                 setProblem("save-failed")
                 return false
             }
             setEntryChoice(false)
             setTyping(false)
-            return afterSave(saved, base)
+            return afterSave(saved.secret, base)
         }, t("chat.secretDock.outcomeAdded"))
 
     // "Save under a new name" changes the slug; the save runs once the form holds it.
@@ -434,6 +435,7 @@ export const SecretDockBody = ({
         if (!replaceable) form.setDefaultEnvVar(next.trim())
     }
     const openEntry = (open: boolean) => {
+        entryAsked.current = open
         setEntryChoice(open)
         setTyping(false)
     }
@@ -788,6 +790,7 @@ export const SecretDockBody = ({
                             {scopeWord}
                         </div>
                         <SecretField
+                            aria-label={t("chat.secretDock.valueLabel")}
                             fieldRef={valueRef}
                             value={form.textValue}
                             onChange={changeValue}
@@ -805,10 +808,7 @@ export const SecretDockBody = ({
                 <AgentSecretAttachmentModal
                     open={modalOpen}
                     onClose={() => setModalOpen(false)}
-                    target={{
-                        revisionId: targetId,
-                        label: agentName,
-                    }}
+                    agentName={agentName}
                     request={{...request, envVar: envName}}
                     bindings={bindings}
                     baseRevisionId={targetId}

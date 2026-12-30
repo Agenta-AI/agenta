@@ -16,7 +16,6 @@ export {
     effectiveHarnesses,
     firstAgentModelForConnection,
     isAgentDeploymentProviderKind,
-    isBedrockClaudeProfile,
     resolveAgentModelSelection,
     connectionNamespaceFrom,
     savedConnectionNamespace,
@@ -77,8 +76,6 @@ export {
     getEnvNameMap,
 } from "./transforms"
 
-export {MODEL_LIST_RENDER_CAP, modelListView} from "./cardCopy"
-
 export {LITELLM_MODEL_PREFIXES, fromLitellmModelId, toLitellmModelId} from "./litellmModelId"
 
 export type {ProviderCatalogEntry, CredentialValues} from "./providerCatalog"
@@ -133,7 +130,7 @@ export {
     toProviderConnections,
 } from "./connections"
 
-export {activeModelsSummary, connectionModelCount} from "./connectionSummary"
+export {activeModelsSummary} from "./connectionSummary"
 
 export type {SubscriptionHarnessStatus, SubscriptionPair} from "./subscriptionPairs"
 

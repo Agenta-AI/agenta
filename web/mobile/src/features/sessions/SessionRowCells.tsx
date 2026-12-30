@@ -1,4 +1,4 @@
-import {useCallback, useMemo, type MouseEvent as ReactMouseEvent} from "react"
+import {useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent} from "react"
 import type {ReactNode} from "react"
 
 import {AgentChip} from "@agenta/entity-ui/agent"
@@ -19,14 +19,9 @@ import {
 import {userAtom} from "@agenta/shared/state"
 import {timeAgo} from "@agenta/shared/utils"
 import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
+import {AutomationIcon} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
-import {
-    ArrowBendDownRight,
-    ChatCircle,
-    Lightning,
-    PencilSimple,
-    PushPin,
-} from "@phosphor-icons/react"
+import {ArrowBendDownRight, ChatCircle, PencilSimple, PushPin} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {cn} from "@/lib/utils"
@@ -84,7 +79,7 @@ const ACTIVE_STATUSES = new Set<SessionRowStatusMeta["status"]>(["waiting", "run
  */
 const KindIcon = ({vm}: {vm: SessionRowVm}) => {
     const t = useT(sessionsMobileListCatalog)
-    const Glyph = vm.isAutomation ? Lightning : ChatCircle
+    const Glyph = vm.isAutomation ? AutomationIcon : ChatCircle
     return (
         <span
             role="img"
@@ -153,7 +148,8 @@ export const SessionRowCells = ({
         vm.isChildSession && (!treeRow || treeRow.detached || treeRow.startedBy !== null)
     const childMark = (treeRow && startedByOf(treeRow)) ?? t("sessions.mobileList.childSessionMark")
     const onCommit = useCallback((name: string) => onRenameRow(vm, name), [onRenameRow, vm])
-    const rename = useInlineRename({current: vm.title, onCommit})
+    const menuRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({current: vm.title, onCommit, returnFocusRef: menuRef})
 
     const onSelect = useCallback(
         (key: string) => {
@@ -290,6 +286,7 @@ export const SessionRowCells = ({
 
             <span className="flex justify-end" onClick={swallow}>
                 <SessionRowMenu
+                    triggerRef={menuRef}
                     entries={entries}
                     onSelect={onSelect}
                     label={vm.title || t("sessions.mobileList.untitledSession")}

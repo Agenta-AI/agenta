@@ -1,34 +1,54 @@
+import {useState} from "react"
+
+import {useTriggerConnectionsQuery, type TriggerDelivery} from "@agenta/entities/gatewayTrigger"
+import {useRefreshToolConnection} from "@agenta/entity-ui/gatewayTool"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {Warning} from "@phosphor-icons/react"
+import {Banner} from "@agenta/ui/composed"
+
+import type {Automation} from "./automationModel"
+import {useConnectionApps} from "./pickers/useConnectionApps"
+import {runNeedsReconnect} from "./runModel"
 
 /**
- * The last run failed — said once, at the top, with the reason.
- *
- * Nothing renders without a reason: an automation that has never failed must not carry a
- * reserved slot for failure.
+ * "The last run failed", only where one click can fix it: the app's connection was refused. Any
+ * other failure is the badge on the last run.
  */
-export const AutomationFailureBanner = ({reason}: {reason?: string | null}) => {
-    const t = useT(automationsEditorCatalog)
-    if (!reason) return null
+export const AutomationFailureBanner = ({
+    automation,
+    lastRun,
+}: {
+    automation: Automation
+    lastRun: TriggerDelivery | undefined
+}) =>
+    automation.connectionId && lastRun && runNeedsReconnect(lastRun) ? (
+        <ReconnectBanner connectionId={automation.connectionId} />
+    ) : null
 
+/** Mounted only for the failure: it reads the integrations catalog. */
+const ReconnectBanner = ({connectionId}: {connectionId: string}) => {
+    const t = useT(automationsEditorCatalog)
+    const app = useConnectionApps()(connectionId)
+    const {connections} = useTriggerConnectionsQuery()
+    const reconnect = useRefreshToolConnection()
+    const [busy, setBusy] = useState(false)
+    const connection = connections.find(({id}) => id === connectionId)
+    if (!app || !connection) return null
     return (
-        <div
-            role="status"
-            className="mt-4 flex items-start gap-2 rounded-lg border border-solid border-destructive/30 bg-destructive/10 px-3 py-3"
+        <Banner
+            tone="destructive"
+            actions={[
+                {
+                    label: t("automations.editor.reconnectApp", {app: app.label}),
+                    busy,
+                    onSelect: () => {
+                        setBusy(true)
+                        void reconnect(connection).finally(() => setBusy(false))
+                    },
+                },
+            ]}
         >
-            <Warning
-                aria-hidden
-                weight="fill"
-                size={16}
-                className="mt-px shrink-0 text-destructive"
-            />
-            <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-body font-medium text-destructive">
-                    {t("automations.editor.lastRunFailed")}
-                </span>
-                <span className="text-label leading-snug text-muted-foreground">{reason}</span>
-            </div>
-        </div>
+            {t("automations.editor.lastRunFailed")}
+        </Banner>
     )
 }

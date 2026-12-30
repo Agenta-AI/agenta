@@ -3,8 +3,10 @@ import {createContext, useContext} from "react"
 import {isToolPart, partToolName} from "@agenta/chat/model"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {tryParseJson} from "@agenta/shared/utils"
+import type {ViewRequest} from "@agenta/ui/view-stack"
 import type {ToolUIPart} from "ai"
 
+import type {ConfigTab} from "../agent-layout/agentPanelState"
 import {agentPageHref} from "../agent-sidebar/agentPages"
 
 import type {AgentRef} from "./paneAgent"
@@ -85,5 +87,7 @@ export const nextStepPageHref = (base: string, agentId: string, kind: NextStepKi
 /** A request to show one pane tab of an agent tab, passed like the session request. */
 export interface PaneTabRequest {
     agentId: string
-    tab: (typeof NEXT_STEP_PANE_TABS)[NextStepKind]
+    tab: ConfigTab
+    /** A view to open over the tab (the version history of a saved change). */
+    view?: ViewRequest
 }

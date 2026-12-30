@@ -1,4 +1,5 @@
 {
-    "placeholder": "# Rôle\n\nDécrivez ce que fait l’agent et comment il doit se comporter…",
-    "title": "Instructions"
+    "placeholder": "Rôle\nDécrivez ce que fait l’agent et comment il doit se comporter.",
+    "title": "Instructions",
+    "loading": "Chargement des instructions"
 }

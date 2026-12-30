@@ -11,21 +11,42 @@ import {driveQuickLookAtomFamily} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {userAtom} from "@agenta/shared/state"
-import {SimpleTooltip, SplitPane, usePaneSlide} from "@agenta/ui/composed"
-import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
-import {Button} from "@agenta/ui/ui"
-import {ArrowsInSimple, ArrowsOutSimple, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
+import {firstReadFailed} from "@agenta/shared/utils"
+import {
+    PaneBar,
+    PaneFeaturesProvider,
+    PaneFrame,
+    PaneIconButton,
+    PaneLayoutProvider,
+    PaneShell,
+    PaneToastContext,
+    PaneToaster,
+    paneTabId,
+    usePaneFeatures,
+    usePaneMode,
+    usePaneToastPlace,
+    type PaneAction,
+    type PaneLayout,
+    type PaneTab,
+} from "@agenta/ui/pane"
+import {Spinner} from "@agenta/ui/ui"
+import {ViewRequestContext, type ViewRequest} from "@agenta/ui/view-stack"
+import {ArrowSquareOut, ArrowsLeftRight, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
-import {cn} from "@/lib/utils"
 
+import {viewTab} from "../agent-layout/agentPanelState"
+import {PANE_FEATURES} from "../agent-layout/paneFeatures"
+import {useConfigSaveStatus} from "../agent-layout/useConfigSaveStatus"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
-import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
+import {BuilderChatLoading} from "../builder/states/BuilderChatLoading"
+import {BuilderComposerLoading} from "../builder/states/BuilderComposerLoading"
 import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
@@ -33,15 +54,13 @@ import {ChatUnreachable} from "../chat/states/ChatUnreachable"
 import type {StartedSession} from "../chat/useChildSessions"
 import {useChildSessionsView} from "../chat/useChildSessionsView"
 import {useSessionHeader} from "../chat/useSessionHeader"
+import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
 import {NavDrawer} from "../nav/NavDrawer"
 
-import {agentIdOfLink} from "./agentLink"
 import {BuilderChatTitle} from "./BuilderChatTitle"
 import {
-    PANE_MAX_WIDTH,
-    PANE_MIN_WIDTH,
     readBuilderPaneLayout,
     writeBuilderPaneLayout,
     type BuilderPaneLayout,
@@ -49,9 +68,6 @@ import {
 import {BuilderPageChat} from "./BuilderPageChat"
 import {BuilderPaneContext, type BuilderPaneApi} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
-import {BuilderSaveFailed} from "./BuilderSaveFailed"
-import {createBuilderSidebarScope} from "./builderSidebarScope"
-import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
 import {
     builderTabKey,
@@ -60,7 +76,6 @@ import {
     SETTINGS_TAB,
     type BuilderTab,
 } from "./builderTabs"
-import {BuilderTabStrip} from "./BuilderTabStrip"
 import {
     NEXT_STEP_PANE_TABS,
     NextStepsContext,
@@ -70,27 +85,25 @@ import {
 import {OpenAgentContext, type OpenAgent} from "./openAgent"
 import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
+import type {PaneViewRequest} from "./PaneRequestedView"
 import type {PaneSessionRequest} from "./paneSessionRequest"
-import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
+import {TabMark} from "./tabKindIcons"
 import {useBuilderTabs} from "./useBuilderTabs"
+import {usePrivateAgents} from "./usePrivateAgents"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
 
-/**
- * The builder page: the builder sidebar, the chat, and the pane with the builder tabs of the
- * chat (the agents its builder results saved, the items the person opened, the tab a link
- * names). `/builder` is a new chat; its first message moves the address to `/builder/{chatId}`
- * with a replace, on the same page file, so nothing remounts.
- */
-export const BuilderPage = ({
-    workspaceId,
-    projectId,
-    routeChatId,
-    tab,
-    newAgent = false,
-}: {
+/** The id of the body that the pane's tabs control. */
+const BUILDER_PANE_BODY_ID = "builder-pane-body"
+
+const OPEN_PANE_ID = "builder-open-pane"
+
+const PHONE_CHAT: PaneLayout = {kind: "phone"}
+const PAGE_CHAT: PaneLayout = {kind: "page"}
+
+interface BuilderPageProps {
     workspaceId: string
     projectId: string
     routeChatId: string | null
@@ -98,8 +111,28 @@ export const BuilderPage = ({
     tab: string | undefined
     /** `?new=agent`: a new chat for a new agent, which shows ideas for one. */
     newAgent?: boolean
-}) => {
-    const t = useT(builderPageCatalog, agentLayoutHeaderCatalog)
+}
+
+/**
+ * The builder page: the builder sidebar, the chat, and the pane with the builder tabs of the
+ * chat (the agents its builder results saved, the items the person opened, the tab a link
+ * names). `/builder` is a new chat; its first message moves the address to `/builder/{chatId}`
+ * with a replace, on the same page file, so nothing remounts.
+ */
+export const BuilderPage = (props: BuilderPageProps) => (
+    <PaneFeaturesProvider features={PANE_FEATURES.builderPage}>
+        <BuilderPageBody {...props} />
+    </PaneFeaturesProvider>
+)
+
+const BuilderPageBody = ({
+    workspaceId,
+    projectId,
+    routeChatId,
+    tab,
+    newAgent = false,
+}: BuilderPageProps) => {
+    const t = useT(builderPageCatalog, builderPanelCatalog, agentLayoutHeaderCatalog)
     useBindProjectContext(projectId)
     // An unsaved file edit in the Drives pane tab warns before a tab close, as on the session page.
     useDriveDirtyGuard()
@@ -220,13 +253,6 @@ export const BuilderPage = ({
             return value
         })
 
-    const selectedSidebar = useSelectedSidebar()
-    const scope = useMemo(
-        () => createBuilderSidebarScope(workspaceId, projectId, openMainSidebar),
-        [projectId, workspaceId],
-    )
-    const sidebarScope = selectedSidebar.kind === "builder" ? scope : undefined
-
     // Dialog layer over the page, not the sidebar (B02); `contained` mode is non-modal and blurs.
     const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null)
 
@@ -234,10 +260,27 @@ export const BuilderPage = ({
     const title = (routeChatId && header.data?.name?.trim()) || t("builder.page.newChat")
 
     let chat
-    if (builder.isPending || !userId) chat = <ChatLoading />
-    else if (!builderRevisionId)
+    if (firstReadFailed(builder) || (!builder.isPending && !builderRevisionId))
         chat = (
-            <ChatUnreachable onRetry={() => void builder.refetch()} retrying={builder.isFetching} />
+            <ChatUnreachable
+                title={t("builder.panel.unreachable")}
+                onRetry={() => void builder.refetch()}
+                retrying={builder.isFetching}
+            />
+        )
+    else if (!builderRevisionId || !userId)
+        chat = routeChatId ? (
+            <ChatLoading />
+        ) : (
+            <BuilderChatLoading
+                place="page"
+                composer={
+                    <BuilderComposerLoading
+                        placeholder={t("builder.page.placeholderNew")}
+                        sessionId={sessionId}
+                    />
+                }
+            />
         )
     else
         chat = (
@@ -261,7 +304,11 @@ export const BuilderPage = ({
 
     // On a compact window the pane and the chat do not fit side by side: the pane shows full screen
     // when the person opens it, and this choice is not stored (a wider window keeps its layout).
-    const phone = useWindowMatch(COMPACT_WINDOW_QUERY)
+    const features = usePaneFeatures()
+    // The pane shows what the builder does, unless this host turned the feature off.
+    const following = features.followBuilder && layout.following
+    const kind = usePaneMode({full: false})
+    const phone = kind === "phone"
     const [phonePane, setPhonePane] = useState(false)
     // The pane shows its home list instead of a tab; a new chat starts with the pane closed.
     const [paneHome, setPaneHome] = useState(false)
@@ -272,8 +319,10 @@ export const BuilderPage = ({
         if (homeFor.sessionId !== sessionId || tabs.state.active) setPaneHome(false)
     }
     const showHome = paneHome || !activeTab
+    const home = useRef<HTMLDivElement>(null)
     const paneOpen = (Boolean(activeTab) || paneHome) && (phone ? phonePane : !layout.hidden)
-    const paneFull = paneOpen && (phone || (layout.fullScreen && !showHome))
+    const paneKind = usePaneMode({full: paneOpen && !phone && layout.fullScreen})
+    const paneFull = paneKind === "page"
     const openPane = () => {
         if (!activeTab) setPaneHome(true)
         if (phone) setPhonePane(true)
@@ -284,6 +333,20 @@ export const BuilderPage = ({
         if (phone) setPhonePane(false)
         else setLayout({hidden: true, fullScreen: false})
     }
+    // A view that the chat opens (a provider's key, an integration, a secret), over its tab.
+    const [viewRequest, setViewRequest] = useState<(PaneViewRequest & {tabKey: string}) | null>(
+        null,
+    )
+    // Another tab before the view opened: it did not open.
+    const viewLost =
+        viewRequest !== null && (showHome || viewRequest.tabKey !== tabs.state.active)
+            ? viewRequest
+            : null
+    useEffect(() => {
+        if (!viewLost) return
+        viewLost.resolve(false)
+        setViewRequest((held) => (held === viewLost ? null : held))
+    }, [viewLost])
     // The section the Settings tab opens on, set by Manage model providers or the model banner's Set up.
     const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
     // A session the agent tab shows in its Sessions tab ("View", following, "Test it").
@@ -306,6 +369,23 @@ export const BuilderPage = ({
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
     }
+    /** The Builder's own draft is on the Configuration tab; the project's things are in Settings. */
+    const showView = async (request: ViewRequest) => {
+        const tab = request.target.kind === "agent_draft" ? CONFIGURATION_TAB : SETTINGS_TAB
+        if (!(await openTab(tab))) return false
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+        return new Promise<boolean>((resolve) =>
+            setViewRequest((waiting) => {
+                // The newer request wins; the one before it did not open.
+                waiting?.resolve(false)
+                return {request, resolve, tabKey: builderTabKey(tab)}
+            }),
+        )
+    }
+    const showViewRef = useRef(showView)
+    showViewRef.current = showView
+    const requestView = useCallback((request: ViewRequest) => showViewRef.current(request), [])
     // One stable value, so the composer does not render again with each page render.
     const openModelProvidersRef = useRef(openModelProviders)
     openModelProvidersRef.current = openModelProviders
@@ -326,19 +406,14 @@ export const BuilderPage = ({
     }
     const showSessionRef = useRef(showSession)
     showSessionRef.current = showSession
-    // A pane tab of an agent ("Connect a channel", "Share access", "Connect an app").
+    // A pane tab of an agent ("Connect a channel"), or a view over it ("Review" on a saved change).
     const [tabRequest, setTabRequest] = useState<PaneTabRequest | null>(null)
-    const showPaneTab = async (agent: AgentRef, paneTab: PaneTabRequest["tab"]) => {
-        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
-        setTabRequest({agentId: agent.id, tab: paneTab})
-        if (phone) setPhonePane(true)
-        else setLayout({hidden: false})
-    }
-    const showPaneTabRef = useRef(showPaneTab)
-    showPaneTabRef.current = showPaneTab
+    if (tabRequest && (activeTab?.kind !== "agent" || activeTab.id !== tabRequest.agentId))
+        setTabRequest(null)
     /** Opens the agent's tab in the pane on the right, with the pane open. */
-    const showAgent = async (agent: AgentRef) => {
+    const showAgent = async (agent: AgentRef, request?: Omit<PaneTabRequest, "agentId">) => {
         if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return false
+        if (request) setTabRequest({agentId: agent.id, ...request})
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
         return true
@@ -363,27 +438,17 @@ export const BuilderPage = ({
         if (!userId) return
         openAgentInNewTab({store, userId, workspaceId, projectId, agentId, chatId: sessionId})
     }
-    const fullScreenButton = (
-        <SimpleTooltip title={t("builder.page.fullScreen")}>
-            <Button
-                variant="ghost"
-                size="icon-compact"
-                aria-label={t("builder.page.fullScreen")}
-                aria-pressed={layout.fullScreen}
-                onClick={() => setLayout({fullScreen: !layout.fullScreen})}
-            >
-                {layout.fullScreen ? <ArrowsInSimple /> : <ArrowsOutSimple />}
-            </Button>
-        </SimpleTooltip>
-    )
     // One stable value for the chat.
-    const openAgent = useCallback<OpenAgent>((agent) => showAgentRef.current(agent), [])
+    const openAgent = useCallback<OpenAgent>(
+        (agent, view) => showAgentRef.current(agent, view ? {tab: viewTab(view), view} : undefined),
+        [],
+    )
     const nextSteps = useMemo<NextStepsActions>(
         () => ({
             testIt: (agent) =>
                 void showSessionRef.current(agent, {session: null, focus: true, follow: false}),
             openStep: (agent, kind) =>
-                void showPaneTabRef.current(agent, NEXT_STEP_PANE_TABS[kind]),
+                void showAgentRef.current(agent, {tab: NEXT_STEP_PANE_TABS[kind]}),
         }),
         [],
     )
@@ -408,28 +473,142 @@ export const BuilderPage = ({
     useEffect(() => {
         if (fileRequest) void openFilesRef.current()
     }, [fileRequest])
+    // On a phone an open view is a screen of its own: its header is the only one.
+    const [viewOpen, setViewOpen] = useState(false)
+    // Each agent revision a tab held on this page. A closed or hidden tab can still hold an unsaved edit.
+    const [heldRevisions, setHeldRevisions] = useState<readonly string[]>([])
     const paneApi = useMemo<BuilderPaneApi>(
         () => ({
             openModelProviders: (section?: BuilderSettingsSection) =>
                 void openModelProvidersRef.current(section),
-            // A link to an agent of this project opens beside the chat, not in a new browser tab.
-            openLink: (href) => {
-                if (typeof window === "undefined") return null
-                const agentId = agentIdOfLink(href, projectId, window.location.origin)
-                return agentId ? () => void showAgentRef.current({id: agentId, name: ""}) : null
-            },
+            openAgent,
+            onViewOpen: setViewOpen,
+            onRevisionHeld: (revisionId) =>
+                setHeldRevisions((held) =>
+                    held.includes(revisionId) ? held : [...held, revisionId],
+                ),
         }),
-        [projectId],
+        [openAgent],
     )
-    // Live width while the divider moves; stored when the drag ends.
-    const [dragWidth, setDragWidth] = useState<number | null>(null)
-    // MOTION: the pane slides open and closed like the session playground's panel.
-    const paneSlide = usePaneSlide(paneOpen && !paneFull, dragWidth !== null)
-    const chatColumn = (
-        <section aria-label={title} className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-            {/* The same bottom border as the agent playground's header and the pane's tab row. */}
-            <header className="box-border flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted px-3 md:pl-4">
-                <NavDrawer workspaceId={workspaceId} projectId={projectId} scope={sidebarScope} />
+    // The automation tab whose content still loads.
+    const [loadingTab, setLoadingTab] = useState<string | null>(null)
+    const saveStatus = useConfigSaveStatus([builderRevisionId, ...heldRevisions])
+    const formDirty = useAtomValue(viewFormDirtyAtom)
+    const privateAgents = usePrivateAgents(
+        tabs.state.tabs.filter((held) => held.kind === "agent").map((held) => held.id),
+    )
+    const shownKey = showHome ? null : tabs.state.active
+    const paneTab = (held: BuilderTab): PaneTab => {
+        const id = builderTabKey(held)
+        const name = label(held)
+        const named = Boolean(agentNames.get(held.id) || held.name)
+        const automationLoading = id === shownKey && id === loadingTab
+        return {
+            id,
+            label: name,
+            mark: automationLoading ? (
+                <Spinner role="presentation" size="small" />
+            ) : (
+                <TabMark tab={held} size={16} />
+            ),
+            status:
+                id === shownKey && formDirty
+                    ? "dirty"
+                    : held.kind === "agent" && !named && agents.isPending
+                      ? "loading"
+                      : "idle",
+            badge: held.dot ? t("builder.page.changedByBuilder") : undefined,
+            closable: true,
+            tooltip: privateAgents.has(held.id)
+                ? {title: name, detail: t("builder.page.privateAgent")}
+                : undefined,
+        }
+    }
+    const paneActions: PaneAction[] =
+        features.followBuilder && !phone && !showHome && activeTab?.kind === "agent"
+            ? [
+                  {
+                      key: "follow",
+                      label: following
+                          ? t("builder.page.followingBuilderTooltip")
+                          : t("builder.page.followBuilderTooltip"),
+                      icon: following ? <Eye aria-hidden /> : <EyeSlash aria-hidden />,
+                      display: "icon",
+                      pressed: following,
+                      onSelect: () => setLayout({following: !following}),
+                  },
+              ]
+            : []
+    const bar = (
+        <PaneBar
+            tabs={tabs.state.tabs.map(paneTab)}
+            active={shownKey}
+            panelId={BUILDER_PANE_BODY_ID}
+            onActivate={async (key) => {
+                if (key === shownKey) return
+                if (!showHome && !(await leaveActiveTab())) return
+                setPaneHome(false)
+                tabs.activate(key)
+            }}
+            onCloseTab={async (key) => {
+                if (key === shownKey && !(await leaveActiveTab())) return
+                // The last tab closed: the pane stays open on its home list.
+                const last = tabs.state.tabs.length === 1
+                if (last) setPaneHome(true)
+                tabs.close(key)
+                if (last)
+                    requestAnimationFrame(() => home.current?.querySelector("button")?.focus())
+            }}
+            add={{
+                kind: "panel",
+                label: t("builder.page.openItem"),
+                children: (close) => (
+                    <PaneAddMenu
+                        close={close}
+                        onOpenAgent={(agent) =>
+                            void openTab({kind: "agent", id: agent.id, name: agent.name})
+                        }
+                        onOpenFiles={() => void openTab(FILES_TAB)}
+                        onOpenSettings={() => void openTab(SETTINGS_TAB)}
+                        onOpenConfiguration={() => void openTab(CONFIGURATION_TAB)}
+                    />
+                ),
+            }}
+            saveStatus={paneOpen ? saveStatus : undefined}
+            actions={paneActions}
+            fullScreen={{
+                on: paneFull,
+                onToggle: () => setLayout({fullScreen: !layout.fullScreen}),
+                menu:
+                    !showHome && activeTab?.kind === "agent"
+                        ? [
+                              {
+                                  key: "swap",
+                                  icon: <ArrowsLeftRight aria-hidden />,
+                                  label: t("builder.page.swapWithChat"),
+                                  onSelect: () => swapTo(activeTab.id),
+                              },
+                              {
+                                  key: "new-tab",
+                                  icon: <ArrowSquareOut aria-hidden />,
+                                  label: t("builder.page.openAgentInNewTab", {
+                                      agent: activeAgentName || t("builder.page.kindAgent"),
+                                  }),
+                                  onSelect: () => openAgentTab(activeTab.id),
+                              },
+                          ]
+                        : undefined,
+            }}
+            close={{label: t("builder.page.hideOpenItems"), onClose: hidePane}}
+        />
+    )
+    // The toasts of the chat and its header show at the foot of the chat, not over the pane; a
+    // failed save too, while the pane is closed.
+    const chatToasts = usePaneToastPlace()
+    const chatHeader = (
+        <PaneToastContext.Provider value={chatToasts}>
+            <header className="box-border flex h-header shrink-0 md:h-12 items-center gap-2 border-0 border-b border-solid border-border-muted bg-background px-3 md:pl-4">
+                <NavDrawer workspaceId={workspaceId} projectId={projectId} />
                 {routeChatId && routeChatId === sessionId ? (
                     <BuilderChatTitle
                         title={title}
@@ -444,144 +623,45 @@ export const BuilderPage = ({
                         {title}
                     </span>
                 )}
-                {builderRevisionId && !paneFull ? (
-                    <BuilderSaveFailed revisionId={builderRevisionId} />
-                ) : null}
                 {paneOpen ? null : (
-                    <SimpleTooltip title={t("builder.page.openItems")}>
-                        <Button
-                            variant="ghost"
-                            size="icon-compact"
-                            aria-label={t("builder.page.openItems")}
-                            onClick={openPane}
-                        >
-                            <SidebarSimple aria-hidden className="-scale-x-100" />
-                        </Button>
-                    </SimpleTooltip>
+                    <PaneIconButton
+                        id={OPEN_PANE_ID}
+                        label={t("builder.page.openItems")}
+                        onClick={openPane}
+                    >
+                        <SidebarSimple aria-hidden className="-scale-x-100" />
+                    </PaneIconButton>
                 )}
             </header>
-            <div className="min-h-0 flex-1">
-                <ChildSessionsContext.Provider value={childSessions.view}>
-                    <OpenAgentContext.Provider value={openAgent}>
-                        <NextStepsContext.Provider value={nextSteps}>
-                            {chat}
-                        </NextStepsContext.Provider>
-                    </OpenAgentContext.Provider>
-                </ChildSessionsContext.Provider>
-            </div>
-        </section>
+        </PaneToastContext.Provider>
+    )
+    const chatColumn = (
+        // On a phone the chat is a screen of its own: its menus are sheets.
+        <PaneLayoutProvider layout={phone ? PHONE_CHAT : PAGE_CHAT}>
+            <section
+                aria-label={title}
+                className="relative flex h-full min-h-0 min-w-0 flex-col bg-background"
+            >
+                <div className="min-h-0 flex-1">
+                    <ChildSessionsContext.Provider value={childSessions.view}>
+                        <OpenAgentContext.Provider value={openAgent}>
+                            <NextStepsContext.Provider value={nextSteps}>
+                                <ViewRequestContext.Provider value={requestView}>
+                                    {chat}
+                                </ViewRequestContext.Provider>
+                            </NextStepsContext.Provider>
+                        </OpenAgentContext.Provider>
+                    </ChildSessionsContext.Provider>
+                </div>
+                <PaneToaster />
+            </section>
+        </PaneLayoutProvider>
     )
 
-    // The pane stays mounted while it is hidden or the chat is full screen, so neither an open
-    // form in the pane nor a running answer in the chat is lost by a layout change.
     const pane = (
-        <section
-            aria-label={t("builder.page.openItems")}
-            className="flex h-full min-h-0 min-w-0 flex-col bg-background"
-        >
-            <div className="flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted px-3">
-                <BuilderTabStrip
-                    tabs={tabs.state.tabs}
-                    active={showHome ? null : tabs.state.active}
-                    label={label}
-                    onActivate={async (key) => {
-                        if (!showHome && key === tabs.state.active) return
-                        if (!showHome && !(await leaveActiveTab())) return
-                        setPaneHome(false)
-                        tabs.activate(key)
-                    }}
-                    onClose={async (key) => {
-                        const shown = !showHome && key === tabs.state.active
-                        if (shown && !(await leaveActiveTab())) return
-                        // The last tab closed: the pane stays open on its home list.
-                        if (tabs.state.tabs.length === 1) setPaneHome(true)
-                        tabs.close(key)
-                    }}
-                    add={
-                        showHome ? undefined : (
-                            <PaneAddMenu
-                                onOpenAgent={(agent) =>
-                                    void openTab({kind: "agent", id: agent.id, name: agent.name})
-                                }
-                                onOpenFiles={() => void openTab(FILES_TAB)}
-                                onOpenSettings={() => void openTab(SETTINGS_TAB)}
-                                onOpenConfiguration={() => void openTab(CONFIGURATION_TAB)}
-                            />
-                        )
-                    }
-                />
-                {/* The chat column, which holds this notice, is hidden while the pane is full. */}
-                {builderRevisionId && paneFull ? (
-                    <BuilderSaveFailed revisionId={builderRevisionId} />
-                ) : null}
-                {phone || showHome ? null : (
-                    <>
-                        {/* Only when the tabs overflow: it keeps the scrolled tabs off the buttons. */}
-                        <span
-                            aria-hidden
-                            className="hidden h-4 w-px shrink-0 bg-border-muted [[data-tab-strip]:has([data-fade-left=true],[data-fade-right=true])+&]:block"
-                        />
-                        {activeTab?.kind === "agent" ? (
-                            <SimpleTooltip
-                                title={
-                                    layout.following
-                                        ? t("builder.page.followingBuilderTooltip")
-                                        : t("builder.page.followBuilderTooltip")
-                                }
-                            >
-                                <Button
-                                    variant="ghost"
-                                    size="compact"
-                                    data-testid="builder-follow-switch"
-                                    aria-pressed={layout.following}
-                                    className={cn(
-                                        "shrink-0",
-                                        layout.following && "bg-selected text-foreground",
-                                    )}
-                                    onClick={(event) => {
-                                        setLayout({following: !layout.following})
-                                        // A pointer click lets go of focus, so the next key press
-                                        // does not draw the keyboard ring on it; Enter or Space
-                                        // (detail 0) keeps focus for keyboard use.
-                                        if (event.detail > 0) event.currentTarget.blur()
-                                    }}
-                                >
-                                    {layout.following ? (
-                                        <Eye aria-hidden />
-                                    ) : (
-                                        <EyeSlash aria-hidden />
-                                    )}
-                                    {t("builder.page.followBuilder")}
-                                </Button>
-                            </SimpleTooltip>
-                        ) : null}
-                        {showsPaneSplitMenu(activeTab) ? (
-                            <PaneSplitMenu
-                                agentName={activeAgentName || t("builder.page.kindAgent")}
-                                onSwap={() => swapTo(activeTab.id)}
-                                onOpenInNewTab={() => openAgentTab(activeTab.id)}
-                            >
-                                {fullScreenButton}
-                            </PaneSplitMenu>
-                        ) : (
-                            fullScreenButton
-                        )}
-                    </>
-                )}
-                <SimpleTooltip title={t("builder.page.hideOpenItems")}>
-                    <Button
-                        variant="ghost"
-                        size="icon-compact"
-                        aria-label={t("builder.page.hideOpenItems")}
-                        onClick={hidePane}
-                    >
-                        <SidebarSimple aria-hidden weight="fill" className="-scale-x-100" />
-                    </Button>
-                </SimpleTooltip>
-            </div>
-            {/* MOTION-01: the kit's view-swap fade and slide when the pane shows another view. */}
+        <PaneShell bar={phone && viewOpen ? null : bar}>
             {showHome || !activeTab ? (
-                <div className="ag-view-enter min-h-0 flex-1">
+                <div ref={home} className="ag-pane-swap min-h-0 flex-1">
                     <BuilderPaneHome
                         tabs={tabs.state.tabs}
                         label={label}
@@ -598,9 +678,9 @@ export const BuilderPage = ({
                 <div
                     key={builderTabKey(activeTab)}
                     role="tabpanel"
-                    id={BUILDER_TAB_PANEL_ID}
-                    aria-labelledby={BUILDER_TAB_ID}
-                    className="ag-view-enter min-h-0 flex-1"
+                    id={BUILDER_PANE_BODY_ID}
+                    aria-labelledby={paneTabId(BUILDER_PANE_BODY_ID, builderTabKey(activeTab))}
+                    className="ag-pane-swap min-h-0 flex-1"
                 >
                     {/* Only the active tab is mounted. */}
                     <BuilderTabContent
@@ -615,55 +695,57 @@ export const BuilderPage = ({
                         projectId={projectId}
                         settingsRequest={settingsRequest}
                         onSettingsRequestDone={() => setSettingsRequest(null)}
-                        following={layout.following}
+                        viewRequest={viewRequest}
+                        onViewRequestTaken={() => setViewRequest(null)}
+                        following={following}
                         sessionRequest={sessionRequest}
                         onSessionRequestDone={() => setSessionRequest(null)}
                         tabRequest={tabRequest}
                         onTabRequestDone={() => setTabRequest(null)}
+                        onAutomationState={({name, loading}) => {
+                            const key = builderTabKey(activeTab)
+                            setLoadingTab(loading ? key : null)
+                            tabs.rename(key, name)
+                        }}
                     />
                 </div>
             )}
-        </section>
+        </PaneShell>
     )
 
     return (
         <BuilderPaneContext.Provider value={paneApi}>
             <PageTitle title={title} />
-            <AppShell workspaceId={workspaceId} projectId={projectId} scope={sidebarScope}>
+            <AppShell workspaceId={workspaceId} projectId={projectId}>
                 <div className="relative h-full min-h-0" data-testid="builder-page">
-                    {/* One tree for every layout: a change of layout never remounts the chat. */}
-                    <SplitPane
-                        className="h-full"
-                        animate={paneSlide.animate}
-                        paneSide="end"
-                        paneSize={paneOpen && !paneFull ? (dragWidth ?? layout.width) : 0}
-                        paneMin={paneOpen && !paneFull ? PANE_MIN_WIDTH : 0}
-                        paneMax={PANE_MAX_WIDTH}
-                        fillMin={paneOpen && !paneFull ? CHAT_MIN_WIDTH : 0}
-                        resizable={paneOpen && !paneFull}
-                        // B03: no grip on the line at rest.
-                        gripOnHover
-                        barHidden={!paneOpen || paneFull}
-                        paneGrow={paneFull}
-                        onResize={(size) => setDragWidth(size)}
-                        onResizeEnd={(size) => {
-                            setDragWidth(null)
-                            setLayout({width: size})
-                        }}
-                        pane={pane}
-                        // Invisible, not display:none, so the next open can slide from 0.
-                        paneClassName={paneOpen || paneSlide.keepMounted ? undefined : "invisible"}
-                        fill={chatColumn}
-                        fillClassName={paneFull ? "hidden" : undefined}
-                    />
+                    <PaneToastContext.Provider value={chatToasts}>
+                        <PaneFrame
+                            open={paneOpen}
+                            kind={paneKind}
+                            width={layout.width}
+                            onWidthCommit={(width) => setLayout({width})}
+                            pageMinWidth={CHAT_MIN_WIDTH}
+                            pageHeader={chatHeader}
+                            label={t("builder.page.openItems")}
+                            onClose={hidePane}
+                            // Its own button hides this pane; Escape does not.
+                            escapeCloses={false}
+                            returnFocusIds={[OPEN_PANE_ID]}
+                            saveStatus={saveStatus}
+                            page={chatColumn}
+                        >
+                            {pane}
+                        </PaneFrame>
+                    </PaneToastContext.Provider>
                     <div
                         ref={setDialogHost}
                         className="pointer-events-none absolute inset-0 z-modal [contain:layout]"
                     />
                 </div>
             </AppShell>
-            {/* The automation and catalog drawers the pane's views open. */}
-            <SessionWorkspaceDrawers />
+            <ViewRequestContext.Provider value={requestView}>
+                <SessionWorkspaceDrawers />
+            </ViewRequestContext.Provider>
         </BuilderPaneContext.Provider>
     )
 }

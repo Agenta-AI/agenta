@@ -9,7 +9,6 @@ import {createRoot} from "react-dom/client"
 import {describe, expect, it, vi} from "vitest"
 
 vi.mock("next/dynamic", () => ({default: () => () => null}))
-vi.mock("@agenta/automation-ui", () => ({AutomationRunConversationUnavailable: () => null}))
 vi.mock("@/features/chat/useAgentEntity", () => ({
     useAgentEntity: () => ({entityId: "rev-1", agentId: "agent-1", resolving: false}),
 }))

@@ -14,11 +14,14 @@ import type {Mount} from "@agenta/entities/session"
 import {agentSharingQueryAtomFamily} from "@agenta/entities/sharing"
 import {workflowMolecule} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
-import {ChoiceSwitch} from "@agenta/ui/composed"
+import {firstReadFailed} from "@agenta/shared/utils"
+import {ChoiceSwitch, LoadErrorBanner, ScopeChip} from "@agenta/ui/composed"
+import {PaneBody, PaneConfirmDialog, usePaneFeatures} from "@agenta/ui/pane"
 import {
-    Badge,
     Field,
     Select,
     SelectContent,
@@ -30,10 +33,11 @@ import {
     SelectValue,
     SkeletonBlock,
 } from "@agenta/ui/ui"
-import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {LockSimple, Plus} from "@phosphor-icons/react"
+import {useViewForm, useViewHeader, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {HardDrive, Plus, Robot, Trash} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
+import {AgentGlyph} from "../../../../agent/agentIcon"
 import {DriveFormDialog} from "../../../../drive/DriveFormDialog"
 import {useDriveNames} from "../../../../drive/useDriveNames"
 import {useAgentDriveRows} from "../sections/DrivesSection"
@@ -41,179 +45,235 @@ import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
 import type {DriveAttachViewParams} from "./driveAttachView"
 import {RemovedItemState} from "./RemovedItemState"
-import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
-import {RemoveFromAgentFooter} from "./RemoveFromAgentFooter"
 
 const DRIVE_FIELD_ID = "agent-drive-attach-drive"
-/** The select's "Create new drive" entry; never a slug (slugs have no underscore). */
+/** The select's "Create new volume" entry; never a slug (slugs have no underscore). */
 const NEW_DRIVE = "__new_drive__"
+const ITEM_CLASS =
+    "[&>span:first-child]:flex [&>span:first-child]:min-w-0 [&>span:first-child]:items-center [&>span:first-child]:gap-2"
+const GLYPH = {size: 14, "aria-hidden": true, className: "shrink-0 text-muted-foreground"} as const
 
-/** A lock for a private drive; a shared drive, the usual case, shows nothing. */
-const PrivateChip = ({mount}: {mount: Mount}) => {
-    const t = useT(settingsDrivesCatalog)
-    if (driveVisibility(mount) !== "private") return null
-    return (
-        <Badge icon={<LockSimple />} className="shrink-0">
-            {t("settings.drives.private")}
-        </Badge>
-    )
-}
+const isPrivate = (mount: Mount) => driveVisibility(mount) === "private"
 
 /**
- * Attach a drive, or change the access of a listed one (its row opened the view). The list offers
- * the project's drives the agent does not list yet; a shared agent cannot use a private drive, so
- * it sees shared drives only.
+ * Attach a volume, or change the access of a listed one (its row opened the view). The list offers
+ * the project's volumes the agent does not list yet; a shared agent cannot use a private one, so
+ * it sees shared volumes only.
  */
 const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewParams>) => {
-    const t = useT(agentDrivesCatalog, settingsDrivesCatalog)
+    const t = useT(
+        agentDrivesCatalog,
+        settingsDrivesCatalog,
+        commonCatalog,
+        integrationViewsCatalog,
+    )
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const {permissions} = useDrillInUI()
+    const {scopeChip} = usePaneFeatures()
     const drives = useAgentDriveRows(writer.agent, writer.revisionId)
     const editing = params.slug
         ? drives.rows.find((row) => row.slug === params.slug && !row.home)
         : undefined
+    const removed = Boolean(params.slug) && !editing && !drives.loading
     const artifactId = useAtomValue(workflowMolecule.selectors.workflowId(writer.revisionId)) ?? ""
     const sharing = useAtomValue(agentSharingQueryAtomFamily(artifactId))
     const agentPrivate = sharing.data?.sharing.policy.visibility === "private"
     const projectMounts = useAtomValue(projectMountsQueryAtom)
-    const canCreate = Boolean(permissions?.canEditMounts) && !writer.readOnly && !params.slug
+    const canCreate = Boolean(permissions?.canEditMounts) && !writer.readOnly
 
-    const [picked, setPicked] = useState("")
+    // The name comes along: a volume made here is picked before the project's list has it.
+    const [picked, setPicked] = useState<{slug: string; name: string} | null>(null)
     const [pickedAccess, setPickedAccess] = useState<DriveAccess | null>(null)
     const [creating, setCreating] = useState(false)
-    const [confirming, setConfirming] = useState(false)
-    const slug = params.slug ?? picked
+    const [removing, setRemoving] = useState(false)
     const access = pickedAccess ?? editing?.access ?? "read"
     const mounts = projectMounts.data ?? []
+    const mountsFailed = !params.slug && firstReadFailed(projectMounts)
     const {names, loading: namesLoading} = useDriveNames(mounts)
-    // A listed drive's title waits for its name, so the stored name does not flash first.
+    const shown = params.slug ? editing : picked
+    const loading = params.slug ? drives.loading : projectMounts.isPending || namesLoading
+
+    // A listed volume's title waits for its name, so the stored name does not flash first.
     useViewTitle(
-        params.slug
-            ? editing && !drives.loading
-                ? editing.name
-                : ""
-            : t("entityUi.agentDrives.attachTitle"),
+        !params.slug
+            ? t("entityUi.agentDrives.attachTitle")
+            : drives.loading
+              ? null
+              : (editing?.name ?? params.slug),
     )
+    useViewHeader({
+        menu:
+            editing && !writer.readOnly
+                ? [
+                      {
+                          key: "remove",
+                          label: t("entityUi.integrationViews.removeFromAgent"),
+                          icon: <Trash />,
+                          tone: "destructive",
+                          onSelect: () => setRemoving(true),
+                      },
+                  ]
+                : undefined,
+    })
 
     const listed = new Set(drives.rows.map((row) => row.slug))
-    const options = params.slug
-        ? mounts.filter((mount) => mount.slug === params.slug)
-        : mounts.filter(
-              (mount) =>
-                  mount.slug &&
-                  !listed.has(mount.slug) &&
-                  (agentPrivate || driveVisibility(mount) !== "private"),
-          )
-    // Shared drives first: they are what an agent attaches; other agents' own drives come after.
+    const options = mounts.flatMap((mount) =>
+        mount.slug && !listed.has(mount.slug) && (agentPrivate || !isPrivate(mount))
+            ? [{mount, slug: mount.slug}]
+            : [],
+    )
+    // Project volumes first: they are what an agent attaches; other agents' own come after.
     const optionGroups = [
         {
-            key: "shared",
-            label: t("settings.drives.sharedDrives"),
-            mounts: options.filter((mount) => !mount.agent_id),
+            key: "project",
+            label: t("entityUi.agentDrives.projectDrives"),
+            options: options.filter(({mount}) => !mount.agent_id),
         },
         {
             key: "agent",
             label: t("settings.drives.agentDrives"),
-            mounts: options.filter((mount) => Boolean(mount.agent_id)),
+            options: options.filter(({mount}) => Boolean(mount.agent_id)),
         },
-    ].filter((group) => group.mounts.length > 0)
+    ].filter((group) => group.options.length > 0)
+
     const full = drives.rows.length >= MAX_AGENT_DRIVES
     // Without a known legacy home, the first attach would write a list that drops it.
-    const homeKnown = drives.legacyHomeSlug !== undefined
+    const homeUnknown = drives.legacyHomeSlug === undefined
+    const dirty = editing ? access !== editing.access : Boolean(picked)
+    const blockedReason = full
+        ? t("entityUi.agentDrives.limitReached")
+        : homeUnknown && !drives.loading
+          ? t("entityUi.agentDrives.homeUnknown")
+          : undefined
 
+    const missingPick = picked && !homeUnknown ? null : t("entityUi.agentDrives.selectDrive")
+    const listProblem = mountsFailed ? t("settings.drives.loadFailed") : missingPick
     useViewForm({
-        dirty: editing ? access !== editing.access : Boolean(picked),
-        valid: !writer.readOnly && (editing ? true : Boolean(picked) && !full && homeKnown),
-        saveWhenClean: editing ? true : undefined,
-        leaveDescription: t("entityUi.agentDrives.attachLeaveDescription"),
-        saveLabel: editing ? undefined : t("entityUi.agentDrives.attach"),
-        save: async () => {
-            writer.update((agent) =>
-                editing
-                    ? setAgentDriveAccess(agent, editing.slug, access)
-                    : attachAgentDrive(
-                          agent,
-                          {slug: picked, access},
-                          drives.legacyHomeSlug ?? null,
-                      ),
-            )
-            return true
-        },
+        dirty,
+        blocked: params.slug ? null : (blockedReason ?? listProblem),
+        leaveDescription: params.slug
+            ? undefined
+            : t("entityUi.agentDrives.attachLeaveDescription"),
+        saveLabel: params.slug ? undefined : t("entityUi.agentDrives.attach"),
+        actionRow: removed || writer.readOnly ? false : undefined,
+        save: async () =>
+            writer.save((agent) => {
+                if (editing) return setAgentDriveAccess(agent, editing.slug, access)
+                if (!picked) return agent
+                return attachAgentDrive(
+                    agent,
+                    {slug: picked.slug, access},
+                    drives.legacyHomeSlug ?? null,
+                )
+            }),
     })
 
-    if (params.slug && !editing && !drives.loading) {
+    if (removed)
         return (
             <RemovedItemState
+                icon={<HardDrive />}
                 message={t("entityUi.agentDrives.removedState")}
                 onBack={() => void nav.back()}
             />
         )
+
+    const pick = (value: string) => {
+        if (value === NEW_DRIVE) {
+            setCreating(true)
+            return
+        }
+        const option = options.find(({slug}) => slug === value)
+        if (option) setPicked({slug: option.slug, name: names[option.mount.id] || option.slug})
     }
 
+    if (mountsFailed)
+        return (
+            <PaneBody>
+                <LoadErrorBanner
+                    text={t("settings.drives.loadFailed")}
+                    onRetry={() => void projectMounts.refetch()}
+                    retrying={projectMounts.isFetching}
+                />
+            </PaneBody>
+        )
+
     return (
-        <div className="flex flex-col gap-3 px-4 py-3">
+        <PaneBody>
             <Field label={t("entityUi.agentDrives.drive")} htmlFor={DRIVE_FIELD_ID}>
-                {projectMounts.isPending || namesLoading ? (
+                {loading ? (
                     <SkeletonBlock
                         role="status"
                         aria-busy
-                        className="h-control w-full rounded-control"
+                        aria-label={t("common.loading")}
+                        shape="soft"
+                        className="h-control w-full in-data-[part-size=phone]:h-11"
                     />
                 ) : (
                     <Select
-                        value={slug}
-                        onValueChange={(value) => {
-                            if (value === NEW_DRIVE) setCreating(true)
-                            else setPicked(value)
-                        }}
+                        value={shown?.slug ?? ""}
+                        onValueChange={pick}
                         disabled={Boolean(params.slug) || writer.readOnly}
                     >
-                        <SelectTrigger
-                            id={DRIVE_FIELD_ID}
-                            size="compact"
-                            className="[&>span:first-child]:flex [&>span:first-child]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:items-center [&>span:first-child]:gap-2"
-                        >
-                            <SelectValue placeholder={t("entityUi.agentDrives.selectDrive")} />
+                        <SelectTrigger id={DRIVE_FIELD_ID}>
+                            <SelectValue placeholder={t("entityUi.agentDrives.selectDrive")}>
+                                {shown ? (
+                                    <span className="flex min-w-0 items-center gap-2">
+                                        <HardDrive {...GLYPH} />
+                                        <span className="min-w-0 truncate">{shown.name}</span>
+                                    </span>
+                                ) : undefined}
+                            </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                            {/* First, so a long list of agent drives does not bury it. */}
-                            {canCreate ? (
-                                <>
-                                    <SelectItem
-                                        value={NEW_DRIVE}
-                                        className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
-                                    >
-                                        <Plus
-                                            size={14}
-                                            aria-hidden
-                                            className="shrink-0 text-muted-foreground"
-                                        />
-                                        <span>{t("entityUi.agentDrives.createNewDrive")}</span>
-                                    </SelectItem>
-                                    {options.length > 0 ? <SelectSeparator /> : null}
-                                </>
-                            ) : null}
                             {optionGroups.map((group, index) => (
                                 <SelectGroup key={group.key}>
                                     {index > 0 ? <SelectSeparator /> : null}
-                                    {/* Editing shows the one listed drive: a heading says nothing. */}
-                                    {params.slug ? null : <SelectLabel>{group.label}</SelectLabel>}
-                                    {group.mounts.map((mount) => (
+                                    <SelectLabel>{group.label}</SelectLabel>
+                                    {group.options.map(({mount, slug}) => (
                                         <SelectItem
                                             key={mount.id}
-                                            value={mount.slug ?? ""}
-                                            className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
+                                            value={slug}
+                                            className={ITEM_CLASS}
                                         >
+                                            {mount.agent_id ? (
+                                                <AgentGlyph
+                                                    workflowId={mount.agent_id}
+                                                    size={12}
+                                                    bare={false}
+                                                    fallback={<Robot size={12} />}
+                                                    className="size-5 shrink-0 justify-center rounded-sm"
+                                                />
+                                            ) : (
+                                                <HardDrive {...GLYPH} />
+                                            )}
                                             <span className="min-w-0 truncate">
-                                                {names[mount.id]}
+                                                {names[mount.id] || slug}
                                             </span>
-                                            <span className="ml-auto flex">
-                                                <PrivateChip mount={mount} />
-                                            </span>
+                                            {isPrivate(mount) && scopeChip ? (
+                                                <ScopeChip value="me" />
+                                            ) : null}
                                         </SelectItem>
                                     ))}
                                 </SelectGroup>
                             ))}
+                            {canCreate ? (
+                                <>
+                                    {options.length > 0 ? <SelectSeparator /> : null}
+                                    <SelectItem value={NEW_DRIVE} className={ITEM_CLASS}>
+                                        <Plus {...GLYPH} />
+                                        <span>{t("entityUi.agentDrives.createNewDrive")}</span>
+                                    </SelectItem>
+                                </>
+                            ) : options.length === 0 ? (
+                                <div className="flex flex-col items-center gap-1 px-3 py-4 text-center text-label">
+                                    <span className="font-medium text-foreground">
+                                        {t("entityUi.agentDrives.noDrivesYet")}
+                                    </span>
+                                    <span className="text-muted-foreground">
+                                        {t("entityUi.agentDrives.askAdmin")}
+                                    </span>
+                                </div>
+                            ) : null}
                         </SelectContent>
                     </Select>
                 )}
@@ -240,30 +300,29 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                 />
             </Field>
 
-            {editing && !writer.readOnly ? (
-                <RemoveFromAgentFooter onClick={() => setConfirming(true)} />
-            ) : null}
-            <RemoveFromAgentDialog
-                open={confirming}
-                name={editing?.name ?? ""}
-                body={t("entityUi.agentDrives.removeBody")}
+            <PaneConfirmDialog
+                open={removing}
+                onOpenChange={setRemoving}
+                title={t("entityUi.integrationViews.removeTitle", {name: editing?.name ?? ""})}
+                description={t("entityUi.agentDrives.removeBody")}
+                confirmLabel={t("common.remove")}
+                tone="destructive"
                 onConfirm={() => {
-                    setConfirming(false)
                     if (editing) writer.update((agent) => removeAgentDrive(agent, editing.slug))
-                    // The form belongs to the drive that is gone: leave without asking.
+                    // The form belongs to the volume that is gone: leave without asking.
                     nav.cancel()
                 }}
-                onCancel={() => setConfirming(false)}
             />
             {creating ? (
                 <DriveFormDialog
                     onSaved={(mount) => {
-                        if (mount.slug) setPicked(mount.slug)
+                        if (mount.slug)
+                            setPicked({slug: mount.slug, name: mount.name || mount.slug})
                     }}
                     onClosed={() => setCreating(false)}
                 />
             ) : null}
-        </div>
+        </PaneBody>
     )
 }
 

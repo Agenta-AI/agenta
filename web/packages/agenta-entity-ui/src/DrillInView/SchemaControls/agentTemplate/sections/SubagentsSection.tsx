@@ -1,196 +1,167 @@
-import {useState} from "react"
-
+/** Subagents: the agents this agent can call, saved as `{type: "reference"}` entries of `tools`. */
+import type {WorkflowReferenceBridge} from "@agenta/editor/drill-in"
 import {createT, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
+import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
+import {EmptyRow, ListRow, type ListRowAction, type RowBadge} from "@agenta/ui/composed"
 import type {ConfigItemRef} from "@agenta/ui/view-stack"
-import {Plus, Robot} from "@phosphor-icons/react"
+import {Robot, Trash} from "@phosphor-icons/react"
 
-import {countSummary} from "../agentTemplateUtils"
-import {ConnectedSubagentList} from "../ConnectedSubagents"
-import {describeSubagent, toolReferenceSlug} from "../itemDescriptors"
-import {SectionAddButton} from "../SectionAddButton"
-import {savedSubagentSlugs, SubagentCurrentName} from "../SubagentAgent"
-import {findSubagentIndex, subagentItemRef, uniqueSlugRef} from "../subagentReference"
-import {SubagentList, type SubagentListProps} from "../ToolManagementList"
-import {RemoveFromAgentDialog} from "../views/RemoveFromAgentDialog"
+import {toolReferenceSlug} from "../itemDescriptors"
+import {usePhoneSections} from "../phoneSections"
+import {ResolvedSubagents} from "../ResolvedSubagents"
+import {statusBadge, type ItemRowStatus} from "../statusBadge"
+import {SubagentMark} from "../SubagentMark"
+import {subagentItemRef} from "../subagentReference"
+import {useSubagentRemoval} from "../useSubagentRemoval"
 
-import type {AgentTemplateT, SectionIndicatorFor, SectionResult} from "./types"
+import {LoadingNames} from "./loadingRows"
+import type {SectionResult} from "./types"
 
-// Read when the section is built, so it is in the active language.
-const tNow = createT(commonCatalog)
+const tNow = createT(commonCatalog, agentTemplateCatalog, subagentViewsCatalog)
+const DOCS_HREF = "https://docs.agenta.ai/reference/agents/subagents"
 
-type WorkflowReferenceBridge = Parameters<typeof ConnectedSubagentList>[0]["bridge"]
+/** A saved subagent and its index in `tools`. */
+interface SubagentEntry {
+    item: unknown
+    index: number
+}
 
 export interface SubagentsSectionParams {
-    t: AgentTemplateT
     hasTools: boolean
-    sectionIndicator: SectionIndicatorFor
     disabled?: boolean
     /** Opens "Add subagents". Undefined when the host wires no workflow reference bridge. */
     openAddSubagents: (() => void) | undefined
-    subagentCount: number
     workflowReference: WorkflowReferenceBridge | undefined
-    subagentTools: SubagentListProps["entries"]
+    subagentTools: SubagentEntry[]
     /** Opens the subagent's view. */
     openSubagent: (item: ConfigItemRef) => void
-    /** Removes the subagent from the agent, after the row bin's question. */
-    removeSubagent: (item: ConfigItemRef) => void
-    /** Removes an entry that has no key, by its index in `tools`. */
-    removeSubagentAt: (index: number) => void
-    toolStatusFor: SubagentListProps["statusFor"]
+    toolStatusFor: ((item: unknown, index: number) => ItemRowStatus | undefined) | undefined
 }
 
-/** The agents this agent can call, saved as `{type: "reference"}` in the same `tools` array. */
 export const subagentsSection = ({
-    t,
     hasTools,
-    sectionIndicator,
-    disabled,
+    disabled = false,
     openAddSubagents,
-    subagentCount,
     workflowReference,
     subagentTools,
     openSubagent,
-    removeSubagent,
-    removeSubagentAt,
     toolStatusFor,
-}: SubagentsSectionParams): SectionResult =>
-    hasTools &&
-    (Boolean(openAddSubagents) || subagentCount > 0) && {
+}: SubagentsSectionParams): SectionResult => {
+    const empty = subagentTools.length === 0
+    if (!hasTools || (!openAddSubagents && empty)) return false
+    const items = subagentTools.map(({item}) => item)
+    const keys = subagentKeys(subagentTools)
+    return {
         key: "subagents",
-        icon: <Robot size={14} />,
-        title: t("entityUi.agentTemplate.subagents"),
-        // "None" when empty, as the canvas draws the Agent tab.
-        summary: countSummary(subagentCount, "subagent") || tNow("common.none"),
-        empty: subagentCount === 0,
-        indicator: sectionIndicator("subagents"),
-        // Compact "+" for the header's `extra` slot. The header keeps a uniform height regardless of
-        // this button: ConfigAccordionSection collapses the extra slot's vertical footprint (see its
-        // `-my-2`), so no per-button sizing is needed here.
-        extra:
-            !disabled && openAddSubagents ? (
-                <SectionAddButton
-                    label={t("entityUi.agentTemplate.addSubagent")}
-                    onClick={openAddSubagents}
-                />
-            ) : undefined,
-        docsHref: "https://docs.agenta.ai/reference/agents/subagents",
-        emptyAction:
-            !disabled && openAddSubagents
-                ? {label: t("entityUi.agentTemplate.addSubagent"), onClick: openAddSubagents}
-                : undefined,
-        phoneAction:
+        icon: <Robot />,
+        title: tNow("entityUi.agentTemplate.subagents"),
+        phoneSummary: empty ? (
+            tNow("common.none")
+        ) : (
+            <ResolvedSubagents bridge={workflowReference} tools={items}>
+                {(factsOf) => {
+                    const facts = items.map(factsOf)
+                    return facts.some(({name}) => name === null) ? (
+                        <LoadingNames />
+                    ) : (
+                        facts.map(({name}) => name).join(", ")
+                    )
+                }}
+            </ResolvedSubagents>
+        ),
+        add:
             !disabled && openAddSubagents
                 ? {
-                      label: t("entityUi.agentTemplate.addSubagent"),
-                      icon: <Plus className="size-3.5" />,
-                      onClick: openAddSubagents,
+                      kind: "action",
+                      label: tNow("entityUi.agentTemplate.addSubagent"),
+                      onSelect: openAddSubagents,
                   }
                 : undefined,
-        defaultOpen: subagentCount > 0,
-        content: (
-            <SubagentSectionBody
-                entries={subagentTools}
-                workflowReference={workflowReference}
-                disabled={disabled}
-                statusFor={toolStatusFor}
-                openSubagent={openSubagent}
-                removeSubagent={removeSubagent}
-                removeSubagentAt={removeSubagentAt}
-            />
-        ),
+        foldKey: "subagents",
+        content: !empty
+            ? subagentTools.map((entry, position) => (
+                  <SubagentRow
+                      key={keys[position]}
+                      entry={entry}
+                      tools={items}
+                      workflowReference={workflowReference}
+                      disabled={disabled}
+                      openSubagent={openSubagent}
+                      toolStatusFor={toolStatusFor}
+                  />
+              ))
+            : disabled
+              ? null
+              : [
+                    <EmptyRow key="empty" icon={<Robot />} docsHref={DOCS_HREF}>
+                        {tNow("entityUi.subagentViews.empty")}
+                    </EmptyRow>,
+                ],
     }
+}
 
-const noop = () => undefined
+/** One key per entry: its slug, else its index under a prefix that cannot collide. */
+const subagentKeys = (entries: SubagentEntry[]): string[] => {
+    const seen = new Set<string>()
+    return entries.map(({item, index}) => {
+        const slug = toolReferenceSlug(item)
+        if (!slug || seen.has(slug)) return `index-${index}`
+        seen.add(slug)
+        return `slug-${slug}`
+    })
+}
 
-/** The saved subagents. A row opens its view; the row bin asks first (F06 f2). */
-const SubagentSectionBody = ({
-    entries,
+const SubagentRow = ({
+    entry: {item, index},
+    tools,
     workflowReference,
     disabled,
-    statusFor,
     openSubagent,
-    removeSubagent,
-    removeSubagentAt,
-}: {
-    entries: SubagentListProps["entries"]
-    workflowReference: WorkflowReferenceBridge | undefined
-    disabled?: boolean
-    statusFor: SubagentListProps["statusFor"]
-    openSubagent: (item: ConfigItemRef) => void
-    removeSubagent: (item: ConfigItemRef) => void
-    removeSubagentAt: (index: number) => void
+    toolStatusFor,
+}: Pick<SubagentsSectionParams, "workflowReference" | "openSubagent" | "toolStatusFor"> & {
+    entry: SubagentEntry
+    /** Every subagent of the agent: the set the rows look up together. */
+    tools: unknown[]
+    disabled: boolean
 }) => {
-    const t = useT(subagentViewsCatalog)
-    const [removing, setRemoving] = useState<{
-        /** By slug when no other entry has it, so a write that drops a copied name keeps it. */
-        item: ConfigItemRef | null
-        index: number
-        slug: string
-        name: string
-    } | null>(null)
-    const subagentItems = entries.map(({item}) => item)
-    const listProps: SubagentListProps = {
-        entries,
-        disabled,
-        statusFor,
-        closeEditor: noop,
-        openEdit: (_kind, _index, tool) => {
-            const item = subagentItemRef(tool, subagentItems)
-            if (item) openSubagent(item)
-        },
-        removeItem: (_kind, index) => {
-            const tool = entries.find((entry) => entry.index === index)?.item
-            const slug = toolReferenceSlug(tool)
-            const ref = uniqueSlugRef(tool, subagentItems) ?? subagentItemRef(tool, subagentItems)
-            setRemoving({
-                // Two identical entries share every address: then only the index names this one.
-                item: ref && findSubagentIndex(subagentItems, ref) >= 0 ? ref : null,
-                index,
-                slug: slug ?? "",
-                name: describeSubagent(tool).name,
-            })
-        },
-    }
-    const confirmRemove = () => {
-        // An entry with no key at all (no slug, no name) can only be removed where it is.
-        if (removing) {
-            if (removing.item) removeSubagent(removing.item)
-            else removeSubagentAt(removing.index)
-        }
-        setRemoving(null)
-    }
-    const dialog = (name: string) => (
-        <RemoveFromAgentDialog
-            open={removing !== null}
-            name={name}
-            body={t("entityUi.subagentViews.agentStays")}
-            onConfirm={confirmRemove}
-            onCancel={() => setRemoving(null)}
-        />
-    )
+    const t = useT(commonCatalog, configItemsCatalog, subagentViewsCatalog)
+    const onPhone = usePhoneSections() !== null
+    const removeSubagent = useSubagentRemoval("")
+    const ref = subagentItemRef(item, tools)
     return (
-        <>
-            {/* Only the connected list can resolve a reference's type and mark a non-agent. */}
-            {workflowReference?.enabled ? (
-                <ConnectedSubagentList bridge={workflowReference} {...listProps} />
-            ) : (
-                <SubagentList {...listProps} />
-            )}
-            {/* The agent's current name once it resolves. */}
-            {workflowReference && removing ? (
-                <SubagentCurrentName
-                    bridge={workflowReference}
-                    slug={removing.slug}
-                    savedSlugs={savedSubagentSlugs(subagentItems)}
-                    fallback={removing.name}
-                >
-                    {(name) => dialog(name)}
-                </SubagentCurrentName>
-            ) : (
-                dialog(removing?.name ?? "")
-            )}
-        </>
+        <ResolvedSubagents bridge={workflowReference} tools={tools}>
+            {(factsOf) => {
+                const {name, label, icon, notAnAgent, nameLoading} = factsOf(item)
+                const badge: RowBadge | undefined = notAnAgent
+                    ? {
+                          kind: "status",
+                          tone: "default",
+                          label: t("entityUi.subagentViews.notAnAgent"),
+                      }
+                    : statusBadge(toolStatusFor?.(item, index))
+                const remove: ListRowAction | undefined =
+                    disabled || onPhone
+                        ? undefined
+                        : {
+                              key: "remove",
+                              label: t("entityUi.configItems.removeName", {name: label}),
+                              icon: <Trash />,
+                              onSelect: () => removeSubagent({kind: "entry", tool: item}, label),
+                          }
+                return (
+                    <ListRow
+                        mark={<SubagentMark icon={icon} />}
+                        title={name}
+                        nameLoading={nameLoading}
+                        end={badge && {kind: "badge", badge}}
+                        actions={remove && [remove]}
+                        onOpen={ref ? () => openSubagent(ref) : undefined}
+                    />
+                )
+            }}
+        </ResolvedSubagents>
     )
 }

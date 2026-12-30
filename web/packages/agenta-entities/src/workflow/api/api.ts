@@ -20,7 +20,7 @@ import {
     getWorkflowsClient,
 } from "@agenta/sdk/resources"
 import {getAgentaApiUrl, axios, lowPriorityWhenCached} from "@agenta/shared/api"
-import {dereferenceSchema, generateId} from "@agenta/shared/utils"
+import {dereferenceSchema, generateId, SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {z} from "zod"
 
 import {parseRevisionUri, safeParseWithLogging} from "../../shared"
@@ -308,7 +308,7 @@ export async function retrieveWorkflowRevision({
             ...(environmentRef ? {environment_ref: environmentRef} : {}),
             ...(key ? {key} : {}),
         },
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
 
     // Zod validation stays at the boundary — Fern's compile-time types

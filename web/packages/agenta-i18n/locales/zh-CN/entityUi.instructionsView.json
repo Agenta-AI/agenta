@@ -1,4 +1,5 @@
 {
-    "placeholder": "# 角色\n\n描述 Agent 的工作内容及其行为方式…",
-    "title": "指令"
+    "placeholder": "角色\n描述智能体做什么以及应如何表现。",
+    "title": "指令",
+    "loading": "正在加载指令"
 }

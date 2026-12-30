@@ -3,19 +3,23 @@ import type {MutableRefObject} from "react"
 import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import {EmptyBlock} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {AgentTabContent} from "./AgentTabContent"
 import {AutomationTabContent} from "./AutomationTabContent"
+import type {AutomationTabState} from "./AutomationTabRoot"
 import {BuilderConfigurationTabContent} from "./BuilderConfigurationTabContent"
 import type {BuilderTab} from "./builderTabs"
 import {FilesTabContent} from "./FilesTabContent"
 import type {PaneTabRequest} from "./nextSteps"
-import {PaneNotice} from "./PaneNotice"
+import type {PaneViewRequest} from "./PaneRequestedView"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {SettingsTabContent} from "./SettingsTabContent"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
+import {TAB_KIND_ICONS} from "./tabKindIcons"
 
 /**
  * The view of the active builder tab. An agent tab shows the agent's pane tabs, an automation tab
@@ -35,11 +39,14 @@ export const BuilderTabContent = ({
     projectId,
     settingsRequest,
     onSettingsRequestDone,
+    viewRequest,
+    onViewRequestTaken,
     following,
     sessionRequest,
     onSessionRequestDone,
     tabRequest,
     onTabRequestDone,
+    onAutomationState,
 }: {
     tab: BuilderTab
     /** The builders latest save of this tabs agent in this visit (the pane follows it). */
@@ -54,6 +61,9 @@ export const BuilderTabContent = ({
     /** A section the Settings tab opens on. */
     settingsRequest: BuilderSettingsSection | null
     onSettingsRequestDone: () => void
+    /** A view the chat asks for, over the Settings or the Configuration tab. */
+    viewRequest: PaneViewRequest | null
+    onViewRequestTaken: () => void
     /** "Following the builder" is on. */
     following: boolean
     /** A session the agent tab shows in its Sessions tab. */
@@ -62,6 +72,8 @@ export const BuilderTabContent = ({
     /** A pane tab the agent tab shows (a next steps row). */
     tabRequest: PaneTabRequest | null
     onTabRequestDone: () => void
+    /** The automation tab knows its name, or still loads it. */
+    onAutomationState: (state: AutomationTabState) => void
 }) => {
     const t = useT(builderPageCatalog)
     if (tab.kind === "agent")
@@ -86,10 +98,10 @@ export const BuilderTabContent = ({
         return (
             <AutomationTabContent
                 automationId={tab.id}
-                name={tab.name}
                 guardRef={guardRef}
                 workspaceId={workspaceId}
                 projectId={projectId}
+                onState={onAutomationState}
             />
         )
     if (tab.kind === "files") return <FilesTabContent builderSessionId={builderSessionId} />
@@ -100,9 +112,26 @@ export const BuilderTabContent = ({
                 projectId={projectId}
                 request={settingsRequest}
                 onRequestDone={onSettingsRequestDone}
+                viewRequest={viewRequest}
+                onViewRequestTaken={onViewRequestTaken}
             />
         )
     if (tab.kind === "configuration")
-        return <BuilderConfigurationTabContent guardRef={guardRef} projectId={projectId} />
-    return <PaneNotice>{t("builder.page.itemNotShown")}</PaneNotice>
+        return (
+            <BuilderConfigurationTabContent
+                guardRef={guardRef}
+                projectId={projectId}
+                viewRequest={viewRequest}
+                onViewRequestTaken={onViewRequestTaken}
+            />
+        )
+    return (
+        <PaneBody>
+            <EmptyBlock
+                icon={TAB_KIND_ICONS[tab.kind]}
+                title={t("builder.page.itemNotShown")}
+                description={t("builder.page.itemNotShownLine")}
+            />
+        </PaneBody>
+    )
 }

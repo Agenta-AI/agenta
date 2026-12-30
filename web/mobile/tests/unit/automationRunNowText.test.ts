@@ -64,7 +64,7 @@ describe("runNowText", () => {
 
     it("uses the label in square brackets when no delivery recorded an event", async () => {
         await expect(runNowText(automation(PILL_MAPPING), deliveries([]))).resolves.toBe(
-            "Review [Title]",
+            "Review [title]",
         )
     })
 

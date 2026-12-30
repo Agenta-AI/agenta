@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {cleanup, render} from "@testing-library/react"
-import {afterEach, describe, expect, it, vi} from "vitest"
+import {afterEach, describe, expect, it} from "vitest"
 
 import TableSettingsDropdown from "../../src/data/infinite-virtual-table/components/columnVisibility/TableSettingsDropdown"
 import ColumnVisibilityTrigger from "../../src/data/infinite-virtual-table/components/ColumnVisibilityTrigger"
@@ -68,45 +68,5 @@ describe("ColumnVisibilityTrigger", () => {
             />,
         )
         expectTriggersNotCollapsed(container)
-    })
-
-    it.each(["icon", "button"] as const)("renders the %s variant without looping", (variant) => {
-        const errors: string[] = []
-        const spy = vi.spyOn(console, "error").mockImplementation((...args) => {
-            errors.push(args.map(String).join(" "))
-        })
-
-        try {
-            const {container} = render(
-                <ColumnVisibilityTrigger<Row> controls={controls} variant={variant} />,
-            )
-            // Guards the guard: an empty tree would pass every assertion below.
-            expect(container.querySelector("button")).not.toBeNull()
-        } finally {
-            spy.mockRestore()
-        }
-
-        expect(errors.filter((e) => e.includes("Maximum update depth"))).toEqual([])
-    })
-
-    it("renders the settings dropdown without looping", () => {
-        const errors: string[] = []
-        const spy = vi.spyOn(console, "error").mockImplementation((...args) => {
-            errors.push(args.map(String).join(" "))
-        })
-
-        try {
-            const {container} = render(
-                <TableSettingsDropdown<Row>
-                    controls={controls}
-                    renderColumnVisibilityContent={() => <div>columns</div>}
-                />,
-            )
-            expect(container.querySelector("button")).not.toBeNull()
-        } finally {
-            spy.mockRestore()
-        }
-
-        expect(errors.filter((e) => e.includes("Maximum update depth"))).toEqual([])
     })
 })

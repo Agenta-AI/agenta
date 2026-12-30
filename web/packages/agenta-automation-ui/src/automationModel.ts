@@ -1,5 +1,6 @@
 import {
     describeSchedule,
+    eventWords,
     isEntityActive,
     triggerBoundAgentId,
     type TriggerDelivery,
@@ -155,7 +156,7 @@ export function runsWhenLabel(
 }
 
 /**
- * The name an unnamed automation gets: "Mon at 09:00 UTC — Teach me".
+ * The name an unnamed automation gets: "Mon at 09:00 UTC · Teach me".
  *
  * The two facts a reader needs to tell one row from another are when it runs and which agent it
  * runs, and both are already chosen by the time this is asked for — so a name can be built rather
@@ -168,7 +169,7 @@ export function generatedAutomationName(a: Automation, agentName: string | null)
     const runsWhen = runsWhenLabel(a, englishScheduleText(), tEnglish).trim()
     const agent = (agentName ?? "").trim()
     if (!agent || !runsWhen) return UNTITLED_AUTOMATION
-    return `${runsWhen} — ${agent}`
+    return `${runsWhen} · ${agent}`
 }
 
 /** The English name an unnamed automation falls back to; the screen shows its own translation. */
@@ -184,7 +185,7 @@ export function generatedAutomationLabel(
     const runsWhen = runsWhenLabel(a).trim()
     const agent = (agentName ?? "").trim()
     if (!agent || !runsWhen) return untitled
-    return `${runsWhen} — ${agent}`
+    return `${runsWhen} · ${agent}`
 }
 
 /**
@@ -227,23 +228,11 @@ export function agentLabel(
     return agentId ? tNow("automations.model.unknownAgent") : null
 }
 
-/** "GITHUB_STAR_ADDED_EVENT" → "When star added in Github". The first segment is the app. */
+/** "GITHUB_STAR_ADDED_EVENT" → "When star added in Github". */
 function eventPhrase(eventKey: string, tr: AutomationsModelT): string {
-    const parts = eventKey
-        .trim()
-        .split(/[_\s./-]+/)
-        .filter(Boolean)
-    if (!parts.length) return tr("automations.model.eventWhenNone")
-
-    // Composio keys carry a trailing "EVENT" that adds nothing to the sentence.
-    const words = parts.map((part) => part.toLowerCase())
-    if (words.length > 1 && words[words.length - 1] === "event") words.pop()
-
-    const [app, ...rest] = words
-    if (!rest.length) return tr("automations.model.eventWhenApp", {app: capitalize(app)})
-    return tr("automations.model.eventWhenIn", {event: rest.join(" "), app: capitalize(app)})
-}
-
-function capitalize(word: string): string {
-    return word.charAt(0).toUpperCase() + word.slice(1)
+    const event = eventWords(eventKey)
+    if (!event) return tr("automations.model.eventWhenNone")
+    const {app, words} = event
+    if (!words) return tr("automations.model.eventWhenApp", {app})
+    return tr("automations.model.eventWhenIn", {event: words, app})
 }

@@ -6,7 +6,6 @@ import {
     deriveAgentList,
     isDefaultAgentFilters,
     isDefaultAgentListView,
-    lastActiveLabel,
     toAgentListRow,
     type AgentListRow,
     type AgentListView,
@@ -118,12 +117,6 @@ describe("deriveAgentList — grouping", () => {
             "Unknown",
             "You",
         ])
-    })
-})
-
-describe("lastActiveLabel", () => {
-    it("reads as an em dash when an agent has no timestamp", () => {
-        expect(lastActiveLabel(null)).toBe("—")
     })
 })
 

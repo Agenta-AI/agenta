@@ -1,18 +1,15 @@
 import {defineView} from "@agenta/ui/view-stack"
 
-import {CatalogListSkeleton} from "../CatalogRowSkeleton"
+import {AddSubagentSkeleton} from "../SubagentSkeletons"
 
 import {lazyView} from "./lazyView"
 
 export type SubagentAddViewParams = Record<string, never>
 
-/** "Add subagents": "+" adds an agent at once; an added row's menu removes it. */
+/** "Add subagents": a row adds an agent at once; an added row's bin removes it. */
 export const subagentAddView = defineView<SubagentAddViewParams>({
     id: "agent.subagent.add",
     apply: "immediate",
-    Component: lazyView(
-        () => import("./SubagentAddViewBody"),
-        // The search row, then Added and All agents.
-        <CatalogListSkeleton groups={[3, 3]} />,
-    ),
+    section: "subagents",
+    Component: lazyView(() => import("./SubagentAddViewBody"), <AddSubagentSkeleton />),
 })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {useState} from "react"
 
-import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
@@ -11,9 +11,7 @@ import {
     useViewOpener,
     useViewStack,
     useViewTitle,
-    ViewFormActions,
     ViewStackHost,
-    type ViewChromeProps,
     type ViewDef,
     type ViewProps,
     type ViewSaveResult,
@@ -21,28 +19,12 @@ import {
     type ViewTarget,
 } from "../../src/shell/view-stack"
 
+import {crumb, here, openView, renderInPane} from "./pane/paneTestUtils"
+
 afterEach(cleanup)
 
 const AGENT: ViewTarget = {kind: "agent_draft", revisionId: "rev-1"}
 const PROJECT: ViewTarget = {kind: "project"}
-
-const TestChrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav aria-label="crumbs">
-            {crumbs.map((crumb, i) =>
-                crumb.onSelect ? (
-                    <button key={i} onClick={crumb.onSelect}>
-                        {`crumb:${crumb.title}`}
-                    </button>
-                ) : (
-                    <span key={i}>{`here:${crumb.title}`}</span>
-                ),
-            )}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
 
 /** A deferred save the test resolves by hand. */
 const deferred = () => {
@@ -59,7 +41,7 @@ const FormBody = ({params, target, nav}: ViewProps<{name: string}>) => {
     useViewTitle(value || params.name)
     useViewForm({
         dirty: value !== "",
-        valid: value !== "invalid",
+        blocked: value === "invalid" ? "Not valid" : null,
         save: () => saveImpl(),
         leaveDescription: `leave ${params.name}`,
     })
@@ -96,7 +78,7 @@ const PickerBody = ({params, nav, target}: ViewProps<{name: string}>) => {
     useViewTitle(params.name)
     return (
         <div>
-            {nav.push ? "picker can push" : "picker at depth 2"}
+            {`picker ${params.name}`}
             <button onClick={() => void nav.replace(formView, {name: "chosen"}, target)}>
                 choose
             </button>
@@ -109,25 +91,13 @@ const pickerView: ViewDef<{name: string}> = defineView({
     Component: PickerBody,
 })
 
-/** An "immediate" view whose body still reports a dirty form: leaving must not ask. */
-const ImmediateFormBody = () => {
-    useViewTitle("toggles")
-    useViewForm({dirty: true, valid: true, save: async () => true})
-    return <span>immediate body</span>
-}
-const immediateFormView: ViewDef<{name: string}> = defineView({
-    id: "test.immediateForm",
-    apply: "immediate",
-    Component: ImmediateFormBody,
-})
-
 /** A form that stays open after its Save lands, as the automation view does. */
 const StayingFormBody = ({params}: ViewProps<{name: string}>) => {
     const [value, setValue] = useState("")
     useViewTitle(params.name)
     useViewForm({
         dirty: value !== "",
-        valid: true,
+        blocked: null,
         closeOnSave: false,
         save: async () => {
             const ok = await saveImpl()
@@ -163,16 +133,46 @@ const Root = () => {
 }
 
 const renderHost = (onEscapeAtRoot?: () => void) =>
-    render(
-        <ViewStackHost chrome={TestChrome} rootTitle="Agent" onEscapeAtRoot={onEscapeAtRoot}>
+    renderInPane(
+        <ViewStackHost rootTitle="Agent" onEscapeAtRoot={onEscapeAtRoot}>
             <Root />
         </ViewStackHost>,
     )
 
 const type = (name: string, value: string) =>
     fireEvent.change(screen.getByLabelText(`field ${name}`), {target: {value}})
+const saveRuns = () =>
+    waitFor(() =>
+        expect(screen.getByRole("button", {name: "Save"}).getAttribute("aria-busy")).toBe("true"),
+    )
 const dialog = () => screen.queryByTestId("unsaved-changes-dialog")
 const answer = (label: string) => fireEvent.click(screen.getByRole("button", {name: label}))
+
+describe("a view that is the root of its tab", () => {
+    it("has no header, and Escape stays free; a child names it, and goes back to it", async () => {
+        renderInPane(
+            <ViewStackHost rootView>
+                <Root />
+            </ViewStackHost>,
+        )
+        fireEvent.click(screen.getByText("open skill"))
+        await screen.findByLabelText("field skill")
+        expect(screen.queryByRole("navigation", {hidden: true})).toBeNull()
+        // True: nothing prevented it, so the pane around it can use it.
+        expect(fireEvent.keyDown(openView()!, {key: "Escape"})).toBe(true)
+        expect(stackRef?.depth).toBe(1)
+
+        fireEvent.click(screen.getByText("open picker"))
+        await here("picker")
+        fireEvent.keyDown(openView()!, {key: "Escape"})
+        await waitFor(() => expect(stackRef?.depth).toBe(1))
+        fireEvent.click(screen.getByText("open picker"))
+        await here("picker")
+        fireEvent.click(crumb("skill"))
+        await waitFor(() => expect(stackRef?.depth).toBe(1))
+        expect(screen.queryByRole("navigation", {hidden: true})).toBeNull()
+    })
+})
 
 describe("ViewStackHost", () => {
     it("opens a view at depth 1 with its target and keeps the root mounted", async () => {
@@ -181,26 +181,30 @@ describe("ViewStackHost", () => {
         renderHost()
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
-        expect(screen.getByTestId("panel-view")).toBeTruthy()
+        expect(openView()).toBeTruthy()
         expect(seen.at(-1)?.target).toEqual(AGENT)
         // The root stays mounted (hidden) so it keeps its scroll position.
         expect(screen.getByText("root body")).toBeTruthy()
         expect(stackRef?.depth).toBe(1)
     })
 
-    it("pushes a child with its own target, and the child cannot push a third level", async () => {
+    it("pushes children with their own target, and the last level cannot push", async () => {
         seen.length = 0
         renderHost()
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         fireEvent.click(screen.getByText("open child form"))
-        await screen.findByText("here:connect")
+        await here("connect")
         expect(seen.at(-1)?.target).toEqual(PROJECT)
+        expect(crumb("Agent")).toBeTruthy()
+        expect(crumb("skill")).toBeTruthy()
+        expect(stackRef?.depth).toBe(2)
+        fireEvent.click(within(openView()!).getByText("open child form"))
+        await waitFor(() => expect(stackRef?.depth).toBe(3))
+        fireEvent.click(within(openView()!).getByText("open child form"))
+        await waitFor(() => expect(stackRef?.depth).toBe(4))
         expect(seen.at(-1)?.push).toBeNull()
         expect(screen.getByText("no push")).toBeTruthy()
-        expect(screen.getByText("crumb:Agent")).toBeTruthy()
-        expect(screen.getByText("crumb:skill")).toBeTruthy()
-        expect(stackRef?.depth).toBe(2)
     })
 
     it("replaces a picker with its chosen form at the same depth; Save returns to the parent", async () => {
@@ -210,16 +214,16 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         fireEvent.click(screen.getByText("open picker"))
-        await screen.findByText("picker at depth 2")
+        await screen.findByText("picker picker")
         fireEvent.click(screen.getByText("choose"))
         await screen.findByLabelText("field chosen")
         // The crumb title arrives in an effect after the form mounts.
-        await screen.findByText("here:chosen")
-        expect(screen.queryByText("picker at depth 2")).toBeNull()
+        await here("chosen")
+        expect(screen.queryByText("picker picker")).toBeNull()
         expect(stackRef?.depth).toBe(2)
         type("chosen", "x")
         answer("Save")
-        await screen.findByText("here:skill")
+        await here("skill")
         expect(stackRef?.depth).toBe(1)
     })
 
@@ -230,13 +234,13 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         fireEvent.click(screen.getByText("open picker"))
-        await screen.findByText("picker at depth 2")
+        await screen.findByText("picker picker")
         fireEvent.click(screen.getByText("choose"))
         await waitFor(() => expect(dialog()).toBeTruthy())
         expect(screen.getByText("leave skill")).toBeTruthy()
         answer("Keep editing")
         await waitFor(() => expect(dialog()).toBeNull())
-        expect(screen.getByText("picker at depth 2")).toBeTruthy()
+        expect(screen.getByText("picker picker")).toBeTruthy()
         fireEvent.click(screen.getByText("choose"))
         await waitFor(() => expect(dialog()).toBeTruthy())
         answer("Discard")
@@ -248,9 +252,9 @@ describe("ViewStackHost", () => {
     it("takes the breadcrumb title from useViewTitle", async () => {
         renderHost()
         fireEvent.click(screen.getByText("open skill"))
-        await screen.findByText("here:skill")
+        await here("skill")
         type("skill", "release-qa")
-        await screen.findByText("here:release-qa")
+        await here("release-qa")
     })
 
     it("Cancel drops the edits without a question", async () => {
@@ -268,7 +272,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         expect(screen.getByText("leave skill")).toBeTruthy()
         answer("Keep editing")
@@ -297,11 +301,11 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        // The failure shows in the dialog, which asks again; the view keeps its edits.
-        await screen.findByRole("alert")
+        // The failure is a toast; the dialog asks again, and the view keeps its edits.
+        await screen.findByText("Could not save your changes.")
         expect(dialog()).toBeTruthy()
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
 
@@ -317,11 +321,10 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        await waitFor(() => expect(dialog()).toBeNull())
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await act(async () => pending.resolve(true))
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         await new Promise((r) => setTimeout(r, 20))
@@ -335,14 +338,14 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         fireEvent.click(screen.getByText("open picker"))
-        await screen.findByText("picker at depth 2")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        await screen.findByText("picker picker")
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        await screen.findByRole("alert")
+        await screen.findByText("Could not save your changes.")
         answer("Keep editing")
         await waitFor(() => expect(dialog()).toBeNull())
-        expect(screen.getByText("picker at depth 2")).toBeTruthy()
+        expect(screen.getByText("picker picker")).toBeTruthy()
     })
 
     it("Save changes before a child form remounts the parent from saved data", async () => {
@@ -374,12 +377,12 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field connect")
         type("connect", "child edit")
         answer("Save")
-        await screen.findByText("Saving…")
-        expect(screen.getByTestId("panel-view").hasAttribute("inert")).toBe(true)
+        await saveRuns()
+        expect(openView()?.hasAttribute("inert")).toBe(true)
         fireEvent.keyDown(screen.getByLabelText("field connect"), {key: "Escape"})
         await act(async () => pending.resolve(true))
         // Save closed the child; the held Escape does not also close the parent.
-        await screen.findByText("here:skill")
+        await here("skill")
         expect(screen.getByLabelText("field skill")).toBeTruthy()
     })
 
@@ -388,7 +391,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "invalid")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         expect(
             (screen.getByRole("button", {name: "Save changes"}) as HTMLButtonElement).disabled,
@@ -404,8 +407,8 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         answer("Save")
-        await screen.findByText("Saving…")
-        fireEvent.click(screen.getByText("Saving…").closest("button")!)
+        await saveRuns()
+        answer("Save")
         expect(save).toHaveBeenCalledTimes(1)
         expect(stackRef?.dirty).toBe(true)
 
@@ -430,11 +433,30 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         answer("Save")
-        await screen.findByRole("alert")
+        // The failure is a toast that stays, with Retry.
+        await screen.findByText("Could not save your changes.")
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
         ok = true
-        answer("Save")
+        answer("Retry")
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
+    })
+
+    it("a failed Save of the leave question shows the toast, and its Retry leaves", async () => {
+        let ok = false
+        saveImpl = async () => ok
+        renderHost()
+        fireEvent.click(screen.getByText("open skill"))
+        await screen.findByLabelText("field skill")
+        type("skill", "edited")
+        fireEvent.click(crumb("Agent"))
+        await screen.findByTestId("unsaved-changes-dialog")
+        answer("Save changes")
+        await screen.findByText("Could not save your changes.")
+        expect(dialog()).toBeTruthy()
+        ok = true
+        fireEvent.click(screen.getByRole("button", {name: "Retry", hidden: true}))
+        await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
+        expect(dialog()).toBeNull()
     })
 
     it('a step that resolves "stay" keeps the view, shows no failure and takes input again', async () => {
@@ -451,7 +473,7 @@ describe("ViewStackHost", () => {
         expect(screen.queryByRole("alert")).toBeNull()
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
         // From the unsaved-changes dialog, "stay" keeps the person on the view.
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
         await waitFor(() => expect(dialog()).toBeNull())
@@ -466,7 +488,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         // The view's step ends (for example the sign-in window reports back) under the dialog.
         fireEvent.click(screen.getByText("leave by itself"))
@@ -498,7 +520,7 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         fireEvent.click(screen.getByText("open picker"))
-        await screen.findByText("picker at depth 2")
+        await screen.findByText("picker picker")
         expect(dialog()).toBeNull()
         expect(stackRef?.dirty).toBe(true)
 
@@ -522,7 +544,7 @@ describe("ViewStackHost", () => {
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Discard")
         await screen.findByLabelText("field connect")
-        fireEvent.click(await screen.findByText("crumb:skill"))
+        fireEvent.click(await waitFor(() => crumb("skill")))
         const parent = (await screen.findByLabelText("field skill")) as HTMLInputElement
         expect(parent.value).toBe("")
     })
@@ -537,7 +559,7 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field connect")
         type("connect", "child edit")
         answer("Save")
-        await screen.findByText("Saving…")
+        await saveRuns()
         let first: boolean | undefined
         let second: boolean | undefined
         act(() => {
@@ -546,7 +568,7 @@ describe("ViewStackHost", () => {
         })
         await act(async () => pending.resolve(true))
         // Save closed the child; the held Back belonged to the child, so the parent stays.
-        await screen.findByText("here:skill")
+        await here("skill")
         await waitFor(() => expect(first).toBe(false))
         expect(second).toBe(false)
         expect(screen.getByLabelText("field skill")).toBeTruthy()
@@ -560,7 +582,7 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         answer("Save")
-        await screen.findByText("Saving…")
+        await saveRuns()
         // The view's step ends (for example the sign-in window reports back) while Save runs.
         fireEvent.click(screen.getByText("leave by itself"))
         expect(screen.getByLabelText("field skill")).toBeTruthy()
@@ -577,8 +599,8 @@ describe("ViewStackHost", () => {
             false,
         )
         type("skill", "invalid")
-        expect((screen.getByRole("button", {name: "Save"}) as HTMLButtonElement).disabled).toBe(
-            true,
+        expect(screen.getByRole("button", {name: "Save"}).getAttribute("aria-disabled")).toBe(
+            "true",
         )
     })
 
@@ -594,7 +616,7 @@ describe("ViewStackHost", () => {
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
@@ -615,21 +637,31 @@ describe("ViewStackHost", () => {
         expect(stackRef?.dirty).toBe(true)
         type("skill", "")
         expect(stackRef?.dirty).toBe(false)
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         expect(dialog()).toBeNull()
     })
 
-    it("an immediate view never asks, even with a form that reports edits", async () => {
+    it("a Retry that fails at once keeps its toast, and saves the view that failed", async () => {
+        const save = vi.fn(async () => false)
+        saveImpl = save
         renderHost()
-        act(() => {
-            void stackRef!.open(immediateFormView, {name: "toggles"}, AGENT)
-        })
-        await screen.findByText("immediate body")
-        expect(stackRef?.dirty).toBe(false)
-        fireEvent.keyDown(screen.getByText("immediate body"), {key: "Escape"})
-        await waitFor(() => expect(screen.queryByText("immediate body")).toBeNull())
-        expect(dialog()).toBeNull()
+        fireEvent.click(screen.getByText("open skill"))
+        await screen.findByLabelText("field skill")
+        type("skill", "edited")
+        answer("Save")
+        await screen.findByRole("button", {name: "Retry"})
+        fireEvent.click(screen.getByText("open picker"))
+        await screen.findByText(/^picker /)
+        answer("Retry")
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+        // Longer than Sonner takes to remove a toast.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
+        expect(screen.getByRole("button", {name: "Retry"})).toBeTruthy()
+        saveImpl = async () => true
+        answer("Retry")
+        await waitFor(() => expect(screen.getByText("root body")).toBeTruthy())
+        await waitFor(() => expect(stackRef?.depth).toBe(0))
     })
 
     it("a view that stays open after Save still leaves from Save changes", async () => {
@@ -647,11 +679,188 @@ describe("ViewStackHost", () => {
         expect(screen.getByLabelText("field automation")).toBeTruthy()
         expect(screen.queryByRole("alert")).toBeNull()
         type("automation", "edited again")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
+        // Without a line of its own, the dialog names the view.
+        expect(
+            screen.getByText("If you discard them, your changes to automation are lost."),
+        ).toBeTruthy()
         answer("Save changes")
         await waitFor(() => expect(screen.queryByLabelText("field automation")).toBeNull())
         expect(save).toHaveBeenCalledTimes(2)
+    })
+
+    it("a view hands a result back to the view that opened it", async () => {
+        const chosen = vi.fn()
+        const chooseView = defineView<object, string>({
+            id: "test.choose",
+            apply: "immediate",
+            Component: ({nav}) => (
+                <button onClick={() => nav.finish("zendesk")}>choose zendesk</button>
+            ),
+        })
+        const askView = defineView<object>({
+            id: "test.ask",
+            apply: "immediate",
+            Component: ({nav, target}) => (
+                <button onClick={() => void nav.push?.(chooseView, {}, target, chosen)}>ask</button>
+            ),
+        })
+        renderHost()
+        act(() => void stackRef!.open(askView, {}, AGENT))
+        fireEvent.click(await screen.findByText("ask"))
+        fireEvent.click(await screen.findByText("choose zendesk"))
+        await waitFor(() => expect(stackRef?.depth).toBe(1))
+        expect(chosen).toHaveBeenCalledWith("zendesk")
+    })
+
+    describe("two dirty forms", () => {
+        const parentSave = vi.fn()
+        const childSave = vi.fn()
+        const secretView = defineView<object, string>({
+            id: "test.secret",
+            apply: "on_save",
+            keepsParents: true,
+            Component: ({nav}) => {
+                const [value, setValue] = useState("")
+                useViewTitle("secret")
+                useViewForm({
+                    dirty: value !== "",
+                    blocked: null,
+                    leaveDescription: "leave secret",
+                    save: async () => {
+                        childSave(value)
+                        nav.finish(value)
+                        return true
+                    },
+                })
+                return (
+                    <input
+                        aria-label="field secret"
+                        value={value}
+                        onChange={(event) => setValue(event.target.value)}
+                    />
+                )
+            },
+        })
+        const connectView = defineView<{edited: boolean}>({
+            id: "test.connect",
+            apply: "on_save",
+            Component: ({params, nav, target}) => {
+                const [secret, setSecret] = useState<string | null>(null)
+                useViewTitle("connection")
+                useViewForm({
+                    dirty: params.edited || secret !== null,
+                    blocked: secret === null ? "Add a secret" : null,
+                    leaveDescription: "leave connection",
+                    save: async () => {
+                        parentSave(secret)
+                        return true
+                    },
+                })
+                return (
+                    <button onClick={() => void nav.push?.(secretView, {}, target, setSecret)}>
+                        new secret
+                    </button>
+                )
+            },
+        })
+        /** Both forms open, the child dirty, and the pane asked to close. */
+        const closeOverTwo = async (edited = true) => {
+            parentSave.mockClear()
+            childSave.mockClear()
+            renderHost()
+            act(() => void stackRef!.open(connectView, {edited}, AGENT))
+            fireEvent.click(await screen.findByText("new secret"))
+            await screen.findByLabelText("field secret")
+            type("secret", "key")
+            const left = vi.fn()
+            act(() => void stackRef!.closeAll().then(left))
+            await screen.findByText("leave secret")
+            return left
+        }
+
+        it("Keep editing on the child changes nothing", async () => {
+            const left = await closeOverTwo()
+            answer("Keep editing")
+            await waitFor(() => expect(left).toHaveBeenCalledWith(false))
+            expect(dialog()).toBeNull()
+            expect(stackRef?.depth).toBe(2)
+        })
+
+        it("Discard on both asks once each, and saves neither", async () => {
+            const left = await closeOverTwo()
+            answer("Discard")
+            // It got no secret, so its Save is off, and the dialog says why.
+            await within(await screen.findByRole("alertdialog")).findByText("Add a secret")
+            await waitFor(() =>
+                expect(document.activeElement).toBe(
+                    screen.getByRole("button", {name: "Keep editing"}),
+                ),
+            )
+            answer("Discard")
+            await waitFor(() => expect(left).toHaveBeenCalledWith(true))
+            expect(stackRef?.depth).toBe(0)
+            expect(childSave).not.toHaveBeenCalled()
+            expect(parentSave).not.toHaveBeenCalled()
+        })
+
+        it("Save on the child gives its result to the parent before the parent is asked", async () => {
+            const left = await closeOverTwo()
+            answer("Save changes")
+            await screen.findByText("leave connection")
+            answer("Save changes")
+            await waitFor(() => expect(left).toHaveBeenCalledWith(true))
+            expect(parentSave).toHaveBeenCalledWith("key")
+        })
+
+        it("a clean parent that the child's result made dirty is asked too", async () => {
+            await closeOverTwo(false)
+            answer("Save changes")
+            await screen.findByText("leave connection")
+        })
+
+        it("Keep editing on the parent stops there: the child has left", async () => {
+            const left = await closeOverTwo()
+            answer("Discard")
+            await within(await screen.findByRole("alertdialog")).findByText("Add a secret")
+            answer("Keep editing")
+            await waitFor(() => expect(left).toHaveBeenCalledWith(false))
+            await here("connection")
+            expect(stackRef?.depth).toBe(1)
+        })
+    })
+
+    it("the leave question follows the view: a check that ends turns Save on", async () => {
+        let endCheck: () => void = () => undefined
+        const checkView = defineView<Record<string, never>>({
+            id: "test.check",
+            apply: "on_save",
+            Component: () => {
+                const [checking, setChecking] = useState(true)
+                endCheck = () => setChecking(false)
+                useViewTitle("key")
+                useViewForm({
+                    dirty: true,
+                    blocked: checking ? "Wait for the key check to save." : null,
+                    leaveDescription: "leave key",
+                    save: async () => true,
+                })
+                return null
+            },
+        })
+        renderHost()
+        act(() => void stackRef!.open(checkView, {}, AGENT))
+        await here("key")
+        act(() => void stackRef!.closeAll())
+        const question = within(await screen.findByRole("alertdialog"))
+        const save = () => question.getByRole<HTMLButtonElement>("button", {name: "Save changes"})
+        question.getByText("Wait for the key check to save.")
+        expect(save().disabled).toBe(true)
+        act(() => endCheck())
+        await waitFor(() => expect(save().disabled).toBe(false))
+        expect(question.queryByText("Wait for the key check to save.")).toBeNull()
+        question.getByText("leave key")
     })
 
     it("Escape at the root calls onEscapeAtRoot; with a clean view it goes back", async () => {
@@ -687,7 +896,7 @@ describe("useOptionalViewStack", () => {
 
     it("returns the host's stack inside a host", () => {
         render(
-            <ViewStackHost chrome={TestChrome}>
+            <ViewStackHost>
                 <Probe />
             </ViewStackHost>,
         )
@@ -696,19 +905,6 @@ describe("useOptionalViewStack", () => {
 })
 
 describe("useViewOpener", () => {
-    const LabelBody = () => {
-        useViewTitle("connect")
-        useViewForm({
-            dirty: true,
-            valid: true,
-            save: async () => true,
-            leaveDescription: "leave connect",
-            saveLabel: "Connect",
-        })
-        return <span>connect body</span>
-    }
-    const labelView = defineView({id: "test.label", apply: "on_save", Component: LabelBody})
-
     const OpenerRoot = () => {
         const views = useViewOpener()
         return (
@@ -716,38 +912,31 @@ describe("useViewOpener", () => {
                 <button onClick={() => void views.open(pickerView, {name: "model"}, AGENT)}>
                     open model
                 </button>
-                <button onClick={() => void views.open(labelView, {}, PROJECT)}>open label</button>
-                {views.drawer}
+                {views.dialog}
             </>
         )
     }
 
     it("opens the view in the nearest stack when there is one", async () => {
         render(
-            <ViewStackHost chrome={TestChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <OpenerRoot />
             </ViewStackHost>,
         )
         await act(async () => fireEvent.click(screen.getByText("open model")))
-        expect(screen.getByText("crumb:Agent")).toBeTruthy()
-        expect(screen.getByText("picker can push")).toBeTruthy()
+        expect(crumb("Agent")).toBeTruthy()
+        expect(screen.getByText("picker model")).toBeTruthy()
     })
 
-    it("with no stack, opens the view in a drawer that closes with Close", async () => {
+    it("with no stack, opens the view in a dialog that closes with Close", async () => {
         render(<OpenerRoot />)
         await act(async () => fireEvent.click(screen.getByText("open model")))
-        expect(await screen.findByText("picker can push")).toBeTruthy()
-        // An immediate view has no Done; the drawer's Close leaves it.
+        expect(await screen.findByText("picker model")).toBeTruthy()
+        // An immediate view has no Done; the dialog's Close leaves it.
         expect(screen.queryByRole("button", {name: "Done"})).toBeNull()
         await act(async () => fireEvent.click(screen.getByRole("button", {name: "Close"})))
-        await waitFor(() => expect(screen.queryByText("picker can push")).toBeNull(), {
+        await waitFor(() => expect(screen.queryByText("picker model")).toBeNull(), {
             timeout: 2000,
         })
-    })
-
-    it("the Save button takes the view's label", async () => {
-        render(<OpenerRoot />)
-        await act(async () => fireEvent.click(screen.getByText("open label")))
-        expect(await screen.findByRole("button", {name: "Connect"})).toBeTruthy()
     })
 })

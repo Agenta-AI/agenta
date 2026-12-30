@@ -17,15 +17,6 @@ import type {
 
 const t = createT(channelsLabelsCatalog, channelsStatusCatalog)
 
-/** A multi-line row built on Button: left-aligned, wrapping, sized by its content. */
-export const ROW_BUTTON = "h-auto justify-start whitespace-normal text-left"
-
-/** A group heading inside a channel view, the same as the list's group heading. */
-export const SECTION_LABEL = "text-label font-medium text-muted-foreground"
-
-/** A block or step title inside a channel view, the same as a kit Field label. */
-export const BLOCK_TITLE = "text-label font-medium text-foreground"
-
 /** Every platform, in the order the Channels card lists them. */
 export const CHANNEL_PLATFORMS: ChannelPlatform[] = [
     "slack",
@@ -123,6 +114,12 @@ export const connectionKindLabel = (connection: ChannelConnection): string => {
     if (connection.platform === "whatsapp") return t("channels.labels.yourNumber")
     return slack ? t("channels.labels.yourApp") : t("channels.labels.yourBot")
 }
+
+/** What people message, at the end of a list row: the handle, or "Your number" without one. */
+export const channelHandle = (connection: ChannelConnection, hostedHandle?: string): string =>
+    connection.handle || connection.kind === "hosted" || connection.platform === "slack"
+        ? botHandle(connection, hostedHandle)
+        : connectionKindLabel(connection)
 
 /** A date as "Sep 22, 2026", or null when missing or unparseable. */
 export const formatConnectedOn = (iso: string | null | undefined): string | null => {
@@ -371,17 +368,6 @@ export const summarizeConnection = (
     }
 }
 
-export const hasAnyIssue = (connections: ChannelConnections): boolean =>
-    CHANNEL_PLATFORMS.some((platform) => {
-        const connection = connections[platform]
-        return (
-            !!connection &&
-            (connection.status === "revoked" ||
-                connection.agent === null ||
-                connection.chats.some((chat) => chat.removed))
-        )
-    })
-
 /** How many connections answer as an agent and are live. */
 export const liveCountOf = (connections: ChannelConnections, agentId: string): number =>
     (connections.allConnections ?? []).filter(
@@ -482,19 +468,6 @@ export const fieldPatternError = (field: ChannelSetupField, value: string): stri
     return matches
         ? null
         : field.patternError || t("channels.labels.fieldInvalid", {label: field.label})
-}
-
-/**
- * Whether a connection is live for the agent whose page is open: connected (not pending,
- * not revoked) and answering as this agent.
- */
-export const isLiveForAgent = (
-    connection: ChannelConnection | null | undefined,
-    agentId: string | undefined,
-): boolean => {
-    if (!connection || connection.status !== "connected" || connection.agentOff) return false
-    const scope = connectionScope(connection, agentId)
-    return scope === "here" || scope === "unknown"
 }
 
 /** The bytes of a base64 string, decoded with the browser's own `atob`. */

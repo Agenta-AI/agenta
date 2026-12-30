@@ -1,12 +1,13 @@
 {
-    "popupBlocked": "Fenêtre contextuelle bloquée. Redirection dans cet onglet.",
+    "popupBlocked": "Fenêtre contextuelle bloquée. La connexion s’ouvre dans cet onglet.",
     "connectName": "Connecter {{name}}",
     "name": "Nom",
-    "required": "Requis",
+    "required": "Saisissez un nom pour cette connexion.",
     "nameTaken": "Choisissez un nom qu’aucune autre connexion n’utilise",
-    "namePlaceholder": "par ex. Mon compte {{name}}",
+    "namePlaceholder": "p. ex. Boîte du support",
     "authMethod": "Méthode d’authentification",
     "apiKey": "Clé API",
-    "submitFailed": "Impossible de démarrer la connexion : le serveur l’a refusée. Réessayez ; si l’échec persiste, le fournisseur de connexions de ce déploiement n’est pas configuré.",
-    "connect": "Connecter"
+    "submitFailed": "Impossible de démarrer la connexion.",
+    "connect": "Connecter",
+    "finishInPopup": "Terminez la connexion dans la fenêtre"
 }

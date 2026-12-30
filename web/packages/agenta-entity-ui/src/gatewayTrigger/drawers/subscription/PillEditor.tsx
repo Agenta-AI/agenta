@@ -1,5 +1,5 @@
 /** The token composer's contenteditable surface: `{{selector}}` segments render as chips. */
-import {useCallback, useEffect, useRef, type ReactNode} from "react"
+import {useCallback, useEffect, useRef} from "react"
 
 import {splitTemplate} from "@agenta/entities/gatewayTrigger"
 import {createT} from "@agenta/i18n"
@@ -29,7 +29,7 @@ export function PillEditor({
     onChange,
     insertApi,
     labelFor,
-    footer,
+    placeholder,
     ariaLabel,
 }: {
     value: string
@@ -38,8 +38,7 @@ export function PillEditor({
     insertApi?: React.MutableRefObject<{insert: (selector: string) => void} | null>
     /** The label a pill shows for its selector. */
     labelFor: (selector: string) => string
-    /** Shown inside the box, under the text, so the two read as one control. */
-    footer?: ReactNode
+    placeholder?: string
     /** Accessible name of the text box. */
     ariaLabel?: string
 }) {
@@ -54,14 +53,14 @@ export function PillEditor({
             span.dataset.token = inner
             span.contentEditable = "false"
             span.className =
-                "mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-solid border-border bg-muted px-1.5 py-0.5 text-label font-medium text-foreground"
+                "group/pill mx-0.5 inline-flex h-5 select-none items-center gap-1 rounded-sm bg-secondary px-1.5 align-middle text-meta font-medium text-foreground"
             span.appendChild(document.createTextNode(label))
             const remove = document.createElement("button")
             remove.type = "button"
             remove.dataset.remove = ""
             remove.ariaLabel = tNow("entityUi.triggerShared.removeLabel", {label})
             remove.className =
-                "cursor-pointer border-0 bg-transparent p-0 text-meta leading-none text-inherit opacity-70 hover:opacity-100"
+                "hidden cursor-pointer border-0 bg-transparent p-0 text-meta leading-none text-inherit group-hover/pill:inline focus-visible:inline pointer-coarse:inline"
             remove.textContent = "×"
             span.appendChild(remove)
             return span
@@ -241,7 +240,15 @@ export function PillEditor({
     }
 
     return (
-        <div className="box-border w-full rounded-lg border border-solid border-border bg-background focus-ring-field">
+        <div className="relative box-border w-full rounded-md border border-solid border-border bg-background focus-ring-field">
+            {placeholder && !value ? (
+                <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-2.5 top-2 truncate text-body-sm leading-6 text-muted-foreground in-data-[part-size=phone]:text-field-lg"
+                >
+                    {placeholder}
+                </span>
+            ) : null}
             <div
                 ref={ref}
                 contentEditable
@@ -249,15 +256,15 @@ export function PillEditor({
                 role="textbox"
                 aria-multiline="true"
                 aria-label={ariaLabel}
+                aria-placeholder={placeholder}
                 onInput={commit}
                 onPaste={onPaste}
                 onCopy={onCopy}
                 onCut={onCut}
                 onKeyDown={onKeyDown}
                 onClick={onClick}
-                className="box-border max-h-70 min-h-22 w-full overflow-y-auto whitespace-pre-wrap break-words px-3 py-2 text-body leading-relaxed text-foreground outline-none text-body"
+                className="box-border max-h-70 min-h-21.5 w-full overflow-y-auto whitespace-pre-wrap break-words px-2.5 py-1.75 text-body-sm leading-6 text-foreground outline-none in-data-[part-size=phone]:text-field-lg"
             />
-            {footer ? <div className="px-3 pb-2">{footer}</div> : null}
         </div>
     )
 }

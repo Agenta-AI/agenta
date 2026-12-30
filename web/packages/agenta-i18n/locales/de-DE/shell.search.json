@@ -1,0 +1,17 @@
+{
+    "title": "Suche",
+    "placeholder": "Sitzungen, Agents, Seiten durchsuchen…",
+    "builderNone": "Keine Builder-Sitzung entspricht „{{search}}“.",
+    "everything": "Alles durchsuchen",
+    "everythingFor": "Alles nach „{{search}}“ durchsuchen",
+    "nothingMatches": "Nichts entspricht „{{search}}“.",
+    "searching": "Suche läuft…",
+    "move": "Bewegen",
+    "open": "Öffnen",
+    "close": "Schließen",
+    "groupPages": "Seiten",
+    "groupPrompts": "Prompts",
+    "groupEvaluators": "Evaluators",
+    "groupCreate": "Erstellen",
+    "goTo": "Zu {{page}} wechseln"
+}

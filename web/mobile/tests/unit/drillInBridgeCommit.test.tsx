@@ -15,7 +15,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {ConfigurationContent} from "@/features/agent-layout/ConfigurationContent"
-import {DrillInBridgeProvider} from "@/features/chat/DrillInBridgeProvider"
 import {selectedRevisionAtomFamily} from "@/features/chat/selectedRevision"
 import {queryClient} from "@/lib/queryClient"
 
@@ -51,8 +50,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -93,7 +90,6 @@ describe("the config editor host", () => {
                     agentId="agent-1"
                     revisionId="rev-1"
                     sessionId="session-1"
-                    filesScope="session-1"
                     workspaceId="ws-1"
                     projectId={projectId}
                 />
@@ -101,16 +97,5 @@ describe("the config editor host", () => {
         )
 
         expect(store.get(selectedRevisionAtomFamily("session-1"))).toBe("rev-2")
-    })
-
-    it("A host without a session receives the committed revision id", async () => {
-        const committed = vi.fn()
-        await render(
-            <DrillInBridgeProvider projectId={projectId} onWorkflowRevisionCommitted={committed}>
-                <CommitsRevision />
-            </DrillInBridgeProvider>,
-        )
-
-        expect(committed).toHaveBeenCalledWith("rev-2")
     })
 })

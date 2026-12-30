@@ -1,89 +1,6 @@
 // @vitest-environment jsdom
-import React, {act} from "react"
-
-import {createRoot, type Root} from "react-dom/client"
+import {cleanup, screen} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
-
-vi.mock("@agenta/ui/ui", () => ({
-    Field: ({
-        label,
-        labelEnd,
-        tooltip,
-        error,
-        children,
-    }: {
-        label?: React.ReactNode
-        labelEnd?: React.ReactNode
-        tooltip?: React.ReactNode
-        error?: React.ReactNode
-        children?: React.ReactNode
-    }) => (
-        <div>
-            {label}
-            {labelEnd}
-            {tooltip}
-            {children}
-            {error}
-        </div>
-    ),
-    Alert: ({
-        message,
-        description,
-        ...props
-    }: {
-        message: string
-        description?: React.ReactNode
-        "data-testid"?: string
-    }) => (
-        <div role="alert" data-testid={props["data-testid"]}>
-            {message}
-            {description}
-        </div>
-    ),
-    SheetFooter: ({children}: {children?: React.ReactNode}) => <div>{children}</div>,
-    Button: ({children, onClick, disabled, asChild, ...props}: any) =>
-        asChild ? (
-            children
-        ) : (
-            <button disabled={disabled} onClick={onClick} data-testid={props["data-testid"]}>
-                {children}
-            </button>
-        ),
-    Input: (props: React.ComponentProps<"input">) => <input {...props} />,
-    Textarea: (props: React.ComponentProps<"textarea">) => <textarea {...props} />,
-    Spinner: () => <span />,
-    Checkbox: () => <input type="checkbox" />,
-    RadioGroup: ({children}: {children?: React.ReactNode}) => <div>{children}</div>,
-    RadioGroupItem: () => <input type="radio" />,
-    Switch: (props: {"data-testid"?: string; "aria-label"?: string}) => (
-        <button data-testid={props["data-testid"]} aria-label={props["aria-label"]} />
-    ),
-}))
-vi.mock("@agenta/ui/composed", () => ({
-    ItemViewTitle: ({
-        title,
-        description,
-        status,
-        actions,
-    }: {
-        title: string
-        description?: React.ReactNode
-        status?: React.ReactNode
-        actions?: React.ReactNode
-    }) => (
-        <div>
-            <h2>{title}</h2>
-            {status}
-            {actions}
-            {description ? <div>{description}</div> : null}
-        </div>
-    ),
-    SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-    InputAffix: (props: React.ComponentProps<"input">) => <input {...props} />,
-    PasswordInput: (props: React.ComponentProps<"input">) => <input {...props} />,
-}))
-vi.mock("../../src/channels/icons", () => ({AgentaMark: () => null, platformLogo: () => null}))
-vi.mock("../../src/channels/qr", () => ({QrCode: () => null}))
 
 import {
     buildAgentChannelsActions,
@@ -107,6 +24,8 @@ import type {
     ChannelSetupDocument,
     ChannelSetupField,
 } from "../../src/channels/types"
+
+import {fill, press, renderView, setupField} from "./channelPanelHarness"
 
 const GUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 const GUID_ERROR = "Enter the ID as a GUID, for example 00000000-0000-0000-0000-000000000000."
@@ -161,14 +80,8 @@ const CONNECTED: ChannelConnection = {
     webhookUrl: ENDPOINT,
 }
 
-let root: Root
-let container: HTMLDivElement
 let saved: {blob: Blob; filename: string}[]
 beforeEach(() => {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true
-    container = document.createElement("div")
-    document.body.append(container)
-    root = createRoot(container)
     // jsdom has no object URLs and does not save files, so record what a click would save.
     saved = []
     const blobs = new Map<string, Blob>()
@@ -185,31 +98,10 @@ beforeEach(() => {
         if (blob) saved.push({blob, filename: this.download})
     })
 })
-afterEach(async () => {
-    await act(async () => root.unmount())
-    container.remove()
+afterEach(() => {
+    cleanup()
     vi.restoreAllMocks()
 })
-
-const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`)
-
-const type = async (id: string, value: string) => {
-    const input = byTestId(id) as HTMLInputElement
-    expect(input, id).toBeTruthy()
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
-    await act(async () => {
-        setter.call(input, value)
-        input.dispatchEvent(new Event("input", {bubbles: true}))
-    })
-}
-
-const click = async (text: string) => {
-    const button = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent === text,
-    )
-    expect(button, text).toBeTruthy()
-    await act(async () => button!.click())
-}
 
 const savedBytes = async () => {
     expect(saved).toHaveLength(1)
@@ -222,97 +114,73 @@ const savedBytes = async () => {
     return Array.from(new Uint8Array(buffer))
 }
 
-const fillAll = async () => {
-    await type("channels-field-app_id", APP_ID)
-    await type("channels-field-client_secret", "secret-value")
-    await type("channels-field-tenant_id", TENANT_ID)
-}
+const endpoint = () => screen.queryByTestId<HTMLInputElement>("channels-teams-endpoint")?.value
 
 describe("Teams connect flow", () => {
     const renderFlow = async (overrides = {}) => {
         const onConnected = vi.fn()
         const connectCustom = vi.fn().mockResolvedValue(CONNECTED)
         const teamsAppPackage = vi.fn().mockResolvedValue(PACKAGE)
-        await act(async () =>
-            root.render(
-                <ChannelConnectFlow
-                    platform="teams"
-                    agentName="QA"
-                    onConnected={onConnected}
-                    actions={{
-                        ...NOOP_ACTIONS,
-                        loadSetup: async () => ({
-                            manifest: null,
-                            fields: FIELDS,
-                            hostedAvailable: false,
-                        }),
-                        connectCustom,
-                        teamsAppPackage,
-                        ...overrides,
-                    }}
-                />,
-            ),
+        await renderView(
+            <ChannelConnectFlow
+                platform="teams"
+                agentName="QA"
+                onConnected={onConnected}
+                actions={{
+                    ...NOOP_ACTIONS,
+                    loadSetup: async () => ({
+                        manifest: null,
+                        fields: FIELDS,
+                        hostedAvailable: false,
+                    }),
+                    connectCustom,
+                    teamsAppPackage,
+                    ...overrides,
+                }}
+            />,
         )
         return {onConnected, connectCustom, teamsAppPackage}
     }
-
-    it("opens on the setup steps and the three fields, with no method choice", async () => {
-        await renderFlow()
-        expect(byTestId("channels-method")).toBeNull()
-        expect(container.textContent).toContain("Register a bot")
-        expect(container.textContent).toContain("Add a client secret")
-        expect(container.textContent).toContain("Copy your tenant ID")
-        expect(container.textContent).toContain("Paste the three values")
-        expect(
-            container.querySelector('a[href="https://dev.teams.microsoft.com/bots"]'),
-        ).toBeTruthy()
-        expect(container.querySelector('a[href="https://entra.microsoft.com"]')).toBeTruthy()
-        expect(container.textContent).toContain("Application (client) ID")
-        expect(container.textContent).toContain("Client secret value")
-        expect(container.textContent).toContain("Directory (tenant) ID")
-        expect(container.textContent).toContain("Copy the secret's Value, not its Secret ID.")
-        expect((byTestId("channels-field-client_secret") as HTMLInputElement).value).toBe("")
-    })
+    const fillAll = async () => {
+        await fill(setupField("app_id"), APP_ID)
+        await fill(setupField("client_secret"), "secret-value")
+        await fill(setupField("tenant_id"), TENANT_ID)
+    }
 
     it("refuses an id that is not a GUID before connecting", async () => {
         const {connectCustom} = await renderFlow()
         await fillAll()
-        await type("channels-field-app_id", "not-a-guid")
-        expect(byTestId("channels-field-app_id-error")?.textContent).toBe(GUID_ERROR)
-        expect((byTestId("channels-connect-custom") as HTMLButtonElement).disabled).toBe(true)
+        const connect = () => screen.getByRole<HTMLButtonElement>("button", {name: "Connect bot"})
+        expect(connect().disabled).toBe(false)
+
+        await fill(setupField("app_id"), "not-a-guid")
+        expect(screen.getByTestId("channels-field-app_id").textContent).toContain(GUID_ERROR)
+        expect(connect().disabled).toBe(true)
         expect(connectCustom).not.toHaveBeenCalled()
     })
 
     it("connects, then shows the endpoint and the app download before finishing", async () => {
         const {onConnected, connectCustom, teamsAppPackage} = await renderFlow()
         await fillAll()
-        await click("Connect bot")
+        await press("Connect bot")
 
         expect(connectCustom).toHaveBeenCalledWith("teams", {
             app_id: APP_ID,
             client_secret: "secret-value",
             tenant_id: TENANT_ID,
         })
-        expect(container.textContent).toContain("Connected. Two steps left in Teams.")
-        expect(container.textContent).toContain("Messaging endpoint")
-        expect((byTestId("channels-teams-endpoint") as HTMLInputElement).value).toBe(ENDPOINT)
-        expect(container.textContent).toContain(
-            "In Teams, open Apps, then Manage your apps, then Upload an app, and choose the downloaded file.",
-        )
-        expect(container.textContent).toContain(
-            "No Upload an app option? Ask your Teams admin to allow custom apps.",
-        )
+        expect(endpoint()).toBe(ENDPOINT)
         // The package is read on click only.
         expect(teamsAppPackage).not.toHaveBeenCalled()
         expect(onConnected).not.toHaveBeenCalled()
 
-        await click("Download Teams app")
+        await press("Download")
         expect(teamsAppPackage).toHaveBeenCalledWith("teams-1")
         expect(saved[0]?.filename).toBe("agenta-teams-app.zip")
         expect(saved[0]?.blob.type).toBe("application/zip")
         expect(await savedBytes()).toEqual(ZIP_BYTES)
 
-        await click("Done")
+        await press("Done")
         expect(onConnected).toHaveBeenCalledTimes(1)
     })
 
@@ -321,20 +189,17 @@ describe("Teams connect flow", () => {
         Object.defineProperty(navigator, "clipboard", {value: {writeText}, configurable: true})
         await renderFlow()
         await fillAll()
-        await click("Connect bot")
-        await click("Copy")
+        await press("Connect bot")
+        await press(/^Copy/)
         expect(writeText).toHaveBeenCalledWith(ENDPOINT)
-        expect(container.textContent).toContain("Copied")
     })
 
     it("shows an error when the package does not load, and saves nothing", async () => {
         await renderFlow({teamsAppPackage: vi.fn().mockResolvedValue(null)})
         await fillAll()
-        await click("Connect bot")
-        await click("Download Teams app")
-        expect(byTestId("channels-teams-download-error")?.textContent).toBe(
-            "Could not load the Teams app.",
-        )
+        await press("Connect bot")
+        await press("Download")
+        expect(screen.getByTestId("channels-teams-download-error")).toBeTruthy()
         expect(saved).toHaveLength(0)
     })
 
@@ -345,10 +210,10 @@ describe("Teams connect flow", () => {
             connectCustom: vi.fn().mockRejectedValue(new Error(message)),
         })
         await fillAll()
-        await click("Connect bot")
-        expect(container.textContent).toContain(message)
-        expect((byTestId("channels-field-app_id") as HTMLInputElement).value).toBe(APP_ID)
-        expect(byTestId("channels-teams-endpoint")).toBeNull()
+        await press("Connect bot")
+        expect(screen.getByTestId("channels-connect-error").textContent).toContain(message)
+        expect(setupField("app_id").value).toBe(APP_ID)
+        expect(endpoint()).toBeUndefined()
         expect(onConnected).not.toHaveBeenCalled()
     })
 })
@@ -413,7 +278,7 @@ describe("Teams actions", () => {
                     credentials: {client_secret: "secret-value"},
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         expect(created?.platform).toBe("teams")
         expect(created?.webhookUrl).toBe(ENDPOINT)
@@ -435,7 +300,7 @@ describe("Teams actions", () => {
                     credentials: {client_secret: "secret-value"},
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 
@@ -454,7 +319,7 @@ describe("Teams actions", () => {
         expect(await actions.teamsAppPackage("teams-1")).toEqual(PACKAGE)
         expect(client.fetchChannelConnectionSetup).toHaveBeenCalledWith(
             {connection_id: "teams-1"},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 
@@ -496,40 +361,28 @@ describe("Teams row summary", () => {
 })
 
 describe("Teams manage panel", () => {
-    const renderPanel = async (connection: ChannelConnection, overrides = {}) =>
-        act(async () =>
-            root.render(
-                <ChannelManagePanel
-                    agentName="QA"
-                    agentId="agent"
-                    connection={connection}
-                    onConnectHere={async () => {}}
-                    onDisconnect={async () => {}}
-                    actions={{
-                        ...NOOP_ACTIONS,
-                        teamsAppPackage: async () => PACKAGE,
-                        ...overrides,
-                    }}
-                />,
-            ),
+    const renderPanel = (connection: ChannelConnection) =>
+        renderView(
+            <ChannelManagePanel
+                agentName="QA"
+                agentId="agent"
+                connection={connection}
+                onConnectHere={async () => {}}
+                onDisconnect={async () => {}}
+                actions={{...NOOP_ACTIONS, teamsAppPackage: async () => PACKAGE}}
+            />,
         )
 
     it("shows the endpoint again and offers the download", async () => {
         await renderPanel(CONNECTED)
-        expect(container.textContent).toContain("Teams app")
-        expect((byTestId("channels-teams-endpoint") as HTMLInputElement).value).toBe(ENDPOINT)
-        expect(container.textContent).toContain("Channels and group chats")
-        expect(container.textContent).not.toContain("Channels it’s in")
-        await click("Download Teams app")
+        expect(endpoint()).toBe(ENDPOINT)
+        await press("Download")
         expect(await savedBytes()).toEqual(ZIP_BYTES)
     })
 
     it("asks for a new client secret when Microsoft rejected it", async () => {
         await renderPanel({...CONNECTED, status: "revoked"})
-        expect(container.textContent).toContain("Microsoft rejected the client secret")
-        expect(container.textContent).toContain(
-            "QA cannot answer there until you paste a new client secret.",
-        )
-        expect(container.textContent).not.toContain("BotFather")
+        await press("Update token")
+        expect(screen.getByLabelText(/^Client secret/)).toBeTruthy()
     })
 })

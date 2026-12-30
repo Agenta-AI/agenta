@@ -1,4 +1,4 @@
-import {useCallback} from "react"
+import {useCallback, useRef} from "react"
 
 import {useRenameAgent} from "@agenta/entity-ui/agent"
 import {useDeferredMenuSelect, useInlineRename} from "@agenta/sessions-ui"
@@ -21,9 +21,21 @@ export const useAgentInlineRename = (agent: {id: string; name: string}) => {
         [renameAgent, agent.id],
     )
     // `useRenameAgent` shows the one error toast.
-    const rename = useInlineRename({current: agent.name, onCommit, errorText: null})
+    const triggerRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({
+        current: agent.name,
+        onCommit,
+        errorText: null,
+        returnFocusRef: triggerRef,
+    })
     const {handleSelect, handleCloseAutoFocus} = useDeferredMenuSelect((key) => {
         if (key === "rename") return () => rename.start()
     })
-    return {rename, startFromMenu: () => handleSelect("rename"), handleCloseAutoFocus}
+    return {
+        rename,
+        /** For the menu's button. */
+        triggerRef,
+        startFromMenu: () => handleSelect("rename"),
+        handleCloseAutoFocus,
+    }
 }

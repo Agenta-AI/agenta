@@ -2,13 +2,14 @@ import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {BuilderPaneHome} from "../../../../mobile/src/features/builder-page/BuilderPaneHome"
 import type {BuilderTab} from "../../../../mobile/src/features/builder-page/builderTabs"
+import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {agentPickerQueries} from "../../../fixtures/agentPicker"
 
 const noop = () => undefined
 
 /**
  * The pane home (F3-03): what is open in this chat, the three most recently updated agents and
- * "Search all N agents", and the chat's Files and Settings. The agent list is seeded, not mocked.
+ * "Search all N agents", and the chat's Files, Settings and Configuration. The agent list is seeded, not mocked.
  */
 const meta = {
     title: "BuilderLayout/builder-page/Pane home",
@@ -28,6 +29,7 @@ const meta = {
         onOpenAgent: noop,
         onOpenFiles: noop,
         onOpenSettings: noop,
+        onOpenConfiguration: noop,
     },
 } satisfies Meta<typeof BuilderPaneHome>
 
@@ -50,5 +52,7 @@ export const Filled: Story = {
 
 /** A project with no agents: no agent rows and no search row. */
 export const NoAgents: Story = {
-    parameters: {agenta: {queries: (scope) => agentPickerQueries(scope, {empty: true})}},
+    parameters: {
+        agenta: {queries: (scope: StoryScope) => agentPickerQueries(scope, {empty: true})},
+    },
 }

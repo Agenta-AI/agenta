@@ -4,5 +4,7 @@
     "viewFullDiff": "View full diff",
     "lineCount_one": "{{count}} line",
     "lineCount_other": "{{count}} lines",
-    "changed": "Changed"
+    "changed": "Changed",
+    "added": "Added",
+    "removed": "Removed"
 }

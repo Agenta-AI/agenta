@@ -2,7 +2,7 @@
     "apiKey": "API key",
     "apiKeyPrefix": "API key ·",
     "auth": "Auth",
-    "connect": "Connect MCP",
+    "connect": "Connect MCP server",
     "connectionName": "Connection name",
     "disconnectFailed": "Failed to disconnect the MCP server.",
     "disconnectMessage": "Agents using this server lose its tools",

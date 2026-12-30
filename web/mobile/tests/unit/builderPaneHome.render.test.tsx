@@ -1,25 +1,27 @@
 // @vitest-environment jsdom
 /**
  * The pane home in three sections (design D14): the chat's tabs or the empty state, the three most
- * recently updated agents and "Search all N agents", and the chat's Files and Settings, and the
+ * recently updated agents with a search on their label, and the chat's Files and Settings, and the
  * builder's own Configuration.
  */
-import type {ReactNode} from "react"
-
 import {cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-const list = vi.hoisted(() => ({agents: [] as Record<string, unknown>[]}))
+const list = vi.hoisted(() => ({
+    agents: [] as Record<string, unknown>[],
+    failed: false,
+    retried: 0,
+}))
 vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
-    return {agentWorkflowsListQueryStateAtom: atom(() => ({data: list.agents}))}
+    return {
+        agentWorkflowsListQueryStateAtom: atom(() => ({data: list.agents, isError: list.failed})),
+        invalidateWorkflowsListCache: () => (list.retried += 1),
+    }
 })
-vi.mock("@/features/builder-page/AgentPicker", () => ({
-    AgentPicker: ({trigger}: {trigger: ReactNode}) => (
-        <div data-testid="agent-picker">{trigger}</div>
-    ),
-}))
+// The agent's own icon reads workflow data this test does not seed.
+vi.mock("@agenta/entity-ui/agent", () => ({AgentChip: () => null}))
 
 import {BuilderPaneHome} from "@/features/builder-page/BuilderPaneHome"
 import type {BuilderTab} from "@/features/builder-page/builderTabs"
@@ -50,10 +52,18 @@ const home = (tabs: BuilderTab[] = []) => {
     return props
 }
 
+// cmdk measures its list and scrolls to the picked row; jsdom has neither.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+Element.prototype.scrollIntoView ??= () => undefined
+
 afterEach(cleanup)
 
 describe("BuilderPaneHome", () => {
-    it("shows the empty state, the three latest agents, the search of all 7, Files and Settings", () => {
+    it("shows the empty state, the three latest agents, the search of 7, Files and Settings", () => {
         list.agents = [
             agent(1, "2026-11-01T00:00:00Z"),
             agent(2, "2026-11-30T00:00:00Z"),
@@ -64,23 +74,13 @@ describe("BuilderPaneHome", () => {
             agent(7, "2026-11-04T00:00:00Z"),
         ]
         home()
-        expect(
-            screen.getByText(
-                "Nothing open yet. The agents the builder creates or changes in this chat show up here.",
-            ),
-        ).toBeTruthy()
+        expect(screen.getByText(/Nothing open yet\./)).toBeTruthy()
         const agentRows = screen
             .getAllByRole("button")
             .map((button) => button.textContent)
             .filter((text) => text?.startsWith("Agent "))
-        expect(agentRows).toEqual([
-            "Agent 2Does job 2.",
-            "Agent 4Does job 4.",
-            "Agent 6Does job 6.",
-        ])
-        expect(screen.getByText("Search all 7 agents")).toBeTruthy()
-        expect(screen.getByText("Files of this chat")).toBeTruthy()
-        expect(screen.getByText("Model providers")).toBeTruthy()
+        expect(agentRows).toEqual(["Agent 2", "Agent 4", "Agent 6"])
+        expect(screen.getByPlaceholderText("Search 7 agents")).toBeTruthy()
     })
 
     it("opens an agent row as a tab, and Files and Settings as their tabs", () => {
@@ -88,9 +88,9 @@ describe("BuilderPaneHome", () => {
         const props = home()
         fireEvent.click(screen.getByText("Agent 1"))
         expect(props.onOpenAgent).toHaveBeenCalledWith({id: "agent-1", name: "Agent 1"})
-        fireEvent.click(screen.getByText("Files of this chat"))
+        fireEvent.click(screen.getByText("Files"))
         expect(props.onOpenFiles).toHaveBeenCalled()
-        fireEvent.click(screen.getByText("Model providers"))
+        fireEvent.click(screen.getByText("Settings"))
         expect(props.onOpenSettings).toHaveBeenCalled()
     })
 
@@ -110,10 +110,34 @@ describe("BuilderPaneHome", () => {
         expect(props.onOpenTab).toHaveBeenCalledWith(tab)
     })
 
-    it("shows no agent rows and no search row when the project has no agents", () => {
+    it("shows no agent rows and no search when the project has no agents", () => {
         list.agents = []
         home()
-        expect(screen.queryByTestId("agent-picker")).toBeNull()
-        expect(screen.queryByText(/Search/)).toBeNull()
+        expect(screen.getByText(/No agents yet\./)).toBeTruthy()
+        expect(screen.queryByPlaceholderText(/Search/)).toBeNull()
+    })
+
+    it("says that the agents did not load, and not that there are none", () => {
+        list.agents = []
+        list.failed = true
+        home()
+        list.failed = false
+        expect(screen.queryByText(/No agents yet/)).toBeNull()
+        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+        expect(list.retried).toBe(1)
+    })
+
+    it("searches names and descriptions, and says when nothing matches", () => {
+        list.agents = [1, 2, 3, 4].map((n) => agent(n, `2026-11-0${n}T00:00:00Z`))
+        const props = home()
+        const field = screen.getByPlaceholderText("Search 4 agents")
+        fireEvent.change(field, {target: {value: "zz"}})
+        expect(screen.getByText(/No agents match/).textContent).toContain("zz")
+        // The oldest one is not in the list of three.
+        expect(screen.queryByText("Agent 1")).toBeNull()
+        fireEvent.change(field, {target: {value: "job 1"}})
+        expect(screen.queryByText("Agent 4")).toBeNull()
+        fireEvent.click(screen.getByText("Agent 1"))
+        expect(props.onOpenAgent).toHaveBeenCalledWith({id: "agent-1", name: "Agent 1"})
     })
 })

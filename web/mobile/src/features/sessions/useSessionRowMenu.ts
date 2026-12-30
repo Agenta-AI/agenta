@@ -1,11 +1,7 @@
 import {useCallback, useMemo} from "react"
 
 import {phoneViewportAtom} from "@agenta/chat/state"
-import {
-    triggerDeliveriesDrawerAtom,
-    triggerScheduleDrawerAtom,
-    triggerSubscriptionDrawerAtom,
-} from "@agenta/entities/gatewayTrigger"
+import {triggerDeliveriesDrawerAtom} from "@agenta/entities/gatewayTrigger"
 import type {SessionStream} from "@agenta/entities/session"
 import {sharingMembersQueryAtomFamily} from "@agenta/entities/sharing"
 import {sessionRoutePath} from "@agenta/sessions/link"
@@ -16,6 +12,7 @@ import {
     sessionMenuAccess,
     useSessionActions,
     type SessionActionTarget,
+    type SessionAutomationOpeners,
     type SessionMenuEntry,
 } from "@agenta/sessions-ui"
 import {personName, type SharingPerson} from "@agenta/sessions-ui/sharing"
@@ -56,22 +53,20 @@ const noMembersAtom = atom<{data?: {members: SharingPerson[]}}>({})
  * session behaves the same here as on the desktop list. No local cache adapter: every action goes
  * straight to the server, and the open-tab set only learns of it afterwards (`useLeaveSession`).
  */
-export const useSessionRowMenu = (base: string) => {
+export const useSessionRowMenu = (base: string, openers?: SessionAutomationOpeners) => {
     const router = useRouter()
-    // The automation verbs — "Open automation", "View delivery" — from the same shared factory the
-    // desktop sessions page uses. They only appear on trigger-created rows, so a list that
-    // excludes those never shows them. `SessionAutomationDrawers` is what they open.
-    const openSchedule = useSetAtom(triggerScheduleDrawerAtom)
-    const openSubscription = useSetAtom(triggerSubscriptionDrawerAtom)
-    const openDelivery = useSetAtom(triggerDeliveriesDrawerAtom)
+    // Shown only on rows that a trigger created; a host with a pane passes its own openers.
+    const setDelivery = useSetAtom(triggerDeliveriesDrawerAtom)
     const automation = useMemo(
         () =>
-            createSessionAutomationActions(isToolsEnabled(), {
-                openSchedule,
-                openSubscription,
-                openDelivery,
-            }),
-        [openDelivery, openSchedule, openSubscription],
+            createSessionAutomationActions(
+                isToolsEnabled(),
+                openers ?? {
+                    openAutomation: (id) => void router.push(`${base}/automations/${id}`),
+                    openDelivery: (deliveryId) => setDelivery({mode: "exact-delivery", deliveryId}),
+                },
+            ),
+        [base, openers, router, setDelivery],
     )
     // Every session has its own page here, so no agent is needed for a link. The app's `/m`
     // prefix is part of it: without it the link opened the old app.

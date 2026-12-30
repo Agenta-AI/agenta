@@ -23,6 +23,7 @@ import {
     followBuilderResult,
     followBuilderResults,
     MAX_BUILDER_TABS,
+    nameBuilderTab,
     openBuilderTab,
     builderTabsAtomFamily,
     parseBuilderTabs,
@@ -502,5 +503,17 @@ describe("Changed by the builder (task 41.2)", () => {
         expect(state.tabs[0].changedSections).toEqual(["skills"])
         state = clearChangedSection(state, "agent:a", "skills")
         expect(state.tabs[0].changedSections).toBeUndefined()
+    })
+})
+
+describe("the name of an automation tab", () => {
+    it("is the automation's own, and stays when it is deleted", () => {
+        const opened = openBuilderTab(EMPTY_BUILDER_TABS, {kind: "automation", id: "a1", name: ""})
+        const named = nameBuilderTab(opened, "automation:a1", "Weekday digest")
+        expect(named.tabs[0].name).toBe("Weekday digest")
+        expect(nameBuilderTab(named, "automation:a1", "Weekday digest")).toBe(named)
+        // A link opens it with no name; the automation is gone.
+        const again = openBuilderTab(named, {kind: "automation", id: "a1", name: ""})
+        expect(nameBuilderTab(again, "automation:a1", "").tabs[0].name).toBe("Weekday digest")
     })
 })

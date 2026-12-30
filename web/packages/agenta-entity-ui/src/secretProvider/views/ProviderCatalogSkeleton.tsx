@@ -1,20 +1,36 @@
-import {SkeletonBlock} from "@agenta/ui/ui"
+import {useT} from "@agenta/i18n"
+import providerDrawerCatalog from "@agenta/i18n/catalogs/entityUi.providerDrawer"
+import {GroupLabel, ListGroupSkeleton} from "@agenta/ui/composed"
+import {PaneBody} from "@agenta/ui/pane"
+import {useViewTitle} from "@agenta/ui/view-stack"
 
-import {CatalogRowSkeleton} from "../../DrillInView/SchemaControls/agentTemplate/CatalogRowSkeleton"
+/** The catalog while its code or the connections load: the real search field, off, and the rows. */
+export const ProviderCatalogSkeleton = () => {
+    const t = useT(providerDrawerCatalog)
+    return (
+        <PaneBody>
+            <div className="flex min-w-0 flex-col gap-1.5">
+                <GroupLabel
+                    text="loading"
+                    search={{
+                        value: "",
+                        onChange: () => undefined,
+                        placeholder: t("entityUi.providerDrawer.searchProviders"),
+                        disabled: true,
+                    }}
+                >
+                    {t("entityUi.providerDrawer.modelProviders")}
+                </GroupLabel>
+                <ListGroupSkeleton rows={2} />
+            </div>
+            <ListGroupSkeleton label rows={6} />
+        </PaneBody>
+    )
+}
 
-/** The catalog's shape while the project's connections load (STATE-02). */
-export const ProviderCatalogSkeleton = () => (
-    <div aria-hidden className="flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 px-4 pb-2 pt-3">
-            <SkeletonBlock active className="h-control w-full rounded-md" />
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-4">
-            {[2, 6].map((rows, index) => (
-                <div key={index} className="flex flex-col gap-2 pt-3">
-                    <SkeletonBlock active className="h-5 w-28 rounded-sm" />
-                    <CatalogRowSkeleton count={rows} />
-                </div>
-            ))}
-        </div>
-    </div>
-)
+/** "Add a provider" while its code loads. */
+export const ProviderAddLoading = () => {
+    const t = useT(providerDrawerCatalog)
+    useViewTitle(t("entityUi.providerDrawer.addProvider"))
+    return <ProviderCatalogSkeleton />
+}

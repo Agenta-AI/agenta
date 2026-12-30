@@ -5,6 +5,7 @@ import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
+import {PaneRequestedView, type PaneViewRequest} from "./PaneRequestedView"
 import {PaneViewStack} from "./PaneViewStack"
 import {SettingsTabRoot, type BuilderSettingsSection} from "./SettingsTabRoot"
 
@@ -14,11 +15,15 @@ export const SettingsTabContent = ({
     projectId,
     request,
     onRequestDone,
+    viewRequest,
+    onViewRequestTaken,
 }: {
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
     projectId: string
     request: BuilderSettingsSection | null
     onRequestDone: () => void
+    viewRequest: PaneViewRequest | null
+    onViewRequestTaken: () => void
 }) => {
     const t = useT(builderPageCatalog)
     return (
@@ -27,6 +32,7 @@ export const SettingsTabContent = ({
             projectId={projectId}
             guardRef={guardRef}
         >
+            <PaneRequestedView asked={viewRequest} onTaken={onViewRequestTaken} />
             <SettingsTabRoot request={request} onRequestDone={onRequestDone} />
         </PaneViewStack>
     )

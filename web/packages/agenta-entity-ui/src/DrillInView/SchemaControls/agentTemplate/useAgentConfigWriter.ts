@@ -31,8 +31,14 @@ const agentOf = (parameters: unknown): Config => {
 export interface AgentEditor {
     revisionId: string
     readOnly: boolean
+    /** The revision on screen at the time of the call; a write after auto-save needs it. */
+    currentRevisionId?: () => string
     /** The agent answers in a channel (a run without a person); absent when unknown. */
     hasChannel?: boolean
+    /** Save the draft as a new version now, through auto-save's own checks. Resolves to whether it saved. */
+    saveDraft?: () => Promise<boolean>
+    /** Run one write and save it as a new version at once. False when it did not land, and the write is undone. */
+    saveEdit?: (write: () => boolean) => Promise<boolean>
     /** What the pane may show and change, for an agent whose code owns part of it (the builder). */
     scope?: AgentConfigScope
 }
@@ -50,13 +56,17 @@ export interface AgentConfigWriter {
     schema: SchemaProperty | null
     /** The revision the writes land on: the container's current one, else the view's target. */
     revisionId: string
+    /** The revision's configuration is there; until then `agent` is empty and nothing is written. */
+    loaded: boolean
     /** No edit right: the view shows the saved configuration and writes nothing. */
     readOnly: boolean
     /**
-     * Replace the agent configuration. `next` gets the latest configuration at write time. Nothing
-     * is written while the revision's configuration has not loaded.
+     * Replace the agent configuration. `next` gets the latest configuration at write time. Answers
+     * whether it was written: a view's save returns it, so a lost write never closes the view.
      */
-    update: (next: (agent: Config) => Config) => void
+    update: (next: (agent: Config) => Config) => boolean
+    /** The Save of a form: `update`, then wait until it is saved. False: the form keeps its edits. */
+    save: (next: (agent: Config) => Config) => Promise<boolean>
 }
 
 export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWriter => {
@@ -65,13 +75,10 @@ export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWrite
     const revisionId = editor?.revisionId ?? targetRevisionId
     const readOnly = editor?.readOnly ?? false
     const configurationAtom = workflowMolecule.selectors.configuration(revisionId)
-    const agent = agentOf(
-        useAtomValue(
-            readOnly
-                ? workflowMolecule.selectors.serverConfiguration(revisionId)
-                : configurationAtom,
-        ),
+    const shown = useAtomValue(
+        readOnly ? workflowMolecule.selectors.serverConfiguration(revisionId) : configurationAtom,
     )
+    const agent = agentOf(shown)
     const schemaAtom = useMemo(
         () => moleculeSchemaAtPath({id: revisionId, path: ["agent"]}),
         [revisionId],
@@ -80,16 +87,27 @@ export const useAgentConfigWriter = (targetRevisionId: string): AgentConfigWrite
 
     const update = useCallback(
         (next: (agent: Config) => Config) => {
-            // Read at write time: two writes in one tick must not drop the first.
-            const parameters = store.get(configurationAtom) as Config | null
+            // Read at write time: another write or auto-save can have moved the revision since the render.
+            const current = editor?.currentRevisionId?.() ?? revisionId
+            const parameters = store.get(
+                workflowMolecule.selectors.configuration(current),
+            ) as Config | null
             // A write over a configuration that has not loaded would replace it with an empty one.
-            if (readOnly || !parameters) return
-            store.set(workflowMolecule.actions.updateConfiguration, revisionId, {
+            if (readOnly || !parameters) return false
+            store.set(workflowMolecule.actions.updateConfiguration, current, {
                 ...parameters,
                 agent: next(agentOf(parameters)),
             })
+            return true
         },
-        [store, configurationAtom, revisionId, readOnly],
+        [store, editor, revisionId, readOnly],
     )
-    return {agent, schema, revisionId, readOnly, update}
+    const save = useCallback(
+        async (next: (agent: Config) => Config) => {
+            const write = () => update(next)
+            return editor?.saveEdit ? editor.saveEdit(write) : write()
+        },
+        [editor, update],
+    )
+    return {agent, schema, revisionId, loaded: Boolean(shown), readOnly, update, save}
 }

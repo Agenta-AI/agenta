@@ -7,12 +7,7 @@ export {
     watchOauthConsent,
 } from "./connectWatch"
 export type {OauthConsentTarget, OauthConsentTimers, WatchOauthConsentOptions} from "./connectWatch"
-export {
-    findCustomMcpEndpoint,
-    getMcpConnectionState,
-    getMcpConnectionStateLabel,
-    mcpReconnectTarget,
-} from "./connectionState"
+export {findCustomMcpEndpoint, getMcpConnectionState, mcpReconnectTarget} from "./connectionState"
 export type {McpConnectionState, McpReconnectTarget} from "./connectionState"
 export {
     getMcpConnectionCheckLabel,
@@ -129,13 +124,12 @@ export {
 export type {McpGatewayConnectionRef} from "./agentReference"
 export {
     effectiveToolPermission,
+    isMcpPermission,
     isPerTool,
     isToolHidden,
     readMcpPolicy,
     resolvedNewToolPermission,
-    setNewToolPermission,
     setToolPermission,
-    staleToolPermissions,
     toolPermissions,
 } from "./toolPolicy"
 export type {McpPermission, McpServerPolicy, McpToolFilterPolicy} from "./toolPolicy"
@@ -144,7 +138,6 @@ export {
     fromGatewayPermissions,
     isAskWritesPolicy,
     isAskWritesShape,
-    MCP_SUPPORTS_INHERIT,
     toGatewayPermissions,
 } from "./policyAdapter"
 export type {GatewayConnectionPermissions} from "./policyAdapter"

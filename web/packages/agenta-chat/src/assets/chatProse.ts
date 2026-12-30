@@ -6,7 +6,7 @@
  * tokens wrap instead of widening the viewport. Tables draw their own
  * frame (`ChatTable`), so nothing here styles them.
  */
-export const CHAT_PROSE = [
+const PROSE = [
     // 16px between blocks; a heading takes 24px above it and 8px under it.
     "w-full min-w-0 space-y-4 overflow-clip [overflow-clip-margin:2px] wrap-anywhere",
     "[&_a:not([data-entity-chip])]:text-link [&_a:not([data-entity-chip])]:font-medium [&_a:not([data-entity-chip])]:underline [&_a:not([data-entity-chip])]:decoration-current [&_a:not([data-entity-chip])]:decoration-1 [&_a:not([data-entity-chip])]:underline-offset-3",
@@ -38,6 +38,10 @@ export const CHAT_PROSE = [
     "[&_[data-streamdown=code-block-copy-button]]:flex [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:items-center [&_[data-streamdown=code-block-copy-button]]:justify-center [&_[data-streamdown=code-block-copy-button]]:rounded-sm [&_[data-streamdown=code-block-copy-button]]:bg-muted [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:opacity-0 [&_[data-streamdown=code-block-copy-button]]:transition-opacity [&_[data-streamdown=code-block-copy-button]]:duration-[var(--duration-fast)] [&_[data-streamdown=code-block-copy-button]]:hover:bg-accent [&_[data-streamdown=code-block-copy-button]]:focus-ring",
     "[&_[data-streamdown=code-block]:is(:hover,:focus-within)_[data-streamdown=code-block-copy-button]]:opacity-100 [@media(hover:none)]:[&_[data-streamdown=code-block-copy-button]]:opacity-100",
     "[&_[data-streamdown=code-block-body]]:mr-10 [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:py-3 [&_[data-streamdown=code-block-body]]:pr-0 [&_[data-streamdown=code-block-body]]:pl-3 [&_[data-streamdown=code-block-body]]:text-code",
-    // `text-body` on every element whose own Streamdown size would win.
-    "text-body [&_p]:text-body [&_li]:text-body [&_blockquote]:text-body",
 ].join(" ")
+
+// The size stands on every element whose own Streamdown size would win.
+export const CHAT_PROSE = `${PROSE} text-body [&_p]:text-body [&_li]:text-body [&_blockquote]:text-body`
+
+/** The prose of a chat in a side pane (`TranscriptHost.compact`). */
+export const CHAT_PROSE_COMPACT = `${PROSE} text-body-sm [&_p]:text-body-sm [&_li]:text-body-sm [&_blockquote]:text-body-sm`

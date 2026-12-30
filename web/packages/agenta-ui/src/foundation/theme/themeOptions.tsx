@@ -2,7 +2,9 @@ import {useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Desktop, Moon, Sun} from "@phosphor-icons/react"
+import {Moon, Sun} from "@phosphor-icons/react"
+
+import {MonitorIcon} from "../../icons/centred-icons"
 
 import type {ThemeModeValue} from "./useThemeMode"
 
@@ -47,7 +49,7 @@ export const themeIcon = (mode: ThemeModeValue, size = 14) => {
         case "dark":
             return <Moon size={size} className="shrink-0" />
         case "system":
-            return <Desktop size={size} className="shrink-0" />
+            return <MonitorIcon size={size} className="shrink-0" />
         default:
             return <Sun size={size} className="shrink-0" />
     }

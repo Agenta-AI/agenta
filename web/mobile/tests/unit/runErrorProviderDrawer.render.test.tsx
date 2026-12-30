@@ -25,7 +25,7 @@ vi.mock("@agenta/entity-ui/secretProvider", () => ({
     providerListView: {id: "list"},
 }))
 vi.mock("@agenta/ui/view-stack", () => ({
-    ViewDrawerHost: ({request}: {request: {view: {id: string}; params: unknown}}) => (
+    RequestedView: ({request}: {request: {view: {id: string}; params: unknown}}) => (
         <div role="dialog">{`${request.view.id} ${JSON.stringify(request.params)}`}</div>
     ),
 }))

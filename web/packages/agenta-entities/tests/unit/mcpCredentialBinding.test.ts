@@ -28,16 +28,14 @@ describe("credentialBindingPreview", () => {
     it("puts the prefix and a space in front of the masked value", () => {
         expect(
             credentialBindingPreview({kind: "header", name: "Authorization", prefix: "Basic"}),
-        ).toBe("Authorization: Basic ••••")
+        ).toBe("Basic ••••")
     })
 
     it("sends the bare value when there is no prefix", () => {
-        expect(credentialBindingPreview({kind: "header", name: "CONTEXT7_API_KEY"})).toBe(
-            "CONTEXT7_API_KEY: ••••",
-        )
+        expect(credentialBindingPreview({kind: "header", name: "CONTEXT7_API_KEY"})).toBe("••••")
         // Custom chosen with nothing typed is no prefix, as the API stores it.
         expect(credentialBindingPreview({kind: "header", name: "x-api-key", prefix: " "})).toBe(
-            "x-api-key: ••••",
+            "••••",
         )
     })
 

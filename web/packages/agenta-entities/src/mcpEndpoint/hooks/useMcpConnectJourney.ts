@@ -181,6 +181,15 @@ const findAdoptableEndpoint = async ({
     }
 }
 
+/** Runs a step whose failure must not stop the ones after it. */
+const attemptOnly = async (step: () => Promise<unknown>): Promise<void> => {
+    try {
+        await step()
+    } catch {
+        // The caller says why nothing is lost.
+    }
+}
+
 /** Whether two OAuth settings would sign in the same way and ask for the same scopes. */
 const sameOauthConfig = (
     a: MCPOAuthConfig | null | undefined,
@@ -1169,11 +1178,12 @@ export function useMcpConnectJourney({
                 }),
             )
             if (!isCurrent(attempt)) return
-            await recordMcpEndpointCheck(endpoint.id, check, projectId)
+            // The credential is stored: a failed refresh must not hold the journey, the lists read again.
+            await attemptOnly(() => recordMcpEndpointCheck(endpoint.id, check, projectId))
         }
-        await refreshEndpoints()
+        await attemptOnly(refreshEndpoints)
         // A person's own sign-in is an account write: the run accounts and Needs setup read it.
-        if (grantOwner === "user") await invalidatePersonalAccountReads()
+        if (grantOwner === "user") await attemptOnly(invalidatePersonalAccountReads)
         // The grant is stored either way, so nothing is lost by saying nothing: the connection
         // is in settings. Telling a form that was abandoned mid-refresh to select it would be
         // the one outcome nobody asked for.

@@ -1,17 +1,14 @@
 {
-    "statusWorking": "Ativa",
+    "statusWorking": "Ativada",
     "statusPaused": "Pausada",
     "statusAttention": "Requer atenção",
     "typeSchedule": "Agendamento",
-    "typeEvent": "Evento",
+    "typeEvent": "Gatilho de app",
     "unknownAgent": "Agente desconhecido",
     "noAgent": "Sem agente",
     "eventWhenNone": "Quando o evento chegar",
     "eventWhenApp": "Quando {{app}}",
     "eventWhenIn": "Quando {{event}} em {{app}}",
-    "runCount_one": "{{count}} execução nos últimos {{days}} dias",
-    "runCount_many": "{{count}} execuções nos últimos {{days}} dias",
-    "runCount_other": "{{count}} execuções nos últimos {{days}} dias",
     "dayToday": "Hoje",
     "dayYesterday": "Ontem",
     "dayEarlier": "Anteriores",
@@ -23,10 +20,11 @@
     "outcomeSucceeded": "Concluída",
     "outcomeFailed": "Falhou",
     "outcomeRunning": "Em andamento",
-    "skippedNeedsSetup": "Ignorada: o agente precisa ser configurado",
+    "skippedNeedsSetup": "O agente precisa ser configurado",
     "failureConnection": "A conexão com o app não é mais válida. Reconecte-a e ative a automação novamente.",
     "failurePrepare": "Não foi possível preparar a execução com os dados deste evento.",
     "failureStart": "Não foi possível iniciar o agente.",
     "failureStopped": "O agente parou antes de terminar.",
-    "failureWithDetail": "{{lead}} {{detail}}"
+    "failureWithDetail": "{{lead}} {{detail}}",
+    "outcomeSkipped": "Ignorada"
 }

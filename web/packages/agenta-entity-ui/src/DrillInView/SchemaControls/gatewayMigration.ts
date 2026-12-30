@@ -7,8 +7,8 @@
  * `{type: "gateway", action, ...}` object, and a function entry whose `function.name` is the
  * five-segment slug. `parseGatewayTool` normalizes both, so this module works on its view.
  *
- * Migration runs on an AUTHOR ACTION — opening an integration's permission drawer — never on a page
- * load, so viewing an untouched agent never rewrites it.
+ * Migration runs only when the author accepts it ("Convert" in the integration's view). Opening an
+ * agent or an integration never rewrites it.
  *
  * An integration is migrated only when all of its legacy entries name ONE connection. The saved
  * format allows one entry per provider and integration, so grouping entries that span two

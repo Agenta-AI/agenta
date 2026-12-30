@@ -1,6 +1,6 @@
 import {act, createElement, type ReactNode} from "react"
-import {createRoot, type Root} from "react-dom/client"
 
+import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/shared/utils", () => ({timeAgo: () => "now"}))

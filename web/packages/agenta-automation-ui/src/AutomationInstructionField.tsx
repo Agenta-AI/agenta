@@ -27,8 +27,9 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import triggerScheduleCatalog from "@agenta/i18n/catalogs/entityUi.triggerSchedule"
 import triggerSharedCatalog from "@agenta/i18n/catalogs/entityUi.triggerShared"
-import {Checkbox} from "@agenta/ui/ui"
-import {CaretRight, FileText} from "@phosphor-icons/react"
+import {IconTile, ListGroup, ListRow} from "@agenta/ui/composed"
+import {Checkbox, cn} from "@agenta/ui/ui"
+import {CaretDownIcon, Eye} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AutomationField} from "./AutomationField"
@@ -61,7 +62,6 @@ export const AutomationInstructionField = ({
     includeEvent,
     onChangeIncludeEvent,
     automation,
-    error,
 }: {
     agentId: string | null
     inputsFields: unknown
@@ -72,10 +72,8 @@ export const AutomationInstructionField = ({
     eventKey: string | null
     includeEvent: boolean
     onChangeIncludeEvent: (next: boolean) => void
-    /** The saved automation whose deliveries fill the preview; null on the create screen. */
+    /** The saved automation whose deliveries fill the preview; null on a new automation. */
     automation: Automation | null
-    /** Why the automation cannot be created yet; the create screen's only use. */
-    error?: string
 }) => {
     const t = useT(automationsEditorCatalog, triggerScheduleCatalog, triggerSharedCatalog)
     const isEvent = kind === "event"
@@ -103,10 +101,7 @@ export const AutomationInstructionField = ({
         )
     }, [isChat, ports])
 
-    // The field is never locked. Before an agent is picked — or before its revision lands — the
-    // message is typed under the completion key, and the migration below rewrites it into the
-    // agent's real shape the moment that shape is known. A locked field was the earlier answer,
-    // and it read as broken: nothing on the screen said WHY it would not take input.
+    // Never locked: text typed before the agent's revision lands moves to the right key below.
     const resolving = Boolean(agentId) && !revision && latest.isPending
 
     // The revision can land after a message was typed, or an automation can have been saved under
@@ -168,7 +163,6 @@ export const AutomationInstructionField = ({
                 includeEvent={includeEvent}
                 onChangeIncludeEvent={onChangeIncludeEvent}
                 automation={automation}
-                error={error}
             />
         )
     }
@@ -177,7 +171,6 @@ export const AutomationInstructionField = ({
         <AutomationField
             label={t("automations.editor.instruction")}
             helper={t("entityUi.triggerSchedule.sentEveryRun")}
-            error={error}
         >
             <MessageComposer
                 inputsText={inputsText}
@@ -200,7 +193,6 @@ function EventInstruction({
     includeEvent,
     onChangeIncludeEvent,
     automation,
-    error,
 }: {
     inputsText: string
     /** Whether the dispatcher adds the event to the stored inputs; see `addsEventText`. */
@@ -213,7 +205,6 @@ function EventInstruction({
     includeEvent: boolean
     onChangeIncludeEvent: (next: boolean) => void
     automation: Automation | null
-    error?: string
 }) {
     const t = useT(automationsEditorCatalog, triggerScheduleCatalog, triggerSharedCatalog)
     // The catalog is keyed by integration, which the automation knows only through its connection.
@@ -236,7 +227,6 @@ function EventInstruction({
             ? null
             : renderMessagePreview(template, lastEvent, includeEvent && addsEvent)
 
-    const [showPreview, setShowPreview] = useState(false)
     const insertApi = useRef<{insert: (selector: string) => void} | null>(null)
     const onInsert = useCallback((field: EventField) => {
         insertApi.current?.insert(field.selector)
@@ -246,67 +236,76 @@ function EventInstruction({
         <AutomationField
             label={t("automations.editor.instruction")}
             helper={t("entityUi.triggerShared.sentEachEvent")}
-            error={error}
         >
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-4">
                 <EventMessageComposer
                     inputsText={inputsText}
                     onChange={onChange}
                     isChat={isChat}
                     primaryKey={primaryKey}
                     insertApi={insertApi}
-                    fields={<EventFieldTags fields={fields} used={used} onInsert={onInsert} />}
                 />
-                <label className="flex cursor-pointer items-center gap-2 text-label text-foreground">
+                <EventFieldTags fields={fields} used={used} onInsert={onInsert} />
+                <label className="flex cursor-pointer items-start gap-2 text-label font-medium leading-5 text-foreground">
                     <Checkbox
+                        className="mt-0.5"
                         checked={includeEvent}
                         onCheckedChange={(checked) => onChangeIncludeEvent(checked === true)}
                     />
                     {t("automations.editor.attachEvent")}
                 </label>
-                {/* A closed row, "What the agent gets · Preview ›"; the preview opens under it
-                    (F05 f4). */}
                 {preview === null ? null : (
-                    <div className="flex flex-col border-0 border-b border-solid border-border-muted">
-                        <button
-                            type="button"
-                            aria-expanded={showPreview}
-                            onClick={() => setShowPreview((open) => !open)}
-                            className="flex h-10 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-1 text-left"
-                        >
-                            <FileText
-                                aria-hidden
-                                size={14}
-                                className="shrink-0 text-muted-foreground"
-                            />
-                            <span className="text-label font-medium text-foreground">
-                                {t("automations.editor.whatAgentGets")}
-                            </span>
-                            {lastEvent ? (
-                                <span className="text-label text-muted-foreground">
-                                    {t("automations.editor.fromLastEvent")}
-                                </span>
-                            ) : null}
-                            <span className="ml-auto truncate text-meta text-muted-foreground">
-                                {t("automations.editor.preview")}
-                            </span>
-                            <CaretRight
-                                aria-hidden
-                                size={10}
-                                weight="fill"
-                                className={`shrink-0 text-muted-foreground transition-transform ${
-                                    showPreview ? "rotate-90" : ""
-                                }`}
-                            />
-                        </button>
-                        {showPreview ? (
-                            <pre className="m-0 mb-3 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 font-[inherit] text-label text-foreground">
-                                {preview}
-                            </pre>
-                        ) : null}
-                    </div>
+                    <AgentGetsRow preview={preview.trim()} hasEvent={Boolean(lastEvent)} />
                 )}
             </div>
         </AutomationField>
+    )
+}
+
+/** The message as the agent reads it, filled from the last event. */
+const AgentGetsRow = ({preview, hasEvent}: {preview: string; hasEvent: boolean}) => {
+    const t = useT(automationsEditorCatalog)
+    const [open, setOpen] = useState(false)
+    return (
+        <ListGroup lines={2} aria-label={t("automations.editor.whatAgentGets")}>
+            <ListRow
+                mark={
+                    <IconTile tone="muted" aria-hidden>
+                        <Eye />
+                    </IconTile>
+                }
+                title={t("automations.editor.whatAgentGets")}
+                meta={
+                    hasEvent
+                        ? t("automations.editor.fromLastEvent")
+                        : t("automations.editor.noEventReceived")
+                }
+                end={{
+                    kind: "control",
+                    node: (
+                        <CaretDownIcon
+                            aria-hidden
+                            className={cn(
+                                "size-3.5 text-muted-foreground transition-transform motion-reduce:transition-none",
+                                open && "rotate-180",
+                            )}
+                        />
+                    ),
+                }}
+                trigger={{"aria-expanded": open, onClick: () => setOpen((prev) => !prev)}}
+                expand={{
+                    open,
+                    children: preview ? (
+                        <p className="m-0 max-h-80 overflow-y-auto whitespace-pre-wrap break-words bg-muted p-3 text-body font-normal leading-5 text-foreground">
+                            {preview}
+                        </p>
+                    ) : (
+                        <p className="m-0 px-2 pb-3 pt-1 text-meta font-normal text-muted-foreground">
+                            {t("automations.editor.nothingSent")}
+                        </p>
+                    ),
+                }}
+            />
+        </ListGroup>
     )
 }

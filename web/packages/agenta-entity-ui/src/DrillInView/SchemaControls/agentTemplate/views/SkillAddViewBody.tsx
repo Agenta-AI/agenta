@@ -1,52 +1,57 @@
-import {useCallback, useEffect, useMemo} from "react"
+import {useCallback, useMemo} from "react"
 
 import {useDrillInUI} from "@agenta/editor/drill-in"
 import {useT} from "@agenta/i18n"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
-import {useViewTitle, type ViewProps, type ViewTarget} from "@agenta/ui/view-stack"
+import {composerPrefillRequestAtom} from "@agenta/shared/state"
+import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {useSetAtom} from "jotai"
 
 import {isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
-import {useAgentConfigWriter} from "../useAgentConfigWriter"
+import {useAgentConfigWriter, type AgentConfigWriter} from "../useAgentConfigWriter"
+import {skillsOf} from "../useSkillRemoval"
 
 import {skillAddNewView, type SkillAddViewParams} from "./skillAddView"
 
 type Skill = Record<string, unknown>
 
-const skillsOf = (agent: Skill): unknown[] => (Array.isArray(agent.skills) ? agent.skills : [])
-
 const embedSlugOf = (entry: unknown): string | undefined =>
-    isEmbedRefSkill(entry) ? staticEmbedSlug(entry as Skill) : undefined
+    entry && typeof entry === "object" && isEmbedRefSkill(entry)
+        ? staticEmbedSlug({...entry})
+        : undefined
 
-/** The open "Add skills" view of each revision adds the skills its "New skill" makes. */
-const intake = new Map<string, (entries: Skill[]) => void>()
+/** Adds registry references to the agent. Each write reads it at write time, so two clicks land. */
+const useAddSkills = (update: AgentConfigWriter["update"]) =>
+    useCallback(
+        (entries: Skill[]) =>
+            update((current) => {
+                const skills = [...skillsOf(current)]
+                for (const entry of entries) {
+                    const slug = embedSlugOf(entry)
+                    if (slug && !skills.some((each) => embedSlugOf(each) === slug))
+                        skills.push(entry)
+                }
+                return {...current, skills}
+            }),
+        [update],
+    )
 
-const intakeKey = (target: ViewTarget) => (target.kind === "agent_draft" ? target.revisionId : "")
+const revisionOf = (target: ViewProps<SkillAddViewParams>["target"]) =>
+    target.kind === "agent_draft" ? target.revisionId : ""
 
 /** The registry list of the skills bridge; each add and remove writes the agent at once. */
 const SkillAddViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
     const t = useT(skillsAgentCatalog)
     useViewTitle(t("skills.agent.addTitle"))
     const {skills: bridge} = useDrillInUI()
-    const {agent, update} = useAgentConfigWriter(intakeKey(target))
+    const {agent, update} = useAgentConfigWriter(revisionOf(target))
+    const add = useAddSkills(update)
 
     const addedSlugs = useMemo(
         () => skillsOf(agent).flatMap((entry) => embedSlugOf(entry) ?? []),
         [agent],
     )
 
-    // Each write reads the agent at write time, so two quick clicks both land.
-    const onAdd = useCallback(
-        (entry: Skill) => {
-            const slug = embedSlugOf(entry)
-            if (!slug) return
-            update((current) =>
-                skillsOf(current).some((s) => embedSlugOf(s) === slug)
-                    ? current
-                    : {...current, skills: [...skillsOf(current), entry]},
-            )
-        },
-        [update],
-    )
     const onRemove = useCallback(
         (slug: string) =>
             update((current) => ({
@@ -56,31 +61,38 @@ const SkillAddViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
         [update],
     )
 
-    const key = intakeKey(target)
-    useEffect(() => {
-        const take = (entries: Skill[]) => entries.forEach(onAdd)
-        intake.set(key, take)
-        return () => {
-            if (intake.get(key) === take) intake.delete(key)
-        }
-    }, [key, onAdd])
-
     const {push} = nav
     const onNewSkill = useCallback(() => void push?.(skillAddNewView, {}, target), [push, target])
-    const Body = bridge?.AddSkillsBody
-    if (!Body) return null
+    if (!bridge) return null
     return (
-        <Body addedSlugs={addedSlugs} onAdd={onAdd} onRemove={onRemove} onNewSkill={onNewSkill} />
+        <bridge.AddSkillsBody
+            addedSlugs={addedSlugs}
+            onAdd={(entry) => add([entry])}
+            onRemove={onRemove}
+            onNewSkill={onNewSkill}
+        />
     )
 }
 
-/** "New skill" opened from "Add skills": each made skill is added to the agent below it. */
-export const StagedSkillNewViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
+/** "New skill": the create steps of the skills bridge. */
+export const SkillNewViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) => {
+    const t = useT(skillsAgentCatalog)
     const {skills: bridge} = useDrillInUI()
-    const key = intakeKey(target)
-    const onCreated = useCallback((entries: Skill[]) => intake.get(key)?.(entries), [key])
-    const Body = bridge?.NewSkillBody
-    return Body ? <Body onCreated={onCreated} onDone={nav.cancel} /> : null
+    const add = useAddSkills(useAgentConfigWriter(revisionOf(target)).update)
+    const prefill = useSetAtom(composerPrefillRequestAtom)
+    if (!bridge) return null
+    return (
+        <bridge.NewSkillBody
+            onAdd={add}
+            onFinish={() => nav.finish()}
+            onCancel={nav.cancel}
+            onCreateWithAi={() => {
+                nav.cancel()
+                // The host opens the Builder; its composer takes the text.
+                prefill({id: Date.now(), text: t("skills.agent.aiPrompt")})
+            }}
+        />
+    )
 }
 
 export default SkillAddViewBody

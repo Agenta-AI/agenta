@@ -38,6 +38,8 @@ const checkboxVariants = cva([
     "outline-none focus-ring",
     // antd disabled: colorBgContainerDisabled bg + colorBorder border, not-allowed (wins over checked).
     "disabled:cursor-not-allowed disabled:bg-secondary disabled:border-border",
+    // Disabled and checked: the dark box at 50%.
+    "disabled:data-[state=checked]:border-transparent disabled:data-[state=checked]:bg-foreground disabled:data-[state=checked]:opacity-50",
 ])
 
 export interface CheckboxProps extends React.ComponentProps<typeof CheckboxPrimitive.Root> {}
@@ -57,9 +59,8 @@ function Checkbox({className, ...props}: CheckboxProps) {
                     white 2px right+bottom borders, rotate 45° translate(-50%,-50%) about centre,
                     anchored top 50% / left 3px of the padding box. 3px is antd v6's
                     `calc(checkboxSize/4 - lineWidth)` = 16/4-1; `left-1/4` resolves against the
-                    14px padding box (3.5px) and shifted the tick half a pixel right of antd's.
-                    colorTextDisabled when disabled. */}
-                <span className="absolute left-[3px] top-1/2 box-border hidden h-[9.14px] w-[5.71px] border-2 border-l-0 border-t-0 border-solid border-background [transform:rotate(45deg)_translate(-50%,-50%)] group-disabled:border-border-strong group-data-[state=checked]:block" />
+                    14px padding box (3.5px) and shifted the tick half a pixel right of antd's. */}
+                <span className="absolute left-[3px] top-1/2 box-border hidden h-[9.14px] w-[5.71px] border-2 border-l-0 border-t-0 border-solid border-background [transform:rotate(45deg)_translate(-50%,-50%)] group-data-[state=checked]:block" />
                 {/* INDETERMINATE: centred colorPrimary square (antd v6 mark), 7px = control-check-dash. */}
                 <span className="absolute left-1/2 top-1/2 hidden size-control-check-dash -translate-x-1/2 -translate-y-1/2 bg-foreground group-data-[state=indeterminate]:block" />
             </CheckboxPrimitive.Indicator>

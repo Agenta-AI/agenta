@@ -15,9 +15,12 @@ vi.mock("@agenta/sdk/resources", async (original) => ({
     getSkillsClient: () => ({queryRegistrySkills: api.queryRegistrySkills}),
 }))
 vi.mock("next/router", () => import("../support/nextRouter").then((m) => m.nextRouterModule))
-vi.mock("@/features/nav/AppShell", () => ({
-    AppShell: ({children}: {children: ReactNode}) => <>{children}</>,
-}))
+vi.mock("@/features/nav/AppShell", async () => {
+    const {RightPaneHost} = await import("@agenta/ui/pane")
+    return {
+        AppShell: ({children}: {children: ReactNode}) => <RightPaneHost>{children}</RightPaneHost>,
+    }
+})
 vi.mock("@/features/nav/NavDrawer", () => ({NavDrawer: () => null}))
 vi.mock("@/features/education/HowThisWorksButton", () => ({HowThisWorksButton: () => null}))
 vi.mock("@/features/context/useBindProjectContext", () => ({useBindProjectContext: vi.fn()}))
@@ -25,10 +28,6 @@ vi.mock("@/features/agents/useAgentOwners", () => ({
     useAgentOwners: () => ({ownerNames: new Map()}),
 }))
 vi.mock("@/features/skills/SkillListTable", () => ({SkillListTable: () => null}))
-vi.mock("@agenta/skills-ui", async (original) => ({
-    ...(await original<object>()),
-    NewSkillMenuButton: () => null,
-}))
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 

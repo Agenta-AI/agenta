@@ -1,11 +1,6 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo, useRef, useState} from "react"
 
-import {
-    useTriggerConnectionsQuery,
-    useTriggerEvent,
-    type TriggerSchedule,
-    type TriggerSubscription,
-} from "@agenta/entities/gatewayTrigger"
+import {type TriggerSchedule, type TriggerSubscription} from "@agenta/entities/gatewayTrigger"
 import {
     agentWorkflowsListQueryStateAtom,
     workflowLatestRevisionQueryAtomFamily,
@@ -13,9 +8,9 @@ import {
     type Workflow,
 } from "@agenta/entities/workflow"
 import {buildTriggerReferences} from "@agenta/entity-ui/gatewayTrigger"
-import {createT, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {message} from "@agenta/ui/app-message"
+import {errorStatus} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 
 import {
@@ -23,12 +18,15 @@ import {
     SCHEDULE_EVENT_KEY,
     type AutomationReferences,
 } from "./automationEdit"
-import {generatedAutomationName, type Automation, type AutomationKind} from "./automationModel"
-import {eventLabel} from "./pickers/connectedApps"
+import {
+    generatedAutomationLabel,
+    generatedAutomationName,
+    type Automation,
+    type AutomationKind,
+} from "./automationModel"
+import {boundEventName, lacksFilters, useBoundEvent} from "./pickers/eventConfig"
 import {type EventSelection} from "./pickers/EventPickerPanel"
 import {useAutomation} from "./useAutomation"
-
-const tNow = createT(automationsEditorCatalog)
 
 /** Weekdays at 09:00 UTC — the cadence a blank draft opens on. */
 // The comma form, not "1-5": cronToBuilder parses a plain int list, so a range comes back
@@ -41,7 +39,7 @@ export const DEFAULT_CRON = "0 9 * * 1,2,3,4,5"
  *
  * An event automation is called by its event ("New Zendesk ticket"), as the catalog names it:
  * that is the one fact that tells it from its neighbours. Until the event's catalog entry has
- * loaded, and for a schedule, the generated "Weekdays at 09:00 UTC — Agent" name stands.
+ * loaded, and for a schedule, the generated "Weekdays at 09:00 UTC · Agent" name stands.
  */
 export function defaultAutomationName({
     typed,
@@ -57,19 +55,6 @@ export function defaultAutomationName({
     if (typed.trim()) return typed.trim()
     if (preview.kind === "event" && preview.eventKey && eventName) return eventName
     return generatedAutomationName(preview, agentName)
-}
-
-/** The picked event's catalog name, without the trailing "trigger"; "" until it loads. */
-function usePickedEventName(preview: Automation): string {
-    const {connections} = useTriggerConnectionsQuery()
-    const integrationKey =
-        preview.kind === "event"
-            ? (connections.find((connection) => connection.id === preview.connectionId)
-                  ?.integration_key ?? "")
-            : ""
-    const eventKey = preview.kind === "event" ? (preview.eventKey ?? "") : ""
-    const {event} = useTriggerEvent(integrationKey, eventKey)
-    return eventKey && event ? eventLabel(event.name, eventKey) : ""
 }
 
 /** The id a draft carries: it has none, and the field components key off `automation.id`. */
@@ -91,35 +76,42 @@ export interface AutomationDraft {
     triggerConfig?: Record<string, unknown>
     /** Event drafts only — whether the event data is added to the agent's message. */
     includeEvent: boolean
-    /** Whether it starts running the moment it is created. */
-    isActive: boolean
 }
+
+/** What a press on "Create automation" came to. */
+export type AutomationCreateResult =
+    | {kind: "created"; id: string}
+    /** The fields say what is missing or refused. */
+    | {kind: "refused"}
+    | {kind: "failed"}
 
 /**
  * A new automation, before it exists — the state a create surface needs, with no view attached.
  *
- * Shared by the app's own new-automation screen and by the playground's drawer, so "what a valid
- * new automation is" is answered once. The caller owns what happens after `create` resolves: a
- * screen navigates to the row, a drawer closes over it.
+ * It answers once what a valid new automation is. The caller owns what happens after `create`
+ * resolves.
  */
 export const useAutomationCreate = ({
     defaultKind = "schedule",
     defaultAgentId = null,
     defaultAgentName = null,
     defaultReferences,
+    defaultEvent,
 }: {
+    /** The event picked in the catalog before the form opened. */
+    defaultEvent?: EventSelection
     /** Which half of the "Runs when" control the draft opens on. */
     defaultKind?: AutomationKind
-    /** Pre-bound agent — the playground opens this already knowing whose automation it is. */
+    /** Pre-bound agent: an agent's pane opens this knowing whose automation it is. */
     defaultAgentId?: string | null
     /**
-     * The pre-bound agent's name. The agents list may not have loaded when the drawer opens, so
+     * The pre-bound agent's name. The agents list may not have loaded when the form opens, so
      * the host passes the label it already has rather than leaving the generated name to fall
      * back to "Untitled automation".
      */
     defaultAgentName?: string | null
     /**
-     * References as the host already has them (the playground's `defaultReferences`). When
+     * References as the host already has them (an agent's own, from its open revision). When
      * absent they are derived from the picked agent, which is what the app's own screen does.
      */
     defaultReferences?: AutomationReferences
@@ -136,15 +128,15 @@ export const useAutomationCreate = ({
         cron: DEFAULT_CRON,
         agentId: defaultAgentId,
         inputsFields: {},
-        connectionId: null,
-        eventKey: null,
+        connectionId: defaultEvent?.connectionId ?? null,
+        eventKey: defaultEvent?.eventKey ?? null,
+        triggerConfig: defaultEvent?.triggerConfig,
         includeEvent: true,
-        isActive: true,
     }))
     const [draft, setDraft] = useState(initialDraft)
     // A real difference from the seed: opening the form, or undoing an edit, is not a change.
     const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft)
-    const [saving, setSaving] = useState(false)
+    const saving = useRef(false)
 
     const agentsQuery = useAtomValue(agentWorkflowsListQueryStateAtom)
     const agentName = useMemo(() => {
@@ -172,70 +164,11 @@ export const useAutomationCreate = ({
         })
     }, [defaultReferences, draft.agentId, latestRevision.data?.workflow_variant_id, variants.data])
 
-    // What is still missing, by field, so the screen can point at each one rather than at the
-    // button. Both fields can be missing at once; a reader who sees only the first fixes it and
-    // is then told about the second, which is the form equivalent of being sent back twice.
-    const missing = useMemo(
-        () => ({
-            agent: !draft.agentId,
-            runsWhen:
-                draft.kind === "schedule"
-                    ? draft.cron.trim()
-                        ? null
-                        : ("schedule" as const)
-                    : draft.connectionId && draft.eventKey
-                      ? null
-                      : ("event" as const),
-            // The instruction is stored under the key the agent reads, which only its latest
-            // revision says. Created before that, it lands under "message" and a chat agent
-            // runs with no message.
-            instruction:
-                !draft.agentId || latestRevision.data
-                    ? null
-                    : latestRevision.isPending
-                      ? ("loading" as const)
-                      : ("failed" as const),
-        }),
-        [
-            draft.agentId,
-            draft.connectionId,
-            draft.cron,
-            draft.eventKey,
-            draft.kind,
-            latestRevision.data,
-            latestRevision.isPending,
-        ],
-    )
-    const blocked = missing.agent || missing.runsWhen !== null || missing.instruction !== null
-
-    // The errors show only once the reader has tried to create: a form that opens with two
-    // red fields is telling them off for not having filled in what they have not reached yet.
-    // Once they have tried, the marks stay live — they clear field by field as each is fixed.
-    const [attempted, setAttempted] = useState(false)
-    const errors = useMemo<{agent?: string; runsWhen?: string; instruction?: string}>(() => {
-        if (!attempted) return {}
-        return {
-            agent: missing.agent ? t("automations.editor.errPickAgent") : undefined,
-            runsWhen:
-                missing.runsWhen === "schedule"
-                    ? t("automations.editor.errChooseWhen")
-                    : missing.runsWhen === "event"
-                      ? t("automations.editor.errChooseEvent")
-                      : undefined,
-            instruction:
-                missing.instruction === "loading"
-                    ? t("automations.editor.errAgentLoading")
-                    : missing.instruction === "failed"
-                      ? t("automations.editor.errAgentLoadFailed")
-                      : undefined,
-        }
-    }, [attempted, missing, t])
-
     // The field components read an `Automation`, which is the shape a saved row has. A draft is
     // that shape with nothing behind it — same fields, same labels, no fetch.
     const preview = useMemo<Automation>(() => {
         // Kind-aware, because the event panel prefills its filters off `raw.data.trigger_config`:
-        // a schedule-shaped stand-in would drop them every time the overlay reopens.
+        // a schedule-shaped stand-in would drop them every time the picker opens.
         const raw: TriggerSchedule | TriggerSubscription =
             draft.kind === "schedule"
                 ? {
@@ -261,7 +194,7 @@ export const useAutomationCreate = ({
             // Never rendered on a draft — the title stands alone until the row exists.
             description: "",
             agentId: draft.agentId,
-            isActive: draft.isActive,
+            isActive: true,
             cron: draft.cron,
             eventKey: draft.eventKey,
             connectionId: draft.connectionId,
@@ -272,13 +205,64 @@ export const useAutomationCreate = ({
 
     // The picked event's name: an unnamed event automation is saved under it, and the heading
     // shows it (see `defaultAutomationName`).
-    const eventName = usePickedEventName(preview)
+    const event = useBoundEvent(preview)
+    const eventName = boundEventName(event)
+    const filtersMissing = lacksFilters(event, draft.triggerConfig)
+
+    // Only the latest revision says which key the agent reads; a wrong key runs it with no message.
+    const agentRead: "ready" | "loading" | "failed" =
+        !draft.agentId || latestRevision.data
+            ? "ready"
+            : latestRevision.isPending
+              ? "loading"
+              : "failed"
+
+    // By field, so the form marks all of them at once.
+    const missing = useMemo(
+        () => ({
+            agent: !draft.agentId,
+            runsWhen:
+                draft.kind === "schedule"
+                    ? draft.cron.trim()
+                        ? null
+                        : ("schedule" as const)
+                    : !draft.connectionId || !draft.eventKey
+                      ? ("event" as const)
+                      : filtersMissing
+                        ? ("filters" as const)
+                        : null,
+        }),
+        [draft.agentId, draft.connectionId, draft.cron, draft.eventKey, draft.kind, filtersMissing],
+    )
+    const blocked = missing.agent || missing.runsWhen !== null || agentRead !== "ready"
+
+    // An empty field turns red only after a press on Create; then each one clears as it is fixed.
+    const [attempted, setAttempted] = useState(false)
+    // The app's provider refused the event, most often because its connection is not active.
+    const [appRefused, setAppRefused] = useState(false)
+    const errors = useMemo<{agent?: string; runsWhen?: string}>(() => {
+        if (appRefused) return {runsWhen: t("automations.editor.createFailedReconnect")}
+        // The catalog hands on an event without its filters: that shows at once.
+        if (missing.runsWhen === "filters" && !attempted)
+            return {runsWhen: t("automations.editor.errFilters")}
+        if (!attempted) return {}
+        return {
+            agent: missing.agent ? t("automations.editor.errPickAgent") : undefined,
+            runsWhen:
+                missing.runsWhen === "schedule"
+                    ? t("automations.editor.errChooseWhen")
+                    : missing.runsWhen === "event"
+                      ? t("automations.editor.errChooseEvent")
+                      : missing.runsWhen === "filters"
+                        ? t("automations.editor.errFilters")
+                        : undefined,
+        }
+    }, [appRefused, attempted, missing, t])
 
     const {create: createEntity} = useAutomation(undefined, draft.kind)
 
-    const setName = useCallback(async (name: string) => {
-        setDraft((current) => ({...current, name: name.trim() || current.name}))
-        return true
+    const setName = useCallback((name: string) => {
+        setDraft((current) => ({...current, name}))
     }, [])
     const setCron = useCallback((cron: string) => {
         setDraft((current) => ({...current, cron}))
@@ -292,31 +276,24 @@ export const useAutomationCreate = ({
     const setIncludeEvent = useCallback((includeEvent: boolean) => {
         setDraft((current) => ({...current, includeEvent}))
     }, [])
-    const setActive = useCallback((isActive: boolean) => {
-        setDraft((current) => ({...current, isActive}))
-    }, [])
     // A draft's kind is still free: nothing has been created, so switching is a local change of
     // which half of the "Runs when" control is showing.
     const setKind = useCallback((kind: AutomationKind) => {
         setDraft((current) => ({...current, kind}))
     }, [])
     const setEvent = useCallback(({connectionId, eventKey, triggerConfig}: EventSelection) => {
+        setAppRefused(false)
         setDraft((current) => ({...current, connectionId, eventKey, triggerConfig}))
     }, [])
 
-    /**
-     * Resolves to the created row, or null. Messages are owned here; navigation is not.
-     *
-     * A blocked attempt is not refused silently: it turns the field errors on and returns null,
-     * so the button is always pressable and pressing it is what points at what is missing.
-     */
-    const create = useCallback(async () => {
-        if (saving) return null
+    /** A blocked press turns the field errors on: it points at what is missing. */
+    const create = useCallback(async (): Promise<AutomationCreateResult> => {
+        if (saving.current) return {kind: "refused"}
         if (blocked) {
             setAttempted(true)
-            return null
+            return {kind: "refused"}
         }
-        setSaving(true)
+        saving.current = true
         try {
             // The name is optional: an unnamed automation is saved under the name the heading has
             // been previewing, not under a blank.
@@ -334,39 +311,34 @@ export const useAutomationCreate = ({
                     references,
                 ),
             )
-            if (!created?.id) {
-                message.error(tNow("automations.editor.createFailed"))
-                return null
-            }
-            message.success(
-                draft.isActive
-                    ? tNow("automations.editor.createdOn")
-                    : tNow("automations.editor.createdOff"),
-            )
-            return created
+            return created?.id ? {kind: "created", id: created.id} : {kind: "failed"}
         } catch (error) {
-            // 424: the app's provider refused, most often because the connection is not active.
-            const status = (error as {response?: {status?: number}})?.response?.status
-            message.error(
-                status === 424
-                    ? tNow("automations.editor.createFailedReconnect")
-                    : tNow("automations.editor.createFailed"),
-            )
-            return null
+            if (errorStatus(error) !== 424) return {kind: "failed"}
+            setAppRefused(true)
+            return {kind: "refused"}
         } finally {
-            setSaving(false)
+            saving.current = false
         }
-    }, [agentName, blocked, createEntity, draft, eventName, preview, references, saving])
+    }, [agentName, blocked, createEntity, draft, eventName, preview, references])
 
     return {
         draft,
         dirty,
         preview,
         agentName,
-        eventName,
+        /** The name it is saved under when none is typed. */
+        generatedName:
+            eventName ||
+            generatedAutomationLabel(
+                preview,
+                agentName,
+                t("automations.editor.untitledAutomation"),
+            ),
         blocked,
+        /** Until it is ready, where the instruction goes is not known. */
+        agentRead,
+        retryAgent: () => void latestRevision.refetch(),
         errors,
-        saving,
         setName,
         setAgent,
         setCron,
@@ -374,7 +346,6 @@ export const useAutomationCreate = ({
         setEvent,
         setInputs,
         setIncludeEvent,
-        setActive,
         create,
     }
 }

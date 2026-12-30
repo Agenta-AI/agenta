@@ -2,7 +2,7 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {CheckIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
+import {CheckIcon, CircleNotchIcon, MagnifyingGlassIcon, XIcon} from "@phosphor-icons/react"
 import {Command as CommandPrimitive} from "cmdk"
 
 import {cn} from "../foundation/utils/cn"
@@ -34,10 +34,6 @@ function Command({className, ...props}: React.ComponentProps<typeof CommandPrimi
     )
 }
 
-// 1ms, not `animation: none`: Radix still gets the animationend it waits for on close.
-const INSTANT =
-    "data-[state=open]:![animation-duration:1ms] data-[state=closed]:![animation-duration:1ms]"
-
 function CommandDialog({
     title: titleProp,
     description: descriptionProp,
@@ -45,7 +41,6 @@ function CommandDialog({
     className,
     showCloseButton = false,
     shouldFilter,
-    instant = false,
     ...props
 }: React.ComponentProps<typeof Dialog> & {
     /** Screen-reader name for the dialog. */
@@ -56,8 +51,6 @@ function CommandDialog({
     showCloseButton?: boolean
     /** cmdk's own fuzzy filter; off when the host already matched (server search). */
     shouldFilter?: boolean
-    /** Opens and closes at once, for a palette used many times an hour (MICRO-04). */
-    instant?: boolean
 }) {
     const t = useT(uiControlsCatalog)
     const title = titleProp ?? t("ui.controls.commandPalette")
@@ -69,8 +62,7 @@ function CommandDialog({
                 <DialogDescription>{description}</DialogDescription>
             </DialogHeader>
             <DialogContent
-                className={cn("overflow-hidden rounded-xl p-0", instant && INSTANT, className)}
-                overlayClassName={instant ? INSTANT : undefined}
+                className={cn("overflow-hidden rounded-xl p-0", className)}
                 showCloseButton={showCloseButton}
                 // The search field takes focus on open, whatever else is focusable in the list.
                 onOpenAutoFocus={(event) => {
@@ -82,26 +74,82 @@ function CommandDialog({
                     input.focus()
                 }}
             >
-                <Command shouldFilter={shouldFilter}>{children}</Command>
+                <Command
+                    shouldFilter={shouldFilter}
+                    // The field is 16px from the dialog's edge.
+                    className="[&_[data-slot=command-input-wrapper]]:px-3 [&_[data-slot=command-input-wrapper]]:pt-2"
+                >
+                    {children}
+                </Command>
             </DialogContent>
         </Dialog>
     )
 }
 
-function CommandInput({className, ...props}: React.ComponentProps<typeof CommandPrimitive.Input>) {
-    // Nova's field: a low, filled input group sitting in the panel's own gutter.
+function CommandInput({
+    className,
+    loading = false,
+    look = "field",
+    value,
+    onValueChange,
+    ...props
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+    /** A search runs: a spinner at the end. */
+    loading?: boolean
+    /** "field": a box in the panel's gutter. "line": the menu's first row, over a line; "window":
+     * the same at the top of a window. */
+    look?: "field" | "line" | "window"
+}) {
+    const t = useT(uiControlsCatalog)
+    const field = React.useRef<HTMLInputElement>(null)
+    const line = look !== "field"
+    const tall = look === "window"
     return (
-        <div data-slot="command-input-wrapper" className="p-1 pb-0">
-            <div className="flex h-8 items-center gap-2 rounded-control bg-secondary pl-2 pr-3 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field">
-                <MagnifyingGlassIcon className="size-4 shrink-0 opacity-50" />
-                <CommandPrimitive.Input
-                    data-slot="command-input"
+        <div data-slot="command-input-wrapper" className={line ? undefined : "p-1 pb-0"}>
+            <div
+                className={cn(
+                    "flex in-data-[part-size=phone]:h-11 items-center gap-2",
+                    line
+                        ? "h-9 border-0 border-b border-solid border-border-muted px-3"
+                        : "h-8 rounded-control bg-popover px-2.5 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field",
+                    tall && "h-11 pl-4",
+                )}
+            >
+                <MagnifyingGlassIcon
                     className={cn(
-                        "box-border h-full w-full min-w-0 border-0 bg-transparent p-0 font-[inherit] text-body text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                        "size-4 shrink-0",
+                        line ? "text-muted-foreground" : "text-foreground",
+                    )}
+                />
+                <CommandPrimitive.Input
+                    ref={field}
+                    data-slot="command-input"
+                    value={value}
+                    onValueChange={onValueChange}
+                    className={cn(
+                        "box-border h-full w-full min-w-0 border-0 bg-transparent p-0 font-[inherit] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                        tall ? "text-body" : "text-body-sm",
                         className,
                     )}
                     {...props}
                 />
+                {loading ? (
+                    <CircleNotchIcon className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+                ) : null}
+                {value && onValueChange ? (
+                    <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={t("ui.controls.clearInput")}
+                        onClick={() => {
+                            onValueChange("")
+                            field.current?.focus()
+                        }}
+                        className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+                    >
+                        <XIcon className="size-3.5" />
+                    </button>
+                ) : null}
             </div>
         </div>
     )
@@ -110,18 +158,29 @@ function CommandInput({className, ...props}: React.ComponentProps<typeof Command
 function CommandList({
     className,
     children,
+    onKeyDown,
+    glide = true,
     ...props
-}: React.ComponentProps<typeof CommandPrimitive.List>) {
+}: React.ComponentProps<typeof CommandPrimitive.List> & {
+    /** False: the fill of the marked row jumps, for a list moved through by keys. */
+    glide?: boolean
+}) {
     return (
         <CommandPrimitive.List
             data-slot="command-list"
+            onKeyDown={(event) => {
+                onKeyDown?.(event)
+                // cmdk turns every Enter into a pick of the marked row, also on Retry in the list.
+                if (event.key === "Enter" && (event.target as Element).closest("button, a"))
+                    event.stopPropagation()
+            }}
             className={cn(
                 "max-h-72 scroll-py-1 overflow-y-auto overflow-x-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                 className,
             )}
             {...props}
         >
-            <MenuGlide />
+            {glide ? <MenuGlide /> : null}
             {children}
         </CommandPrimitive.List>
     )

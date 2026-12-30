@@ -1,5 +1,6 @@
-import type {ConfigItemRef} from "@agenta/ui/view-stack"
-import {defineView} from "@agenta/ui/view-stack"
+import {defineView, type ConfigItemRef} from "@agenta/ui/view-stack"
+
+import {SubagentViewSkeleton} from "../SubagentSkeletons"
 
 import {lazyView} from "./lazyView"
 
@@ -9,11 +10,12 @@ export interface SubagentViewParams {
 }
 
 /**
- * One subagent of the agent (F03 f2, f3): its description, which Save writes to the agent
+ * One subagent of the agent: its description, which Save writes to the agent
  * configuration, over a read-only summary of the agent it calls.
  */
 export const subagentView = defineView<SubagentViewParams>({
     id: "agent.subagent",
     apply: "on_save",
-    Component: lazyView(() => import("./SubagentViewBody")),
+    section: "subagents",
+    Component: lazyView(() => import("./SubagentViewBody"), <SubagentViewSkeleton />),
 })

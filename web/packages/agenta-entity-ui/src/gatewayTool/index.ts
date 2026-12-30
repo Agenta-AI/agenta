@@ -12,21 +12,17 @@ export {
     integrationConnectView,
     type IntegrationConnectViewParams,
 } from "../DrillInView/SchemaControls/agentTemplate/views/integrationConnectView"
-// The one integration list: the "Add integration" view body, and the Settings page.
 export {
-    IntegrationCatalog,
+    IntegrationCatalogPage,
     type IntegrationCatalogControls,
-    type IntegrationCatalogProps,
     type IntegrationCatalogYours,
-} from "../DrillInView/SchemaControls/agentTemplate/IntegrationCatalog"
+} from "../DrillInView/SchemaControls/agentTemplate/IntegrationCatalogPage"
 export {
     categoryLabel,
     type CategorySelection,
 } from "../DrillInView/SchemaControls/agentTemplate/integrationCatalogFilters"
-export type {ConnectionAction} from "../DrillInView/SchemaControls/agentTemplate/ConnectionActionConfirm"
-export {default as ConnectionManagerDrawer} from "./drawers/ConnectionManagerDrawer"
+export type {ConnectionAction} from "./components/ConnectionActionDialog"
 
-export {default as ConnectionStatusBadge} from "./components/ConnectionStatusBadge"
 export {FinishConnectionDialog} from "./components/FinishConnectionDialog"
 export {useRefreshToolConnection} from "./hooks/useRefreshToolConnection"
 export {
@@ -42,7 +38,3 @@ export {
     SelectControl,
 } from "./components/schemaFormControls"
 export {useDirectToolConnect, type DirectConnectInput} from "./hooks/useDirectToolConnect"
-export {
-    IntegrationConnectDialog,
-    type IntegrationConnectDialogProps,
-} from "./components/IntegrationConnectDialog"

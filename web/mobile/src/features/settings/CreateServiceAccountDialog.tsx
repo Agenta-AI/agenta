@@ -5,6 +5,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsMemberRolesCatalog from "@agenta/i18n/catalogs/settings.memberRoles"
 import settingsServiceAccountsCatalog from "@agenta/i18n/catalogs/settings.serviceAccounts"
+import {serverErrorMessage} from "@agenta/shared/utils"
 import {
     Button,
     Dialog,
@@ -22,7 +23,6 @@ import {
     Textarea,
 } from "@agenta/ui/ui"
 
-import {apiErrorMessage} from "./apiErrorMessage"
 import {memberRoleLabel} from "./MemberRoleCell"
 import {RolesLoadFailed} from "./RolesLoadFailed"
 import {useServiceAccountRoles} from "./useServiceAccountRoles"
@@ -69,7 +69,7 @@ export const CreateServiceAccountDialog = ({
             setDescription("")
             setRole("")
         } catch (cause) {
-            setError(apiErrorMessage(cause, t("common.thatDidNotWork")))
+            setError(serverErrorMessage(cause) ?? t("common.thatDidNotWork"))
         } finally {
             setBusy(false)
         }

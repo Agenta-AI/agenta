@@ -6,24 +6,30 @@ import {
 } from "@agenta/entities/workflow"
 import {AgentConfigSkeleton, BUILDER_CONFIG_SCOPE} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
-import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
+import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {LoadError} from "@agenta/ui/components/presentational"
+import {firstReadFailed} from "@agenta/shared/utils"
+import {ErrorBlock} from "@agenta/ui/composed"
+import {PaneBody, PaneRoot} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {ConfigPane} from "../chat/ConfigPane"
 
+import {ConfigSectionScreen} from "./ConfigSectionScreen"
+import {PaneRequestedView, type PaneViewRequest} from "./PaneRequestedView"
+import {ReportPaneView} from "./ReportPaneView"
+
 /**
  * The load error shows only while no revision is loaded: a failed background refetch keeps the
  * host, and the edits open in it, on screen.
  */
 export const builderConfigLoadFailed = (query: {
-    data?: string | null
-    isError: boolean
+    data: string | null | undefined
     isPending: boolean
-}): boolean => !query.data && (query.isError || !query.isPending)
+    errorUpdateCount: number
+}): boolean => firstReadFailed(query) || (!query.data && !query.isPending)
 
 /**
  * The Configuration tab: the builder's own configuration in the shared config pane. The builder's
@@ -33,11 +39,15 @@ export const builderConfigLoadFailed = (query: {
 export const BuilderConfigurationTabContent = ({
     guardRef,
     projectId,
+    viewRequest,
+    onViewRequestTaken,
 }: {
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
     projectId: string
+    viewRequest: PaneViewRequest | null
+    onViewRequestTaken: () => void
 }) => {
-    const t = useT(agentLayoutHeaderCatalog)
+    const t = useT(agentLayoutPanelCatalog)
     const tControls = useT(schemaControlsCatalog)
     const builder = useAtomValue(builderAgentRevisionIdQueryAtom)
     const agentId = useAtomValue(builderAgentWorkflowIdAtom)
@@ -45,13 +55,13 @@ export const BuilderConfigurationTabContent = ({
 
     if (builderConfigLoadFailed(builder))
         return (
-            <div className="p-4">
-                <LoadError
-                    framed
+            <PaneBody>
+                <ErrorBlock
                     title={tControls("entityUi.schemaControls.configCouldNotLoad")}
                     onRetry={() => void builder.refetch()}
+                    retrying={builder.isFetching}
                 />
-            </div>
+            </PaneBody>
         )
     return (
         <AgentConfigHost
@@ -59,20 +69,29 @@ export const BuilderConfigurationTabContent = ({
             revisionId={revisionId}
             projectId={projectId}
             readChannels={false}
-            rootTitle={t("agentLayout.header.configuration")}
+            rootTitle={t("agentLayout.panel.agent")}
             // A save of the builder reads the builder again (its revision query is invalidated).
             onWorkflowRevisionCommitted={() => void builder.refetch()}
             guardRef={guardRef}
             scope={BUILDER_CONFIG_SCOPE}
         >
-            {() =>
+            {(section) =>
                 revisionId ? (
-                    <ConfigPane entityId={revisionId} column />
+                    <PaneRoot>
+                        <PaneRequestedView asked={viewRequest} onTaken={onViewRequestTaken} />
+                        <ReportPaneView section={section.shown !== null} />
+                        <ConfigSectionScreen
+                            section={section.shown}
+                            rootTitle={t("agentLayout.panel.agent")}
+                            onBack={section.close}
+                        >
+                            <ConfigPane entityId={revisionId} />
+                        </ConfigSectionScreen>
+                    </PaneRoot>
                 ) : (
-                    // The loaded pane's 16 px line, as the agent tab draws its skeleton.
-                    <div className="h-full px-4">
+                    <PaneBody>
                         <AgentConfigSkeleton />
-                    </div>
+                    </PaneBody>
                 )
             }
         </AgentConfigHost>

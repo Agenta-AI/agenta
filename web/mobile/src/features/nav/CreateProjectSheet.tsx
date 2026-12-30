@@ -74,7 +74,7 @@ export const CreateProjectSheet = ({
                     <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
                 </form>
                 {notice}
-                <DialogFooter>
+                <DialogFooter className="ag-sb-dialog-buttons">
                     {/* Pending blocks submitting only: a dismissed create still lands and refetches. */}
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
                         {t("common.cancel")}

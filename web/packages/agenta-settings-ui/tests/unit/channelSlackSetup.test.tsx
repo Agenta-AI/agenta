@@ -1,75 +1,7 @@
 // @vitest-environment jsdom
-import React, {act} from "react"
+import {cleanup, screen} from "@testing-library/react"
+import {afterEach, expect, it, vi} from "vitest"
 
-import {createRoot, type Root} from "react-dom/client"
-import {afterEach, beforeEach, expect, it, vi} from "vitest"
-
-vi.mock("@agenta/ui/ui", () => {
-    const Wrap = ({children}: {children: React.ReactNode}) => <div>{children}</div>
-    return {
-        Accordion: Wrap,
-        AccordionContent: Wrap,
-        AccordionItem: Wrap,
-        AccordionTrigger: Wrap,
-        Alert: ({message}: {message: string}) => <div role="alert">{message}</div>,
-        SheetFooter: ({children}: {children?: React.ReactNode}) => <div>{children}</div>,
-        Button: ({children, onClick, disabled, ...props}: React.ComponentProps<"button">) => (
-            <button disabled={disabled} onClick={onClick} data-testid={props["data-testid"]}>
-                {children}
-            </button>
-        ),
-        Checkbox: ({
-            checked,
-            onCheckedChange,
-            disabled,
-        }: {
-            checked?: boolean
-            onCheckedChange?: (value: boolean) => void
-            disabled?: boolean
-        }) => (
-            <input
-                type="checkbox"
-                checked={!!checked}
-                disabled={disabled}
-                onChange={(e) => onCheckedChange?.(e.target.checked)}
-            />
-        ),
-        Input: () => <input />,
-        RadioGroup: Wrap,
-        RadioGroupItem: () => <span />,
-        Select: Wrap,
-        SelectContent: Wrap,
-        SelectItem: Wrap,
-        SelectTrigger: Wrap,
-        SelectValue: () => null,
-        Spinner: () => <span />,
-        Switch: () => <button />,
-    }
-})
-vi.mock("@agenta/ui/composed", () => {
-    return {
-        ItemViewTitle: ({
-            title,
-            description,
-            status,
-            actions,
-        }: {
-            title: string
-            description?: React.ReactNode
-            status?: React.ReactNode
-            actions?: React.ReactNode
-        }) => (
-            <div>
-                <h2>{title}</h2>
-                {status}
-                {actions}
-                {description ? <div>{description}</div> : null}
-            </div>
-        ),
-        SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-        PasswordInput: () => <input />,
-    }
-})
 import {ChannelManagePanel} from "../../src/channels/ChannelManagePanel"
 import {NOOP_ACTIONS, fieldPatternError} from "../../src/channels/helpers"
 import type {
@@ -77,6 +9,8 @@ import type {
     ChannelSpaceCandidate,
     ChannelsActions,
 } from "../../src/channels/types"
+
+import {click, press, renderView, rowsOf} from "./channelPanelHarness"
 
 const CANDIDATES: ChannelSpaceCandidate[] = [
     {
@@ -102,20 +36,9 @@ const CANDIDATES: ChannelSpaceCandidate[] = [
     },
 ]
 
-let root: Root
-let container: HTMLDivElement
-beforeEach(() => {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true
-    container = document.createElement("div")
-    document.body.append(container)
-    root = createRoot(container)
-})
-afterEach(async () => {
-    await act(async () => root.unmount())
-    container.remove()
-})
+afterEach(cleanup)
 
-const render = async (overrides: Partial<ChannelsActions>, handle?: string | null) => {
+const openPicker = async (overrides: Partial<ChannelsActions>, handle?: string | null) => {
     const connection: ChannelConnection = {
         platform: "slack",
         kind: "custom",
@@ -127,69 +50,57 @@ const render = async (overrides: Partial<ChannelsActions>, handle?: string | nul
         chats: [],
         handle,
     }
-    await act(async () =>
-        root.render(
-            <ChannelManagePanel
-                agentName="QA"
-                agentId="agent"
-                connection={connection}
-                onConnectHere={async () => {}}
-                onDisconnect={async () => {}}
-                actions={{
-                    ...NOOP_ACTIONS,
-                    discoverSpaces: async () => CANDIDATES,
-                    ...overrides,
-                }}
-            />,
-        ),
+    await renderView(
+        <ChannelManagePanel
+            agentName="QA"
+            agentId="agent"
+            connection={connection}
+            onConnectHere={async () => {}}
+            onDisconnect={async () => {}}
+            actions={{
+                ...NOOP_ACTIONS,
+                discoverSpaces: async () => CANDIDATES,
+                ...overrides,
+            }}
+        />,
     )
-    await act(async () =>
-        (
-            container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
-        ).click(),
-    )
+    await press("Add channel")
 }
 
-const candidateRow = (name: string) =>
-    [...container.querySelectorAll('[data-testid="channels-space-candidate"]')].find((row) =>
-        row.textContent?.includes(name),
-    ) as HTMLElement
-
-const candidateBox = (name: string) => candidateRow(name).querySelector("input") as HTMLInputElement
-
-it("marks the channels the app is already in", async () => {
-    await render({}, "@support-bot")
-    expect(candidateRow("general").textContent).toContain("In channel")
-    expect(candidateRow("random").textContent).not.toContain("In channel")
-})
+const candidateBox = (name: string) => screen.getByRole("checkbox", {name: new RegExp(name)})
+const save = () => screen.getByTestId<HTMLButtonElement>("channels-space-add")
 
 it("asks for an /invite by the bot's handle instead of adding a private channel", async () => {
     const addSpace = vi.fn(async () => {})
-    await render({addSpace}, "@support-bot")
-    expect(candidateRow("leadership").textContent).toContain("Run /invite first")
-    expect(candidateBox("leadership").disabled).toBe(true)
-    expect(container.textContent).toContain("run /invite @support-bot in it first")
+    await openPicker({addSpace}, "@support-bot")
+    await click(candidateBox("leadership"))
+    expect(candidateBox("leadership").getAttribute("aria-checked")).toBe("false")
+    expect(save().disabled).toBe(true)
+    expect(document.body.textContent).toContain("/invite @support-bot")
     expect(addSpace).not.toHaveBeenCalled()
 })
 
 it("falls back to @Agenta when Slack reported no handle", async () => {
-    await render({}, null)
-    expect(container.textContent).toContain("/invite @Agenta")
+    await openPicker({}, null)
+    expect(document.body.textContent).toContain("/invite @Agenta")
 })
 
-it("adds a public channel and shows the join failure the backend returns", async () => {
+it("marks the channels the app is already in", async () => {
+    await openPicker({}, "@support-bot")
+    const [general, random] = rowsOf("Slack channels")
+    expect(general).toContain("In channel")
+    expect(random).not.toContain("In channel")
+})
+
+it("adds a public channel and says so when the bot cannot join it", async () => {
     const addSpace = vi.fn(async () => {
         throw new Error("The Slack app lacks the channels:join permission.")
     })
-    await render({addSpace}, "@support-bot")
-    await act(async () => candidateBox("random").click())
-    await act(async () =>
-        (
-            container.querySelector('[data-testid="channels-space-add"]') as HTMLButtonElement
-        ).click(),
-    )
+    await openPicker({addSpace}, "@support-bot")
+    await click(candidateBox("random"))
+    await click(save())
     expect(addSpace).toHaveBeenCalledWith("connection", CANDIDATES[1])
-    expect(container.textContent).toContain("lacks the channels:join permission")
+    expect(document.body.textContent).toContain("Not added")
 })
 
 it("flags a Client ID in the App ID field with the declared error", () => {

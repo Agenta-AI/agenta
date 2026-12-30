@@ -1,6 +1,7 @@
 import {useMemo} from "react"
 
 import {projectIdAtom} from "@agenta/shared/state"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
@@ -74,6 +75,9 @@ export const useTriggerDeliveries = (owner?: DeliveriesOwner, {recent = false} =
         count: query.data?.count ?? 0,
         isLoading: owner?.id ? query.isPending : false,
         error: query.error,
+        /** The read failed, and stays failed while Retry runs. */
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
         refetch: query.refetch,
     }
 }
@@ -99,6 +103,9 @@ export const useTriggerDelivery = (deliveryId: string) => {
         delivery: query.data?.delivery ?? null,
         isLoading: deliveryId ? query.isPending : false,
         error: query.error,
+        /** The read failed, and stays failed while Retry runs. */
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
         refetch: query.refetch,
     }
 }

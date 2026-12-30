@@ -1,6 +1,5 @@
 import {useState} from "react"
 
-import {RailField} from "@agenta/entity-ui/drawers/shared"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // Imported from source: agentTemplate internals are not re-exported from the DrillInView barrel.
@@ -26,24 +25,22 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const OPTIONS = [
-    {value: "allow_reads", title: "Allow reads", help: "Reads run, writes ask"},
-    {value: "allow", title: "Allow all", help: "Every tool runs without asking"},
-    {value: "ask", title: "Ask", help: "A human approves every tool call"},
-    {value: "deny", title: "Deny all", help: "Every tool call is refused"},
+    {value: "allow_reads", title: "Allow reads", help: "Reads run. Writes ask first."},
+    {value: "allow", title: "Allow all", help: "Every tool runs without asking."},
+    {value: "ask", title: "Ask all", help: "You approve every tool call."},
+    {value: "deny", title: "Deny all", help: "Every tool call is refused."},
 ]
 
 const Live = ({disabled}: {disabled?: boolean}) => {
     const [value, setValue] = useState("allow_reads")
     return (
         <div className="max-w-[420px]">
-            <RailField label="Policy" align="center">
-                <PermissionPolicySelect
-                    value={value}
-                    onChange={setValue}
-                    options={OPTIONS}
-                    disabled={disabled}
-                />
-            </RailField>
+            <PermissionPolicySelect
+                value={value}
+                onChange={setValue}
+                options={OPTIONS}
+                disabled={disabled}
+            />
         </div>
     )
 }
@@ -100,35 +97,6 @@ export const Variants: Story = {
                     disabled
                 />
             </Row>
-        </div>
-    ),
-}
-
-/** Forced-OPEN dropdown rendered INLINE — shows the two-line option rows. */
-function Panel({render}: {render: (container: HTMLElement) => React.ReactNode}) {
-    const [el, setEl] = useState<HTMLElement | null>(null)
-    return (
-        <div ref={setEl} className="relative min-h-[280px] w-[320px]">
-            {el && render(el)}
-        </div>
-    )
-}
-
-export const OpenState: Story = {
-    args: {value: "allow_reads", onChange: () => undefined, options: OPTIONS},
-    render: () => (
-        <div className="flex gap-16 p-4">
-            <Panel
-                render={(c) => (
-                    <PermissionPolicySelect
-                        value="allow_reads"
-                        onChange={() => undefined}
-                        options={OPTIONS}
-                        open
-                        container={c}
-                    />
-                )}
-            />
         </div>
     ),
 }

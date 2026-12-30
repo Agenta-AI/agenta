@@ -18,24 +18,29 @@ export interface ManageProvidersRowProps {
     disabled?: boolean
 }
 
-const ManageProvidersRow = ({onClick, disabled}: ManageProvidersRowProps) => {
+/** The row alone, for a footer that draws the line (`PaneFooter`). */
+export const ManageProvidersButton = ({onClick, disabled}: ManageProvidersRowProps) => {
     const t = useT(uiLlmProviderCatalog, commonCatalog)
     return (
-        <div className="shrink-0 border-0 border-t border-solid border-border-muted p-1">
-            <button
-                type="button"
-                onClick={onClick}
-                disabled={disabled}
-                className={clsx(
-                    MENU_ITEM,
-                    "border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent focus-visible:bg-accent disabled:cursor-not-allowed disabled:opacity-60",
-                )}
-            >
-                <Cpu aria-hidden className="text-muted-foreground" />
-                {t("ui.llmProvider.manageProviders")}
-            </button>
-        </div>
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            className={clsx(
+                MENU_ITEM,
+                "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60",
+            )}
+        >
+            <Cpu aria-hidden className="text-muted-foreground" />
+            {t("ui.llmProvider.manageProviders")}
+        </button>
     )
 }
+
+const ManageProvidersRow = (props: ManageProvidersRowProps) => (
+    <div className="shrink-0 border-0 border-t border-solid border-border-muted p-1">
+        <ManageProvidersButton {...props} />
+    </div>
+)
 
 export default ManageProvidersRow

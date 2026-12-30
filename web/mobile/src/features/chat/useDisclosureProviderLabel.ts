@@ -4,6 +4,7 @@ import {toolIntegrationDetailQueryFamily} from "@agenta/entities/gatewayTool"
 import type {DisclosedConnection, ShareDisclosure} from "@agenta/entities/sharing"
 import {PROVIDERS} from "@agenta/entities/workflow"
 import {defaultProviderLabel} from "@agenta/sessions-ui/sharing"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {atom, useAtomValue, useSetAtom} from "jotai"
 
 /** The gateway whose catalog the integration detail query reads. */
@@ -53,10 +54,9 @@ export const useDisclosureProviderLabel = (disclosure: ShareDisclosure | null | 
                     const query = get(toolIntegrationDetailQueryFamily(integration))
                     const name = query.data?.integration?.name
                     if (name?.trim()) names.set(integration, name.trim())
-                    else if (query.isPending) pending = true
-                    else if (query.isError && !PROVIDERS[integration]?.label) {
-                        failedIntegrations.push(integration)
-                    }
+                    else if (firstReadFailed(query)) {
+                        if (!PROVIDERS[integration]?.label) failedIntegrations.push(integration)
+                    } else if (query.isPending) pending = true
                 }
                 return {names, pending, failedIntegrations}
             }),

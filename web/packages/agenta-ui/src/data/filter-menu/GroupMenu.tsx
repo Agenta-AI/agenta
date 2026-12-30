@@ -135,6 +135,7 @@ export const GroupMenu = <Value extends string = string>({
                     className="p-1"
                     options={shown}
                     selected={selected}
+                    multi={multi}
                     emptyText={
                         query.trim()
                             ? t("ui.controls.nothingMatches", {term: query.trim()})

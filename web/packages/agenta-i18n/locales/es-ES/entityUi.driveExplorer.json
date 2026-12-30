@@ -24,8 +24,6 @@
     "rename": "Cambiar nombre",
     "filesOnly": "solo archivos",
     "delete": "Eliminar",
-    "restoreFilesPane": "Restaurar el panel de archivos",
-    "expandFilesPane": "Ampliar el panel de archivos",
     "collapseDrawer": "Contraer el panel",
     "expandDrawer": "Ampliar el panel",
     "close": "Cerrar",
@@ -40,8 +38,6 @@
     "copyLabel": "Copiar {{label}}",
     "hideFileTree": "Ocultar el árbol de archivos",
     "showFileTree": "Mostrar el árbol de archivos",
-    "collapseFiles": "Contraer archivos",
-    "collapseFilesPane": "Contraer el panel de archivos",
     "downloading": "Descargando…",
     "downloaded": "Descargado"
 }

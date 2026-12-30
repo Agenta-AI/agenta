@@ -4,11 +4,11 @@
     "searchAgents": "Buscar agentes",
     "newAgent": "Nuevo agente",
     "noAgentsYet": "Aún no hay agentes",
-    "noAgentsYetBody": "Un agente es quien hace el trabajo. Crea uno y aparecerá aquí.",
+    "noAgentsYetBody": "Un agente es quien hace el trabajo.",
     "noAgentsMatch": "Ningún agente coincide con «{{query}}»",
-    "searchCovers": "La búsqueda incluye el nombre de cada agente y lo que hace.",
     "clearSearch": "Borrar búsqueda",
     "pickAnAgent": "Elige un agente",
     "agent": "Agente",
-    "startBlank": "empezar desde cero"
+    "startBlank": "empezar desde cero",
+    "loadFailed": "No se pudieron cargar los agentes."
 }

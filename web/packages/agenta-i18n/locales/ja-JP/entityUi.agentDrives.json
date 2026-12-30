@@ -1,12 +1,11 @@
 {
     "drives": "ボリューム",
     "attachTitle": "ボリュームを添付",
-    "noDrives": "ボリュームは添付されていません。",
     "home": "ホーム",
     "readOnly": "読み取り専用",
-    "readOnlyNote": "エージェントはファイルを開けます。",
+    "readOnlyNote": "ファイルを開けます。",
     "readWrite": "読み取りと書き込み",
-    "readWriteNote": "エージェントはファイルの追加、変更、削除もできます。",
+    "readWriteNote": "編集と削除もできます。",
     "notAvailable": "利用できません",
     "limitReached": "エージェントに添付できるボリュームは 8 個までです。",
     "removeBody": "ボリュームはプロジェクトに残ります。",
@@ -15,6 +14,11 @@
     "createNewDrive": "新しいボリュームを作成",
     "access": "アクセス",
     "attach": "添付",
-    "attachLeaveDescription": "変更を保存してこのボリュームをエージェントに添付しますか？それとも破棄しますか？",
-    "removedState": "このボリュームはエージェントにもうありません。"
+    "attachLeaveDescription": "このボリュームをエージェントに添付しますか？それとも破棄しますか？",
+    "removedState": "このボリュームはエージェントにもうありません。",
+    "empty": "実行間でエージェントのファイルを保持します。",
+    "projectDrives": "プロジェクトのボリューム",
+    "noDrivesYet": "ボリュームはまだありません",
+    "askAdmin": "プロジェクト管理者に作成を依頼してください。",
+    "homeUnknown": "エージェントのボリュームを読み込めませんでした。後でもう一度お試しください。"
 }

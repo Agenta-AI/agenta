@@ -15,14 +15,5 @@
     "couldNotLoadDelivery": "Impossible de charger cette livraison",
     "retry": "Réessayer",
     "deliveryNotFound": "Livraison introuvable",
-    "eventIdCopied": "ID de l’événement copié",
-    "when": "Quand",
-    "runInPlayground": "Exécuter dans le Playground",
-    "viewTrace": "Voir la trace",
-    "viewPayload": "Voir la charge utile",
-    "copyEventId": "Copier l’ID de l’événement",
-    "noDeliveriesYet": "Aucune livraison pour l’instant",
-    "deliveryDetails": "Détails de la livraison",
-    "deliveries": "Livraisons",
-    "deliveriesFor": "Livraisons · {{name}}"
+    "deliveryDetails": "Détails de la livraison"
 }

@@ -45,8 +45,9 @@ export {
 } from "./tooltip"
 export {Kbd, KbdGroup, kbdVariants, type KbdProps} from "./kbd"
 export {MENU_ITEM, MENU_ITEM_INSET, MENU_SURFACE} from "./menu-item"
-export {MenuGlide} from "./menu-glide"
+export {GlideList, MenuGlide} from "./menu-glide"
 export {MenuSheet, SheetHandle} from "./menu-sheet"
+export {SheetDrag} from "./use-sheet-drag"
 export {CollapseCaret, type CollapseCaretProps} from "./collapse-caret"
 export {RadioGroup, RadioGroupItem, type RadioGroupProps} from "./radio-group"
 export {

@@ -3,75 +3,54 @@ import {
     type CustomSecretContent,
     type CustomSecretFormat as CustomSecretFormatType,
 } from "@agenta/entities/secret"
-import {createT} from "@agenta/i18n"
-import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
 
-import {isFlatPrimitiveObject, rowsToObject, type KvRow} from "./primitives"
+import {isNumberMissing, rowsToObject, type KvRow} from "./primitives"
 
-const t = createT(secretFormCatalog)
+/** What Save sends for the value: the stored one, a new one, or nothing yet. */
+export type SecretContent =
+    | {kind: "keep"}
+    | {kind: "replace"; content: NonNullable<CustomSecretContent>}
+    | {kind: "incomplete"}
 
-interface BuildSecretContentParams {
-    format: CustomSecretFormatType
-    originalFormat: CustomSecretFormatType
-    valueHidden: boolean
-    replacementSupplied: boolean
-    textValue: string
-    jsonView: "grid" | "json"
-    jsonText: string
-    kvRows: KvRow[]
-}
-
-export type SecretContentResult = {content: CustomSecretContent | undefined} | {error: string}
-
-export const parseFlatJson = (
-    jsonText: string,
-): {value: Record<string, string | number | boolean | null>} | {error: string} => {
-    let parsed: unknown
-    try {
-        parsed = JSON.parse(jsonText || "{}")
-    } catch {
-        return {error: t("entityUi.secretForm.invalidJson")}
+/** Trimmed keys that name more than one row. */
+export const duplicateRowKeys = (rows: KvRow[]): Set<string> => {
+    const seen = new Set<string>()
+    const duplicates = new Set<string>()
+    for (const row of rows) {
+        const key = row.key.trim()
+        if (!key) continue
+        if (seen.has(key)) duplicates.add(key)
+        seen.add(key)
     }
-
-    if (!isFlatPrimitiveObject(parsed)) {
-        return {error: t("entityUi.secretForm.flatObjectOnly")}
-    }
-
-    return {value: parsed}
+    return duplicates
 }
 
 /** Decide whether a write-only secret is preserved or deliberately replaced. */
-export const buildSecretContent = ({
+export const readSecretContent = ({
     format,
     originalFormat,
     valueHidden,
     replacementSupplied,
     textValue,
-    jsonView,
-    jsonText,
     kvRows,
-}: BuildSecretContentParams): SecretContentResult => {
+}: {
+    format: CustomSecretFormatType
+    originalFormat: CustomSecretFormatType
+    valueHidden: boolean
+    replacementSupplied: boolean
+    textValue: string
+    kvRows: KvRow[]
+}): SecretContent => {
     if (valueHidden && !replacementSupplied) {
-        if (format !== originalFormat) {
-            return {error: t("entityUi.secretForm.replacementBeforeFormat")}
-        }
-        return {content: undefined}
+        // The stored value has the other format, so it cannot be kept.
+        return format === originalFormat ? {kind: "keep"} : {kind: "incomplete"}
     }
-
     if (format === CustomSecretFormat.Text) {
-        return {content: textValue}
+        return textValue.trim() ? {kind: "replace", content: textValue} : {kind: "incomplete"}
     }
-
-    if (jsonView === "json") {
-        const parsed = parseFlatJson(jsonText)
-        return "error" in parsed ? parsed : {content: parsed.value}
-    }
-
-    const namedRows = kvRows.filter((row) => row.key.trim())
-    const keys = namedRows.map((row) => row.key.trim())
-    if (new Set(keys).size !== keys.length) {
-        return {error: t("entityUi.secretForm.duplicateKeys")}
-    }
-
-    return {content: rowsToObject(namedRows)}
+    if (kvRows.some(isNumberMissing)) return {kind: "incomplete"}
+    const content = rowsToObject(kvRows)
+    if (duplicateRowKeys(kvRows).size > 0 || Object.keys(content).length === 0)
+        return {kind: "incomplete"}
+    return {kind: "replace", content}
 }

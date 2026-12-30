@@ -1,66 +1,39 @@
 /**
- * @agenta/automation-ui — the automations surface, as components rather than as a screen.
+ * @agenta/automation-ui: the automations surface, as parts a host's pane views and pages use.
  *
- * One automation is a schedule OR an event subscription: two entities on two endpoints that a
- * reader has no reason to tell apart. Everything here works in those terms — `Automation` is the
- * shape both map onto, and the field stack edits either kind through the same controls.
+ * An automation is a schedule or an event subscription: two entities on two endpoints that a
+ * reader has no reason to tell apart. `Automation` is the shape both map onto.
  *
- * Host-free by contract: nothing in this package imports a router, an app shell, or a chat
- * session. What needs those is a slot the app fills (`actions` on the detail body, the run
- * transcript pane), which is what lets the same field stack serve `/m`'s screens and the
- * playground's drawer.
+ * Host-free: nothing here imports a router, an app shell or a chat session.
  */
 
-// The model: what an automation is, and how an edit becomes a request body.
 export * from "./automationModel"
 export * from "./automationListView"
-export * from "./automationEdit"
 export * from "./runModel"
-export * from "./runListView"
-
-// Data: the entity hooks, already scoped to a project by the host's binding.
-export {useAutomation} from "./useAutomation"
-export {useAutomations} from "./useAutomations"
-export {useAutomationRunPages, useRecentAutomationRuns} from "./useAutomationRuns"
-export {useAutomationDraft} from "./useAutomationDraft"
-
-// One drawer for both kinds — what the playground mounts in place of its two forms.
-export {AutomationDrawer} from "./AutomationDrawer"
-export {AutomationCreateBody} from "./AutomationCreateBody"
-export {
-    useAutomationCreate,
-    defaultAutomationName,
-    DEFAULT_CRON,
-    DRAFT_ID,
-} from "./useAutomationCreate"
-export type {AutomationCreateState, AutomationDraft} from "./useAutomationCreate"
-export {useAutomationEditor} from "./useAutomationEditor"
-
-// The editing surface.
-export {AutomationDetailBody} from "./AutomationDetailBody"
-export {AutomationField} from "./AutomationField"
-export {AutomationAgentField} from "./AutomationAgentField"
-export {AutomationRunsWhenField} from "./AutomationRunsWhenField"
-export {AutomationInstructionField} from "./AutomationInstructionField"
-export {AutomationTitle, useAutomationTitleEditable} from "./AutomationTitle"
-export {AutomationMetaRow} from "./AutomationMetaRow"
-export {AutomationSaveBar} from "./AutomationSaveBar"
-export {AutomationLastRunCell} from "./AutomationLastRunCell"
-export {AutomationFailureBanner} from "./AutomationFailureBanner"
-export {AutomationRunHistoryView} from "./AutomationRunHistoryView"
-export {AutomationTriggerDrawers} from "./AutomationTriggerDrawers"
-
-// Run history.
-export {AutomationRunFilterMenu} from "./AutomationRunFilterMenu"
-export {AutomationRunList} from "./AutomationRunList"
-export {AutomationRunPane} from "./AutomationRunPane"
-export {AutomationRunRow} from "./AutomationRunRow"
-
-// The "Runs when" event picker, and the empty/error/loading shapes.
-export {EventPickerPanel, type EventSelection} from "./pickers/EventPickerPanel"
-export {PickerOverlay} from "./pickers/PickerOverlay"
-export * from "./states/AutomationStates"
-export * from "./states/AutomationRunStates"
-// The run person notice beside the save bar.
-export {AutomationRunPersonNotice} from "./AutomationRunPersonNotice"
 export * from "./runPersonNotice"
+
+export {useAutomations} from "./useAutomations"
+export {useAutomationEditor} from "./useAutomationEditor"
+export {useAutomationCreate, defaultAutomationName} from "./useAutomationCreate"
+export {useSavedAutomation} from "./useSavedAutomation"
+export {useRunPersonNotice} from "./useRunPersonNotice"
+
+export {AutomationList, type AutomationListLoad} from "./list/AutomationList"
+export {LAST_RUN_MIN_WIDTH, type AutomationListPage} from "./list/AutomationPageGroups"
+export {AutomationGroup} from "./list/AutomationGroup"
+export {AutomationCards} from "./list/AutomationCards"
+export {AutomationNoMatch} from "./list/AutomationNoMatch"
+export type {AutomationRowHost, RunNowMode} from "./list/AutomationRow"
+export {useAgentAutomations, type AgentReadFailure} from "./list/useAgentAutomations"
+export {useAutomationRowActions} from "./list/useAutomationRowActions"
+export {AutomationDeleteDialog} from "./AutomationDeleteDialog"
+
+export {AutomationDetailBody} from "./AutomationDetailBody"
+export {AutomationCreateBody} from "./AutomationCreateBody"
+export {AutomationViewSkeleton} from "./AutomationViewSkeleton"
+export {AutomationRunHistory, AutomationRunHistorySkeleton} from "./runs/AutomationRunHistory"
+export {AutomationRunBody} from "./runs/AutomationRunBody"
+
+export {triggerCatalogView} from "./catalog/triggerCatalogViews"
+export type {EventSelection} from "./pickers/EventPickerPanel"
+export {useRecentAutomationRuns} from "./useAutomationRuns"

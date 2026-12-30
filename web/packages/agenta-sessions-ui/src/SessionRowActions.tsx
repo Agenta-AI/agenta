@@ -72,11 +72,14 @@ const SessionRowActions = ({
     session,
     chrome,
     status,
+    actionsLabel,
     children,
 }: {
     session: SessionRowTarget
     /** A quiet state mark on the right; with a fine pointer it gives way to the kebab on hover. */
     status?: ReactNode
+    /** The kebab's tooltip; "Session actions" when absent. */
+    actionsLabel?: string
     /** The verbs, resolved once for the whole rail — see `useSessionRowChrome`. */
     chrome: SessionRowChrome
     children: ReactNode
@@ -92,6 +95,7 @@ const SessionRowActions = ({
         setOpen(true)
     }, [])
     const inputRef = useRef<HTMLInputElement | null>(null)
+    const kebabRef = useRef<HTMLButtonElement>(null)
 
     // A touch long-press opens the context menu, and some browsers still click on release.
     const contextMenuPressRef = useRef(false)
@@ -114,6 +118,7 @@ const SessionRowActions = ({
         current: session.name,
         // The same target the menu verbs get, so a cached session renames its open tab too.
         onCommit: (name) => renameSession(target, name),
+        returnFocusRef: kebabRef,
     })
 
     // `autoFocus` on the input wins the first focus; this re-claims it afterwards. Radix restores
@@ -280,10 +285,13 @@ const SessionRowActions = ({
                     {armed ? (
                         <DropdownMenu open={open} onOpenChange={setOpen}>
                             {/* The span takes the tooltip, so two asChild triggers do not share one element. */}
-                            <SimpleTooltip title={t("sessions.rows.sessionActions")}>
+                            <SimpleTooltip
+                                title={actionsLabel ?? t("sessions.rows.sessionActions")}
+                            >
                                 <span className="inline-flex">
                                     <DropdownMenuTrigger asChild>
                                         <Button
+                                            ref={kebabRef}
                                             type="button"
                                             variant="ghost"
                                             size="icon-xs"
@@ -328,9 +336,10 @@ const SessionRowActions = ({
                             </DropdownMenuContent>
                         </DropdownMenu>
                     ) : (
-                        <SimpleTooltip title={t("sessions.rows.sessionActions")}>
+                        <SimpleTooltip title={actionsLabel ?? t("sessions.rows.sessionActions")}>
                             <span className="inline-flex">
                                 <Button
+                                    ref={kebabRef}
                                     type="button"
                                     variant="ghost"
                                     size="icon-xs"

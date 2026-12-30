@@ -1,16 +1,10 @@
-/**
- * Builds the one secret an `Authorization: Basic` server needs, from a username and a password.
- *
- * The person used to encode `username:password` themselves and paste the result into a
- * secret, and nothing on the screen said so. This encodes once, in the browser, and hands the
- * value to the existing secret create flow, so the project holds one secret and nothing else.
- * The username and password live only in these two fields and are cleared once handed over.
- */
+/** Encodes a username and a password as the one secret an `Authorization: Basic` server needs. */
 import {useState} from "react"
 
 import {basicCredentialValue} from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
+import {PasswordInput} from "@agenta/ui/composed"
 import {Button, Field, Input} from "@agenta/ui/ui"
 
 export interface BasicCredentialHelperProps {
@@ -29,37 +23,30 @@ export const BasicCredentialHelper = ({disabled, onCreateSecret}: BasicCredentia
 
     return (
         <div className="flex flex-col gap-3 rounded-lg bg-muted p-3" data-testid="mcp-basic-helper">
-            <span className="text-label font-medium text-foreground">
-                {t("entityUi.mcpConnect.basicTitle")}
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-                <Field
-                    label={t("entityUi.mcpConnect.username")}
-                    className="gap-1.5"
-                    error={usernameHasColon ? t("entityUi.mcpConnect.usernameColon") : undefined}
-                >
-                    <Input
-                        placeholder={t("entityUi.mcpConnect.apiLogin")}
-                        value={username}
-                        disabled={disabled}
-                        autoComplete="off"
-                        onChange={(event) => setUsername(event.target.value)}
-                    />
-                </Field>
-                <Field label={t("entityUi.mcpConnect.password")} className="gap-1.5">
-                    <Input
-                        type="password"
-                        placeholder={t("entityUi.mcpConnect.apiPassword")}
-                        value={password}
-                        disabled={disabled}
-                        autoComplete="new-password"
-                        onChange={(event) => setPassword(event.target.value)}
-                    />
-                </Field>
-            </div>
-            <p className="m-0 text-meta leading-normal text-muted-foreground">
-                {t("entityUi.mcpConnect.basicHint")}
-            </p>
+            <Field
+                label={t("entityUi.mcpConnect.username")}
+                error={usernameHasColon ? t("entityUi.mcpConnect.usernameColon") : undefined}
+            >
+                <Input
+                    placeholder={t("entityUi.mcpConnect.apiLogin")}
+                    value={username}
+                    disabled={disabled}
+                    autoComplete="off"
+                    onChange={(event) => setUsername(event.target.value)}
+                />
+            </Field>
+            <Field
+                label={t("entityUi.mcpConnect.password")}
+                tooltip={t("entityUi.mcpConnect.basicHint")}
+            >
+                <PasswordInput
+                    placeholder={t("entityUi.mcpConnect.apiPassword")}
+                    value={password}
+                    disabled={disabled}
+                    autoComplete="new-password"
+                    onChange={(event) => setPassword(event.target.value)}
+                />
+            </Field>
             <div>
                 <Button
                     variant="outline"
@@ -77,5 +64,3 @@ export const BasicCredentialHelper = ({disabled, onCreateSecret}: BasicCredentia
         </div>
     )
 }
-
-export default BasicCredentialHelper

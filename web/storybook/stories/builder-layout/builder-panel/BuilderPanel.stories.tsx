@@ -40,25 +40,25 @@ const BuilderPanelFrame = ({projectId, view}: {projectId: string; view: "new" | 
         >
             <BuilderHeader
                 title={t("builder.panel.newChat")}
-                isHistory={view === "history"}
+                sessionId={null}
                 menuRows={BUILDER_CHATS.slice(0, 5)}
-                onBack={noop}
                 onOpenChat={noop}
                 onOpenHistory={noop}
                 onNewChat={noop}
-                openInBuilderHref="#"
-                expand={{full: false, onToggle: noop}}
-                onClose={noop}
             />
             {view === "history" ? (
                 <ChatHistoryList
                     rows={rows}
                     pending={false}
+                    searching={false}
+                    retrying={false}
                     failed={false}
                     search={search}
                     onSearch={setSearch}
                     onRetry={noop}
                     onOpen={noop}
+                    emptyText={t("builder.panel.noChatsYet")}
+                    onNewChat={noop}
                 />
             ) : (
                 <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-y-auto p-3">
@@ -73,6 +73,7 @@ const BuilderPanelFrame = ({projectId, view}: {projectId: string; view: "new" | 
                     <RecentChats
                         rows={BUILDER_CHATS}
                         failed={false}
+                        retrying={false}
                         onRetry={noop}
                         onOpen={noop}
                         onViewAll={noop}

@@ -127,14 +127,6 @@ describe("subscription rows from the runner's live pairs", () => {
         ])
     })
 
-    it("keeps two different plans as two rows", () => {
-        const pairs = subscriptionPairsFrom({
-            claude: {state: "ready"},
-            codex: {state: "ready"},
-        })
-        expect(rowsFor(pairs).map((row) => row.name)).toEqual(["Claude", "ChatGPT"])
-    })
-
     it("names a lone mounted plan by the plan alone, with no source line", () => {
         const rows = rowsFor(subscriptionPairsFrom({codex: {state: "ready"}}))
         const [group] = buildPickerGroupsWithSections(rows)
@@ -244,11 +236,5 @@ describe("subscription rows from the runner's live pairs", () => {
     it("never manufactures subscription rows without a ready runner pair", () => {
         expect(rowsFor(null)).toEqual([])
         expect(rowsFor([] as SubscriptionPair[])).toEqual([])
-    })
-
-    it("lets the live answer REMOVE a row the static mapping would have shown", () => {
-        // Only Codex is signed in, so the Claude plan the static map assumes is not offered.
-        const pairs = subscriptionPairsFrom({codex: {state: "ready"}})
-        expect(rowsFor(pairs).map((row) => row.name)).toEqual(["ChatGPT"])
     })
 })

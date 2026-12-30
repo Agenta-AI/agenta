@@ -81,6 +81,8 @@ export interface TranscriptHost {
     onReload?: () => void
     /** Sends a suggested reply as the person. */
     onReply?: (text: string) => void
+    /** A chat in a side pane: 13px messages. */
+    compact?: boolean
     /** What the host shows above a user message (the Builder's context line). */
     messageAccessory?: ((messageId: string, startedAt: string | null) => ReactNode) | null
 }

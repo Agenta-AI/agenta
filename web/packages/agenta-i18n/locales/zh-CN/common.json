@@ -19,6 +19,7 @@
     "copied": "已复制",
     "copiedToClipboard": "已复制到剪贴板",
     "copy": "复制",
+    "copyField": "复制{{name}}",
     "create": "创建",
     "created": "创建时间",
     "dark": "深色",
@@ -81,6 +82,6 @@
     "working": "处理中…",
     "yourRole": "你的角色",
     "dialog": "对话框",
-    "resizePane": "调整面板大小",
-    "you": "你"
+    "you": "你",
+    "undo": "撤销"
 }

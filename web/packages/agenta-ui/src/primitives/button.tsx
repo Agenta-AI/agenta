@@ -154,4 +154,4 @@ function fromLegacyButton(type?: string, size?: string) {
     }
 }
 
-export {Button, ButtonSizeContext, buttonVariants, fromLegacyButton}
+export {Button, ButtonSizeContext, inferIconSize, buttonVariants, fromLegacyButton}

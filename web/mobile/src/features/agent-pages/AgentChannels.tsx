@@ -1,6 +1,5 @@
-import type {ReactNode} from "react"
-
-import {AgentChannelsView, type ChannelsPanelRenderProps} from "@agenta/settings-ui"
+import {getChannelsClient} from "@agenta/sdk/resources"
+import {AgentChannelsView, useAgentEmbeds} from "@agenta/settings-ui"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
 import {useAgentChannels} from "../agents/useAgentChannels"
@@ -8,23 +7,18 @@ import {useAgentPublishViews} from "../agents/useAgentPublishViews"
 
 /**
  * The Channels view of one agent, connected to its channels. The Channels page and the Channels
- * tab of the agent's right panel both mount it. API and Embed open the same views as Publish.
+ * tab of the agent's right panel both mount it, inside a `PaneRoot`. API and Embed
+ * open the same views as Publish.
  */
 export const AgentChannels = ({
     agentId,
     workspaceId,
     projectId,
-    renderOpenView,
-    page = false,
     onOpenViewChange,
 }: {
     agentId: string
     workspaceId: string
     projectId: string
-    /** The right pane draws an open channel view under its own back link. */
-    renderOpenView?: (view: ChannelsPanelRenderProps) => ReactNode
-    /** The Channels page: its description holds the intro, and a desktop shows a grid. */
-    page?: boolean
     /** A channel view opened or closed in place of the list. */
     onOpenViewChange?: (open: boolean) => void
 }) => {
@@ -35,6 +29,7 @@ export const AgentChannels = ({
         resolveAgentName,
     })
     const {api, embed} = useAgentPublishViews({agentId, agentName, projectId, workspaceId})
+    const {embeds} = useAgentEmbeds({client: getChannelsClient(), projectId, agentId})
     return (
         <AgentChannelsView
             key={agentId}
@@ -47,8 +42,7 @@ export const AgentChannels = ({
             actions={actions}
             api={api}
             embed={embed}
-            renderOpenView={renderOpenView}
-            page={page}
+            embedNames={embeds.data?.map(({name}) => name)}
             onOpenViewChange={onOpenViewChange}
         />
     )

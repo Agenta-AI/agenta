@@ -3,7 +3,7 @@
  * A project whose every agent is archived must still reach its archived list: the first-run page
  * carries a way in. A project with no agents at all keeps the first-run page unchanged.
  */
-import {act} from "react"
+import {act, type ReactNode} from "react"
 
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -49,9 +49,12 @@ vi.mock("@/features/education/FeatureOnboarding", () => ({
     FeatureOnboarding: () => <div data-testid="first-run" />,
 }))
 vi.mock("@/features/education/HowThisWorksButton", () => ({HowThisWorksButton: () => null}))
-vi.mock("@/features/nav/AppShell", () => ({
-    AppShell: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
-}))
+vi.mock("@/features/nav/AppShell", async () => {
+    const {RightPaneHost} = await import("@agenta/ui/pane")
+    return {
+        AppShell: ({children}: {children: ReactNode}) => <RightPaneHost>{children}</RightPaneHost>,
+    }
+})
 vi.mock("@/features/nav/NavDrawer", () => ({NavDrawer: () => null}))
 vi.mock("@/features/agents/NewAgentAction", () => ({NewAgentAction: () => null}))
 vi.mock("@/features/agents/AgentFilterMenu", () => ({

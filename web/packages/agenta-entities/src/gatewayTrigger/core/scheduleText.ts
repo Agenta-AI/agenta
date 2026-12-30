@@ -4,14 +4,16 @@
  * name saved to the API.
  */
 export interface ScheduleText {
-    /** "Every 3h at :00" (hourly cadence chip and summary). */
+    /** "Every hour at :15", "Every 2 hours at :15". */
     everyHours: (hours: number, minute: string) => string
-    daily: string
     everyDay: string
     weekdays: string
-    /** "Monthly on the 1st and 15th"; `days` is the joined ordinal list. */
-    monthlyOn: (days: string) => string
-    ordinal: (day: number) => string
+    /** "Every Friday". */
+    everyWeekday: (day: string) => string
+    /** "On day 1 and 15"; `days` is the joined list. */
+    onDays: (days: string) => string
+    /** "1" in English, "1日" in Japanese. */
+    dayOfMonth: (day: number) => string
     /** "Mon"; 0 = Sunday. */
     dayShort: (day: number) => string
     /** "Monday"; 0 = Sunday. */
@@ -22,22 +24,12 @@ export interface ScheduleText {
     enumerate: (items: string[]) => string
     /** "Weekdays at 09:00 UTC". */
     atTimesUtc: (cadence: string, times: string) => string
-    /** "Every 3h at :00 UTC". */
-    utc: (cadence: string) => string
-    /** "Next run Mon 17 Aug, 09:00 UTC · in 2 days". */
+    /** "Next run Mon, Aug 17, 09:00 UTC"; `relative` is "in 2 days". */
     nextRun: (date: Date, time: string, relative: string) => string
     /** "in 2 days". */
     relative: (value: number, unit: "minute" | "hour" | "day") => string
-    /** Appends "· 8 runs a day" to the next-run line. */
-    runsPerDay: (line: string, count: number) => string
-    cronEveryMinute: string
-    cronEveryMinutes: (minutes: string) => string
-    cronEveryHour: string
-    cronEveryHourAt: (minute: string) => string
-    cronEveryHoursAt: (hours: string, minute: string) => string
-    /** `time` is "09:00 UTC". */
-    cronEveryDayAt: (time: string) => string
-    cronEveryWeekdayAt: (day: string, time: string) => string
-    cronDaysAt: (days: string, time: string) => string
-    cronRaw: (expression: string) => string
+    everyMinute: string
+    everyMinutes: (minutes: string) => string
+    /** An expression that has no words of its own. */
+    raw: (expression: string) => string
 }

@@ -5,7 +5,7 @@
  * come from `useSessionCardList` (waiting → pinned → recent) and `useSessionPins`; the host
  * supplies only its verbs: how a row opens, and its context-menu entries.
  */
-import {useCallback, useMemo, type ReactNode} from "react"
+import {useCallback, useMemo, useRef, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
@@ -18,8 +18,9 @@ import {
 import type {SessionTreeRow} from "@agenta/sessions/tree"
 import {timeAgo} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {SkeletonBlock, Spinner} from "@agenta/ui/ui"
-import {ArrowRightIcon, ChatCircleIcon, ChatsIcon, LightningIcon} from "@phosphor-icons/react"
+import {AutomationIcon} from "@agenta/ui/icons"
+import {GlideList, SkeletonBlock, Spinner} from "@agenta/ui/ui"
+import {ArrowRightIcon, ChatCircleIcon, ChatsIcon} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
 
@@ -81,7 +82,7 @@ const COMPACT_SKELETON_TITLE_WIDTHS = ["w-[58%]", "w-[42%]", "w-[66%]", "w-[36%]
 
 /**
  * The menu row's 16px icon: the Session term icon (ICON-05), a spinner while a turn runs, the
- * Automation bolt for a run; amber when it waits on you, ink while its sandbox is alive.
+ * automation icon for a run; amber when it waits on you, ink while its sandbox is alive.
  */
 const CompactStatusGlyph = ({vm}: {vm: SessionRowVm}) => {
     const {status} = vm.status
@@ -92,7 +93,7 @@ const CompactStatusGlyph = ({vm}: {vm: SessionRowVm}) => {
             : status === "alive"
               ? "text-foreground"
               : undefined
-    if (vm.automation) return <LightningIcon size={16} className={tone} />
+    if (vm.automation) return <AutomationIcon size={16} className={tone} />
     return <ChatsIcon size={16} className={tone} />
 }
 
@@ -134,7 +135,12 @@ const Row = ({
         () => (onRenameRow ? (name: string) => onRenameRow(vm, name) : undefined),
         [onRenameRow, vm],
     )
-    const rename = useInlineRename({current: vm.title, onCommit: onRename ?? (async () => false)})
+    const titleRef = useRef<HTMLButtonElement>(null)
+    const rename = useInlineRename({
+        current: vm.title,
+        onCommit: onRename ?? (async () => false),
+        returnFocusRef: titleRef,
+    })
 
     const onSelect = useCallback(
         (key: string) => {
@@ -151,10 +157,10 @@ const Row = ({
         // it lines up with the menu's own New session and Sessions rows.
         <div
             onClick={() => onOpenRow(vm)}
+            // The open session: the fill rests on it, same weight as the other rows.
+            data-selected-row={active || undefined}
             className={clsx(
-                "group relative box-border flex h-8 w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-label",
-                // The open session: the selected fill, same weight as the other rows.
-                active ? "bg-secondary text-foreground" : "text-foreground hover:bg-accent",
+                "ag-menu-row group relative box-border flex h-8 w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-label text-foreground",
                 // focus-ring-inset (focus.css) on the row while its title button has keyboard focus.
                 "has-[button:focus-visible]:outline-2 has-[button:focus-visible]:-outline-offset-2 has-[button:focus-visible]:outline-solid has-[button:focus-visible]:outline-[var(--ring)]",
             )}
@@ -183,6 +189,7 @@ const Row = ({
                         </span>
                     ) : (
                         <button
+                            ref={titleRef}
                             type="button"
                             onClick={(event) => {
                                 event.stopPropagation()
@@ -213,11 +220,11 @@ const Row = ({
             onClick={() => onOpenRow(vm)}
             className="group box-border flex w-full pointer-coarse:relative cursor-pointer items-start gap-3 border-0 border-b border-solid border-border-muted bg-transparent px-2 py-3 text-left hover:bg-accent"
         >
-            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the bolt
-                and the chat bubble separate automation runs from conversations without a heading. */}
+            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the automation
+                icon and the chat bubble separate automation runs from conversations without a heading. */}
             <SimpleTooltip title={vm.status.label}>
                 <span className="relative mt-0.5 flex shrink-0 text-muted-foreground">
-                    {origin ? <LightningIcon size={18} /> : <ChatCircleIcon size={18} />}
+                    {origin ? <AutomationIcon size={18} /> : <ChatCircleIcon size={18} />}
                     <span
                         className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-round border border-solid border-background ${vm.status.dotClassName} ${
                             vm.status.pulse ? "motion-safe:animate-pulse" : ""
@@ -240,6 +247,7 @@ const Row = ({
                 </span>
             ) : (
                 <button
+                    ref={titleRef}
                     type="button"
                     onClick={(event) => {
                         event.stopPropagation()
@@ -333,6 +341,7 @@ export const SessionCardList = ({
 }: SessionCardListProps) => {
     const t = useT(sessionsRowsCatalog)
     const compact = density === "compact"
+    const List = compact ? GlideList : "div"
     const list = useSessionCardList(listArgs)
     const {toggle: togglePin} = useSessionPins()
     // An agent-scoped list is already one agent's — naming it on every row restates the heading.
@@ -468,7 +477,7 @@ export const SessionCardList = ({
             {/* `bg-inherit` so the sticky group headings below have an opaque surface to inherit:
                 without it they resolve to transparent and rows scroll visibly THROUGH them. The
                 host states the real colour on the scroll container; this only passes it down. */}
-            <div className="bg-inherit flex grow flex-col">
+            <List className="bg-inherit flex grow flex-col">
                 {/* Flat children: AnimatePresence tracks direct keyed children, so the headings
                     and rows must not hide inside fragments or exits are lost. */}
                 <AnimatePresence initial={false}>{flat}</AnimatePresence>
@@ -487,7 +496,7 @@ export const SessionCardList = ({
                         <ArrowRightIcon size={12} />
                     </button>
                 ) : null}
-            </div>
+            </List>
         </MotionConfig>
     )
 }

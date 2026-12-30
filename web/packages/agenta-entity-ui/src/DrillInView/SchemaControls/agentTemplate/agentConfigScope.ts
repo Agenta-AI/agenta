@@ -13,7 +13,7 @@ import {isStaticSkill} from "./itemDescriptors"
 import {AgentEditorContext} from "./useAgentConfigWriter"
 
 /** The parts of Advanced (see `advancedParts.ts`). */
-export type AdvancedPartKey = "execution" | "agentaTools" | "buildKit"
+export type AdvancedPartKey = "sandbox" | "agentaTools" | "buildKit"
 
 export interface AgentConfigScope {
     /** The sections shown, by section key; the others are not shown. */
@@ -27,6 +27,8 @@ export interface AgentConfigScope {
     agentaToolsFixed: boolean
     /** A skill that belongs to the agent's code: it shows read-only and cannot be removed. */
     isOwnedSkill: (skill: unknown) => boolean
+    /** The tools that are not an app belong to the agent's code: Integrations leaves them out. */
+    ownsPlainTools: boolean
 }
 
 /** The builder's code-owned items carry this reserved name prefix (decision 3). */
@@ -43,24 +45,12 @@ export const BUILDER_CONFIG_SCOPE: AgentConfigScope = {
     advancedParts: new Set(["agentaTools"]),
     agentaToolsFixed: true,
     isOwnedSkill: (skill) => skillName(skill).startsWith(BUILDER_OWNED_PREFIX),
+    ownsPlainTools: true,
 }
 
 /** The one place the row, the item drawer and the view decide a skill is read-only. */
 export const isReadOnlySkill = (skill: unknown, scope: AgentConfigScope | null | undefined) =>
     isStaticSkill(skill) || Boolean(scope?.isOwnedSkill(skill))
-
-/**
- * The item drawer's lock reads the saved skill it opened, not the draft: a name typed with the
- * reserved prefix must not lock the field being typed in. A new skill has no saved one.
- */
-export const isReadOnlyOpenedSkill = (
-    editing: {mode: "create" | "edit"; index: number},
-    skills: unknown,
-    scope: AgentConfigScope | null | undefined,
-): boolean =>
-    editing.mode === "edit" &&
-    Array.isArray(skills) &&
-    isReadOnlySkill(skills[editing.index], scope)
 
 /** The scope of the agent on screen, or null when the container sets none. */
 export const useAgentConfigScope = (): AgentConfigScope | null =>

@@ -1,6 +1,5 @@
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {ConfigurationRoot} from "@/features/agent-layout/ConfigurationRoot"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {AgentEditorContext} from "@agenta/entity-ui/drill-in"
 import {ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
@@ -15,16 +14,11 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
 
-/**
- * F01 f1 and S02: the Agent tab of the right panel, the sections in today's order. No
- * "Configuration" bar: the save status and the version stay in the session header (auto-save).
- */
+/** The Agent tab of the right pane. */
 const AgentTabPanel = ({
     projectId,
     workflowId,
@@ -40,14 +34,15 @@ const AgentTabPanel = ({
                 data-testid="agent-panel"
                 className="ag-panel-raised flex h-[820px] w-[440px] flex-col border border-solid border-border"
             >
-                <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+                <ViewStackHost rootTitle="Agent">
                     <ConfigurationRoot
                         agentId={workflowId}
                         revisionId={revisionId}
                         sessionId="session"
-                        filesScope="session"
                         workspaceId="workspace"
                         projectId={projectId}
+                        phoneSection={null}
+                        onCloseSection={() => undefined}
                     />
                 </ViewStackHost>
             </div>
@@ -75,7 +70,6 @@ type Story = StoryObj<typeof meta>
 
 const args = {projectId: "", workflowId: "", revisionId: ""}
 
-/** F01 f1: Model, Instructions, Integrations, Subagents, MCP servers, Skills, Permissions, Advanced. */
 export const Light: Story = {args, globals: {theme: "light"}}
 
 export const Dark: Story = {args, globals: {theme: "dark"}}

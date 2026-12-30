@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest"
 
 import {
     gatewayConnectionItemKey,
-    hasUnnamedGatewayAccount,
+    unnamedGatewayAccounts,
     parseGatewayConnectionItemKey,
 } from "../../src/workflow/commitDiff"
 
@@ -27,17 +27,17 @@ describe("gateway_connection item key", () => {
     })
 })
 
-describe("hasUnnamedGatewayAccount", () => {
+describe("unnamedGatewayAccounts", () => {
     it("is false for one entry without a name (agents saved before accounts)", () => {
-        expect(hasUnnamedGatewayAccount([entry("gmail"), entry("slack")])).toBe(false)
+        expect(unnamedGatewayAccounts([entry("gmail"), entry("slack")]).size).toBe(0)
     })
 
     it("is true for an entry without a name beside another of its integration", () => {
-        expect(hasUnnamedGatewayAccount([entry("gmail", "work"), entry("gmail")])).toBe(true)
+        expect([...unnamedGatewayAccounts([entry("gmail", "work"), entry("gmail")])]).toEqual([1])
     })
 
     it("is false once every entry of the integration has a name", () => {
-        expect(hasUnnamedGatewayAccount([entry("gmail", "work"), entry("gmail", "me")])).toBe(false)
-        expect(hasUnnamedGatewayAccount(undefined)).toBe(false)
+        expect(unnamedGatewayAccounts([entry("gmail", "work"), entry("gmail", "me")]).size).toBe(0)
+        expect(unnamedGatewayAccounts(undefined).size).toBe(0)
     })
 })

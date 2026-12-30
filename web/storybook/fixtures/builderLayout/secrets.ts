@@ -136,7 +136,7 @@ export function secretsQueries(
             ["agentaToolsAccess", scope.projectId],
             {
                 get_current_session: "read",
-                list_triggers: "read",
+                list_subscriptions: "read",
                 check_skill_updates: "read",
                 create_schedule: "write",
                 apply_skill_update: "write",

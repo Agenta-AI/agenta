@@ -45,11 +45,19 @@ const openConfirm = async (isPrivate: boolean) => {
     await act(async () =>
         root.render(
             createElement(AgentTransferForm, {
+                agentName: "Support triage",
                 isPrivate,
-                members: [],
-                membersSearch: "",
-                onMembersSearch: () => undefined,
-                onTransfer: async () => "ok" as const,
+                ownerUserId: "u1",
+                members: {
+                    list: [],
+                    search: "",
+                    onSearch: () => undefined,
+                    status: "ready" as const,
+                    onRetry: () => undefined,
+                },
+                invalidTargetId: null,
+                saving: false,
+                onTransfer: async () => undefined,
                 onCancel: () => undefined,
             }),
         ),
@@ -68,7 +76,7 @@ describe("AgentTransferForm confirm", () => {
     it("describes a private agent's transfer with both warnings, under one id", async () => {
         const dialog = await openConfirm(true)
         expect(dialog.querySelectorAll("[data-slot='alert-dialog-description']")).toHaveLength(1)
-        expect(description(dialog)).toContain("You cannot undo this yourself.")
+        expect(description(dialog)).toContain("You cannot undo this.")
         expect(description(dialog)).toContain("Your chats with this agent stay yours.")
     })
 

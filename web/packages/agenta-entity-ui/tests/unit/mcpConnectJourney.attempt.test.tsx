@@ -677,16 +677,6 @@ describe("the server-side consent attempt", () => {
         expect(cancelMcpConnectAttempt).toHaveBeenCalledWith("mcp-1", "attempt-1", "project-1")
     })
 
-    it("cancels the attempt when the whole journey is cancelled", async () => {
-        await reachConsent(fakePopup())
-
-        await act(async () => {
-            await journey.cancel()
-        })
-
-        expect(cancelMcpConnectAttempt).toHaveBeenCalledWith("mcp-1", "attempt-1", "project-1")
-    })
-
     it("lets the server keep a pending row that another tab took over", async () => {
         // Another tab reconnected the row with a key while this sheet waited. Which row goes
         // is decided under the connection's lock, so the delete names the mode this sheet

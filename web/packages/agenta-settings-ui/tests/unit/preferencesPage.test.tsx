@@ -28,7 +28,6 @@ vi.mock("@agenta/ui/ui", async (importOriginal) => ({
 }))
 
 import {
-    PREFERENCE_SECTIONS,
     PreferencesPage,
     usePreferenceBindings,
     type PreferenceBindings,
@@ -78,26 +77,6 @@ const structure = () =>
     }))
 
 describe("PreferencesPage", () => {
-    it("shows Feature Flags then Debugging, in the shared order", () => {
-        renderBound()
-        expect(structure()).toEqual([
-            {
-                title: "Feature flags",
-                rows: ["Developer mode"],
-            },
-            {
-                title: "Debugging",
-                rows: ["Playground inspector", "Channel debug", "Agenta channel probe"],
-            },
-        ])
-        expect(host.textContent).not.toContain("Experiments")
-    })
-
-    it("carries no BETA or DEBUG tags", () => {
-        renderBound()
-        expect(host.textContent).not.toMatch(/\bBETA\b|\bDEBUG\b/)
-    })
-
     it("keeps every switch on its existing storage key", () => {
         renderBound()
         for (const s of Array.from(host.querySelectorAll<HTMLButtonElement>("[role=switch]"))) {
@@ -121,28 +100,5 @@ describe("PreferencesPage", () => {
         }
         act(() => root.render(<PreferencesPage theme={theme} bindings={bindings} />))
         expect(structure()).toEqual([{title: "Debugging", rows: ["Playground inspector"]}])
-    })
-
-    it("gives every row a one-line description", () => {
-        for (const section of PREFERENCE_SECTIONS) {
-            for (const item of section.items) {
-                expect(item.description).not.toContain("\n")
-                expect(item.description.split(". ").length).toBe(1)
-            }
-        }
-    })
-})
-
-describe("the removed switches", () => {
-    it("shows neither the classic app switch nor the old beta switch", () => {
-        localStorage.setItem("agenta:settings:u1:beta-developer-mode", "true")
-        localStorage.setItem("agenta:settings:u1:classic-app", "true")
-        renderBound({developerMode: true})
-        for (const label of [
-            "Use classic app (will be deprecated)",
-            "Use new beta developer mode",
-        ]) {
-            expect(host.querySelector(`[role=switch][aria-label="${label}"]`)).toBeNull()
-        }
     })
 })

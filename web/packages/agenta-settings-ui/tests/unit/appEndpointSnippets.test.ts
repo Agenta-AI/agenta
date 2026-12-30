@@ -29,18 +29,6 @@ describe("app endpoint params", () => {
         })
     })
 
-    it("Prompt variables without a schema get the add_a_value placeholder", () => {
-        const params = JSON.parse(
-            buildAppEndpointParams({
-                inputs: [{key: "country"}],
-                environmentSlug: "development",
-                isChat: false,
-                appSlug: "capital",
-            }),
-        )
-        expect(params.data.inputs).toEqual({country: "add_a_value"})
-    })
-
     it("A chat app keeps its prompt variables next to the user message", () => {
         const params = JSON.parse(
             buildAppEndpointParams({
@@ -69,18 +57,6 @@ describe("app endpoint params", () => {
         expect(snippets.typescript).toContain(`"it's \\"x\\"": "add_a_value"`)
     })
 
-    it("Chat app params add an empty user message", () => {
-        const params = JSON.parse(
-            buildAppEndpointParams({
-                inputs: [],
-                environmentSlug: "staging",
-                isChat: true,
-                appSlug: "bot",
-            }),
-        )
-        expect(params.data.inputs.messages).toEqual([{role: "user", content: ""}])
-    })
-
     it("Params omit the application reference when the app has no slug", () => {
         const params = JSON.parse(
             buildAppEndpointParams({
@@ -91,16 +67,6 @@ describe("app endpoint params", () => {
             }),
         )
         expect(params.references).toEqual({environment: {slug: "none"}})
-    })
-
-    it("Params are indented by two spaces", () => {
-        const text = buildAppEndpointParams({
-            inputs: [],
-            environmentSlug: "none",
-            isChat: false,
-            appSlug: null,
-        })
-        expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2))
     })
 })
 

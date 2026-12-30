@@ -3,15 +3,17 @@ import {useCallback, useMemo, useState} from "react"
 import {createT, formatList, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsPageCatalog from "@agenta/i18n/catalogs/skills.page"
-import {extractApiErrorMessage, timeAgo} from "@agenta/shared/utils"
+import {serverErrorMessage, timeAgo} from "@agenta/shared/utils"
 import {
     commitSkillRevision,
+    fetchBuiltinSkill,
     fetchSkillRevisions,
     querySkillReferencedBy,
     skillContentSchema,
 } from "@agenta/skills"
 import {invalidateSkillsListCache, skillsResolveDataAtom} from "@agenta/skills/state"
 import {
+    builtinSkillQueryKey,
     descriptionTooLong,
     draftSkillName,
     EMPTY_SKILL_DRAFT,
@@ -27,6 +29,7 @@ import {
     type SkillDraft,
 } from "@agenta/skills-ui"
 import {message} from "@agenta/ui/app-message"
+import {UnsavedChangesDialog} from "@agenta/ui/pane"
 import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
 import {useQuery, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
@@ -49,6 +52,22 @@ import {useSkillLeaveGuard} from "./useSkillLeaveGuard"
 import {useSkillUpdates, useSkillUpdateStatus} from "./useSkillUpdates"
 
 const tNow = createT(skillsPageCatalog)
+
+const SkillLoadFailed = ({onRetry}: {onRetry: () => void}) => {
+    const t = useT(skillsPageCatalog)
+    return (
+        <Alert
+            type="error"
+            showIcon
+            message={t("skills.page.loadFailed")}
+            action={
+                <Button size="sm" variant="outline" onClick={onRetry}>
+                    {t("skills.page.tryAgain")}
+                </Button>
+            }
+        />
+    )
+}
 
 /** One skill on its own page: the name, the meta line, the editor and the Files pane. */
 export const SkillPageScreen = ({
@@ -78,6 +97,13 @@ export const SkillPageScreen = ({
         queryFn: () => fetchSkillRevisions({projectId, workflowId}),
         enabled: Boolean(projectId && workflowId) && !builtin,
         staleTime: 15_000,
+    })
+    const builtinSlug = item?.workflowSlug ?? ""
+    const builtinContent = useQuery({
+        queryKey: builtinSkillQueryKey(projectId, builtinSlug),
+        queryFn: () => fetchBuiltinSkill({projectId, slug: builtinSlug}),
+        enabled: Boolean(projectId && builtinSlug) && builtin,
+        staleTime: Infinity,
     })
     const usage = useQuery({
         queryKey: skillUsageQueryKey(projectId, workflowId),
@@ -120,7 +146,10 @@ export const SkillPageScreen = ({
         [dirty, name, registry, workflowId],
     )
 
-    const {confirmDialog: leaveDialog} = useSkillLeaveGuard(dirty, t("skills.page.discardBody"))
+    const {dialog: leaveDialog} = useSkillLeaveGuard({
+        dirty,
+        description: t("skills.page.discardBody"),
+    })
     usePublishPageDraft(dirty)
     const ask = useAskBuilder(
         {
@@ -179,7 +208,7 @@ export const SkillPageScreen = ({
             setAttempted(false)
             message.success(tNow("skills.page.saved"))
         } catch (err) {
-            message.error(extractApiErrorMessage(err) || tNow("skills.page.saveFailed"))
+            message.error(serverErrorMessage(err) ?? tNow("skills.page.saveFailed"))
         } finally {
             setSaving(false)
         }
@@ -295,24 +324,23 @@ export const SkillPageScreen = ({
         body = query.isPending ? (
             <SkillPageSkeleton />
         ) : query.isError ? (
-            <Alert
-                type="error"
-                showIcon
-                message={t("skills.page.loadFailed")}
-                action={
-                    <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
-                        {t("skills.page.tryAgain")}
-                    </Button>
-                }
-            />
+            <SkillLoadFailed onRetry={() => void query.refetch()} />
         ) : (
             notFound
         )
+    } else if (builtin && builtinContent.isPending) {
+        body = <SkillPageSkeleton />
+    } else if (builtin && builtinContent.isError) {
+        body = <SkillLoadFailed onRetry={() => void builtinContent.refetch()} />
     } else if (builtin) {
         body = (
             <SkillEditor
                 key={item.id}
-                draft={{...EMPTY_SKILL_DRAFT, name: item.name, description: item.description ?? ""}}
+                draft={toSkillDraft({
+                    name: item.name,
+                    description: item.description,
+                    ...builtinContent.data,
+                })}
                 onChange={() => undefined}
                 readOnly
                 notices={notices}
@@ -322,18 +350,7 @@ export const SkillPageScreen = ({
     } else if (revisions.isSuccess && !head) {
         body = notFound
     } else if (revisions.isError) {
-        body = (
-            <Alert
-                type="error"
-                showIcon
-                message={t("skills.page.loadFailed")}
-                action={
-                    <Button size="sm" variant="outline" onClick={() => void revisions.refetch()}>
-                        {t("skills.page.tryAgain")}
-                    </Button>
-                }
-            />
-        )
+        body = <SkillLoadFailed onRetry={() => void revisions.refetch()} />
     } else if (!baseline) {
         body = <SkillPageSkeleton />
     } else {
@@ -420,7 +437,7 @@ export const SkillPageScreen = ({
                 {body}
             </PageLayout>
             <ConfirmModalDialog dialog={confirmDialog} />
-            <ConfirmModalDialog dialog={leaveDialog} />
+            <UnsavedChangesDialog {...leaveDialog} />
         </>
     )
 }

@@ -1,12 +1,13 @@
 {
-    "popupBlocked": "Pop-up bloqueado. Redirecionando nesta aba.",
+    "popupBlocked": "Pop-up bloqueado. O login será aberto nesta aba.",
     "connectName": "Conectar {{name}}",
     "name": "Nome",
-    "required": "Obrigatório",
+    "required": "Digite um nome para esta conexão.",
     "nameTaken": "Escolha um nome que nenhuma outra conexão use",
-    "namePlaceholder": "ex.: Minha conta do {{name}}",
+    "namePlaceholder": "ex.: Caixa do suporte",
     "authMethod": "Método de autenticação",
     "apiKey": "Chave de API",
-    "submitFailed": "Não foi possível iniciar a conexão: o servidor a recusou. Tente novamente; se continuar falhando, o provedor de conexões desta implantação não está configurado.",
-    "connect": "Conectar"
+    "submitFailed": "Não foi possível iniciar a conexão.",
+    "connect": "Conectar",
+    "finishInPopup": "Conclua o login na janela pop-up"
 }

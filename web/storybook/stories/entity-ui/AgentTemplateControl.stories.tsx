@@ -1,37 +1,11 @@
-import type {ReactNode} from "react"
-
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {
-    AgentTemplateSectionList,
-    SchemaPropertyRenderer,
-    SectionAddButton,
-    SectionTitleBadge,
-    type AgentTemplateSectionDescriptor,
-} from "@agenta/entity-ui/drill-in"
-import {
-    Cpu,
-    FileText,
-    Compass,
-    HardDrives,
-    PuzzlePiece,
-    Robot,
-    SlidersHorizontal,
-} from "@phosphor-icons/react"
+import {SchemaPropertyRenderer} from "@agenta/entity-ui/drill-in"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import type {StoryScope} from "../../.storybook/decorators/withAgentaData"
 import {integrationQueries, GITHUB_WORK, SLACK_OPS} from "../../fixtures/gatewayIntegration"
 
-// AgentTemplateControl — the agent playground's left config panel and the composition root of
-// `SchemaControls/agentTemplate/*`. The markup is split into prop-driven siblings:
-//
-//   • SectionAddButton         — the header `+` (Radix Tooltip + ghost icon Button); forwardRef
-//                                + prop spread so it can BE a Popover trigger.
-//   • SectionTitleBadge        — the "No model" / "Unavailable" / "Connect key" pill.
-//   • AgentTemplateSectionList — the accordion list + the empty note.
-//
-// The container keeps every atom read (open-section request, draft-change signal, jotai store)
-// and builds the section descriptors; the list renders them.
+// The Agent tab: its sections, from the schema and the harness catalog.
 const meta = {
     title: "@agenta/entity-ui/DrillIn/AgentTemplateControl",
     component: SchemaPropertyRenderer,
@@ -43,7 +17,7 @@ const meta = {
                     "Agent config panel. Data-connected container (harness catalog, vault secrets, " +
                     "section-change diff) rendered through its real dispatch path — " +
                     "`SchemaPropertyRenderer` on an `x-ag-type: agent-template` schema, which " +
-                    "lazy-loads the code-split control. Presentational siblings are storied directly.",
+                    "lazy-loads the code-split control.",
             },
         },
     },
@@ -205,9 +179,7 @@ const agentQueries = (scope: StoryScope): [readonly unknown[], unknown][] => [
 // ---------------------------------------------------------------------------
 
 const renderPanel = (schema: unknown, value: unknown, disabled?: boolean) => (
-    // The panel lives inside PlaygroundConfigSection's `px-4` field wrapper; the expanded
-    // header band bleeds to those edges, so the story reproduces the padding.
-    <div className="max-w-[520px] px-4">
+    <div className="max-w-[520px]">
         <SchemaPropertyRenderer
             schema={schema as SchemaProperty}
             label="Agent"
@@ -230,7 +202,7 @@ export const Configured: Story = {
     render: () => renderPanel(AGENT_SCHEMA, AGENT_VALUE),
 }
 
-/** Schema present, nothing configured — every list section renders its empty-state add link. */
+/** Schema present, nothing configured — every list section shows its one line of help. */
 export const Blank: Story = {
     args: {
         schema: AGENT_SCHEMA as SchemaProperty,
@@ -258,7 +230,7 @@ export const CatalogUnavailable: Story = {
     render: () => renderPanel(AGENT_SCHEMA, AGENT_VALUE),
 }
 
-/** Read-only (a run is in flight): every header `+` and every row action is gone. */
+/** Read-only (a run is in flight): no "+" and no row action. */
 export const Disabled: Story = {
     args: {
         schema: AGENT_SCHEMA as SchemaProperty,
@@ -276,161 +248,4 @@ export const EmptySchema: Story = {
     args: {schema: EMPTY_SCHEMA as SchemaProperty, label: "Agent", value: {}, onChange: noop},
     parameters: {agenta: {queries: agentQueries}},
     render: () => renderPanel(EMPTY_SCHEMA, {}),
-}
-
-// ---------------------------------------------------------------------------
-// Presentational: AgentTemplateSectionList
-// ---------------------------------------------------------------------------
-
-const Body = ({children}: {children: ReactNode}) => (
-    <div className="text-xs text-colorTextSecondary">{children}</div>
-)
-
-const SECTIONS: AgentTemplateSectionDescriptor[] = [
-    {
-        key: "model-harness",
-        icon: <Cpu size={16} />,
-        title: "Model & harness",
-        titleBadge: <SectionTitleBadge label="Connect key" tone="warning" />,
-        summary: "Claude Code · Sonnet 4.5",
-        indicator: {
-            tone: "incomplete",
-            tooltip: "Connect the model's provider key to run this agent.",
-        },
-        onOpen: noop,
-        content: <Body>Model & harness drawer body</Body>,
-    },
-    {
-        key: "instructions",
-        icon: <FileText size={16} />,
-        title: "Instructions",
-        summary: "1 file",
-        indicator: {tone: "draft", tooltip: "Unsaved instruction changes."},
-        extra: (
-            <SectionAddButton
-                label="Add instruction file"
-                tooltip="Multiple instruction files coming soon"
-                disabled
-            />
-        ),
-        defaultOpen: true,
-        content: <Body>AGENTS.md</Body>,
-    },
-    {
-        key: "tools",
-        icon: <PuzzlePiece size={16} />,
-        title: "Integrations",
-        summary: "1 integration",
-        extra: <SectionAddButton label="Add integration" onClick={noop} />,
-        defaultOpen: true,
-        content: <Body>Github</Body>,
-    },
-    {
-        key: "subagents",
-        icon: <Robot size={16} />,
-        title: "Subagents",
-        summary: "1 subagent",
-        extra: <SectionAddButton label="Add subagent" onClick={noop} />,
-        defaultOpen: true,
-        content: <Body>triage_ticket</Body>,
-    },
-    {
-        key: "mcp",
-        icon: <HardDrives size={16} />,
-        title: "MCPs",
-        summary: "1 server",
-        indicator: {tone: "invalid", tooltip: "An MCP server is missing its name or URL."},
-        extra: <SectionAddButton label="Add MCP server" onClick={noop} />,
-        content: <Body>linear</Body>,
-    },
-    {
-        key: "skills",
-        icon: <Compass size={16} />,
-        title: "Skills",
-        summary: "1 skill",
-        indicator: {tone: "agent", tooltip: "Updated by the agent in v4"},
-        extra: <SectionAddButton label="Add skill" onClick={noop} />,
-        content: <Body>release-notes</Body>,
-    },
-    {
-        key: "advanced",
-        icon: <SlidersHorizontal size={16} />,
-        title: "Advanced",
-        summary: "Sandbox: local",
-        onOpen: noop,
-        content: <Body>Advanced drawer body</Body>,
-    },
-]
-
-/** Every indicator tone, both header-action shapes, drawer rows and inline rows. */
-export const SectionList: Story = {
-    args: {
-        schema: AGENT_SCHEMA as SchemaProperty,
-        label: "Agent",
-        value: AGENT_VALUE,
-        onChange: noop,
-    },
-    render: () => (
-        <div className="flex max-w-[520px] flex-col px-4">
-            <AgentTemplateSectionList
-                sections={SECTIONS}
-                controlledKeys={new Set(["tools", "subagents", "mcp", "skills"])}
-                openByKey={{tools: true, subagents: true, mcp: false, skills: false}}
-                onOpenChange={noop}
-            />
-        </div>
-    ),
-}
-
-/** The empty branch — no agent fields in the resolved schema. */
-export const SectionListEmpty: Story = {
-    args: {schema: EMPTY_SCHEMA as SchemaProperty, label: "Agent", value: {}, onChange: noop},
-    render: () => (
-        <div className="flex max-w-[520px] flex-col">
-            <AgentTemplateSectionList sections={[]} />
-        </div>
-    ),
-}
-
-// ---------------------------------------------------------------------------
-// Variants
-// ---------------------------------------------------------------------------
-
-const Row = ({label, children}: {label: string; children: ReactNode}) => (
-    <div className="grid grid-cols-[12rem_1fr] items-start gap-4 border-b border-colorBorderSecondary py-3">
-        <div className="text-xs text-colorTextSecondary">{label}</div>
-        <div className="flex items-center">{children}</div>
-    </div>
-)
-
-export const Variants: Story = {
-    args: {
-        schema: AGENT_SCHEMA as SchemaProperty,
-        label: "Agent",
-        value: AGENT_VALUE,
-        onChange: noop,
-    },
-    render: () => (
-        <div className="flex max-w-[1100px] flex-col">
-            <Row label="header + (enabled)">
-                <SectionAddButton label="Add MCP server" onClick={noop} />
-            </Row>
-            <Row label="header + (disabled)">
-                <SectionAddButton
-                    label="Add instruction file"
-                    tooltip="Multiple instruction files coming soon"
-                    disabled
-                />
-            </Row>
-            <Row label="title pill — error">
-                <SectionTitleBadge label="No model" tone="error" />
-            </Row>
-            <Row label="title pill — warning">
-                <SectionTitleBadge label="Connect key" tone="warning" />
-            </Row>
-            <Row label="empty note">
-                <AgentTemplateSectionList sections={[]} />
-            </Row>
-        </div>
-    ),
 }

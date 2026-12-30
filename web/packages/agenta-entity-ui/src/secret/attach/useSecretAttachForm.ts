@@ -15,6 +15,7 @@ import {
     isUserSecretBinding,
     personalAccountsAccessAtom,
     personalNamedSecretsAtom,
+    personalSecretsQueryAtom,
     useVaultSecret,
     vaultSecretsWithOrganizationQueryAtom,
     type AgentSecretBinding,
@@ -28,11 +29,14 @@ import {
     type AgentRequirementItem,
 } from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import secretAttachmentCatalog from "@agenta/i18n/catalogs/entityUi.secretAttachment"
+import settingsSecretsCatalog from "@agenta/i18n/catalogs/settings.secrets"
 import type {OwnerKind} from "@agenta/shared/types"
+import {firstReadFailed} from "@agenta/shared/utils"
 import {useAtomValue} from "jotai"
 
-import {ACCOUNT_COPY} from "../../accounts/copy"
 import {personalTextSecrets} from "../../accounts/personalAccounts"
 import {useAccountChoice} from "../../accounts/useAccountChoice"
 import {useItemAccount} from "../../accounts/useItemAccount"
@@ -45,6 +49,7 @@ import {
     suggestedAgentSecretEnv,
     type AgentSecretRequestSeed,
 } from "../agentSecretRules"
+import {credentialsErrorText} from "../credentialsErrorText"
 import {useSecretForm, type SavedSecret, type SecretFormController} from "../SecretForm"
 
 import {
@@ -61,9 +66,19 @@ export interface SecretListEntry {
     name: string
     /** "shared": every run uses it. "user": each person picks their own. */
     owner: "shared" | "user"
-    /** The owner its chip names: Personal, Project or Organization. */
+    /** The level its chip names. */
     ownerKind: OwnerKind
 }
+
+/** Why the last submit saved no attachment. */
+export type SecretAttachFailure =
+    /** The new secret is not in the vault. */
+    | {kind: "create"}
+    /** `saved`: this submit put a new secret in the vault, and a retry attaches that one. */
+    | {kind: "attach"; reason: string; saved: boolean}
+
+/** "field-error": a field says what is wrong, so the host adds nothing. */
+export type SecretAttachOutcome = "attached" | "failed" | "field-error"
 
 export interface SecretAttachFormOptions {
     /** The form is on screen. Each opening starts from the attachment, or empty. */
@@ -89,6 +104,13 @@ export interface SecretAttachFormOptions {
     onAttached?: (result: {credential: AgentSecretBinding; revisionId: string}) => void
 }
 
+/** The list could not load: nothing of it ("all"), or only the person's own secrets ("own"). */
+export interface SecretListFailure {
+    missing: "all" | "own"
+    retrying: boolean
+    onRetry: () => void
+}
+
 /** Why the edited attachment gives the agent nothing, for the notice at the top of the form. */
 export interface SecretSetup {
     reason: "missing" | "not_shared"
@@ -102,8 +124,9 @@ export interface SecretAttachForm {
     setup: SecretSetup | null
     entries: SecretListEntry[]
     loading: boolean
-    /** The opening choice waits for the vault: the skeleton to draw meanwhile, else null. */
-    skeleton: {creating: boolean; owner: boolean; newSecret: boolean} | null
+    listFailure: SecretListFailure | null
+    /** The opening choice waits for the vault: a skeleton stands for the form. */
+    opening: boolean
     selected: string
     choice: SecretChoice
     select: (value: string) => void
@@ -119,14 +142,16 @@ export interface SecretAttachForm {
     createController: SecretFormController
     /** Called when the new secret's name changes, to suggest the variable. */
     onNewSecretName: (name: string) => void
-    error: string | null
+    failure: SecretAttachFailure | null
     /** The person changed something since the form opened. */
     dirty: boolean
+    /** What the form still needs, or null. The agent's own unsaved change is not named here. */
+    missing: string | null
     canSubmit: boolean
     submitting: boolean
     submitLabel: string
-    /** Attach (after saving a new secret first). Resolves true when the agent saved the version. */
-    submit: () => Promise<boolean>
+    /** Attach, after saving a new secret first. */
+    submit: () => Promise<SecretAttachOutcome>
 }
 
 export const useSecretAttachForm = ({
@@ -143,10 +168,11 @@ export const useSecretAttachForm = ({
     commitBinding,
     onAttached,
 }: SecretAttachFormOptions): SecretAttachForm => {
-    const t = useT(secretAttachmentCatalog)
-    const {namedSecrets, loading, mutate: refetchVault} = useVaultSecret()
+    const t = useT(secretAttachmentCatalog, accountsCatalog, commonCatalog, settingsSecretsCatalog)
+    const {namedSecrets, loading, loadFailed, fetching, mutate: refetchVault} = useVaultSecret()
     const access = useAtomValue(personalAccountsAccessAtom)
     const ownRows = useAtomValue(personalNamedSecretsAtom)
+    const ownQuery = useAtomValue(personalSecretsQueryAtom)
     const agentRows = useAtomValue(vaultSecretsWithOrganizationQueryAtom).data
     const projectSecrets = useMemo(
         () =>
@@ -180,7 +206,7 @@ export const useSecretAttachForm = ({
     const [initialEnv, setInitialEnv] = useState("")
     const [picked, setPicked] = useState(false)
     const [submitting, setSubmitting] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [failure, setFailure] = useState<SecretAttachFailure | null>(null)
     const owners = newSecretOwners(access === "on", canCreateSecret)
     const canCreate = canCreateSecret || access === "on"
     const [chosenOwner, setOwner] = useState<SecretOwner>(defaultOwner)
@@ -300,7 +326,7 @@ export const useSecretAttachForm = ({
         setEnvTouched(Boolean(original))
         setPicked(false)
         setSubmitting(false)
-        setError(null)
+        setFailure(null)
         // An opening is the open flag and the edited attachment. A new revision under the open
         // form (auto-save, a builder save) and query refreshes keep what the person typed.
     }, [open, editingBinding?.index, initialMode, canCreate, opensMissing])
@@ -309,7 +335,7 @@ export const useSecretAttachForm = ({
         choiceMade.current = true
         if (byPerson) setPicked(true)
         setSelected(value)
-        setError(null)
+        setFailure(null)
         const next = readSecretChoice(value)
         if (keepEnv) return
         // A new secret has no name yet: the variable starts from the request, else empty, and
@@ -362,7 +388,8 @@ export const useSecretAttachForm = ({
     // Opening choice, once the vault has loaded: the matching secret, else a new one when there
     // is nothing to pick from.
     useEffect(() => {
-        if (!open || loading || !vaultFresh || choiceMade.current || editingOwn) return
+        if (!open || loading || loadFailed || !vaultFresh || choiceMade.current || editingOwn)
+            return
         const match = matchRequestedSecret(projectSecrets, seedRequest)
         if (match?.slug) selectValue(sharedSecretValue(match.slug), false)
         else if (
@@ -374,7 +401,16 @@ export const useSecretAttachForm = ({
         )
             selectValue(NEW_SECRET, false)
         else choiceMade.current = true
-    }, [open, loading, vaultFresh, projectSecrets, organizationSecrets, ownSecrets, opensMissing])
+    }, [
+        open,
+        loading,
+        loadFailed,
+        vaultFresh,
+        projectSecrets,
+        organizationSecrets,
+        ownSecrets,
+        opensMissing,
+    ])
 
     const choice = readSecretChoice(selected)
     const creating = choice.kind === "new"
@@ -394,8 +430,8 @@ export const useSecretAttachForm = ({
     /** Saves the agent with one attachment. `saved` is a secret this submit just made. */
     const attach = async (
         secret: AgentSecretBinding["secret"],
-        saved?: SavedSecret,
-    ): Promise<boolean> => {
+        saved = false,
+    ): Promise<SecretAttachOutcome> => {
         const credential: AgentSecretBinding = {secret, binding: {type: "env", name: trimmedEnv}}
         try {
             const result = await commitBinding({
@@ -404,23 +440,21 @@ export const useSecretAttachForm = ({
                 editIndex: editingBinding?.index,
             })
             onAttached?.({credential, revisionId: result.revisionId})
-            return true
+            return "attached"
         } catch (cause) {
-            const reason =
-                cause instanceof Error
-                    ? cause.message
-                    : t("entityUi.secretAttachment.couldNotAttach")
-            setError(saved ? t("entityUi.secretAttachment.savedNotAttached", {reason}) : reason)
-            return false
+            const reason = credentialsErrorText(cause) ?? t("entityUi.accounts.notSaved")
+            setFailure({kind: "attach", reason, saved})
+            return "failed"
         }
     }
 
     /** "Only me": the run reads the value through the choice, so the choice is stored first. */
-    const attachOwn = async (secretId: string | undefined, saved?: SavedSecret) => {
+    const attachOwn = async (secretId: string | undefined, saved = false) => {
         const stored = secretId ? await storeChoice({secretId}) : false
         if (stored !== true) {
-            setError(ACCOUNT_COPY.choiceFailed)
-            return false
+            const reason = t("entityUi.accounts.choiceFailed")
+            setFailure({kind: "attach", reason, saved})
+            return "failed"
         }
         return attach({account_source: "user"}, saved)
     }
@@ -432,23 +466,23 @@ export const useSecretAttachForm = ({
         ownerKind: owner === "user" ? "user" : undefined,
     })
 
-    const canSubmit =
-        !disabled &&
-        !agentDirty &&
-        envOk &&
-        !submitting &&
-        (creating
-            ? !!createController.name.trim() &&
-              !!createController.textValue.trim() &&
-              !createController.okDisabled
-            : choice.kind !== "none" &&
-              // A secret this form just saved can be attached before the check reads it again.
-              !(setupReason && !createdSecret && selected === originalValue))
+    const missingReason = (): string | null => {
+        if (loadFailed) return t("settings.secrets.loadFailed")
+        if (creating && createController.blocked !== null) return createController.blocked
+        // The saved secret is the one the project cannot use. One this form just saved can be
+        // attached before the check reads it again.
+        const unusable = setupReason && !createdSecret && selected === originalValue
+        if (choice.kind === "none" || unusable) return t("entityUi.secretAttachment.selectSecret")
+        if (envError === "invalid") return t("entityUi.secretAttachment.envInvalid")
+        if (envError === "duplicate") return t("entityUi.secretAttachment.alreadyAttached")
+        return envOk ? null : t("entityUi.secretAttachment.missingVariable")
+    }
+    const missing = missingReason()
+    const canSubmit = !disabled && !agentDirty && !submitting && missing === null
 
-    const submit = async (): Promise<boolean> => {
-        if (!canSubmit) return false
+    const submit = async (): Promise<SecretAttachOutcome> => {
+        if (!canSubmit) return "failed"
         setSubmitting(true)
-        setError(null)
         try {
             if (choice.kind === "shared")
                 return await attach({
@@ -456,9 +490,17 @@ export const useSecretAttachForm = ({
                     ...(choice.namespace ? {namespace: choice.namespace} : {}),
                 })
             if (choice.kind === "user") return await attachOwn(choice.secretId)
-            if (choice.kind !== "new") return false
-            const saved = await createController.submit()
-            if (!saved) return false
+            if (choice.kind !== "new") return "failed"
+            const result = await createController.submit()
+            if (result.kind === "slug-taken") {
+                setFailure(null)
+                return "field-error"
+            }
+            if (result.kind === "failed") {
+                setFailure({kind: "create"})
+                return "failed"
+            }
+            const saved = result.secret
             // From here a retry attaches the saved secret: it stays picked, and the form stays
             // dirty so its Save can retry.
             setPicked(true)
@@ -466,33 +508,36 @@ export const useSecretAttachForm = ({
             setEnvTouched(true)
             if (owner === "user") {
                 if (saved.id) selectValue(userSecretValue(saved.id), false, true)
-                return await attachOwn(saved.id, saved)
+                return await attachOwn(saved.id, true)
             }
             setCreatedSecret(saved)
             // Other agents can name the same secret; their checks read again.
             void invalidateAgentRequirements()
             selectValue(sharedSecretValue(saved.slug), false, true)
-            return await attach({slug: saved.slug}, saved)
+            return await attach({slug: saved.slug}, true)
         } finally {
             setSubmitting(false)
         }
     }
 
     const formDirty =
-        picked ||
-        (envTouched && envVar !== initialEnv) ||
-        (creating && Boolean(createController.name.trim() || createController.textValue.trim()))
+        picked || (envTouched && envVar !== initialEnv) || (creating && createController.dirty)
 
-    // With nothing cached to pick from, the opening choice is most likely a new secret.
-    const guessCreating = canCreate && entries.length === 0
-    const skeleton =
-        open && !choiceMade.current && !editingOwn && (loading || !vaultFresh)
-            ? {
-                  creating: guessCreating,
-                  owner: guessCreating && (owners?.length ?? 0) > 1,
-                  newSecret: canCreate,
-              }
-            : null
+    const opening =
+        open && !loadFailed && !choiceMade.current && !editingOwn && (loading || !vaultFresh)
+
+    const listFailure = (): SecretListFailure | null => {
+        if (loadFailed)
+            return {missing: "all", retrying: fetching, onRetry: () => void refetchVault()}
+        // With no right to own secrets the read is refused, which is not a failure.
+        if (access === "error" || (access === "loading" && firstReadFailed(ownQuery)))
+            return {
+                missing: "own",
+                retrying: ownQuery.isFetching,
+                onRetry: () => void ownQuery.refetch(),
+            }
+        return null
+    }
 
     return {
         setup:
@@ -506,7 +551,8 @@ export const useSecretAttachForm = ({
                 : null,
         entries,
         loading,
-        skeleton,
+        listFailure: listFailure(),
+        opening,
         selected,
         choice,
         select: (value) => selectValue(value, true),
@@ -515,7 +561,7 @@ export const useSecretAttachForm = ({
         setEnvVar: (next) => {
             setEnvTouched(true)
             setEnvVarState(next)
-            setError(null)
+            setFailure(null)
         },
         envError,
         owners: creating && (owners?.length ?? 0) > 1 ? owners : undefined,
@@ -525,12 +571,13 @@ export const useSecretAttachForm = ({
         onNewSecretName: (name) => {
             if (!envTouched) setEnvVarState(suggestion({name}))
         },
-        error,
+        failure,
         dirty: formDirty,
+        missing,
         canSubmit,
         submitting: submitting || createController.saving,
         submitLabel: editingBinding
-            ? t("entityUi.secretAttachment.save")
+            ? t("common.save")
             : creating
               ? t("entityUi.secretAttachment.saveAndAttach")
               : t("entityUi.secretAttachment.attach"),

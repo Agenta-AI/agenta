@@ -131,8 +131,34 @@ describe("useAgentConfigWriter", () => {
     it("writes nothing while the configuration has not loaded", async () => {
         await mount("rev-missing")
         const next = vi.fn((agent: Record<string, unknown>) => agent)
-        await act(async () => writer.update(next))
+        let written = true
+        await act(async () => {
+            written = writer.update(next)
+        })
+        expect(written).toBe(false)
         expect(next).not.toHaveBeenCalled()
+        expect(writer.loaded).toBe(false)
         expect(writer.agent).toEqual({})
+    })
+
+    it("a form's save answers false when its write does not land", async () => {
+        const saveEdit = vi.fn(async (write: () => boolean) => write() && false)
+        await act(async () =>
+            root.render(
+                createElement(
+                    Provider,
+                    {store},
+                    createElement(
+                        AgentEditorContext.Provider,
+                        {value: {revisionId: "rev-1", readOnly: false, saveEdit}},
+                        createElement(Probe, {revisionId: "rev-1"}),
+                    ),
+                ),
+            ),
+        )
+        await act(async () => {
+            expect(await writer.save((agent) => ({...agent, tools: []}))).toBe(false)
+        })
+        expect(saveEdit).toHaveBeenCalledOnce()
     })
 })

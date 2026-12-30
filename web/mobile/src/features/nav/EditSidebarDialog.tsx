@@ -17,6 +17,10 @@ import {
 import {ChatsIcon, CoinsIcon} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 
+import {SIDEBAR_FEATURES} from "../sidebar/sidebarFeatures"
+import {useMainPages} from "../sidebar/useMainPages"
+import {useSidebarReset} from "../sidebar/useSidebarReset"
+
 import {arrangePages, pageLayoutAtom, setPageShown} from "./pageLayout"
 import {
     editSidebarOpenAtom,
@@ -24,8 +28,6 @@ import {
     setSidebarSectionShown,
     type SidebarSectionKey,
 } from "./sidebarSections"
-import {useMobileNavPages} from "./useMobileNavItems"
-import {useSidebarReset} from "./usePageArrangement"
 
 /** One line of the dialog: a checkbox, the sidebar's own icon and label. */
 const ToggleRow = ({
@@ -88,7 +90,7 @@ export const EditSidebarDialog = ({projectURL}: {projectURL: string}) => {
     const [open, setOpen] = useAtom(editSidebarOpenAtom)
     const [saved, setSaved] = useAtom(pageLayoutAtom)
     const [hiddenSections, setHiddenSections] = useAtom(hiddenSidebarSectionsAtom)
-    const {pages, defaultHidden, developerKeys} = useMobileNavPages(projectURL)
+    const {pages, defaultHidden, developerKeys} = useMainPages(projectURL)
     const onReset = useSidebarReset()
 
     const keys = pages.map((page) => page.key)
@@ -101,7 +103,7 @@ export const EditSidebarDialog = ({projectURL}: {projectURL: string}) => {
 
     const pageRow = (page: (typeof pages)[number]) => {
         // A group shows and hides with its pages, which More lists one by one: name them here.
-        const children = (page.submenu ?? []).filter((child) => child.link && !child.isHidden)
+        const children = page.children ?? []
         return (
             <div key={page.key} className="flex flex-col">
                 <ToggleRow
@@ -146,13 +148,15 @@ export const EditSidebarDialog = ({projectURL}: {projectURL: string}) => {
                         </Group>
                     ) : null}
                     <Group title={t("navigation.editSidebar.sections")}>
-                        <ToggleRow
-                            icon={<ChatsIcon size={16} />}
-                            label={t("navigation.editSidebar.sessions")}
-                            checked={!hiddenSections.includes("sessions")}
-                            onChange={(shown) => toggleSection("sessions", shown)}
-                        />
-                        {isWalletsEnabled() ? (
+                        {SIDEBAR_FEATURES.sessions ? (
+                            <ToggleRow
+                                icon={<ChatsIcon size={16} />}
+                                label={t("navigation.editSidebar.sessions")}
+                                checked={!hiddenSections.includes("sessions")}
+                                onChange={(shown) => toggleSection("sessions", shown)}
+                            />
+                        ) : null}
+                        {SIDEBAR_FEATURES.credits && isWalletsEnabled() ? (
                             <ToggleRow
                                 icon={<CoinsIcon size={16} />}
                                 label={t("navigation.editSidebar.credits")}
@@ -163,7 +167,14 @@ export const EditSidebarDialog = ({projectURL}: {projectURL: string}) => {
                     </Group>
                 </div>
                 <DialogFooter className="sm:justify-between">
-                    <Button variant="ghost" onClick={onReset}>
+                    <Button
+                        variant="ghost"
+                        onClick={() => {
+                            onReset()
+                            // The message with Undo stands under this window.
+                            setOpen(false)
+                        }}
+                    >
                         {t("navigation.arrange.reset")}
                     </Button>
                     <Button onClick={() => setOpen(false)}>

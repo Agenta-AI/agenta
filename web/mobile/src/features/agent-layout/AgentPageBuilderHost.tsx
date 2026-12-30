@@ -1,20 +1,24 @@
-import {createContext, useCallback, useContext, useMemo, type ReactNode} from "react"
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useMemo,
+    useState,
+    type MutableRefObject,
+    type ReactNode,
+} from "react"
 
 import {userAtom} from "@agenta/shared/state"
-import {useMediaQuery} from "@agenta/ui/hooks"
-import {useIsPhone} from "@agenta/ui/phone"
+import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {useSystemBack} from "@agenta/ui/view-stack"
 import {useAtom, useAtomValue} from "jotai"
 
-import {AgentPanelContext, type AgentPanelApi} from "./agentPanelContext"
-import {
-    agentPanelStateAtomFamily,
-    panelStateKey,
-    PHONE_BELOW,
-    type PanelContent,
-} from "./agentPanelState"
+import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
+import {PageAskContext} from "../builder/pageAsk"
+import {useAskPaneState} from "../builder/useAskPaneState"
 
-const NO_FULL = () => undefined
+import {AgentPanelContext, type AgentPanelApi} from "./agentPanelContext"
+import {agentPanelStateAtomFamily, panelStateKey, type PanelContent} from "./agentPanelState"
 
 /** Builder only: an agent page has no Files and no Configuration panel. */
 const AVAILABLE: Record<PanelContent, boolean> = {
@@ -28,7 +32,13 @@ export interface AgentPageBuilder {
     workspaceId: string
     projectId: string
     open: boolean
+    /** A close asks first when a view over the chat has edits. */
     setOpen: (open: boolean) => void
+    viewsRef: MutableRefObject<PageViewStackGuardApi | null>
+    /** The press of an Ask button. */
+    toggle: () => void
+    /** A press opened it: the composer takes the focus. A stored open pane leaves it (FORM-03). */
+    pressed: boolean
 }
 
 /** The Builder of the agent page around it; null outside one. */
@@ -59,49 +69,63 @@ export const AgentPageBuilderHost = ({
     const [state, setState] = useAtom(
         agentPanelStateAtomFamily(panelStateKey(user?.id ?? "anonymous", projectId)),
     )
-    const phone = !useMediaQuery(`(min-width: ${PHONE_BELOW}px)`)
-    const open = state.content === "builder"
+    const phone = useWindowMatch(COMPACT_WINDOW_QUERY)
+    // On a phone the pane covers the page: only a Builder opened here shows, not the stored one.
+    const [openedHere, setOpenedHere] = useState(false)
+    const open = state.content === "builder" && (!phone || openedHere)
 
     const setOpen = useCallback(
         (next: boolean) => {
+            setOpenedHere(next)
             setState({content: next ? "builder" : null})
         },
         [setState],
     )
-    const close = useCallback(async () => {
-        setOpen(false)
-        return true
-    }, [setOpen])
+    const [pressed, setPressed] = useState(false)
+    const {viewsRef, close, onOpenChange, toggle: togglePane} = useAskPaneState(open, setOpen)
+    const toggle = useCallback(() => {
+        setPressed(true)
+        togglePane()
+    }, [togglePane])
     // On a phone the pane covers the page: the browser back closes it, as its back arrow does.
-    useSystemBack(useIsPhone() && open ? 1 : 0, "panel", close)
+    useSystemBack(phone && open ? 1 : 0, "panel", close)
 
     const api = useMemo<AgentPanelApi>(
         () => ({
             content: open ? "builder" : null,
             toggle: async (content) => {
                 if (content !== "builder") return false
-                setOpen(!open)
+                if (open) return close()
+                setOpen(true)
                 return true
             },
             close,
             configTab: state.configTab,
             setConfigTab: (configTab) => setState({configTab}),
-            // The page draws the builder itself, so it never fills the page.
-            full: false,
-            setFull: NO_FULL,
             phone,
             available: AVAILABLE,
         }),
         [open, setOpen, close, state.configTab, setState, phone],
     )
     const builder = useMemo<AgentPageBuilder>(
-        () => ({agentId, workspaceId, projectId, open, setOpen}),
-        [agentId, workspaceId, projectId, open, setOpen],
+        () => ({
+            agentId,
+            workspaceId,
+            projectId,
+            open,
+            setOpen: onOpenChange,
+            viewsRef,
+            toggle,
+            pressed,
+        }),
+        [agentId, workspaceId, projectId, open, onOpenChange, viewsRef, toggle, pressed],
     )
 
     return (
         <AgentPageBuilderContext.Provider value={builder}>
-            <AgentPanelContext.Provider value={api}>{children}</AgentPanelContext.Provider>
+            <PageAskContext.Provider value={builder}>
+                <AgentPanelContext.Provider value={api}>{children}</AgentPanelContext.Provider>
+            </PageAskContext.Provider>
         </AgentPageBuilderContext.Provider>
     )
 }

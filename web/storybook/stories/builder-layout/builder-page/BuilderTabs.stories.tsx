@@ -1,32 +1,47 @@
 import {useState} from "react"
 
+import {PaneBar, PaneShell} from "@agenta/ui/pane"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {
     builderTabKey,
     type BuilderTab,
 } from "../../../../mobile/src/features/builder-page/builderTabs"
-import {BuilderTabStrip} from "../../../../mobile/src/features/builder-page/BuilderTabStrip"
+import {TAB_KIND_ICONS} from "../../../../mobile/src/features/builder-page/tabKindIcons"
 import {B03_ACTIVE, B03_TABS} from "../../../fixtures/builderLayout/builder-page"
 
-/** The tab strip at the top of the builder pane (B03), at the pane width of the canvas. */
+/** The pane bar at the top of the builder pane (B03), at the pane width of the canvas. */
 const TabStripFrame = ({tabs, initialActive}: {tabs: BuilderTab[]; initialActive: string}) => {
     const [active, setActive] = useState<string | null>(initialActive)
     const [open, setOpen] = useState(tabs)
     return (
-        <div data-testid="builder-tabs-story" className="w-[600px] bg-background">
-            <div className="flex h-12 items-center border-0 border-b border-solid border-colorBorderSecondary px-2">
-                <BuilderTabStrip
-                    tabs={open}
-                    active={active}
-                    label={(tab) => tab.name}
-                    onActivate={setActive}
-                    onClose={(key) => {
-                        setOpen((current) => current.filter((tab) => builderTabKey(tab) !== key))
-                        if (key === active) setActive(null)
-                    }}
-                />
-            </div>
+        <div data-testid="builder-tabs-story" className="h-40 w-[600px]">
+            <PaneShell
+                layout={{kind: "page"}}
+                bar={
+                    <PaneBar
+                        tabs={open.map((tab) => ({
+                            id: builderTabKey(tab),
+                            label: tab.name,
+                            mark: TAB_KIND_ICONS[tab.kind],
+                            status: "idle",
+                            badge: tab.dot ? "Changed by the builder" : undefined,
+                            closable: true,
+                        }))}
+                        active={active}
+                        panelId="builder-tabs-body"
+                        onActivate={setActive}
+                        onCloseTab={(key) => {
+                            setOpen((current) =>
+                                current.filter((tab) => builderTabKey(tab) !== key),
+                            )
+                            if (key === active) setActive(null)
+                        }}
+                    />
+                }
+            >
+                <div id="builder-tabs-body" role="tabpanel" />
+            </PaneShell>
         </div>
     )
 }
@@ -41,7 +56,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** B03: three tabs, "2 more" and "+"; "Email writer" is active. */
+/** B03: the tabs scroll when they do not fit; "Email writer" is active. */
 export const PaneTabs: Story = {}
 
 /** A tab the builder changed while another tab was active shows a dot. */

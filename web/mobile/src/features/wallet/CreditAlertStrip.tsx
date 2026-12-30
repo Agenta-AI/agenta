@@ -3,7 +3,7 @@ import {useEffect, useMemo, useState} from "react"
 import {RevealCollapse} from "@agenta/chat/components"
 import {providerAddView} from "@agenta/entity-ui/secretProvider"
 import {isBillingEnabled} from "@agenta/shared/api"
-import {ViewDrawerHost} from "@agenta/ui/view-stack"
+import {RequestedView} from "@agenta/ui/view-stack"
 import {atom, useAtom} from "jotai"
 import dynamic from "next/dynamic"
 
@@ -114,7 +114,7 @@ export const CreditAlertStrip = ({
                 ) : null}
             </RevealCollapse>
             {open === "providers" ? (
-                <ViewDrawerHost request={ADD_PROVIDER_REQUEST} onClosed={() => setOpen(null)} />
+                <RequestedView request={ADD_PROVIDER_REQUEST} onClosed={() => setOpen(null)} />
             ) : null}
             {canBuy && billingUsed ? (
                 <>

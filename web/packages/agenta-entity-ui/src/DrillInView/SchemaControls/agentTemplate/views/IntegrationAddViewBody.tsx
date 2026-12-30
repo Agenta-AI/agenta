@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react"
 
+import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
@@ -9,7 +10,6 @@ import toolCatalogCatalog from "@agenta/i18n/catalogs/entityUi.toolCatalog"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
-import type {CreatedConnection} from "../../../../gatewayTool/components/ConnectForm"
 import {
     buildIntegrationRows,
     findIntegrationRow,
@@ -28,40 +28,6 @@ import type {IntegrationAddViewParams} from "./integrationAddView"
 import {integrationConnectView} from "./integrationConnectView"
 import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
 
-const noCreate = () => undefined
-
-const toolsOf = (agent: Record<string, unknown>): unknown[] =>
-    Array.isArray(agent.tools) ? (agent.tools as unknown[]) : []
-
-/** Adds apps to the agent: the agent configuration's rows and writes. */
-const useAgentAdding = (
-    writer: ReturnType<typeof useAgentConfigWriter>,
-): Omit<IntegrationCatalogAdding, "onRemoveIntegration"> => {
-    const onChange = useCallback(
-        (next: Record<string, unknown>) => writer.update(() => next),
-        [writer],
-    )
-    const {
-        integrationRows,
-        setIntegrationConnection,
-        addIntegrationAccount,
-        addPersonalIntegration,
-    } = useAgentTools({
-        config: writer.agent,
-        onChange,
-        openCreate: noCreate,
-    })
-    return useMemo(
-        () => ({
-            integrationRows,
-            onAddIntegration: setIntegrationConnection,
-            onAddAccount: addIntegrationAccount,
-            onAddPersonalIntegration: addPersonalIntegration,
-        }),
-        [integrationRows, setIntegrationConnection, addIntegrationAccount, addPersonalIntegration],
-    )
-}
-
 /** The catalog with an agent: a click on a connected app adds it; its menu takes it off. */
 const AgentCatalog = ({
     revisionId,
@@ -70,44 +36,63 @@ const AgentCatalog = ({
 }: {
     revisionId: string
     onConnect: IntegrationCatalogProps["onConnect"]
-    /** Personal accounts are on: offer a per-person entry as another account. */
     personalAccounts: boolean
 }) => {
     const t = useT(integrationViewsCatalog)
     const writer = useAgentConfigWriter(revisionId)
-    const base = useAgentAdding(writer)
+    const {
+        integrationRows,
+        setIntegrationConnection,
+        addIntegrationAccount,
+        addPersonalIntegration,
+    } = useAgentTools({
+        config: writer.agent,
+        onChange: useCallback(
+            (next: Record<string, unknown>) => writer.update(() => next),
+            [writer],
+        ),
+    })
     const [removing, setRemoving] = useState<{row: IntegrationRow; name: string} | null>(null)
     const adding = useMemo<IntegrationCatalogAdding>(
-        () =>
-            writer.readOnly
-                ? base
-                : {
-                      ...base,
-                      personalAccounts,
-                      onRemoveIntegration: (row, name) => setRemoving({row, name}),
-                  },
-        [base, writer.readOnly, personalAccounts],
+        () => ({
+            integrationRows,
+            onAddIntegration: setIntegrationConnection,
+            onAddAccount: addIntegrationAccount,
+            onAddPersonalIntegration: addPersonalIntegration,
+            personalAccounts,
+            onRemoveIntegration: (row, name) => setRemoving({row, name}),
+        }),
+        [
+            integrationRows,
+            setIntegrationConnection,
+            addIntegrationAccount,
+            addPersonalIntegration,
+            personalAccounts,
+        ],
     )
-    const confirmRemove = () => {
-        const target = removing?.row
-        if (target) {
-            writer.update((agent) => {
-                const tools = toolsOf(agent)
-                // Read the rows again at write time, so the indices match the tools being written.
-                const row = findIntegrationRow(buildIntegrationRows(tools), target)
-                return row ? {...agent, tools: removeIntegrationRow(tools, row)} : agent
-            })
-        }
-        setRemoving(null)
-    }
     return (
         <>
-            <IntegrationCatalog adding={adding} onConnect={onConnect} />
+            <IntegrationCatalog
+                adding={writer.readOnly ? undefined : adding}
+                onConnect={onConnect}
+            />
             <RemoveFromAgentDialog
                 open={removing !== null}
                 name={removing?.name ?? ""}
-                body={t("entityUi.integrationViews.connectionStays")}
-                onConfirm={confirmRemove}
+                body={t(
+                    removing?.row.entry?.accountSource === USER_ACCOUNT_SOURCE
+                        ? "entityUi.integrationViews.accountsStay"
+                        : "entityUi.integrationViews.connectionStays",
+                )}
+                onConfirm={() => {
+                    if (!removing) return
+                    writer.update((agent) => {
+                        const tools = Array.isArray(agent.tools) ? agent.tools : []
+                        // Read again at write time, so the indices match the tools being written.
+                        const row = findIntegrationRow(buildIntegrationRows(tools), removing.row)
+                        return row ? {...agent, tools: removeIntegrationRow(tools, row)} : agent
+                    })
+                }}
                 onCancel={() => setRemoving(null)}
             />
         </>
@@ -124,34 +109,26 @@ const IntegrationAddViewBody = ({target, nav}: ViewProps<IntegrationAddViewParam
     )
     // A sign-in here can fix a tagged integration without a new revision: check again on leaving.
     useEffect(() => (forAgent ? () => void invalidateAgentRequirements() : undefined), [forAgent])
-    // With personal accounts on, Connect for an agent asks "Who can use it". With no agent the
-    // connection is the project's, which is what a chat's connect request checks for.
-    const access = useAtomValue(personalAccountsAccessAtom)
-    const askOwner = forAgent && access === "on"
+    // With no agent the connection is the project's, which is what a chat's request checks for.
+    const askOwner = useAtomValue(personalAccountsAccessAtom) === "on" && forAgent
     const {push} = nav
-    const connect = useCallback(
-        (integrationKey: string, onCreated: (created: CreatedConnection) => void) => {
+    const connect = useCallback<IntegrationCatalogProps["onConnect"]>(
+        (integrationKey, onCreated) =>
             void push?.(
                 integrationConnectView,
                 {integrationKey, owners: askOwner ? ["user", "project"] : undefined, onCreated},
                 {kind: "project"},
-            )
-        },
+            ),
         [push, askOwner],
     )
-    return (
-        <div className="flex min-h-0 flex-1 flex-col pt-3">
-            {forAgent ? (
-                <AgentCatalog
-                    revisionId={target.revisionId}
-                    onConnect={connect}
-                    personalAccounts={access === "on"}
-                />
-            ) : (
-                // No agent here (chat, playground, prompts): browse and connect only.
-                <IntegrationCatalog onConnect={connect} />
-            )}
-        </div>
+    return forAgent ? (
+        <AgentCatalog
+            revisionId={target.revisionId}
+            onConnect={connect}
+            personalAccounts={askOwner}
+        />
+    ) : (
+        <IntegrationCatalog onConnect={connect} />
     )
 }
 

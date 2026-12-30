@@ -1,59 +1,48 @@
-import type {AgentRequirementItem} from "@agenta/entities/workflow"
+import {IconTile, ListRow, type RowBadge} from "@agenta/ui/composed"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
-import {Cpu} from "@phosphor-icons/react"
+import {CpuIcon} from "@phosphor-icons/react"
 
-import {modelIconProvider, modelIdFromConfig} from "../../connectionUtils"
-import {needsSetupLabel} from "../needsSetupText"
-import {SectionTitleBadge} from "../SectionTitleBadge"
+import {modelIconProvider} from "../../connectionUtils"
 
-import type {AgentTemplateT, ModelHarness, SectionIndicatorFor, SectionResult} from "./types"
+import type {AgentTemplateT, ModelHarness, SectionResult} from "./types"
 
 export interface ModelSectionParams {
     t: AgentTemplateT
     mh: ModelHarness
-    sectionIndicator: SectionIndicatorFor
     config: Record<string, unknown>
-    modelReq: AgentRequirementItem | undefined
-    /** Opens the Model view. */
+    /** On the row: Required, Needs setup, Edited. */
+    badge: RowBadge | undefined
+    /** Opens the Model view, or the form that sets the model's provider up. */
     openModel: () => void
 }
 
-/** The Model section: a row with the model, which opens the Model view. */
+/** The Model section: one row with the model, which opens the Model view. */
 export const modelSection = ({
     t,
     mh,
-    sectionIndicator,
     config,
-    modelReq,
+    badge,
     openModel,
 }: ModelSectionParams): SectionResult => {
-    // The pill next to the Model section title. "No model" is client-side: with no model set the
-    // server has nothing to check. Everything else is the server's needs-setup check.
-    const modelHarnessBadge: React.ReactNode =
-        mh.hasModelOrHarness && !modelIdFromConfig(config.llm) ? (
-            <SectionTitleBadge label={t("entityUi.agentTemplate.noModel")} tone="error" />
-        ) : modelReq ? (
-            <SectionTitleBadge label={needsSetupLabel()} tone="warning" />
-        ) : null
-
-    // A model that is set up shows its provider's logo; with no model, or setup still needed,
-    // the row keeps the chip.
+    if (!mh.hasModelOrHarness) return false
     const provider = modelIconProvider(config.llm)
-    const ProviderIcon = provider && !modelHarnessBadge ? getProviderIcon(provider) : null
-
-    return (
-        mh.hasModelOrHarness && {
-            key: "model-harness",
-            icon: ProviderIcon ? <ProviderIcon /> : <Cpu size={14} />,
-            title: t("entityUi.agentTemplate.model"),
-            // While setup is needed, the badge stands at the end of the row in place of the model.
-            summary: modelHarnessBadge ?? mh.modelSummary,
-            // The badge at the row's end already says it; no second warning dot on the icon.
-            indicator: modelHarnessBadge ? undefined : sectionIndicator("model-harness"),
-            defaultOpen: false,
-            // The row opens the Model view, which holds today's list; a pick applies at once.
-            onOpen: openModel,
-            content: null,
-        }
-    )
+    const ProviderIcon = provider ? getProviderIcon(provider) : null
+    const icon = ProviderIcon ? <ProviderIcon /> : <CpuIcon />
+    return {
+        key: "model-harness",
+        icon,
+        title: t("entityUi.agentTemplate.model"),
+        phoneSummary: mh.modelSummary,
+        onOpen: openModel,
+        content: (
+            <ListRow
+                mark={<IconTile>{icon}</IconTile>}
+                title={mh.modelName ?? t("entityUi.agentTemplate.chooseModel")}
+                mutedTitle={!mh.modelName}
+                tooltip={mh.modelSummary}
+                end={badge ? {kind: "badge", badge} : undefined}
+                onOpen={openModel}
+            />
+        ),
+    }
 }

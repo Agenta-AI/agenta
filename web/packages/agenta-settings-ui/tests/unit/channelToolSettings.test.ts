@@ -67,7 +67,7 @@ describe("Channel tool settings", () => {
                     },
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 
@@ -90,7 +90,7 @@ describe("Channel tool settings", () => {
         expect(client.discoverChannelSpaces).toHaveBeenCalledTimes(1)
         expect(client.discoverChannelSpaces).toHaveBeenCalledWith(
             {connection_id: "connection-1", member_only: true},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 

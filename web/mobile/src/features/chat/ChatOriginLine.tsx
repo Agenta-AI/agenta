@@ -5,7 +5,8 @@ import {AgentMark} from "@agenta/chat/dock"
 import {richText, useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {IconTile} from "@agenta/ui/composed"
-import {ChatsIcon, CodeIcon, LightningIcon} from "@phosphor-icons/react"
+import {AutomationIcon} from "@agenta/ui/icons"
+import {ChatsIcon, CodeIcon} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import {useCallingSession} from "../agent-layout/useCallingSession"
@@ -58,10 +59,10 @@ const AutomationOrigin = ({
     base: string
     at?: string
 }) => {
-    const {automations, isLoading, error} = useAutomations()
+    const {automations, isLoading, failed} = useAutomations()
     const found = automations.find((automation) => automation.id === origin.id)
     // Gone only when the lists loaded and it is in neither.
-    const gone = !found && !isLoading && !error
+    const gone = !found && !isLoading && !failed
     return <OriginLine origin={origin} name={found?.name || null} gone={gone} base={base} at={at} />
 }
 
@@ -103,7 +104,7 @@ const OriginLine = ({
                     text: gone
                         ? t("chat.transcript.originByDeleted", {name: label})
                         : t("chat.transcript.originBy", {name: label}),
-                    mark: tile(<LightningIcon />),
+                    mark: tile(<AutomationIcon />),
                     href: gone ? null : `${base}/automations/${origin.id}`,
                     open: gone ? null : t("chat.transcript.openOriginAutomation"),
                 }

@@ -1,15 +1,13 @@
 /**
- * "Attach a secret" (F04 f6, f7): the "Save or discard…" notice waits until the agent's draft
- * stays dirty, so a save in flight does not flash it; and "Who can use it" is the shared
- * two-choice switch.
+ * "Attach a secret": the "Save or discard…" notice waits until the agent's draft stays dirty, so a
+ * save in flight does not flash it.
  */
 import {act, createElement} from "react"
 
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {useHeldTrue} from "../../src/secret/attach/SecretAttachFields"
-import {OwnerRadioGroup} from "../../src/secret/OwnerRadioGroup"
+import {useHeldTrue} from "../../src/secret/useHeldTrue"
 
 let host: HTMLDivElement
 let root: Root
@@ -54,30 +52,5 @@ describe("the agent changes notice", () => {
         expect(host.textContent).toBe("shown")
         await renderProbe(false)
         expect(host.textContent).toBe("hidden")
-    })
-})
-
-describe("Who can use it", () => {
-    it("is the two-choice switch: two radios side by side, each with its note", async () => {
-        const onChange = vi.fn()
-        await act(async () =>
-            root.render(
-                createElement(OwnerRadioGroup<"user" | "project">, {
-                    value: "user",
-                    onChange,
-                    options: [
-                        {value: "user", label: "Only me", note: "Your own value."},
-                        {value: "project", label: "Everyone in Acme", note: "Shared."},
-                    ],
-                }),
-            ),
-        )
-        const group = host.querySelector('[role="radiogroup"]')
-        expect(group?.getAttribute("aria-label")).toBe("Who can use it")
-        const radios = [...host.querySelectorAll<HTMLButtonElement>('button[role="radio"]')]
-        expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["true", "false"])
-        expect(radios[1]?.textContent).toBe("Everyone in AcmeShared.")
-        await act(async () => radios[1]?.click())
-        expect(onChange).toHaveBeenCalledWith("project")
     })
 })

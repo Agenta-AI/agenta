@@ -10,8 +10,9 @@ export {PersonAvatar, personName, type SharingPerson} from "./people"
 export {
     defaultProviderLabel,
     disclosureAccountNames,
-    disclosurePersonalAccountNames,
+    disclosurePersonalAccounts,
     sharingWriteResultFromError,
+    type PersonalAccountApp,
     type SharingWriteResult,
 } from "./result"
 export {

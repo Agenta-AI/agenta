@@ -17,10 +17,10 @@ export interface PermissionPolicyOption {
  * value. A sub-line has no room to say which one it means, so it says neither.
  */
 export const PERMISSION_POLICY_OPTIONS: PermissionPolicyOption[] = [
-    {value: "allow_reads", label: "Allow reads", help: "Reads run, writes ask"},
-    {value: "allow", label: "Allow all", help: "Every tool runs without asking"},
-    {value: "ask", label: "Ask", help: "A human approves every tool call"},
-    {value: "deny", label: "Deny all", help: "Every tool call is refused"},
+    {value: "allow_reads", label: "Allow reads", help: "Reads run. Writes ask first."},
+    {value: "allow", label: "Allow all", help: "Every tool runs without asking."},
+    {value: "ask", label: "Ask all", help: "You approve every tool call."},
+    {value: "deny", label: "Deny all", help: "Every tool call is refused."},
 ]
 
 /**

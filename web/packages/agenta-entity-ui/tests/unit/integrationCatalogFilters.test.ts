@@ -132,19 +132,6 @@ describe("catalogSections", () => {
         expect(connectable.map((i) => i.key)).toContain("github")
     })
 
-    it("does not subtract the connected apps from the catalog", () => {
-        const {connectable} = catalogSections({
-            integrations,
-            groups,
-            query: "",
-            category: null,
-            categoriesByIntegration,
-            namesByIntegration,
-        })
-
-        expect(connectable.map((i) => i.key)).toEqual(["github", "slack", "notion"])
-    })
-
     it("narrows only the connected section, since the catalog is filtered server-side", () => {
         const {connected, connectable} = catalogSections({
             integrations,

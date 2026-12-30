@@ -9,12 +9,7 @@ export {
     useTriggerCatalogIntegrations,
 } from "./useTriggerCatalogIntegrations"
 export {triggerEventDetailQueryFamily, useTriggerEvent} from "./useTriggerEvent"
-export {
-    triggerConnectionsQueryAtom,
-    triggerIntegrationConnectionsAtomFamily,
-    useTriggerConnectionsQuery,
-    useTriggerIntegrationConnections,
-} from "./useTriggerConnections"
+export {triggerConnectionsQueryAtom, useTriggerConnectionsQuery} from "./useTriggerConnections"
 export {
     triggerConnectionSubscriptionsAtomFamily,
     triggerSubscriptionsQueryAtom,

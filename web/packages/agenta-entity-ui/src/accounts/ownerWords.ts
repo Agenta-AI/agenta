@@ -1,0 +1,38 @@
+import {useCallback} from "react"
+
+import {useT} from "@agenta/i18n"
+import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
+import type {OwnerKind} from "@agenta/shared/types"
+
+/** Who owns a connection, narrow to wide: the person, the project, the organization. */
+export const OWNER_ORDER: readonly OwnerKind[] = ["user", "project", "organization"]
+
+/** The owner's one word: Personal, Project, Organization. */
+export const useOwnerWord = () => {
+    const t = useT(accountsCatalog)
+    return useCallback(
+        (owner: OwnerKind) =>
+            owner === "user"
+                ? t("entityUi.accounts.ownerUser")
+                : owner === "project"
+                  ? t("entityUi.accounts.ownerProject")
+                  : t("entityUi.accounts.ownerOrganization"),
+        [t],
+    )
+}
+
+/** The heading of a Connected list, named by the owner tab: "All connections", "Personal connections". */
+export const useConnectionsHeading = () => {
+    const t = useT(accountsCatalog)
+    return useCallback(
+        (owner: OwnerKind | "all") =>
+            owner === "user"
+                ? t("entityUi.accounts.connectionsUser")
+                : owner === "project"
+                  ? t("entityUi.accounts.connectionsProject")
+                  : owner === "organization"
+                    ? t("entityUi.accounts.connectionsOrganization")
+                    : t("entityUi.accounts.connectionsAll"),
+        [t],
+    )
+}

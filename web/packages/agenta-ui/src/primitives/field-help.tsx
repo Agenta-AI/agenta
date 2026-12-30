@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import {Info} from "@phosphor-icons/react"
+import {QuestionIcon} from "@phosphor-icons/react"
 
 import {useIsTouch} from "../foundation/hooks/useWindowMatch"
 import {cn} from "../foundation/utils/cn"
@@ -36,7 +36,7 @@ export function FieldHelp({label, heading, children, side = "right", className}:
                 className,
             )}
         >
-            <Info className="size-3.5" aria-hidden="true" />
+            <QuestionIcon className="size-3.5" aria-hidden="true" />
         </button>
     )
     const body = (

@@ -5,6 +5,7 @@ import {
     cronToBuilder,
     describeSchedule,
     formatNextRun,
+    nextRunTime,
     summarizeSchedule,
     timesFormCleanGrid,
     validateSchedule,
@@ -12,10 +13,9 @@ import {
     type CronTimeOfDay,
     type ScheduleBuilderState,
 } from "@agenta/entities/gatewayTrigger"
-import {createT, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import scheduleCatalog from "@agenta/i18n/catalogs/entityUi.scheduleBuilder"
 import scheduleTextCatalog from "@agenta/i18n/catalogs/entityUi.scheduleText"
-import {message} from "@agenta/ui/app-message"
 import {TimePicker} from "@agenta/ui/composed"
 import {
     Button,
@@ -39,8 +39,6 @@ import {scheduleTextNow} from "../scheduleText"
 // The row shows the schedule in words plus the next run; everything editable lives in the
 // popover, so the form reads as five short fields rather than an open control panel.
 // ---------------------------------------------------------------------------
-
-const tNow = createT(scheduleCatalog)
 
 const CADENCES = [
     {value: "hourly", label: "entityUi.scheduleBuilder.cadenceHourly"},
@@ -81,8 +79,18 @@ function parseTime(v: string): CronTimeOfDay | null {
     return {hour, minute}
 }
 
-function sortTimes(times: CronTimeOfDay[]): CronTimeOfDay[] {
-    return [...times].sort((a, b) => a.hour - b.hour || a.minute - b.minute)
+/** Why a run time cannot join the others. */
+type TimeRefusal = {kind: "duplicate"; time: string} | {kind: "conflict"; times: [string, string]}
+
+/** Two times that differ in both fields are what one cron cannot combine. */
+function refusalOf(others: CronTimeOfDay[], added: CronTimeOfDay): TimeRefusal | null {
+    if (others.some((other) => sameTime(other, added)))
+        return {kind: "duplicate", time: fmtTime(added)}
+    if (timesFormCleanGrid([...others, added])) return null
+    const other =
+        others.find((time) => time.hour !== added.hour && time.minute !== added.minute) ?? others[0]
+    const [first, second] = [fmtTime(other), fmtTime(added)].sort()
+    return {kind: "conflict", times: [first, second]}
 }
 
 export interface ScheduleBuilderControls {
@@ -92,6 +100,9 @@ export interface ScheduleBuilderControls {
     /** "Next run …", or "" while the expression is invalid. */
     nextLine: string
     validation: ReturnType<typeof validateSchedule>
+    /** Why the last run time was refused; the next accepted change clears it. */
+    refusal: string | null
+    refuse: (refusal: TimeRefusal | null) => void
     emit: (next: ScheduleBuilderState) => void
     setCronText: (text: string) => void
     selectCadence: (cadence: CronCadence) => void
@@ -109,6 +120,7 @@ export function useScheduleBuilder(
     onChange: (cron: string) => void,
 ): ScheduleBuilderControls {
     const [builder, setBuilder] = useState<ScheduleBuilderState>(() => cronToBuilder(value).state)
+    const [refused, setRefused] = useState<TimeRefusal | null>(null)
     const lastEmitted = useRef(value)
 
     // External cron change (edit-mode prefill, or a value set elsewhere) — re-derive
@@ -117,11 +129,13 @@ export function useScheduleBuilder(
         if (value === lastEmitted.current) return
         lastEmitted.current = value
         setBuilder(cronToBuilder(value).state)
+        setRefused(null)
     }, [value])
 
     const emit = useCallback(
         (next: ScheduleBuilderState) => {
             setBuilder(next)
+            setRefused(null)
             const cron = builderToCron(next)
             lastEmitted.current = cron
             onChange(cron)
@@ -135,6 +149,7 @@ export function useScheduleBuilder(
         (text: string) => {
             lastEmitted.current = text
             setBuilder((b) => ({...b, cadence: "custom", cron: text}))
+            setRefused(null)
             onChange(text)
         },
         [onChange],
@@ -167,18 +182,38 @@ export function useScheduleBuilder(
     // `textT` changes when the language or its catalog does; it only re-words these two lines.
     const textT = useT(scheduleTextCatalog)
     // A raw expression the builder cannot show ("*/15 * * * *") is described the way the
-    // automation rows describe it ("Every 15 minutes (UTC)"), so the field and the row agree.
+    // automation rows describe it ("Every 15 minutes"), so the field and the row agree.
     const summary = !validation.valid
         ? value
         : builder.cadence === "custom"
           ? describeSchedule(value, scheduleTextNow())
           : summarizeSchedule(builder, scheduleTextNow())
     const nextLine = useMemo(
-        () => (validation.valid ? formatNextRun(value, scheduleTextNow(), builder) : ""),
-        [validation.valid, value, builder, textT],
+        () => (validation.valid ? formatNextRun(value, scheduleTextNow()) : ""),
+        [validation.valid, value, textT],
     )
 
-    return {builder, summary, nextLine, validation, emit, setCronText, selectCadence}
+    const t = useT(scheduleCatalog)
+    const refusal = !refused
+        ? null
+        : refused.kind === "duplicate"
+          ? t("entityUi.scheduleBuilder.timesDuplicate", {time: refused.time})
+          : t("entityUi.scheduleBuilder.timesConflict", {
+                first: refused.times[0],
+                second: refused.times[1],
+            })
+
+    return {
+        builder,
+        summary,
+        nextLine,
+        validation,
+        refusal,
+        refuse: setRefused,
+        emit,
+        setCronText,
+        selectCadence,
+    }
 }
 
 /**
@@ -193,27 +228,28 @@ export function ScheduleBuilderPanel({
     value: string
     controls: ScheduleBuilderControls
 }) {
-    const {builder, nextLine, validation, emit, setCronText, selectCadence} = controls
+    const {builder, nextLine, validation, refusal, refuse, emit, setCronText, selectCadence} =
+        controls
     const t = useT(scheduleCatalog)
 
     return (
-        <div className="flex flex-col gap-3.5">
-            <ChipRow label={t("entityUi.scheduleBuilder.cadence")}>
+        <div className="flex flex-col gap-3 in-data-[part-size=phone]:gap-4">
+            <ChipRow aria-label={t("entityUi.scheduleBuilder.cadence")} fill>
                 {CADENCES.map((c) => (
-                    <Chip
+                    <PickerChip
                         key={c.value}
                         active={c.value === builder.cadence}
                         onClick={() => selectCadence(c.value)}
                     >
                         {t(c.label)}
-                    </Chip>
+                    </PickerChip>
                 ))}
             </ChipRow>
 
             {builder.cadence === "weekly" && (
-                <ChipRow label={t("entityUi.scheduleBuilder.days")}>
+                <ChipRow aria-label={t("entityUi.scheduleBuilder.days")} fill>
                     {WEEKDAYS.map((d) => (
-                        <Chip
+                        <PickerChip
                             key={d.value}
                             active={builder.weekdays.includes(d.value)}
                             onClick={() =>
@@ -224,90 +260,86 @@ export function ScheduleBuilderPanel({
                             }
                         >
                             {t(d.label)}
-                        </Chip>
+                        </PickerChip>
                     ))}
                 </ChipRow>
             )}
 
             {builder.cadence === "monthly" && (
-                <div className="flex flex-col gap-1.5">
-                    <FieldLabel>{t("entityUi.scheduleBuilder.daysOfMonth")}</FieldLabel>
-                    <div className="grid grid-cols-7 gap-1">
-                        {DAYS_OF_MONTH.map((d) => {
-                            const active = builder.daysOfMonth.includes(d)
-                            return (
-                                <Button
-                                    key={d}
-                                    variant="outline"
-                                    aria-pressed={active}
-                                    onClick={() =>
-                                        emit({
-                                            ...builder,
-                                            daysOfMonth: toggle(builder.daysOfMonth, d),
-                                        })
-                                    }
-                                    className={cn(
-                                        "w-full px-0 tabular-nums",
-                                        active && "bg-selected hover:bg-selected",
-                                    )}
-                                >
-                                    {d}
-                                </Button>
-                            )
-                        })}
-                    </div>
-                </div>
+                <ChipRow aria-label={t("entityUi.scheduleBuilder.daysOfMonth")}>
+                    {DAYS_OF_MONTH.map((d) => (
+                        <PickerChip
+                            key={d}
+                            active={builder.daysOfMonth.includes(d)}
+                            onClick={() =>
+                                emit({...builder, daysOfMonth: toggle(builder.daysOfMonth, d)})
+                            }
+                        >
+                            {d}
+                        </PickerChip>
+                    ))}
+                </ChipRow>
             )}
 
             {builder.cadence === "hourly" && (
                 <>
                     <ChipRow label={t("entityUi.scheduleBuilder.every")}>
                         {intervalOptions(builder.everyNHours).map((n) => (
-                            <Chip
+                            <PickerChip
                                 key={n}
                                 active={n === builder.everyNHours}
                                 onClick={() => emit({...builder, everyNHours: n})}
                             >
                                 {t("entityUi.scheduleBuilder.hoursChip", {hours: n})}
-                            </Chip>
+                            </PickerChip>
                         ))}
                     </ChipRow>
                     <ChipRow label={t("entityUi.scheduleBuilder.atMinute")}>
                         {minuteOptions(builder.times[0]?.minute ?? 0).map((m) => (
-                            <Chip
+                            <PickerChip
                                 key={m}
                                 active={m === (builder.times[0]?.minute ?? 0)}
                                 onClick={() => emit({...builder, times: [{hour: 0, minute: m}]})}
                             >
                                 :{String(m).padStart(2, "0")}
-                            </Chip>
+                            </PickerChip>
                         ))}
                     </ChipRow>
                 </>
             )}
 
             {builder.cadence === "custom" && (
-                <div className="flex flex-col gap-1.5">
-                    <FieldLabel>{t("entityUi.scheduleBuilder.expression")}</FieldLabel>
+                <Field
+                    label={t("entityUi.scheduleBuilder.expression")}
+                    tooltip={t("entityUi.scheduleBuilder.cronHelp")}
+                    error={validation.valid ? undefined : validation.error}
+                    reserveError
+                >
                     <Input
                         placeholder={t("entityUi.scheduleBuilder.cronPlaceholder")}
                         value={value}
                         onChange={(e) => setCronText(e.target.value)}
-                        aria-invalid={validation.valid ? undefined : true}
                         aria-label={t("entityUi.scheduleBuilder.cronAria")}
                         className="font-mono"
                     />
-                    <span className="text-meta leading-snug text-muted-foreground">
-                        {t("entityUi.scheduleBuilder.cronHelp")}
-                    </span>
-                </div>
+                </Field>
             )}
 
             {builder.cadence !== "custom" && builder.cadence !== "hourly" && (
-                <TimesField times={builder.times} onChange={(times) => emit({...builder, times})} />
+                <TimesField
+                    times={builder.times}
+                    onChange={(times) => emit({...builder, times})}
+                    onRefused={refuse}
+                />
             )}
 
-            {nextLine ? <span className="text-meta text-muted-foreground">{nextLine}</span> : null}
+            {refusal ? (
+                <span role="alert" className="text-meta text-destructive">
+                    {refusal}
+                </span>
+            ) : nextLine ? (
+                <span className="text-meta text-muted-foreground">{nextLine}</span>
+            ) : null}
         </div>
     )
 }
@@ -320,13 +352,23 @@ export function ScheduleBuilderField({
     onChange: (cron: string) => void
 }) {
     const controls = useScheduleBuilder(value, onChange)
-    const {summary, nextLine, validation} = controls
+    const {summary, nextLine, validation, refusal, refuse} = controls
     const [open, setOpen] = useState(false)
 
     return (
-        <Field error={validation.valid ? undefined : validation.error}>
+        <Field
+            error={
+                validation.valid ? (open ? undefined : (refusal ?? undefined)) : validation.error
+            }
+        >
             <div className="flex flex-col gap-1.5">
-                <Popover open={open} onOpenChange={setOpen}>
+                <Popover
+                    open={open}
+                    onOpenChange={(next) => {
+                        if (next) refuse(null)
+                        setOpen(next)
+                    }}
+                >
                     <PopoverTrigger asChild>
                         {/* Styled as a Select trigger, not a Button: this reads as a field, and
                             must line up with the Name input and the Agent select beside it. The
@@ -348,7 +390,7 @@ export function ScheduleBuilderField({
                     </PopoverTrigger>
                     <PopoverContent
                         align="start"
-                        className="w-[var(--radix-popover-trigger-width)] p-4"
+                        className="w-[var(--radix-popover-trigger-width)] p-3"
                     >
                         <ScheduleBuilderPanel value={value} controls={controls} />
                     </PopoverContent>
@@ -366,56 +408,48 @@ export function ScheduleBuilderField({
 // TimesField — one or more run times. The last one can't be removed, so the list is never
 // empty (an empty list would emit `0 0 * * *` and silently reschedule to midnight). Cron's
 // minute and hour fields are independent, so a time that would force cross-product runs is
-// refused with a hint to use a second schedule.
+// refused, and the line under the times says so.
 // ---------------------------------------------------------------------------
 
 function TimesField({
     times,
     onChange,
+    onRefused,
 }: {
     times: CronTimeOfDay[]
     onChange: (times: CronTimeOfDay[]) => void
+    onRefused: (refusal: TimeRefusal) => void
 }) {
     const t = useT(scheduleCatalog)
-    const sorted = sortTimes(times)
 
-    const commit = (next: CronTimeOfDay[]) => {
-        if (!timesFormCleanGrid(next)) {
-            message.warning(tNow("entityUi.scheduleBuilder.gridWarning"))
-            return
-        }
-        onChange(sortTimes(next))
-    }
-
-    // Appends the first free 5-minute slot from 09:00; the new field is immediately editable.
     const addTime = () => {
-        const slot: CronTimeOfDay = {hour: 9, minute: 0}
-        while (sorted.some((x) => sameTime(x, slot))) {
-            slot.minute += 5
-            if (slot.minute >= 60) {
-                slot.minute = 0
-                slot.hour = (slot.hour + 1) % 24
-            }
-        }
-        commit([...sorted, slot])
+        const added = nextRunTime(times)
+        const refusal = refusalOf(times, added)
+        if (refusal) onRefused(refusal)
+        else onChange([...times, added])
     }
 
-    // Rejected edits keep the old value: the input is controlled off `times`.
+    // In place, not sorted: the press that closes a picker can be on another time's button.
     const setTimeAt = (index: number, next: string) => {
-        const t = parseTime(next)
-        if (!t) return
-        if (sorted.some((x, i) => i !== index && sameTime(x, t))) return
-        commit(sorted.map((x, i) => (i === index ? t : x)))
+        const time = parseTime(next)
+        if (!time) return
+        const refusal = refusalOf(
+            times.filter((_, i) => i !== index),
+            time,
+        )
+        if (refusal) onRefused(refusal)
+        else onChange(times.map((each, i) => (i === index ? time : each)))
     }
 
     return (
-        <div className="flex flex-col gap-1.5">
-            <FieldLabel>{t("entityUi.scheduleBuilder.timeUtc")}</FieldLabel>
-            <div className="flex flex-wrap items-center gap-1.5">
-                {/* Keyed by index, not by the time: a value key remounts the picker on every
-                    accepted edit, which drops focus mid-typing. */}
-                {sorted.map((time, i) => (
-                    <span key={i} className="flex items-center">
+        <div className="flex flex-col items-start gap-3 in-data-[part-size=phone]:gap-4">
+            <ChipRow label={t("entityUi.scheduleBuilder.timeUtc")}>
+                {/* Keyed by index: a value key would drop the focus on each accepted edit. */}
+                {times.map((time, i) => (
+                    <span
+                        key={i}
+                        className="flex items-center rounded-md bg-secondary in-data-[part-size=phone]:w-full in-data-[part-size=phone]:gap-1 in-data-[part-size=phone]:bg-transparent"
+                    >
                         <TimePicker
                             step={300}
                             value={fmtTime(time)}
@@ -423,29 +457,36 @@ function TimesField({
                             aria-label={t("entityUi.scheduleBuilder.runTimeAria", {
                                 time: fmtTime(time),
                             })}
-                            // The canvas time field: control-md, mono 13 px, radius 6, no clock glyph
-                            // (the label above already says "Time (UTC)"). 44 px on touch.
-                            className="h-control w-[61px] justify-center rounded-md px-2.5 font-mono text-label [&>svg]:hidden"
+                            className={cn(
+                                // The clock comes first here.
+                                "h-control-xs flex-row-reverse justify-end gap-1.5 rounded-md border-0 bg-transparent px-2 text-meta font-medium [&>svg]:size-3! [&>svg]:text-foreground",
+                                "in-data-[part-size=phone]:h-11 in-data-[part-size=phone]:flex-1 in-data-[part-size=phone]:gap-2 in-data-[part-size=phone]:border in-data-[part-size=phone]:bg-background in-data-[part-size=phone]:px-2.5 in-data-[part-size=phone]:text-field-lg in-data-[part-size=phone]:font-normal in-data-[part-size=phone]:[&>svg]:size-4!",
+                            )}
                         />
-                        {sorted.length > 1 && (
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
+                        {times.length > 1 && (
+                            <button
+                                type="button"
                                 aria-label={t("entityUi.scheduleBuilder.removeTime", {
                                     time: fmtTime(time),
                                 })}
-                                onClick={() => onChange(sorted.filter((_, j) => j !== i))}
+                                onClick={() => onChange(times.filter((_, j) => j !== i))}
+                                className="focus-ring flex h-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent py-0 pl-0 pr-2 text-muted-foreground outline-none transition-colors hover:text-foreground in-data-[part-size=phone]:size-10 in-data-[part-size=phone]:p-0"
                             >
-                                <X size={12} />
-                            </Button>
+                                <X aria-hidden className="size-3" />
+                            </button>
                         )}
                     </span>
                 ))}
-                <Button variant="outline" size="compact" onClick={addTime} className="">
-                    <Plus className="size-3.5" />
-                    {t("entityUi.scheduleBuilder.add")}
-                </Button>
-            </div>
+            </ChipRow>
+            <Button
+                variant="ghost"
+                size="sm"
+                onClick={addTime}
+                className="-mb-0.5 -ml-1 gap-1.5 px-2"
+            >
+                <Plus aria-hidden className="size-3.5" />
+                {t("entityUi.scheduleBuilder.add")}
+            </Button>
         </div>
     )
 }
@@ -454,7 +495,8 @@ function TimesField({
 // Bits
 // ---------------------------------------------------------------------------
 
-function Chip({
+/** One choice of a chip row: 24px, or 36px in a phone's sheet. */
+export function PickerChip({
     active,
     onClick,
     children,
@@ -463,16 +505,15 @@ function Chip({
     onClick: () => void
     children: ReactNode
 }) {
-    // Selection is a tone, not an ink fill: one highlight per screen (LOUD-05).
     return (
         <button
             type="button"
             aria-pressed={active}
             onClick={onClick}
             className={cn(
-                "flex h-control-sm cursor-pointer items-center justify-center rounded-md border border-solid border-border-muted px-2.5 py-0 font-[inherit] text-label text-foreground outline-none transition-colors",
-                "focus-ring",
-                active ? "bg-selected" : "bg-background hover:bg-accent",
+                "focus-ring flex h-control-xs shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 px-2 py-0 font-[inherit] text-meta font-medium tabular-nums text-foreground outline-none transition-colors",
+                "in-data-[part-size=phone]:h-9 in-data-[part-size=phone]:px-2.5 in-data-[part-size=phone]:text-btn-sm",
+                active ? "bg-selected" : "bg-secondary hover:bg-accent",
             )}
         >
             {children}
@@ -480,17 +521,38 @@ function Chip({
     )
 }
 
-function ChipRow({label, children}: {label: string; children: ReactNode}) {
+type ChipRowProps = {
+    /** On a phone the chips share the whole width. */
+    fill?: boolean
+    children: ReactNode
+} & ({label: string; "aria-label"?: never} | {label?: never; "aria-label": string})
+
+/** Chips that wrap, under a label or with a name for a screen reader. */
+export function ChipRow({label, "aria-label": ariaLabel, fill, children}: ChipRowProps) {
     return (
-        <div className="flex flex-col gap-1">
-            <FieldLabel>{label}</FieldLabel>
-            <div className="flex flex-wrap gap-1">{children}</div>
+        <div
+            role="group"
+            aria-label={ariaLabel ?? label}
+            className={cn(
+                "flex w-full flex-col in-data-[part-size=phone]:gap-1",
+                label && "gap-2.5 pt-0.5 in-data-[part-size=phone]:pt-0",
+            )}
+        >
+            {label ? (
+                <span aria-hidden className="text-label font-medium leading-5 text-foreground">
+                    {label}
+                </span>
+            ) : null}
+            <div
+                className={cn(
+                    "flex flex-wrap gap-1 in-data-[part-size=phone]:gap-1.5",
+                    fill && "in-data-[part-size=phone]:[&>*]:grow",
+                )}
+            >
+                {children}
+            </div>
         </div>
     )
-}
-
-function FieldLabel({children}: {children: ReactNode}) {
-    return <span className="text-label text-foreground">{children}</span>
 }
 
 // The chip set, widened to include a stored value the presets don't cover (e.g. a 5-hour step).

@@ -14,15 +14,18 @@ const BuilderHero = dynamic(() => import("./hero/BuilderHero").then((m) => m.Bui
 export const NewBuilderChat = ({heroState}: {heroState: HeroState}) => {
     const t = useT(builderPageCatalog)
     return (
-        <div className="flex flex-col items-center text-center" data-testid="builder-page-new-chat">
+        <div
+            className="m-auto flex flex-col items-center text-center"
+            data-testid="builder-page-new-chat"
+        >
             {/* The canvas hero box is 236 px high (B01): the title sits under it. */}
             <div className="flex h-59 items-center justify-center">
                 <BuilderHero state={heroState} className="size-45" />
             </div>
-            <h1 className="m-0 mt-1.5 text-display text-foreground">
+            <h1 className="m-0 mt-1.5 text-body font-medium leading-5 text-foreground">
                 {t("builder.page.heroTitle")}
             </h1>
-            <p className="m-0 mt-1 max-w-105 text-body text-muted-foreground">
+            <p className="m-0 mt-1 max-w-105 text-body-sm text-muted-foreground">
                 {t("builder.page.heroLine")}
             </p>
         </div>

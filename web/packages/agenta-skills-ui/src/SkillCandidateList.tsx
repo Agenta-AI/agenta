@@ -1,7 +1,6 @@
 import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
-import {cn} from "@agenta/ui/styles"
-import {Check, Compass, Warning} from "@phosphor-icons/react"
+import {ListGroup, ListRow} from "@agenta/ui/composed"
 
 export interface SkillCandidate {
     key: string
@@ -19,136 +18,91 @@ export interface UnavailableSkill {
     detail?: string
 }
 
-const LAYER =
-    "absolute inset-0 flex items-center justify-center transition-opacity duration-[var(--duration-fast)] motion-reduce:transition-none"
-
-/** The row's skill Mark (32px, a two-line row); a check on fine-pointer hover, keyboard focus or when picked. */
-const MarkCheck = ({checked}: {checked: boolean}) => (
-    <span
-        aria-hidden
-        className={cn(
-            "relative box-border flex size-8 shrink-0 items-center justify-center rounded-md transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none [&_svg]:size-4",
-            checked ? "bg-foreground text-background" : "bg-secondary text-muted-foreground",
-        )}
-    >
-        <span
-            className={cn(
-                LAYER,
-                checked
-                    ? "opacity-0"
-                    : "pointer-fine:group-hover/pick:opacity-0 group-has-[:focus-visible]/pick:opacity-0",
-            )}
-        >
-            <Compass />
-        </span>
-        <span
-            className={cn(
-                LAYER,
-                checked
-                    ? "opacity-100"
-                    : "opacity-0 pointer-fine:group-hover/pick:opacity-100 group-has-[:focus-visible]/pick:opacity-100",
-            )}
-        >
-            <Check />
-        </span>
-    </span>
-)
-
-/** Pickable skills as two-line rows, then the ones that cannot be added. */
+/** Pickable skills as checkbox rows, then the ones that cannot be added. */
 export function SkillCandidateList({
+    label,
     candidates,
-    selected,
-    onToggle,
+    picked,
+    onPick,
     unavailable = [],
-    disabled,
+    disabledReason,
 }: {
+    label: string
     candidates: SkillCandidate[]
-    selected: ReadonlySet<string>
-    onToggle: (key: string) => void
+    picked: ReadonlySet<string>
+    onPick: (next: Set<string>) => void
     unavailable?: UnavailableSkill[]
-    disabled?: boolean
+    /** The picked skills are being added. */
+    disabledReason?: string
 }) {
     const t = useT(skillsEditorCatalog)
+    const all = candidates.length > 0 && picked.size === candidates.length
+    const toggle = (key: string, on: boolean) => {
+        const next = new Set(picked)
+        if (on) next.add(key)
+        else next.delete(key)
+        onPick(next)
+    }
     return (
-        <div className="flex flex-col gap-4">
+        <>
             {candidates.length ? (
-                <div className="flex flex-col gap-2">
-                    {candidates.map((candidate) => {
-                        const on = selected.has(candidate.key)
-                        return (
-                            <label
-                                key={candidate.key}
-                                className={cn(
-                                    "group/pick relative -mx-3 box-border flex min-h-row-double items-center gap-3 rounded-md px-3 py-1.5 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
-                                    // focus-ring-inset (focus.css), shown when the hidden box has keyboard focus.
-                                    "has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-[var(--ring)]",
-                                    on && "bg-selected",
-                                    disabled ? "cursor-default opacity-60" : "cursor-pointer",
-                                    !disabled && !on && "hover:bg-accent",
-                                )}
-                            >
-                                <input
-                                    type="checkbox"
-                                    className={cn(
-                                        "absolute inset-0 m-0 size-full opacity-0",
-                                        disabled ? "cursor-default" : "cursor-pointer",
-                                    )}
-                                    checked={on}
-                                    disabled={disabled}
-                                    onChange={() => onToggle(candidate.key)}
-                                    aria-label={candidate.title}
-                                />
-                                <MarkCheck checked={on} />
-                                <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="flex min-w-0 items-center gap-2">
-                                        <span className="truncate text-label font-medium text-foreground">
-                                            {candidate.title}
-                                        </span>
-                                        {candidate.runsPrograms ? (
-                                            <span className="flex shrink-0 items-center gap-1 text-meta text-warning">
-                                                <Warning aria-hidden size={12} />
-                                                {t("skills.editor.runsPrograms")}
-                                            </span>
-                                        ) : null}
-                                    </span>
-                                    {candidate.description ? (
-                                        <span
-                                            className="truncate text-meta text-muted-foreground"
-                                            title={candidate.description}
-                                        >
-                                            {candidate.description}
-                                        </span>
-                                    ) : null}
-                                </span>
-                            </label>
-                        )
-                    })}
-                </div>
+                <ListGroup
+                    lines="phone-2"
+                    label={{
+                        children: label,
+                        action:
+                            candidates.length > 1
+                                ? {
+                                      kind: "text",
+                                      disabledReason,
+                                      label: all
+                                          ? t("skills.editor.clearAll")
+                                          : t("skills.editor.selectAll"),
+                                      onSelect: () =>
+                                          onPick(new Set(all ? [] : candidates.map((c) => c.key))),
+                                  }
+                                : undefined,
+                    }}
+                >
+                    {candidates.map((candidate) => (
+                        <ListRow
+                            key={candidate.key}
+                            checkbox={{
+                                checked: picked.has(candidate.key),
+                                onChange: (on) => toggle(candidate.key, on),
+                            }}
+                            selected={picked.has(candidate.key)}
+                            disabledReason={disabledReason}
+                            title={candidate.title}
+                            meta={candidate.description ?? undefined}
+                            end={
+                                candidate.runsPrograms
+                                    ? {
+                                          kind: "badge",
+                                          badge: {
+                                              kind: "status",
+                                              tone: "warning",
+                                              label: t("skills.editor.runsPrograms"),
+                                          },
+                                      }
+                                    : undefined
+                            }
+                        />
+                    ))}
+                </ListGroup>
             ) : null}
             {unavailable.length ? (
-                <div className="flex flex-col gap-1">
-                    <span className="text-label text-muted-foreground">
-                        {t("skills.editor.notAvailable")}
-                    </span>
+                <ListGroup label={{children: t("skills.editor.notAvailable")}}>
                     {unavailable.map((item) => (
-                        <div key={item.key} className="flex min-h-row-single items-center gap-2">
-                            <span className="flex min-w-0 flex-1 flex-col">
-                                <span className="truncate text-label text-foreground">
-                                    {item.title}
-                                </span>
-                                {item.detail ? (
-                                    <span className="text-meta text-muted-foreground">
-                                        {item.detail}
-                                    </span>
-                                ) : null}
-                            </span>
-                            <span className="shrink-0 text-label text-muted-foreground">
-                                {item.reason}
-                            </span>
-                        </div>
+                        <ListRow
+                            key={item.key}
+                            title={item.title}
+                            disabledReason={item.detail ?? item.reason}
+                            end={{kind: "value", text: item.reason}}
+                        />
                     ))}
-                </div>
+                </ListGroup>
             ) : null}
-        </div>
+        </>
     )
 }

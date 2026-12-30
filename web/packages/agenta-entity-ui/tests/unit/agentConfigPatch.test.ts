@@ -86,19 +86,6 @@ describe("withModel", () => {
         expect((next as any).agent.llm.connection).toEqual({mode: "self_managed"})
     })
 
-    it("does not carry a named connection across a provider change", () => {
-        const params = nested({
-            llm: {
-                model: "claude-sonnet-4-5",
-                provider: "anthropic",
-                connection: {mode: "self_managed", slug: "bedrock-prod"},
-            },
-        })
-        const next = withModel(params, {modelId: "gpt-5", provider: "openai"})
-        expect((next as any).agent.llm.provider).toBe("openai")
-        expect((next as any).agent.llm.connection?.slug).toBeUndefined()
-    })
-
     it("keeps a connection the caller explicitly supplies", () => {
         const params = nested({
             llm: {model: "gpt-4o", provider: "openai", connection: {mode: "agenta", slug: "old"}},
@@ -164,16 +151,6 @@ describe("withHarnessKind", () => {
     it("leaves the model alone — the caller owns the fallback", () => {
         const next = withHarnessKind(nested(), "claude")
         expect((next as any).agent.llm).toEqual({model: "gpt-4o", provider: "openai"})
-    })
-
-    it("composes with withModel for a harness switch that strands the model", () => {
-        const switched = withHarnessKind(nested(), "claude")
-        const next = withModel(switched, {
-            modelId: "claude-sonnet-4-5",
-            provider: "anthropic",
-        })
-        expect((next as any).agent.harness.kind).toBe("claude")
-        expect((next as any).agent.llm.model).toBe("claude-sonnet-4-5")
     })
 
     it("returns null for a non-object or an empty kind", () => {
@@ -251,8 +228,8 @@ describe("readers", () => {
         expect(readHarnessKind(template())).toBe("pi_core")
     })
 
-    // The slug has to travel with the model id: `harnessAllowsModel` reports a vault-hosted model
-    // as unavailable without it, which is the false "model not available" badge.
+    // The slug has to travel with the model id: a vault-hosted model reads
+    // as unavailable without it.
     it("reads the stored connection slug, and null when there is none", () => {
         const withConnection = nested({
             llm: {

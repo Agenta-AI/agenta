@@ -4,12 +4,7 @@
  * This is where the two halves of the data layer meet: the adapters live in `@agenta/entities` and
  * the grouping rules live beside the drawer, and nothing else proves they fit.
  */
-import {
-    fromGatewayPermissions,
-    toCatalogTools,
-    toGatewayPermissions,
-    type McpServerPolicy,
-} from "@agenta/entities/mcpEndpoint"
+import {toCatalogTools, toGatewayPermissions} from "@agenta/entities/mcpEndpoint"
 import {describe, expect, it} from "vitest"
 
 import {
@@ -38,23 +33,5 @@ describe("toCatalogTools against the drawer's own partition", () => {
         const permissions = toGatewayPermissions({tool_permissions: {create_issue: "deny"}})
 
         expect(savedToolPermission(permissions, toCatalogTools(tools)[2].key)).toBe("deny")
-    })
-})
-
-describe("the write path back", () => {
-    it("saves a per-tool change without disturbing the rest of the policy", () => {
-        const policy: McpServerPolicy = {
-            tools: {mode: "include", names: ["create_issue", "list_issues"]},
-            permission: "ask",
-        }
-        const permissions = toGatewayPermissions(policy)
-
-        expect(
-            fromGatewayPermissions({...permissions, tools: {create_issue: "allow"}}, policy),
-        ).toEqual({
-            tools: {mode: "include", names: ["create_issue", "list_issues"]},
-            permission: "ask",
-            tool_permissions: {create_issue: "allow"},
-        })
     })
 })

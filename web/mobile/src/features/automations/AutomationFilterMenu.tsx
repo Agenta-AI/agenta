@@ -41,11 +41,14 @@ export const AutomationFilterMenu = ({
     view,
     onChange,
     agents,
+    iconOnly = false,
 }: {
     view: AutomationListView
     onChange: (view: AutomationListView) => void
     /** The roster the screen already reads, as `{id, name}` in display order; none on one agent's page. */
     agents?: {id: string; name: string}[]
+    /** The funnel alone, for a page head. */
+    iconOnly?: boolean
 }) => {
     const t = useT(automationsScreensCatalog)
     useAutomationText()
@@ -175,8 +178,11 @@ export const AutomationFilterMenu = ({
     return (
         <FilterMenu
             sections={sections}
+            // A project's list of agents is too long for one menu.
+            flat={!agents}
             align="start"
             size="default"
+            {...(iconOnly ? {label: null, variant: "ghost" as const} : {})}
             // The mode survives a reset: it is how the reader chose to read the list, not what
             // they narrowed it to.
             onReset={() => onChange({...DEFAULT_AUTOMATION_LIST_VIEW, mode: view.mode})}

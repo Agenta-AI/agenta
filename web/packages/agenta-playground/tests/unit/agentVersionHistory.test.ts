@@ -97,7 +97,10 @@ import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
 
 import {
     __resetAgentAutoCommit,
+    agentAutoCommitScheduledAtomFamily,
+    agentAutoCommitStatusAtomFamily,
     flushAgentAutoCommitAtom,
+    saveAgentEditAtom,
 } from "../../src/state/execution/agentAutoCommit"
 import {
     buildRevertMessage,
@@ -291,6 +294,9 @@ describe("revertAgentRevisionAtom", () => {
         // "Your agent is unchanged" has to be true: the staged config is rolled back, so no
         // later auto-commit can land it under a generated message.
         expect(discards).toEqual([current])
+        // Nothing of the person is unsaved, so the pane must not also say that a save failed.
+        expect(store.get(agentAutoCommitStatusAtomFamily(current))).toBe("idle")
+        expect(store.get(agentAutoCommitScheduledAtomFamily(current))).toBe(false)
     })
 
     it("restores the user's own draft when the commit fails, rather than leaving ours staged", async () => {
@@ -307,6 +313,8 @@ describe("revertAgentRevisionAtom", () => {
 
         expect(discards).toEqual([])
         expect(store.get(draftOf(current))).toEqual(mine)
+        // Those edits still save by themselves: the revert took their timer.
+        expect(store.get(agentAutoCommitScheduledAtomFamily(current))).toBe(true)
     })
 
     it.each([false, true])(
@@ -381,12 +389,36 @@ describe("revertAgentRevisionAtom", () => {
         expect(commitCalls).toHaveLength(1)
         expect(commitCalls[0].commitMessage).toBeUndefined()
     })
+})
 
-    it("cancelling is simply never calling it — no draft is staged and nothing commits", () => {
-        seedRevision(nextId(), {version: 2, params: OLD})
-        seedRevision(nextId(), {version: 4, params: NEW})
+describe("saveAgentEditAtom", () => {
+    const EDIT = {data: {parameters: {agent: {llm: {model: "form-edit"}}}}}
+    const stage = (id: string) => () => {
+        store.set(updateWorkflowDraftAtom, id, EDIT as any)
+        return true
+    }
 
-        expect(commitCalls).toEqual([])
-        expect(draftWrites).toEqual([])
+    it("commits the form's edit at once", async () => {
+        const id = seedRevision(nextId(), {version: 1, params: {agent: {}}})
+        expect(await store.set(saveAgentEditAtom, {revisionId: id, write: stage(id)})).toBe(true)
+        expect(commitCalls).toHaveLength(1)
+    })
+
+    it("a commit that fails answers false and leaves the edit to the form only", async () => {
+        commitOutcome = {success: false, error: new Error("offline")}
+        const id = seedRevision(nextId(), {version: 1, params: {agent: {}}})
+        expect(await store.set(saveAgentEditAtom, {revisionId: id, write: stage(id)})).toBe(false)
+        // Else "Discard" in the leave dialog would still save it a moment later.
+        expect(discards).toEqual([id])
+        expect(store.get(agentAutoCommitScheduledAtomFamily(id))).toBe(false)
+        expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("idle")
+    })
+
+    it("an edit that must wait stays in the draft for auto-save", async () => {
+        const id = seedRevision(nextId(), {version: 1, params: {agent: {}}})
+        store.set(agentSelfCommitSignalAtom, {at: Date.now()} as any)
+        expect(await store.set(saveAgentEditAtom, {revisionId: id, write: stage(id)})).toBe(true)
+        expect(store.get(draftOf(id))).toEqual(EDIT)
+        expect(store.get(agentAutoCommitScheduledAtomFamily(id))).toBe(true)
     })
 })

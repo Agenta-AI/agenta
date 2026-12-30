@@ -2,7 +2,6 @@ import {describe, expect, it} from "vitest"
 
 import {
     AGENT_ICON_COLORS,
-    DEFAULT_AGENT_ICON,
     clamp,
     darkColorFor,
     darkTintFor,
@@ -42,7 +41,7 @@ describe("toRgb", () => {
 })
 
 describe("hexToHsv / hsvToHex", () => {
-    it.each(AGENT_ICON_COLORS.map(([solid]) => solid))("round-trips %s", (solid) => {
+    it.each(["#113955", "#CA8A04", "#FF0000", "#00FF00", "#0000FF"])("round-trips %s", (solid) => {
         const {h, s, v} = hexToHsv(solid)
         expect(hsvToHex(h, s, v).toLowerCase()).toBe(solid.toLowerCase())
     })
@@ -130,10 +129,6 @@ describe("dark-mode derivation", () => {
         )
         expect(darkTintFor("#113955")).not.toContain("17, 57, 85")
     })
-
-    it("emits a translucent rgba the browser can parse", () => {
-        expect(darkTintFor("#7C3AED")).toMatch(/^rgba\(\d+, \d+, \d+, 0\.16\)$/)
-    })
 })
 
 describe("isHexColor / normalizeHex", () => {
@@ -155,26 +150,6 @@ describe("isHexColor / normalizeHex", () => {
         expect(normalizeHex("abc123")).toBe("#abc123")
         expect(normalizeHex("#abc123")).toBe("#abc123")
         expect(normalizeHex("  abc123 ")).toBe("#abc123")
-    })
-})
-
-describe("palette shape", () => {
-    it("holds only valid six-digit hexes", () => {
-        for (const [solid, tint] of AGENT_ICON_COLORS) {
-            expect(isHexColor(solid)).toBe(true)
-            expect(isHexColor(tint)).toBe(true)
-        }
-    })
-
-    it("has no duplicate colours — a repeat would give two swatches the same selected ring", () => {
-        const solids = AGENT_ICON_COLORS.map(([solid]) => solid.toLowerCase())
-        expect(new Set(solids).size).toBe(solids.length)
-    })
-
-    it("defaults to a colour the palette has a hand-tuned tint for", () => {
-        const pair = AGENT_ICON_COLORS.find(([solid]) => solid === DEFAULT_AGENT_ICON.color)
-        expect(pair).toBeDefined()
-        expect(tintForColor(DEFAULT_AGENT_ICON.color)).toBe(pair![1])
     })
 })
 

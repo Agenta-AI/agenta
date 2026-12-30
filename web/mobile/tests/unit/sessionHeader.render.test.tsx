@@ -14,19 +14,18 @@ globalThis.ResizeObserver ??= class {
     disconnect = noop
 } as unknown as typeof ResizeObserver
 
+const follow = vi.hoisted(() => ({update: undefined as (() => void) | undefined}))
 const perms = vi.hoisted(() => ({edit: true}))
 const sessions = vi.hoisted(() => ({failed: false, retry: vi.fn()}))
 const actions = vi.hoisted(() => ({rename: vi.fn(), remove: vi.fn(), copy: vi.fn()}))
 const renameAgent = vi.hoisted(() => vi.fn(async () => true))
 const agentNames = vi.hoisted(() => new Map<string, string>())
-vi.mock("@agenta/navigation", async () => {
+vi.mock("@agenta/navigation/sidebar", async () => {
     const {atom} = await import("jotai")
     const {atomFamily} = await import("jotai-family")
     // One atom per id, like the real family: a new atom each render would render forever.
     return {
-        agentDisplayNameAtomFamily: atomFamily((id: string) =>
-            atom(() => agentNames.get(id) ?? null),
-        ),
+        agentNameAtomFamily: atomFamily((id: string) => atom(() => agentNames.get(id) ?? null)),
     }
 })
 vi.mock("next/router", () => ({useRouter: () => ({push: vi.fn(), query: {}, asPath: "/"})}))
@@ -35,12 +34,9 @@ vi.mock("@agenta/entity-ui/agent", () => ({
     useAgentActions: () => actions,
     useRenameAgent: () => renameAgent,
 }))
-vi.mock("@agenta/playground-ui/agent-page-header", () => ({
-    AgentRevisionStatus: () => (
-        <button type="button" aria-label="Retry saving">
-            v4
-        </button>
-    ),
+vi.mock("@agenta/playground-ui/agent-version-history", () => ({
+    agentVersionHistoryView: {id: "agent.version_history"},
+    useAgentVersionFollow: () => ({update: follow.update}),
 }))
 // The rename pieces as small stand-ins: the header only wires them.
 vi.mock("@agenta/sessions-ui", async () => {
@@ -104,8 +100,6 @@ const panel = (over: Partial<AgentPanelApi> = {}): AgentPanelApi => ({
     close: vi.fn(async () => true),
     configTab: "agent",
     setConfigTab: vi.fn(),
-    full: false,
-    setFull: vi.fn(),
     phone: false,
     available: {files: true, configuration: true, builder: false},
     ...over,
@@ -177,19 +171,19 @@ describe("the session header", () => {
         expect(screen.getByRole("button", {name: "Files"})).toBeTruthy()
     })
 
-    it("offers History, Rename, Export agent and Archive agent to an editor", async () => {
+    it("offers Version history, Rename, Export agent and Archive agent to an editor", async () => {
         renderHeader(panel())
         openAgentMenu()
-        for (const item of ["History", "Rename", "Export agent", "Archive agent"]) {
+        for (const item of ["Version history", "Rename", "Export agent", "Archive agent"]) {
             expect(await screen.findByRole("menuitem", {name: item})).toBeTruthy()
         }
     })
 
-    it("offers only History and Export agent to a reader who cannot edit", async () => {
+    it("offers only Version history and Export agent to a reader who cannot edit", async () => {
         perms.edit = false
         renderHeader(panel())
         openAgentMenu()
-        expect(await screen.findByRole("menuitem", {name: "History"})).toBeTruthy()
+        expect(await screen.findByRole("menuitem", {name: "Version history"})).toBeTruthy()
         expect(screen.getByRole("menuitem", {name: "Export agent"})).toBeTruthy()
         expect(screen.queryByRole("menuitem", {name: "Rename"})).toBeNull()
         expect(screen.queryByRole("menuitem", {name: "Archive agent"})).toBeNull()
@@ -236,7 +230,7 @@ describe("the session header", () => {
         renderHeader(panel())
         expect(screen.getByTestId("agent-kind-badge")).toBeTruthy()
         fireEvent.keyDown(screen.getByRole("button", {name: "Support triage"}), {key: "Enter"})
-        expect(await screen.findByRole("menuitem", {name: "History"})).toBeTruthy()
+        expect(await screen.findByRole("menuitem", {name: "Version history"})).toBeTruthy()
     })
 
     it("marks the session button only while a run is live", () => {
@@ -270,6 +264,27 @@ describe("the session header", () => {
     })
 })
 
+describe("a failed save on a wide window", () => {
+    it("shows in the header only while no pane shows it", () => {
+        renderHeader(panel(), {saveFailed: true})
+        expect(screen.getByRole("button", {name: /^Not saved/})).toBeTruthy()
+        cleanup()
+        renderHeader(panel({content: "configuration"}), {saveFailed: true})
+        expect(screen.queryByRole("button", {name: /^Not saved/})).toBeNull()
+    })
+})
+
+describe("the newer version of the agent", () => {
+    it("is in the agent menu only while there is one", async () => {
+        follow.update = vi.fn()
+        renderHeader(panel())
+        openAgentMenu()
+        fireEvent.click(await screen.findByRole("menuitem", {name: "Update to latest version"}))
+        expect(follow.update).toHaveBeenCalledOnce()
+        follow.update = undefined
+    })
+})
+
 describe("the session header on a phone", () => {
     const openMore = async () => {
         fireEvent.click(screen.getByRole("button", {name: "More actions"}))
@@ -291,7 +306,7 @@ describe("the session header on a phone", () => {
     it("opens the agent menu entries from More as a bottom sheet with no visible Cancel", async () => {
         renderHeader(panel({phone: true}))
         const sheet = await openMore()
-        for (const item of ["History", "Rename", "Export agent", "Archive agent"]) {
+        for (const item of ["Version history", "Rename", "Export agent", "Archive agent"]) {
             expect(within(sheet).getByRole("menuitem", {name: item})).toBeTruthy()
         }
         expect(within(sheet).queryByRole("button", {name: "Cancel"})).toBeNull()
@@ -317,19 +332,12 @@ describe("the session header on a phone", () => {
         await waitFor(() => expect(screen.queryByTestId("session-sheet")).toBeNull())
     })
 
-    // jsdom applies no Tailwind styles, so the shown or hidden state is read from the class.
-    it("keeps the version status mounted but hidden in the bar, and shows it while a save failed", () => {
+    it("shows a failed save in the bar, where the pane's own bar is closed", () => {
         renderHeader(panel({phone: true}))
-        const hidden = screen.getByTestId("session-header-save-status")
-        // Mounted while hidden: it drives session follow.
-        expect(within(hidden).getByRole("button", {name: "Retry saving"})).toBeTruthy()
-        expect(hidden.className).toContain("hidden")
+        expect(screen.queryByRole("button", {name: /^Not saved/})).toBeNull()
         cleanup()
         renderHeader(panel({phone: true}), {saveFailed: true})
-        const shown = screen.getByTestId("session-header-save-status")
-        expect(within(shown).getByRole("button", {name: "Retry saving"})).toBeTruthy()
-        expect(shown.className).not.toContain("hidden")
-        expect(shown.className).toContain("flex")
+        expect(screen.getByRole("button", {name: /^Not saved/})).toBeTruthy()
     })
 
     it("shows no Configuration and no Builder for a private agent the reader cannot see", async () => {

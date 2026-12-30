@@ -13,6 +13,7 @@
 
 import {getTriggersClient} from "@agenta/sdk/resources"
 import {lowPriorityWhenCached} from "@agenta/shared/api"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 
 import {safeParseWithLogging} from "../../shared"
 import {
@@ -566,7 +567,7 @@ export const fetchTriggerDelivery = async ({
 
     const data = await getTriggersClient().fetchTriggerDelivery(
         {delivery_id: deliveryId},
-        {queryParams: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, ...SINGLE_ATTEMPT},
     )
     return (
         safeParseWithLogging(triggerDeliveryResponseSchema, data, "[fetchTriggerDelivery]") ?? {

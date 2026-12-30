@@ -3,7 +3,6 @@ import {describe, expect, it} from "vitest"
 import {
     autoscrollSpeed,
     insertionIndex,
-    insertionOffset,
     reorderedIds,
     type DragSlot,
 } from "../../src/reorder/geometry"
@@ -26,18 +25,6 @@ describe("insertionIndex", () => {
 
     it("has no gap to offer an empty zone", () => {
         expect(insertionIndex([], 40)).toBe(0)
-    })
-})
-
-describe("insertionOffset", () => {
-    it("draws above the first row, then below each row it follows", () => {
-        expect(insertionOffset(slots, 0)).toBe(0)
-        expect(insertionOffset(slots, 1)).toBe(28)
-        expect(insertionOffset(slots, 3)).toBe(84)
-    })
-
-    it("clamps past the end rather than reading off the array", () => {
-        expect(insertionOffset(slots, 9)).toBe(84)
     })
 })
 

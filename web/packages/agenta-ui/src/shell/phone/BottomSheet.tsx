@@ -59,6 +59,7 @@ export const BottomSheet = ({
             <SheetContent
                 side="bottom"
                 data-testid={testId}
+                data-part-size="phone"
                 // The one sheet shape, shared with touch.css; svh and the safe area (COMPACT-05).
                 className="max-h-[85svh] gap-0 rounded-t-xl pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2"
                 // The content names itself; there is no description to point at.

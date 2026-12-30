@@ -1,214 +1,197 @@
-/**
- * The ChatGPT sign-in card (F11 f8, f9), drawn from the sign-in's state. The view feeds it; a
- * story can draw each state without a running sign-in.
- */
-import type {ReactNode} from "react"
-
-import {subscriptionProviderName} from "@agenta/entities/secret"
+/** The ChatGPT sign-in, drawn from its state; a story draws each one without a running sign-in. */
+import {subscriptionProviderFamily, subscriptionProviderName} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
 import subscriptionViewsCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionViews"
-import {Button, SkeletonBlock, Spinner} from "@agenta/ui/ui"
-import {ArrowSquareOut, Check, CheckCircle, WarningCircle} from "@phosphor-icons/react"
+import {Banner, ItemHero} from "@agenta/ui/composed"
+import {PaneFooter} from "@agenta/ui/pane"
+import {Badge, Button, SkeletonBlock} from "@agenta/ui/ui"
+import {ArrowUpRight} from "@phosphor-icons/react"
 
+import {ProviderMark} from "../ProviderMark"
+import {StatusLine} from "../StatusLine"
 import {countdownLabel, type PendingAttempt} from "../useSubscriptionSignIn"
 
-export type SubscriptionSignInPhase =
-    /** The code is shown and the poll runs. */
-    | "waiting"
-    /** The sign-in is starting, or it arrived and the vault refresh is still on its way. */
-    | "busy"
-    /** The connection is signed in. */
-    | "connected"
-    /** No sign-in runs: before the first one, or after one failed. */
-    | "idle"
+export type SubscriptionSignInState =
+    /** The code shows and the poll runs; `now` is the clock of the countdown. */
+    | {
+          phase: "waiting"
+          attempt: Pick<PendingAttempt, "userCode" | "verificationUri" | "expiresAt">
+          now: number
+          copied: boolean
+      }
+    /** The sign-in starts, or it arrived and the vault refresh is on its way. */
+    | {phase: "busy"}
+    | {phase: "connected"}
+    /** No sign-in runs. `lost`: the poll lost the last one. */
+    | {phase: "idle"; lost: boolean}
 
 export interface SubscriptionSignInCardProps {
+    provider: string
     name: string
-    phase: SubscriptionSignInPhase
-    /** The running attempt; read in the `waiting` phase. */
-    attempt: Pick<PendingAttempt, "userCode" | "verificationUri" | "expiresAt"> | null
-    /** The countdown's clock. */
-    now: number
-    /** The code was copied: the button reads "Copied" and the waiting block shows. */
-    copied: boolean
-    /** The connected line: the production status line of the connection. */
-    statusLine?: string
+    state: SubscriptionSignInState
     error?: string | null
-    /** The poll lost the attempt and the connection is not ready. */
-    lostPoll?: boolean
     onCopy: (code: string) => void
     onCancel: () => void
     onConnect: () => void
-    /** Under the card (the organization's "Projects that can use it"). */
-    footer?: ReactNode
-    /** "footer": Cancel and Connect in a footer row at the end (a dialog); else inline. */
-    actionsPlacement?: "inline" | "footer"
 }
 
 export const SubscriptionSignInCard = ({
+    provider,
     name,
-    phase,
-    attempt,
-    now,
-    copied,
-    statusLine,
+    state,
     error,
-    lostPoll,
     onCopy,
     onCancel,
     onConnect,
-    footer,
-    actionsPlacement = "inline",
 }: SubscriptionSignInCardProps) => {
-    const t = useT(subscriptionSignInCatalog, subscriptionViewsCatalog, commonCatalog)
-    const waiting = phase === "waiting" && attempt
+    const t = useT(subscriptionSignInCatalog)
+    const product = subscriptionProviderName(provider)
+    const connected = state.phase === "connected"
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
-            {/* The host's title names the subscription, so the body starts with its status. */}
-            <section className="flex flex-col gap-2.5 text-label">
-                <div className="flex flex-col gap-0.5">
-                    {waiting ? (
-                        <span className="flex items-center gap-1.5 text-muted-foreground">
-                            <Spinner aria-hidden className="size-3" />
-                            {t("entityUi.subscriptionSignIn.waitingForSignIn")}
-                        </span>
-                    ) : phase === "connected" ? (
-                        <span className="text-muted-foreground">
-                            {statusLine || t("entityUi.subscriptionSignIn.agentsCanRun")}
-                        </span>
-                    ) : phase === "busy" ? null : (
-                        <span className="text-muted-foreground">
-                            {t("entityUi.subscriptionSignIn.signInChatgpt")}
-                        </span>
-                    )}
-                </div>
+        <>
+            <ItemHero
+                mark={<ProviderMark kind={subscriptionProviderFamily(provider)} size={40} />}
+                title={name}
+                status={
+                    connected ? (
+                        <Badge variant="success">
+                            {t("entityUi.subscriptionSignIn.connectedStatus")}
+                        </Badge>
+                    ) : undefined
+                }
+                meta={
+                    connected
+                        ? t("entityUi.subscriptionSignIn.pickModel", {name: product})
+                        : t("entityUi.subscriptionSignIn.runOnChatgpt")
+                }
+            />
+            {state.phase === "idle" && state.lost ? (
+                <Banner tone="warning">{t("entityUi.subscriptionSignIn.attemptLost")}</Banner>
+            ) : null}
+            {/* Connect, right under it, is the retry. */}
+            {error ? <Banner tone="destructive">{error}</Banner> : null}
+            <SignInStep state={state} name={name} onCopy={onCopy} onConnect={onConnect} />
+            {state.phase === "waiting" ? (
+                <PaneFooter>
+                    <Button variant="ghost" onClick={onCancel}>
+                        {t("entityUi.subscriptionSignIn.cancel")}
+                    </Button>
+                </PaneFooter>
+            ) : null}
+        </>
+    )
+}
 
-                {waiting ? (
-                    <div className="flex flex-col gap-2.5 rounded-lg bg-secondary p-3">
+const SignInStep = ({
+    state,
+    name,
+    onCopy,
+    onConnect,
+}: Pick<SubscriptionSignInCardProps, "state" | "name" | "onCopy" | "onConnect">) => {
+    const t = useT(subscriptionSignInCatalog, subscriptionViewsCatalog)
+    switch (state.phase) {
+        case "idle":
+            return (
+                <Button size="compact" className="h-control self-start" onClick={onConnect}>
+                    {t("entityUi.subscriptionSignIn.connectName", {name})}
+                </Button>
+            )
+        case "connected":
+            return (
+                <Button variant="outline" size="compact" className="self-start" onClick={onConnect}>
+                    {t("entityUi.subscriptionSignIn.signInAgain")}
+                </Button>
+            )
+        case "busy":
+            return (
+                <div aria-busy className="flex flex-col gap-4">
+                    <span className="flex h-4 items-center">
+                        <SkeletonBlock className="h-2.5 w-11/12" />
+                    </span>
+                    <SkeletonBlock shape="soft" className="h-26 w-full" />
+                </div>
+            )
+        case "waiting": {
+            const {attempt, now, copied} = state
+            return (
+                <div className="flex flex-col gap-4">
+                    <StatusLine tone="progress">
+                        {copied
+                            ? t("entityUi.subscriptionViews.waitingToConfirm", {name})
+                            : t("entityUi.subscriptionSignIn.waitingForSignIn")}
+                    </StatusLine>
+                    <div className="flex flex-col gap-2 rounded-md bg-muted p-3 text-meta font-normal">
                         <span className="text-foreground">
                             {t("entityUi.subscriptionSignIn.openChatgptEnterCode")}
                         </span>
-                        <div className="flex items-center gap-2">
-                            <span className="select-all font-mono text-title tracking-[0.2em] text-foreground">
-                                {attempt.userCode}
-                            </span>
-                            {copied ? (
-                                <span className="flex items-center gap-1 text-meta text-success">
-                                    <Check size={12} />
-                                    {t("entityUi.subscriptionSignIn.copied")}
-                                </span>
-                            ) : (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    aria-label={t("entityUi.subscriptionSignIn.copySignInCode")}
-                                    onClick={() => onCopy(attempt.userCode)}
-                                >
-                                    {t("entityUi.subscriptionSignIn.copy")}
-                                </Button>
-                            )}
-                        </div>
-                        <div className="flex items-center gap-2">
+                        <CopyLine
+                            text={attempt.userCode}
+                            copied={copied}
+                            label={t("entityUi.subscriptionSignIn.copySignInCode")}
+                            onCopy={() => onCopy(attempt.userCode)}
+                        />
+                        <span className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
                             <a
                                 href={attempt.verificationUri}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="flex items-center gap-1 text-foreground underline underline-offset-2"
+                                className="inline-flex items-center gap-1 rounded-sm text-foreground underline underline-offset-2 focus-ring"
                             >
                                 {t("entityUi.subscriptionSignIn.openName", {
                                     name: subscriptionProviderName("chatgpt"),
                                 })}
-                                <ArrowSquareOut size={12} />
+                                <ArrowUpRight
+                                    aria-hidden
+                                    size={12}
+                                    className="text-muted-foreground"
+                                />
                             </a>
                             {attempt.expiresAt ? (
-                                <span className="tabular-nums text-muted-foreground">
+                                <span className="tabular-nums">
+                                    {"· "}
                                     {t("entityUi.subscriptionSignIn.expiresIn", {
                                         time: countdownLabel(attempt.expiresAt, now),
                                     })}
                                 </span>
                             ) : null}
-                            {actionsPlacement === "footer" ? null : (
-                                <>
-                                    <span className="flex-1" />
-                                    <Button variant="outline" size="sm" onClick={onCancel}>
-                                        {t("entityUi.subscriptionSignIn.cancel")}
-                                    </Button>
-                                </>
-                            )}
-                        </div>
-                        {copied ? (
-                            <div
-                                role="status"
-                                className="flex items-start gap-2.5 border-0 border-t border-solid border-border-muted pt-2.5"
-                            >
-                                <span className="mt-0.5">
-                                    <Spinner aria-hidden size="small" />
-                                </span>
-                                <span className="flex flex-col gap-0.5">
-                                    <span className="font-medium text-foreground">
-                                        {t("entityUi.subscriptionViews.waitingToConfirm", {name})}
-                                    </span>
-                                    <span className="text-meta leading-4 text-muted-foreground">
-                                        {t("entityUi.subscriptionViews.waitingToConfirmBody", {
-                                            name,
-                                        })}
-                                    </span>
-                                </span>
-                            </div>
-                        ) : null}
-                    </div>
-                ) : phase === "busy" ? (
-                    <div className="flex flex-col gap-2.5" aria-busy>
-                        <SkeletonBlock active className="h-4 w-2/3 rounded" />
-                        <SkeletonBlock active className="h-[74px] w-full rounded-lg" />
-                    </div>
-                ) : phase === "connected" ? (
-                    <>
-                        <span className="flex items-center gap-2 text-success">
-                            <CheckCircle size={16} weight="fill" />
-                            {t("entityUi.subscriptionSignIn.readyPickModel", {name})}
                         </span>
-                        <Button variant="outline" className="w-fit" onClick={onConnect}>
-                            {t("entityUi.subscriptionSignIn.signInAgain")}
-                        </Button>
-                    </>
-                ) : actionsPlacement === "footer" ? null : (
-                    <Button className="w-fit" onClick={onConnect}>
-                        {t("entityUi.subscriptionSignIn.connectName", {name})}
-                    </Button>
-                )}
-
-                {lostPoll ? (
-                    <p className="m-0 flex items-center gap-1.5 text-meta text-warning">
-                        <WarningCircle size={14} />
-                        {t("entityUi.subscriptionSignIn.lostTrack", {name})}
-                    </p>
-                ) : null}
-                {error ? (
-                    <p
-                        role="alert"
-                        className="m-0 flex items-center gap-1.5 text-meta text-destructive"
-                    >
-                        <WarningCircle size={14} />
-                        {error}
-                    </p>
-                ) : null}
-            </section>
-            {footer}
-            {actionsPlacement === "footer" && (phase === "idle" || waiting) ? (
-                <div className="flex items-center justify-end gap-2">
-                    <Button variant="outline" onClick={onCancel}>
-                        {waiting ? t("entityUi.subscriptionSignIn.cancel") : t("common.cancel")}
-                    </Button>
-                    {waiting ? null : (
-                        <Button onClick={onConnect}>
-                            {t("entityUi.subscriptionSignIn.connectName", {name})}
-                        </Button>
-                    )}
+                    </div>
                 </div>
-            ) : null}
+            )
+        }
+    }
+}
+
+/** A code or a command to copy; "Copy" turns into "Copied" in place. */
+export const CopyLine = ({
+    text,
+    copied,
+    label,
+    onCopy,
+}: {
+    text: string
+    copied: boolean
+    label: string
+    onCopy: () => void
+}) => {
+    const t = useT(subscriptionSignInCatalog)
+    return (
+        <div className="flex min-h-control min-w-0 items-center justify-between gap-2 rounded-md border border-solid border-border bg-background py-0.5 pl-2.5 pr-0.5">
+            <code className="min-w-0 select-all truncate font-mono text-code text-foreground">
+                {text}
+            </code>
+            <Button
+                size="xs"
+                variant="ghost"
+                aria-label={copied ? undefined : label}
+                onClick={onCopy}
+                className="shrink-0 text-label font-normal text-muted-foreground"
+            >
+                {copied
+                    ? t("entityUi.subscriptionSignIn.copied")
+                    : t("entityUi.subscriptionSignIn.copy")}
+            </Button>
         </div>
     )
 }

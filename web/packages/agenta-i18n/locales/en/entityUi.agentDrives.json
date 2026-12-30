@@ -1,12 +1,11 @@
 {
     "drives": "Volumes",
     "attachTitle": "Attach a volume",
-    "noDrives": "No volumes attached.",
     "home": "Home",
     "readOnly": "Read only",
-    "readOnlyNote": "The agent can open the files.",
+    "readOnlyNote": "Can open the files.",
     "readWrite": "Read and write",
-    "readWriteNote": "The agent can also add, change and delete files.",
+    "readWriteNote": "Can also edit and delete.",
     "notAvailable": "Not available",
     "limitReached": "An agent can have up to 8 volumes.",
     "removeBody": "The volume stays in the project.",
@@ -15,6 +14,11 @@
     "createNewDrive": "Create new volume",
     "access": "Access",
     "attach": "Attach",
-    "attachLeaveDescription": "Save your changes to attach this volume to the agent, or discard them?",
-    "removedState": "This volume is no longer in the agent."
+    "attachLeaveDescription": "Attach this volume to the agent, or discard it?",
+    "removedState": "This volume is no longer in the agent.",
+    "empty": "Keep the agent's files between runs.",
+    "projectDrives": "Project volumes",
+    "noDrivesYet": "No volumes yet",
+    "askAdmin": "Ask a project admin to create one.",
+    "homeUnknown": "Could not load the agent's volumes. Try again later."
 }

@@ -13,7 +13,9 @@ import {describe, expect, it} from "vitest"
 import {
     describeSkill,
     describeTool,
+    isStaticSkill,
     skillCommandName,
+    staticEmbedSlug,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/itemDescriptors"
 import {isHarnessBuiltinTool} from "../../src/DrillInView/SchemaControls/toolUtils"
 
@@ -46,9 +48,9 @@ describe("describeTool (built-in tools)", () => {
     })
 
     it("still describes a function tool by its function name", () => {
-        const descriptor = describeTool({type: "function", function: {name: "get_weather"}})
-        expect(descriptor.name).toBe("get_weather")
-        expect(descriptor.typeLabel).toBe("definition")
+        expect(describeTool({type: "function", function: {name: "get_weather"}}).name).toBe(
+            "get_weather",
+        )
     })
 })
 
@@ -102,10 +104,9 @@ describe("skillCommandName", () => {
 })
 
 describe("describeSkill", () => {
-    it("names an inline skill by its kebab name as written, in the sans font", () => {
+    it("names an inline skill by its kebab name as written", () => {
         const d = describeSkill({name: "laptop-replacement-policy", body: "..."})
         expect(d.name).toBe("laptop-replacement-policy")
-        expect(d.monoName).toBe(false)
         expect(d.tags).toEqual([])
     })
 
@@ -139,5 +140,62 @@ describe("describeSkill", () => {
             "@ag.embed": {"@ag.references": {workflow: {slug: "__ag__web-search"}}},
         })
         expect(d.name).toBe("web-search")
+    })
+})
+
+const EMBED_ENTRY = {
+    "@ag.embed": {
+        "@ag.references": {workflow: {slug: "agenta-getting-started"}},
+        "@ag.selector": {path: "parameters.skill"},
+    },
+}
+
+const STATIC_EMBED_ENTRY = {
+    "@ag.embed": {
+        "@ag.references": {workflow: {slug: "__ag__getting_started_with_agenta"}},
+        "@ag.selector": {path: "parameters.skill"},
+    },
+}
+
+const STATIC_REVISION_EMBED_ENTRY = {
+    "@ag.embed": {
+        "@ag.references": {
+            workflow_revision: {slug: "__ag__getting_started_with_agenta", version: "v1"},
+        },
+        "@ag.selector": {path: "parameters.skill"},
+    },
+}
+
+const INLINE_ENTRY = {
+    name: "release-notes",
+    description: "Draft release notes.",
+    body: "Read the changelog.",
+}
+
+describe("isStaticSkill", () => {
+    it("flags an embed whose workflow slug uses the reserved __ag__ namespace", () => {
+        expect(isStaticSkill(STATIC_EMBED_ENTRY)).toBe(true)
+        expect(staticEmbedSlug(STATIC_EMBED_ENTRY)).toBe("__ag__getting_started_with_agenta")
+    })
+
+    it("flags a pinned workflow_revision embed in the reserved namespace", () => {
+        expect(isStaticSkill(STATIC_REVISION_EMBED_ENTRY)).toBe(true)
+        expect(staticEmbedSlug(STATIC_REVISION_EMBED_ENTRY)).toBe(
+            "__ag__getting_started_with_agenta",
+        )
+    })
+
+    it("treats a non-reserved embed slug as a normal editable skill", () => {
+        expect(isStaticSkill(EMBED_ENTRY)).toBe(false)
+    })
+
+    it("treats an inline package as a normal editable skill", () => {
+        expect(isStaticSkill(INLINE_ENTRY)).toBe(false)
+        expect(staticEmbedSlug(INLINE_ENTRY)).toBeUndefined()
+    })
+
+    it("honours a resolved flags.is_static === true marker", () => {
+        expect(isStaticSkill({name: "x", flags: {is_static: true}})).toBe(true)
+        expect(isStaticSkill({name: "x", flags: {is_static: false}})).toBe(false)
     })
 })

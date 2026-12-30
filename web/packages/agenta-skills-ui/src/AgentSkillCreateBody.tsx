@@ -1,40 +1,46 @@
 /** The agent's "New skill" view: choose how, then write, upload or import; each skill joins the agent. */
-import {useCallback, useEffect, useRef, useState} from "react"
+import {useCallback, useRef, useState, type ReactNode} from "react"
 
 import type {NewSkillBodyProps} from "@agenta/editor/drill-in"
-import {SkillViewHeader} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import skillsPageCatalog from "@agenta/i18n/catalogs/skills.page"
 import {projectIdAtom} from "@agenta/shared/state"
 import {buildSkillEmbedEntry} from "@agenta/skills"
-import {cn} from "@agenta/ui/styles"
+import {Banner} from "@agenta/ui/composed"
 import {
-    Alert,
-    AlertDialog,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-    Spinner,
-} from "@agenta/ui/ui"
-import {useViewForm, useViewTitle, ViewStep} from "@agenta/ui/view-stack"
+    PaneBody,
+    UnsavedChangesDialog,
+    useIsPanePhone,
+    usePaneFeatures,
+    usePaneLayout,
+    usePaneToast,
+    type LeaveProblem,
+} from "@agenta/ui/pane"
+import {
+    useViewForm,
+    useViewStep,
+    useViewTitle,
+    ViewStep,
+    type ViewForm,
+} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import {SkillCandidateList} from "./SkillCandidateList"
 import {SkillCreateWays} from "./SkillCreateWays"
-import {draftSkillName, skillNameProblem} from "./skillDraft"
-import {SkillEditor} from "./SkillEditor"
-import {SkillGithubImport, type ImportedSkill} from "./SkillGithubImport"
+import {SkillGithubImport} from "./SkillGithubImport"
+import {SkillHero} from "./SkillHero"
+import {SkillPaneEditor} from "./SkillPaneEditor"
+import {SkippedFilesBanner} from "./SkippedFilesBanner"
+import {useGithubImport, type ImportedSkill} from "./useGithubImport"
 import {useSkillCreateFlow, type CreatedSkill} from "./useSkillCreateFlow"
-
-type Made = CreatedSkill | ImportedSkill
+import {useSkillPaste} from "./useSkillPaste"
+import {useSkillProblem} from "./useSkillProblem"
 
 /** The `@ag.embed` entry of each new skill; a skill with no slug cannot be added. */
-const toEntries = (skills: Made[]): Record<string, unknown>[] =>
+const toEntries = (skills: (CreatedSkill | ImportedSkill)[]): Record<string, unknown>[] =>
     skills.flatMap((skill) =>
         skill.workflowSlug
             ? [
@@ -44,204 +50,238 @@ const toEntries = (skills: Made[]): Record<string, unknown>[] =>
                       name: skill.name ?? skill.workflowSlug,
                       description: skill.description,
                       mode: "latest",
-                  }) as unknown as Record<string, unknown>,
+                  }),
               ]
             : [],
     )
 
-export function AgentSkillCreateBody({onCreated, onDone}: NewSkillBodyProps) {
-    const t = useT(skillsAgentCatalog, skillsPageCatalog, skillsEditorCatalog)
+const CREATE_FAILED_TOAST = "skill-create-failed"
+
+export function AgentSkillCreateBody({
+    onAdd,
+    onFinish,
+    onCancel,
+    onCreateWithAi,
+}: NewSkillBodyProps) {
+    const t = useT(skillsAgentCatalog, skillsPageCatalog, skillsEditorCatalog, commonCatalog)
+    const toast = usePaneToast()
+    const {createWithAi} = usePaneFeatures()
     const projectId = useAtomValue(projectIdAtom) ?? ""
-    const onCreatedRef = useRef(onCreated)
-    onCreatedRef.current = onCreated
-    // Set by the flow when a write lands, so Save knows the view may leave.
-    const made = useRef(false)
-    const add = useCallback((skills: Made[]) => {
-        made.current = skills.length > 0
-        const entries = toEntries(skills)
-        if (entries.length) onCreatedRef.current(entries)
-    }, [])
-    const flow = useSkillCreateFlow({projectId, onCreated: add})
-    const [asking, setAsking] = useState<(() => void) | null>(null)
-    // The header's slot for the editor's Files toggle, as in the skill view.
-    const [filesSlot, setFilesSlot] = useState<HTMLDivElement | null>(null)
+    /** What the person did while a written skill would be lost. */
+    const [asking, setAsking] = useState<"back" | "cancel" | null>(null)
+    const [saveFailed, setSaveFailed] = useState(false)
+    const ask = (leave: "back" | "cancel") => {
+        setSaveFailed(false)
+        setAsking(leave)
+    }
+    const phone = useIsPanePhone()
+    const layout = usePaneLayout()
+    const small = phone || (layout.kind === "docked" && layout.size === "narrow")
 
-    const {step, reset, write, upload, setStep} = flow
-    const writing = step === "write"
-    /** Runs `go`, after the discard question when a written draft would be lost. */
-    const guard = useCallback(
-        (go: () => void) => (writing && flow.dirty ? setAsking(() => go) : go()),
-        [flow.dirty, writing],
-    )
-    const leave = useCallback(() => onDone?.(), [onDone])
+    const flow = useSkillCreateFlow({
+        projectId,
+        onAdded: useCallback((skills: CreatedSkill[]) => onAdd(toEntries(skills)), [onAdd]),
+        onCreated: useCallback(
+            (skills: CreatedSkill[]) => {
+                toast.show({
+                    kind: "success",
+                    text:
+                        skills.length === 1
+                            ? t("skills.editor.created")
+                            : t("skills.editor.added", {count: skills.length}),
+                })
+                onFinish()
+            },
+            [onFinish, t, toast],
+        ),
+    })
+    const github = useGithubImport({
+        projectId,
+        onImported: (skills, skipped) => {
+            const done = t("skills.editor.imported", {count: skills.length})
+            toast.show({
+                kind: "success",
+                text: skipped
+                    ? `${done} ${t("skills.editor.skippedCount", {count: skipped})}`
+                    : done,
+            })
+            onAdd(toEntries(skills))
+            onFinish()
+        },
+    })
+    const {step, reset, draft, setDraft} = flow
+    const problem = useSkillProblem(draft, {isNew: true})
+    useSkillPaste(draft, setDraft, step === "write" && !flow.busy)
+    const createLabel = t(phone ? "skills.page.createSkill" : "skills.agent.createAndAdd")
+    const hasCandidates = github.scan.kind === "found" && github.scan.found.candidates.length > 0
+    useViewTitle(t("skills.agent.newSkill"))
 
-    const titles = {
-        choose: t("skills.agent.newSkill"),
+    /** The part of the form that each step decides. */
+    const forms: Record<typeof step, Pick<ViewForm, "blocked" | "save"> & Partial<ViewForm>> = {
+        choose: {blocked: null, actionRow: false, save: async () => "stay"},
+        write: {
+            blocked: problem,
+            saveLabel: createLabel,
+            saveErrorText: t("skills.editor.createFailed"),
+            save: async () => {
+                const result = await flow.create()
+                return result === "done" ? true : result === "failed" ? false : "stay"
+            },
+        },
+        upload: {
+            blocked: flow.picked.size ? null : t("skills.page.chooseToAdd"),
+            saveWhenClean: true,
+            saveLabel: flow.picked.size
+                ? t("skills.agent.addSkills", {count: flow.picked.size})
+                : t("skills.agent.addTitle"),
+            save: async () => {
+                await flow.importUploads()
+                return "stay"
+            },
+        },
+        import: hasCandidates
+            ? {
+                  blocked: github.picked.size ? null : t("skills.editor.chooseToImport"),
+                  saveWhenClean: true,
+                  saveLabel: github.picked.size
+                      ? t("skills.editor.importSkills", {count: github.picked.size})
+                      : t("skills.editor.importNone"),
+                  save: async () => {
+                      await github.runImport()
+                      return "stay"
+                  },
+              }
+            : {
+                  blocked: null,
+                  // A larger pane has Find skills under the field.
+                  actionRow: small ? undefined : false,
+                  saveWhenClean: github.url.trim() ? true : undefined,
+                  busy: github.scan.kind === "scanning" ? true : undefined,
+                  saveLabel: t("skills.editor.findSkills"),
+                  // The search is no save: the field stays on while it runs.
+                  save: async () => {
+                      void github.find()
+                      return "stay"
+                  },
+              },
+    }
+    const titles: Record<typeof step, string | null> = {
+        choose: null,
         write: t("skills.agent.writeTitle"),
         upload: t("skills.agent.uploadTitle"),
         import: t("skills.agent.importTitle"),
     }
-    useViewTitle(titles[step])
-
-    const save = useCallback(async () => {
-        made.current = false
-        if (step === "write") await flow.create()
-        else if (step === "upload") await flow.importUploads()
-        return made.current ? true : ("stay" as const)
-    }, [flow, step])
-
+    const title = titles[step]
+    useViewStep(title ? {title, onBack: () => (flow.dirty ? ask("back") : reset())} : null)
     useViewForm({
         dirty: flow.dirty,
-        valid: step === "upload" ? flow.picked.size > 0 : Boolean(flow.draft.name.trim()),
-        ...(step === "write" ? {invalidReason: t("skills.editor.nameMissing")} : {}),
-        save,
-        saveLabel:
-            step === "upload"
-                ? t("skills.agent.addSkills", {count: flow.picked.size})
-                : t("skills.agent.createAndAdd"),
-        savingLabel: t("skills.agent.creating"),
-        leaveTitle: t("skills.page.discardTitle"),
         leaveDescription: t("skills.page.discardNewBody"),
-        leaveCanSave: false,
-        ...(step === "upload" ? {saveWhenClean: true as const} : {}),
-        // The choice and the GitHub import carry their own controls.
-        ...(step === "choose" || step === "import" ? {actionRow: false as const} : {}),
-        ...(step === "choose" ? {} : {back: () => guard(reset), backTitle: titles.choose}),
-        ...(writing ? {cancel: () => guard(leave)} : {}),
+        ...(flow.dirty ? {cancel: () => ask("cancel")} : {}),
+        ...forms[step],
     })
 
-    // A click opened the view: move focus into it, so Escape and Tab start here.
-    const rootRef = useRef<HTMLDivElement>(null)
-    useEffect(() => {
-        const root = rootRef.current
-        if (root && !root.contains(document.activeElement)) root.focus({preventScroll: true})
-    }, [])
-
-    const errorAlert = flow.error ? <Alert type="error" showIcon message={flow.error} /> : null
-
-    let body: React.ReactNode
-    if (step === "write") {
-        const {draft} = flow
-        const savedAs = draft.name.trim() ? draftSkillName(draft) : ""
-        // The same header and editor layout as an existing skill's view.
-        body = (
-            <>
-                <SkillViewHeader
-                    name={draft.name}
-                    editable={{
-                        value: draft.name,
-                        onChange: (name) => flow.setDraft({...draft, name}),
-                        autoFocus: !draft.name,
-                        "aria-label": t("skills.editor.name"),
-                        placeholder: t("skills.editor.namePlaceholder"),
-                        error:
-                            skillNameProblem(draft.name) === "invalid"
-                                ? t("skills.editor.nameInvalid")
-                                : flow.attempted && !savedAs
-                                  ? t("skills.editor.nameMissing")
-                                  : undefined,
-                    }}
-                    end={<div ref={setFilesSlot} className="flex empty:hidden" />}
-                    actions={[]}
-                />
-                {savedAs && savedAs !== draft.name ? (
-                    <p className="m-0 shrink-0 px-4 pb-2 text-meta text-muted-foreground">
-                        {t("skills.editor.savedAs", {name: savedAs})}
-                    </p>
-                ) : null}
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-3">
-                    <SkillEditor
-                        draft={draft}
-                        onChange={flow.setDraft}
-                        showMissing={flow.attempted}
-                        filesPlacement="inline"
-                        filesToggleSlot={filesSlot}
-                        notices={
-                            <>
-                                {flow.duplicate ? (
-                                    <Alert
-                                        type="warning"
-                                        showIcon
-                                        message={t("skills.page.duplicateNew", {
-                                            name:
-                                                flow.duplicate.skill_name ??
-                                                flow.duplicate.name ??
-                                                "",
-                                        })}
-                                    />
-                                ) : null}
-                                {errorAlert}
-                            </>
-                        }
-                    />
-                </div>
-            </>
-        )
-    } else if (step === "upload") {
-        // The same Select all as the Skills page upload and the GitHub step.
-        const keys = flow.uploadCandidates.map((c) => c.key)
-        const allPicked = keys.length > 0 && flow.picked.size === keys.length
-        body = (
-            <div className="flex flex-col gap-4">
-                <p className="m-0 text-body text-muted-foreground">{t("skills.page.uploadHint")}</p>
-                {keys.length > 1 ? (
-                    <div className="flex min-h-8 items-center justify-end">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={flow.busy}
-                            onClick={() => flow.setPicked(new Set(allPicked ? [] : keys))}
-                        >
-                            {allPicked ? t("skills.editor.clearAll") : t("skills.editor.selectAll")}
-                        </Button>
-                    </div>
-                ) : null}
-                <SkillCandidateList
-                    candidates={flow.uploadCandidates}
-                    selected={flow.picked}
-                    onToggle={flow.togglePick}
-                    disabled={flow.busy}
-                />
-                {errorAlert}
-            </div>
-        )
-    } else if (step === "import") {
-        body = (
-            <div className="flex flex-col gap-4">
-                <p className="m-0 text-body text-muted-foreground">{t("skills.page.importHint")}</p>
-                <SkillGithubImport
-                    projectId={projectId}
-                    onImported={(skills) => {
-                        add(skills)
-                        leave()
-                    }}
-                />
-            </div>
-        )
-    } else {
-        body = (
-            <div className="flex flex-col gap-4">
-                <p className="m-0 text-body text-muted-foreground">
-                    {t("skills.agent.chooseDescription")}
-                </p>
-                <SkillCreateWays
-                    onWrite={() => write()}
-                    onUpload={upload}
-                    onImport={() => setStep("import")}
-                />
-                {flow.busy ? <Spinner size="small" className="self-center" /> : null}
-                {errorAlert}
-            </div>
-        )
+    const leaveProblem = (): LeaveProblem | undefined => {
+        if (flow.busy) return undefined
+        if (saveFailed) return {kind: "save-failed", text: t("skills.editor.createFailed")}
+        return problem ? {kind: "invalid", reason: problem} : undefined
+    }
+    const createAndLeave = async () => {
+        const result = await flow.create()
+        if (result === "failed") {
+            setSaveFailed(true)
+            toast.show({
+                id: CREATE_FAILED_TOAST,
+                kind: "error",
+                text: t("skills.editor.createFailed"),
+                action: {label: t("common.retry"), onSelect: () => void latestCreate.current()},
+            })
+        }
+        // Done leaves by itself; else the form says what is wrong.
+        else if (result === "invalid") setAsking(null)
     }
 
+    const latestCreate = useRef(createAndLeave)
+    latestCreate.current = createAndLeave
+
+    const error = flow.error ? <Banner tone="destructive">{flow.error}</Banner> : null
+    const skipped = <SkippedFilesBanner files={flow.skipped} />
+    let body: ReactNode
+    switch (step) {
+        case "choose":
+            body = (
+                <PaneBody>
+                    <SkillCreateWays
+                        onCreateWithAi={createWithAi ? onCreateWithAi : undefined}
+                        onWrite={() => flow.write()}
+                        onUpload={(pending) => void flow.upload(pending)}
+                        onImport={() => flow.setStep("import")}
+                        read={flow.read}
+                    />
+                </PaneBody>
+            )
+            break
+        case "write":
+            body = (
+                <SkillPaneEditor
+                    draft={draft}
+                    onChange={setDraft}
+                    isNew
+                    saving={flow.busy}
+                    showMissing={flow.attempted}
+                    notices={
+                        <>
+                            {error}
+                            {skipped}
+                        </>
+                    }
+                    hero={
+                        <>
+                            <SkillHero
+                                name={draft.name}
+                                edit={{
+                                    onChange: (name) => setDraft({...draft, name}),
+                                    disabled: flow.busy,
+                                    autoFocus: !draft.name,
+                                    showMissing: flow.attempted,
+                                }}
+                            />
+                            {flow.duplicate ? (
+                                <Banner tone="warning">
+                                    {t("skills.page.duplicateNew", {
+                                        name:
+                                            flow.duplicate.skill_name ?? flow.duplicate.name ?? "",
+                                    })}
+                                </Banner>
+                            ) : null}
+                        </>
+                    }
+                />
+            )
+            break
+        case "upload":
+            body = (
+                <PaneBody>
+                    {error}
+                    {skipped}
+                    <SkillCandidateList
+                        label={t("skills.editor.skillsInUpload")}
+                        candidates={flow.uploadCandidates}
+                        picked={flow.picked}
+                        onPick={flow.setPicked}
+                        disabledReason={flow.busy ? t("skills.editor.adding") : undefined}
+                    />
+                </PaneBody>
+            )
+            break
+        case "import":
+            body = (
+                <PaneBody>
+                    <SkillGithubImport flow={github} findInFooter={small} />
+                </PaneBody>
+            )
+    }
     return (
-        <div
-            ref={rootRef}
-            tabIndex={-1}
-            className={cn("flex min-h-0 flex-1 flex-col outline-none", !writing && "px-4 py-4")}
-        >
+        <>
             {/* Each step swaps in with the view motion; back to the choice comes from the left. */}
             <ViewStep
                 step={step}
@@ -250,37 +290,30 @@ export function AgentSkillCreateBody({onCreated, onDone}: NewSkillBodyProps) {
             >
                 {body}
             </ViewStep>
-            {/* Asks before a step back drops a skill that is not created yet. */}
-            <AlertDialog
-                open={asking !== null}
-                onOpenChange={(next) => (next ? undefined : setAsking(null))}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t("skills.page.discardTitle")}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t("skills.page.discardNewBody")}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <Button variant="ghost" onClick={() => setAsking(null)}>
-                            {t("skills.page.keepEditing")}
-                        </Button>
-                        <Button
-                            variant="destructive"
-                            onClick={() => {
-                                const go = asking
-                                setAsking(null)
-                                go?.()
-                            }}
-                        >
-                            {t("skills.page.discard")}
-                        </Button>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        </div>
+            {/* Asks before a step back or Cancel drops a skill that is not created yet. */}
+            <UnsavedChangesDialog
+                question={
+                    asking
+                        ? {
+                              description: t("skills.page.discardNewBody"),
+                              saveLabel: createLabel,
+                              offer: "save",
+                              problem: leaveProblem(),
+                          }
+                        : null
+                }
+                saving={flow.busy}
+                onAnswer={(answer) => {
+                    if (answer === "save") {
+                        void createAndLeave()
+                        return
+                    }
+                    setAsking(null)
+                    if (answer === "keep") return
+                    if (asking === "cancel") onCancel()
+                    else reset()
+                }}
+            />
+        </>
     )
 }
-
-export default AgentSkillCreateBody

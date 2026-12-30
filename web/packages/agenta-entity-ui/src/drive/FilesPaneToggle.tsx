@@ -1,8 +1,7 @@
 import {useT} from "@agenta/i18n"
 import filesPaneCatalog from "@agenta/i18n/catalogs/entityUi.filesPane"
-import {shortcutAria} from "@agenta/shared/utils"
+import {getShortcut, shortcutAria, shortcutFaces} from "@agenta/shared/utils"
 import {SimpleTooltip, type SimpleTooltipProps} from "@agenta/ui/composed"
-import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {Button} from "@agenta/ui/ui"
 import {Folder, FolderOpen} from "@phosphor-icons/react"
 
@@ -18,20 +17,17 @@ export function FilesPaneToggle({
     tooltipSide?: SimpleTooltipProps["side"]
 }) {
     const t = useT(filesPaneCatalog)
+    const chord = getShortcut("panel.files")
     return (
         <SimpleTooltip
             title={
-                disabled ? (
-                    t("entityUi.filesPane.openConversationToBrowse")
-                ) : (
-                    <span className="flex items-center gap-1.5">
-                        {open
-                            ? t("entityUi.filesPane.hideFiles")
-                            : t("entityUi.filesPane.showFiles")}{" "}
-                        <ShortcutKeys id="panel.files" tone="inverse" />
-                    </span>
-                )
+                disabled
+                    ? t("entityUi.filesPane.openConversationToBrowse")
+                    : open
+                      ? t("entityUi.filesPane.hideFiles")
+                      : t("entityUi.filesPane.showFiles")
             }
+            shortcut={chord && !disabled ? shortcutFaces(chord) : undefined}
             side={tooltipSide}
         >
             <span className="inline-flex shrink-0">

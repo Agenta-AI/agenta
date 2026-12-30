@@ -28,7 +28,7 @@ export const AgentRowCells = ({
     actions: AgentRowActions
 }) => {
     const t = useT(agentsList)
-    const {rename, startFromMenu, handleCloseAutoFocus} = useAgentInlineRename(row)
+    const {rename, triggerRef, startFromMenu, handleCloseAutoFocus} = useAgentInlineRename(row)
 
     return (
         <>
@@ -110,6 +110,7 @@ export const AgentRowCells = ({
                     // The row's 24 px kebab (canvas A03), as the sessions table draws it.
                     className="size-6"
                     onOpen={() => onOpen(row)}
+                    triggerRef={triggerRef}
                     onRename={startFromMenu}
                     onCloseAutoFocus={handleCloseAutoFocus}
                     {...agentMenuProps(row, actions)}

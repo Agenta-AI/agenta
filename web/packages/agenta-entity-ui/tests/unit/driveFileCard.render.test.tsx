@@ -42,7 +42,7 @@ const render = (node: React.ReactNode) =>
 const download = (name: string) => container.querySelector(`[aria-label="Download ${name}"]`)
 
 describe("DriveFileCard", () => {
-    it.each(["launch-kit-1.0.0.zip", "launch-kit/checklist.md", "page.html"])(
+    it.each(["launch-kit-1.0.0.zip", "launch-kit/checklist.md"])(
         "offers Download for a listed %s",
         (path) => {
             state.listed.add(path)

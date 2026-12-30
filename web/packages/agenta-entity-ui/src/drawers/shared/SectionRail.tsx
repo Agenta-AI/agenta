@@ -4,7 +4,7 @@
  * The drawer's consistent `[left rail | right content]` section-body layout: a narrow vertical
  * toggle list (antd text buttons, primary-tinted when active) beside a content panel separated by
  * a left border. Shared by the workflow-reference detail sections (Schema, Configuration) and the
- * `RunVersionField` Pinned/Deployed axis, so every rail in the drawer looks and behaves the same.
+ * commit dialog, so every rail in the drawer looks and behaves the same.
  *
  * Styling uses antd semantic tokens (`--ag-color*`) only — dark-safe.
  */

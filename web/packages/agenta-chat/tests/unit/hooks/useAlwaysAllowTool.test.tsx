@@ -27,10 +27,7 @@ vi.stubGlobal("fetch", async (url: unknown) => {
 
 import {projectPermissionQueryKey} from "@agenta/entities/access"
 import {axios, getHostQueryClient} from "@agenta/shared/api"
-import {
-    agentAutoCommitErrorAtomFamily,
-    agentAutoCommitStatusAtomFamily,
-} from "@agenta/playground/agent-auto-commit"
+import {agentAutoCommitStatusAtomFamily} from "@agenta/playground/agent-auto-commit"
 import {projectIdAtom, sessionAtom} from "@agenta/shared/state"
 
 import {useAlwaysAllowTool} from "../../../src/hooks/useAlwaysAllowTool"
@@ -234,7 +231,6 @@ describe("a grant", () => {
             expect(store.get(agentAutoCommitStatusAtomFamily(revisionId))).toBe("error"),
         )
         expect(commitCalls()).toHaveLength(1)
-        expect(store.get(agentAutoCommitErrorAtomFamily(revisionId))).toBeTruthy()
         // The grant is not lost: the draft still holds it, so a retry saves it.
         expect(result.current.infoFor({toolName: "start_session"}).alreadyAllowed).toBe(true)
     })

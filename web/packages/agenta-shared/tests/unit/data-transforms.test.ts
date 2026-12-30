@@ -2,6 +2,7 @@ import {describe, expect, it} from "vitest"
 
 import {
     extractApiErrorMessage,
+    serverErrorMessage,
     preserveResponseStatus,
 } from "../../src/utils/extractApiErrorMessage"
 import {
@@ -66,6 +67,32 @@ describe("extractApiErrorMessage — Fern client errors", () => {
             body: {detail: [{type: "value_error", msg: "Value error, repo_url is invalid"}]},
         })
         expect(extractApiErrorMessage(error)).toBe("repo_url is invalid")
+    })
+})
+
+describe("serverErrorMessage", () => {
+    it("gives the server's sentence, from either client", () => {
+        const refused = {detail: "The provider refused."}
+        expect(
+            serverErrorMessage(Object.assign(new Error("Status code: 400"), {body: refused})),
+        ).toBe("The provider refused.")
+        expect(serverErrorMessage({message: "Request failed", response: {data: refused}})).toBe(
+            "The provider refused.",
+        )
+    })
+
+    it("gives nothing for the client's own text or an HTML page", () => {
+        expect(serverErrorMessage(new Error("Request failed with status code 400"))).toBeNull()
+        expect(serverErrorMessage({response: {data: "<html>502</html>"}})).toBeNull()
+        expect(serverErrorMessage({body: "<html>502</html>"})).toBeNull()
+    })
+
+    it("hides a 500, a fault nobody wrote a sentence for, and keeps a refusal from another service", () => {
+        const body = {detail: 'relation "secrets" does not exist'}
+        expect(serverErrorMessage({statusCode: 500, body})).toBeNull()
+        expect(serverErrorMessage({response: {status: 500, data: body}})).toBeNull()
+        const offline = {detail: "The runner is offline."}
+        expect(serverErrorMessage({statusCode: 503, body: offline})).toBe("The runner is offline.")
     })
 })
 

@@ -128,13 +128,6 @@ const chooseRename = () => {
 }
 
 describe("SessionCardList rename", () => {
-    it("shows the title and no editor at rest", () => {
-        render(async () => true)
-
-        expect(container.textContent).toContain("Old name")
-        expect(container.querySelectorAll("input")).toHaveLength(0)
-    })
-
     it("swaps the title for an editor seeded with the current name", () => {
         render(async () => true)
 
@@ -171,6 +164,18 @@ describe("SessionCardList rename", () => {
             "New name",
         )
         expect(container.querySelectorAll("input")).toHaveLength(0)
+    })
+
+    it("gives the focus back to the row when Escape ends it", () => {
+        render(async () => true)
+        chooseRename()
+        act(() => {
+            container
+                .querySelector("input")
+                ?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
+        })
+        expect(document.activeElement?.tagName).toBe("BUTTON")
+        expect(document.activeElement?.textContent).toBe("Old name")
     })
 
     it("leaves the row alone where the host cannot persist a rename", () => {

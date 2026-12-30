@@ -5,14 +5,9 @@
  */
 import {act, createElement} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewDef,
-    type ViewTarget,
-} from "@agenta/ui/view-stack"
+import {ListGroup} from "@agenta/ui/composed"
+import {PaneShell} from "@agenta/ui/pane"
+import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -26,7 +21,10 @@ const {writer, fx} = vi.hoisted(() => ({
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
+        save: async (
+            next: (agent: Record<string, unknown>) => Record<string, unknown>,
+        ): Promise<boolean> => writer.update(next),
     },
     fx: {
         projectMounts: [] as Record<string, unknown>[],
@@ -36,6 +34,8 @@ const {writer, fx} = vi.hoisted(() => ({
         isError: false,
         /** Whether the agents' names are still loading. */
         agentPending: false,
+        refetchMounts: vi.fn(),
+        created: null as Record<string, unknown> | null,
     },
 }))
 
@@ -61,11 +61,18 @@ vi.mock("@agenta/entities/drive", async (original) => {
         isError: fx.isError,
         refetch: () => {},
     }))
-    const projectMounts = atom(() => ({data: fx.projectMounts, isPending: false}))
+    const projectMounts = atom(() => ({
+        data: fx.projectMounts,
+        isPending: false,
+        isFetching: false,
+        errorUpdateCount: fx.projectMounts ? 0 : 1,
+        refetch: fx.refetchMounts,
+    }))
     return {
         ...actual,
         agentDrivesStateForParameters: () => drivesState,
         projectMountsQueryAtom: projectMounts,
+        createMount: async () => fx.created,
     }
 })
 vi.mock("@agenta/entities/sharing", async (original) => {
@@ -101,17 +108,32 @@ vi.mock("@agenta/editor/drill-in", async (original) => ({
 }))
 
 import {
-    DrivesSectionBody,
     drivesSection,
     type AgentDriveRows,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/sections/DrivesSection"
 import {driveAttachView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/driveAttachView"
 
-import {byText, click, findByText, keyDown, waitFor} from "./domHelpers"
+import {
+    byText,
+    change,
+    click,
+    findByText,
+    findCurrentCrumb,
+    isOff,
+    keyDown,
+    waitFor,
+} from "./domHelpers"
 
 beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/DriveAttachViewBody")
 }, 60_000)
+
+class StubResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver ??= StubResizeObserver as unknown as typeof ResizeObserver
 
 const AGENT: ViewTarget = {kind: "agent_draft", revisionId: "rev-1"}
 
@@ -128,17 +150,6 @@ const launch = mountOf("launch-notes", "Launch notes", "private")
 // Another agent's own drive: it goes by its agent's name, not its stored "default".
 const reviewerFiles = {...mountOf("reviewer-files", "default"), agent_id: "ag-1"}
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`here:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} startRef={actions.footerStartRef} />
-    </div>
-)
 const Opener = <P,>({view, params, target}: {view: ViewDef<P>; params: P; target: ViewTarget}) => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, params, target)}>open</button>
@@ -158,12 +169,14 @@ const mount = async (element: ReturnType<typeof createElement>) => {
 /** `title` is the view's crumb: the drive's name when a listed drive opens it. */
 const openAttach = async (params: {slug?: string}, title = "Attach a volume") => {
     await mount(
-        <ViewStackHost chrome={Chrome} rootTitle="Agent">
-            <Opener view={driveAttachView} params={params} target={AGENT} />
-        </ViewStackHost>,
+        <PaneShell layout={{kind: "page"}}>
+            <ViewStackHost rootTitle="Agent">
+                <Opener view={driveAttachView} params={params} target={AGENT} />
+            </ViewStackHost>
+        </PaneShell>,
     )
     await click(byText("open"))
-    await findByText(`here:${title}`)
+    await findCurrentCrumb(title)
 }
 const button = (label: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent === label)
@@ -190,6 +203,7 @@ beforeEach(() => {
     writer.readOnly = false
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
+        return true
     })
     fx.linked = [
         {slug: "docs-qa-files", access: "read-write", mount: home},
@@ -212,19 +226,39 @@ const rows = (list: AgentDriveRows["rows"]): AgentDriveRows => ({
     rows: list,
     loading: false,
     legacyHomeSlug: null,
+    failure: null,
 })
 
 describe("Drives section rows", () => {
     const renderBody = async (drives: AgentDriveRows) => {
         const openAttach = vi.fn()
         const removeDrive = vi.fn()
+        const section = drivesSection({
+            revisionId: "rev-1",
+            drives,
+            openAttach,
+            removeDrive,
+            onPhone: false,
+        })
+        if (!section) throw new Error("no section")
         await mount(
-            <DrivesSectionBody drives={drives} openAttach={openAttach} removeDrive={removeDrive} />,
+            <ListGroup aria-label="Volumes" foldKey={section.foldKey}>
+                {section.content}
+            </ListGroup>,
         )
         return {openAttach, removeDrive}
     }
 
-    it("shows the home row with its path and the house, with no remove and no open", async () => {
+    it("a failed read is an error with Retry, not the empty line", async () => {
+        const onRetry = vi.fn()
+        await renderBody({...rows([]), failure: {retrying: false, onRetry}})
+        expect(document.body.textContent).toContain("Could not load volumes")
+        expect(document.body.textContent).not.toContain("Keep the agent's files")
+        await click(byText("Retry"))
+        expect(onRetry).toHaveBeenCalledTimes(1)
+    })
+
+    it("shows the home row with no remove and no open", async () => {
         const {openAttach} = await renderBody(
             rows([
                 {
@@ -238,14 +272,12 @@ describe("Drives section rows", () => {
             ]),
         )
         expect(host.textContent).toContain("Docs Q&A")
-        expect(host.textContent).toContain("agent-files/")
-        expect(host.querySelector('[aria-label="Home"]')).toBeTruthy()
         expect(host.querySelector('[aria-label="Remove Docs Q&A"]')).toBeNull()
-        expect(host.querySelector('[role="button"]')).toBeNull()
+        expect(host.querySelector("button")).toBeNull()
         expect(openAttach).not.toHaveBeenCalled()
     })
 
-    it("shows a read-only row with its path, the lock, and a remove that asks first", async () => {
+    it("opens a listed volume, and its bin asks first", async () => {
         const {openAttach, removeDrive} = await renderBody(
             rows([
                 {
@@ -258,9 +290,7 @@ describe("Drives section rows", () => {
                 },
             ]),
         )
-        expect(host.textContent).toContain("drives/price-lists/")
-        expect(host.querySelector('[aria-label="Read only"]')).toBeTruthy()
-        await click(host.querySelector('[role="button"]'))
+        await click(host.querySelector("[data-group-row] button"))
         expect(openAttach).toHaveBeenCalledWith("price-lists")
         await click(host.querySelector('[aria-label="Remove Price lists"]'))
         await findByText("The volume stays in the project.")
@@ -288,20 +318,6 @@ describe("Drives section rows", () => {
         expect(removeDrive).toHaveBeenCalledWith("old-notes")
     })
 
-    it("shows one skeleton row per listed drive while they load", async () => {
-        const listed = ["a", "b", "c"].map((slug) => ({
-            slug,
-            access: "read" as const,
-            home: false,
-            mount: null,
-            name: slug,
-            missing: false,
-        }))
-        await renderBody({rows: listed, loading: true, legacyHomeSlug: null})
-        expect(host.querySelectorAll('[role="status"] > [aria-hidden]')).toHaveLength(3)
-        expect(host.textContent).not.toContain("drives/a/")
-    })
-
     it("disables Attach a drive at 8 drives", async () => {
         const eight = Array.from({length: 8}, (_, i) => ({
             slug: `d${i}`,
@@ -311,27 +327,36 @@ describe("Drives section rows", () => {
             name: `d${i}`,
             missing: false,
         }))
-        const section = drivesSection({
-            sectionIndicator: () => undefined,
-            revisionId: "rev-1",
-            drives: rows(eight),
-            openAttach: vi.fn(),
-            removeDrive: vi.fn(),
-        })
-        if (!section) throw new Error("no section")
-        expect(section.summary).toBe("8 attached")
-        expect(section.phoneAction).toBeUndefined()
-        await mount(<>{section.extra}</>)
-        expect(
-            host.querySelector<HTMLButtonElement>('[aria-label="Attach a volume"]')?.disabled,
-        ).toBe(true)
+        const add = (onPhone: boolean) => {
+            const section = drivesSection({
+                revisionId: "rev-1",
+                drives: rows(eight),
+                openAttach: vi.fn(),
+                removeDrive: vi.fn(),
+                onPhone,
+            })
+            if (!section) throw new Error("no section")
+            return section.add
+        }
+        expect(add(false)?.disabledReason).toBe("An agent can have up to 8 volumes.")
+        // A phone hides its button.
+        expect(add(true)).toBeUndefined()
     })
 })
 
 describe("Attach a volume", () => {
-    it("offers Create new volume first, then the drives the agent does not list yet", async () => {
+    it("a failed read is an error with Retry, not an empty list", async () => {
+        Object.assign(fx, {projectMounts: undefined})
         await openAttach({})
-        expect(await options()).toEqual(["Create new volume", "Research notes"])
+        await findByText("Could not load volumes")
+        expect(document.querySelector("#agent-drive-attach-drive")).toBeNull()
+        await click(document.querySelector('[role="alert"] button'))
+        expect(fx.refetchMounts).toHaveBeenCalled()
+    })
+
+    it("offers the volumes the agent does not list yet, then Create new volume", async () => {
+        await openAttach({})
+        expect(await options()).toEqual(["Research notes", "Create new volume"])
     })
 
     it("shows a skeleton in place of the drive list until agents' names load", async () => {
@@ -345,16 +370,16 @@ describe("Attach a volume", () => {
     it("lists an agent's drive by its agent's name once it loads", async () => {
         fx.projectMounts = [home, priceLists, research, reviewerFiles]
         await openAttach({})
-        expect(await options()).toEqual(["Create new volume", "Research notes", "Docs Reviewer"])
+        expect(await options()).toEqual(["Research notes", "Docs Reviewer", "Create new volume"])
     })
 
     it("also lists private drives for a private agent", async () => {
         fx.visibility = "private"
         await openAttach({})
         expect(await options()).toEqual([
-            "Create new volume",
             "Research notes",
-            "Launch notesPrivate",
+            "Launch notesOnly me",
+            "Create new volume",
         ])
     })
 
@@ -381,6 +406,8 @@ describe("Attach a volume", () => {
     it("changes the access of a listed drive, and removes it", async () => {
         await openAttach({slug: "price-lists"}, "Price lists")
         expect((driveSelect() as HTMLButtonElement).disabled).toBe(true)
+        // Off until the access changes.
+        expect(isOff(button("Save"))).toBe(true)
         await click(byText("Read and write"))
         await click(button("Save"))
         await waitFor(() =>
@@ -391,11 +418,58 @@ describe("Attach a volume", () => {
         )
 
         await openAttach({slug: "price-lists"}, "Price lists")
+        const menu = await findByText("", 'button[aria-label="More actions"]')
+        await act(async () => {
+            menu.dispatchEvent(new MouseEvent("pointerdown", {bubbles: true, button: 0}))
+        })
         await click(await findByText("Remove from agent"))
         await click(button("Remove"))
         await waitFor(() =>
             expect(writer.agent.drives).toEqual([{slug: "docs-qa-files", access: "read-write"}]),
         )
+    })
+
+    it("shows a new volume's name before the project's list has it", async () => {
+        fx.created = {id: "m-new", slug: "contracts", name: "Contracts"}
+        await openAttach({})
+        await keyDown(driveSelect(), "ArrowDown")
+        await click(
+            [...document.querySelectorAll('[role="option"]')].find(
+                (node) => node.textContent === "Create new volume",
+            ),
+        )
+        await change(await findByText("", '[role="dialog"] input'), "Contracts")
+        await click(
+            [...document.querySelectorAll('[role="dialog"] button')].find(
+                (node) => node.textContent === "Create volume",
+            ),
+        )
+        await waitFor(() => expect(driveSelect()?.textContent).toBe("Contracts"))
+        await click(button("Attach"))
+        await waitFor(() =>
+            expect(writer.agent.drives).toContainEqual({slug: "contracts", access: "read"}),
+        )
+    })
+
+    it("the new volume form takes the focus from the closing list, and gives it back to the field", async () => {
+        await openAttach({})
+        await act(async () => (driveSelect() as HTMLElement).focus())
+        await keyDown(driveSelect(), "ArrowDown")
+        await click(
+            [...document.querySelectorAll('[role="option"]')].find(
+                (node) => node.textContent === "Create new volume",
+            ),
+        )
+        const name = await findByText("", '[role="dialog"] input')
+        // The closed list gives its focus back a moment later.
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
+        expect(document.activeElement).toBe(name)
+        await click(
+            [...document.querySelectorAll('[role="dialog"] button')].find(
+                (node) => node.textContent === "Cancel",
+            ),
+        )
+        await waitFor(() => expect(document.activeElement).toBe(driveSelect()))
     })
 
     describe("for a configuration without a drives list", () => {
@@ -429,7 +503,7 @@ describe("Attach a volume", () => {
         it("blocks Attach while the home drive lookup failed", async () => {
             fx.isError = true
             await pickResearch()
-            expect(button("Attach")?.disabled).toBe(true)
+            expect(isOff(button("Attach"))).toBe(true)
             expect(writer.update).not.toHaveBeenCalled()
         })
     })

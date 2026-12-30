@@ -2,6 +2,7 @@ import {useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
+import {PaneLayoutProvider} from "@agenta/ui/pane"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {BuilderHeader} from "../../../../mobile/src/features/builder/BuilderHeader"
@@ -27,7 +28,7 @@ const SUBJECT: BuilderSubject = {kind: "agent", id: "story-agent", name: BUILDER
 /**
  * The builder full screen on a phone, at 390 x 844: M04 new chat, M05 change card, M06 chat
  * history. The header, the new chat, the chip, the ready requests, the recent chats, the history
- * and the approval dock are the production components with `phone` on; the composer frame stands in
+ * and the approval dock are the production components at the phone layout; the composer frame stands in
  * for the production composer, which needs a live conversation.
  */
 const BuilderPhoneFrame = ({
@@ -51,56 +52,60 @@ const BuilderPhoneFrame = ({
         </div>
     )
     return (
-        <div
-            data-testid="builder-phone-story"
-            className="flex h-[844px] w-[390px] flex-col bg-background"
-        >
-            <BuilderHeader
-                title={
-                    view === "card" ? "Urgency of the Safari ticket" : t("builder.panel.newChat")
-                }
-                isHistory={view === "history"}
-                menuRows={BUILDER_CHATS.slice(0, 5)}
-                onBack={noop}
-                onOpenChat={noop}
-                onOpenHistory={noop}
-                onNewChat={noop}
-                onClose={noop}
-                phone
-                backTitle="Session"
-            />
-            {view === "history" ? (
-                <ChatHistoryList
-                    rows={rows}
-                    pending={false}
-                    failed={false}
-                    search={search}
-                    onSearch={setSearch}
-                    onRetry={noop}
-                    onOpen={noop}
-                    phone
+        <PaneLayoutProvider layout={{kind: "phone"}}>
+            <div
+                data-testid="builder-phone-story"
+                className="flex h-[844px] w-[390px] flex-col bg-background"
+            >
+                <BuilderHeader
+                    title={
+                        view === "card"
+                            ? "Urgency of the Safari ticket"
+                            : t("builder.panel.newChat")
+                    }
+                    sessionId={null}
+                    menuRows={BUILDER_CHATS.slice(0, 5)}
+                    onOpenChat={noop}
+                    onOpenHistory={noop}
+                    onNewChat={noop}
+                    back={{title: "Session", onBack: noop}}
                 />
-            ) : view === "card" ? (
-                <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 px-3 pb-3">
-                    <ApprovalDockDemo approvals={[URGENCY_CHANGE]} className="w-full" />
-                    {composer}
-                </div>
-            ) : (
-                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
-                    <NewChatIntro subject={SUBJECT} />
-                    {composer}
-                    <QuickActions subject={SUBJECT} onPick={noop} phone />
-                    <RecentChats
-                        rows={BUILDER_CHATS}
+                {view === "history" ? (
+                    <ChatHistoryList
+                        rows={rows}
+                        pending={false}
+                        searching={false}
+                        retrying={false}
                         failed={false}
+                        search={search}
+                        onSearch={setSearch}
                         onRetry={noop}
                         onOpen={noop}
-                        onViewAll={noop}
-                        phone
+                        emptyText={t("builder.panel.noChatsYet")}
+                        onNewChat={noop}
                     />
-                </div>
-            )}
-        </div>
+                ) : view === "card" ? (
+                    <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 px-3 pb-3">
+                        <ApprovalDockDemo approvals={[URGENCY_CHANGE]} className="w-full" />
+                        {composer}
+                    </div>
+                ) : (
+                    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
+                        <NewChatIntro subject={SUBJECT} />
+                        {composer}
+                        <QuickActions subject={SUBJECT} onPick={noop} />
+                        <RecentChats
+                            rows={BUILDER_CHATS}
+                            failed={false}
+                            retrying={false}
+                            onRetry={noop}
+                            onOpen={noop}
+                            onViewAll={noop}
+                        />
+                    </div>
+                )}
+            </div>
+        </PaneLayoutProvider>
     )
 }
 

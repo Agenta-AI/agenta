@@ -1,14 +1,14 @@
 import {useEffect, useMemo} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {AgentEditorContext} from "@agenta/entity-ui/drill-in"
 import {userAtom} from "@agenta/shared/state"
+import {PaneShell} from "@agenta/ui/pane"
 import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // Imported from source: the package barrel does not re-export the views.
-import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
+import {integrationItemRef} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/configItemRef"
 import {integrationView} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/integrationView"
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {
@@ -24,8 +24,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: true,
     available: {files: true, configuration: true, builder: true},
 }
@@ -54,9 +52,11 @@ const PhoneFrame = ({revisionId}: {revisionId: string}) => {
                     className="ag-panel-raised flex flex-col border border-solid border-border"
                     style={{width: 390, height: 844}}
                 >
-                    <ViewStackHost chrome={PanelViewChrome} rootTitle="Integrations" phone>
-                        <Open revisionId={revisionId} />
-                    </ViewStackHost>
+                    <PaneShell layout={{kind: "phone"}}>
+                        <ViewStackHost rootTitle="Integrations">
+                            <Open revisionId={revisionId} />
+                        </ViewStackHost>
+                    </PaneShell>
                 </div>
             </AgentEditorContext.Provider>
         </AgentPanelContext.Provider>

@@ -6,12 +6,12 @@ import {
     mcpReconnectTarget,
     refreshMcpEndpointsAtom,
 } from "@agenta/entities/mcpEndpoint"
-import {McpConnectJourney, mcpFixView} from "@agenta/entity-ui/mcpEndpoint"
+import {mcpConnectView, mcpFixView} from "@agenta/entity-ui/mcpEndpoint"
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {CardRow} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
-import {ViewDrawerHost} from "@agenta/ui/view-stack"
+import {RequestedView} from "@agenta/ui/view-stack"
 import {HardDrives} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -68,17 +68,19 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
                 }
             />
             {!fixing ? null : signIn ? (
-                <McpConnectJourney
-                    open
-                    onClose={() => setFixing(false)}
-                    reconnect={mcpReconnectTarget(signIn)}
-                    onConnected={() => {
-                        setFixing(false)
-                        void refreshEndpoints()
+                <RequestedView
+                    request={{
+                        view: mcpConnectView,
+                        params: {
+                            reconnect: mcpReconnectTarget(signIn),
+                            onConnected: () => void refreshEndpoints(),
+                        },
+                        target: {kind: "project"},
                     }}
+                    onClosed={() => setFixing(false)}
                 />
             ) : (
-                <ViewDrawerHost
+                <RequestedView
                     request={{
                         view: mcpFixView,
                         params: {

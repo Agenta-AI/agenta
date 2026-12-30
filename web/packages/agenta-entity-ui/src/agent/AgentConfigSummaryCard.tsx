@@ -7,18 +7,19 @@ import {
     PANEL_ACTION_CLASS,
     PanelSection,
 } from "@agenta/ui/components/presentational"
+import {IconTile, ListRow} from "@agenta/ui/composed"
+import {SkillIcon} from "@agenta/ui/icons"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {
     CpuIcon,
     FileTextIcon,
-    CompassIcon,
     HardDrivesIcon,
     ShieldCheckIcon,
     WrenchIcon,
 } from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {InstructionsFileRow} from "../DrillInView/SchemaControls/agentTemplate/ItemRow"
+import {mdPreview} from "../DrillInView/SchemaControls/agentTemplate/itemDescriptors"
 
 import {
     AGENT_CONFIG_ROW_TITLES,
@@ -136,7 +137,7 @@ export const AgentConfigSummaryCard = ({
         },
         {
             key: "skills",
-            icon: <CompassIcon size={16} />,
+            icon: <SkillIcon size={16} />,
             title: AGENT_CONFIG_ROW_TITLES.skills,
             ...(summary.skills
                 ? stated(skillsSummaryDetail(summary.skills))
@@ -197,11 +198,15 @@ export const AgentConfigSummaryCard = ({
                         noDivider
                     >
                         {row.expands && row.key === "instructions" ? (
-                            <InstructionsFileRow
-                                filename={INSTRUCTIONS_FILE}
-                                content={summary.instructions ?? ""}
-                                // The row demands a handler; a read-only host has nowhere to go.
-                                onOpen={onEdit ?? (() => undefined)}
+                            <ListRow
+                                mark={
+                                    <IconTile>
+                                        <FileTextIcon />
+                                    </IconTile>
+                                }
+                                title={INSTRUCTIONS_FILE}
+                                preview={mdPreview(summary.instructions ?? "")}
+                                onOpen={onEdit}
                             />
                         ) : null}
                         {row.expands && row.key === "skills" ? (

@@ -1,3 +1,5 @@
+import type {Ref} from "react"
+
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {DotsIcon} from "@agenta/ui/icons"
@@ -57,6 +59,8 @@ export interface AgentActionsMenuProps {
     align?: "start" | "end"
     /** The close's focus restore. A host whose rename mounts an editor suppresses it here. */
     onCloseAutoFocus?: (event: Event) => void
+    /** The kebab, for a rename that gives the focus back to it. */
+    triggerRef?: Ref<HTMLButtonElement>
     className?: string
 }
 
@@ -81,6 +85,7 @@ export const AgentActionsMenu = ({
     canArchive = true,
     align = "start",
     onCloseAutoFocus,
+    triggerRef,
     className,
 }: AgentActionsMenuProps) => {
     const t = useT(agentActionsCatalog)
@@ -90,6 +95,7 @@ export const AgentActionsMenu = ({
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <button
+                    ref={triggerRef}
                     type="button"
                     aria-label={t("entityUi.agentActions.agentActions")}
                     // ::after hit extender: 28px is under the touch guideline. 40px on a desktop,

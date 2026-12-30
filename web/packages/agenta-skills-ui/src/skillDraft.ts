@@ -1,5 +1,10 @@
-import {slugifySkillName} from "@agenta/entity-ui/drill-in"
-import {SKILL_DESCRIPTION_MAX, SKILL_NAME_PATTERN, type SkillFile} from "@agenta/skills"
+import {
+    SKILL_DESCRIPTION_MAX,
+    skillNameProblem,
+    slugifySkillName,
+    textLength,
+} from "@agenta/entity-ui/drill-in"
+import type {SkillFile} from "@agenta/skills"
 
 /** What the skill editor edits: the SKILL.md fields in the editor's own names. */
 export interface SkillDraft {
@@ -21,31 +26,28 @@ export const EMPTY_SKILL_DRAFT: SkillDraft = {
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "")
 
+/** A value written by hand may hold anything; a path that is not text is an empty, invalid one. */
+const toFile = (entry: unknown): SkillFile => {
+    const file: {path?: unknown; content?: unknown} =
+        entry && typeof entry === "object" ? entry : {}
+    return {...file, path: text(file.path), content: text(file.content)}
+}
+
 export const toSkillDraft = (skill?: Record<string, unknown> | null): SkillDraft => ({
     name: text(skill?.name),
     description: text(skill?.description),
     body: text(skill?.body),
-    files: Array.isArray(skill?.files) ? (skill.files as SkillFile[]) : [],
+    files: Array.isArray(skill?.files) ? skill.files.map(toFile) : [],
     allowExecutable: Boolean(skill?.allow_executable_files),
     ...(skill?.disable_model_invocation != null
         ? {disableModelInvocation: Boolean(skill.disable_model_invocation)}
         : {}),
 })
 
-/** The stored name: the typed name when it is a valid slug, else its slug. */
-export const draftSkillName = (draft: Pick<SkillDraft, "name">): string =>
-    SKILL_NAME_PATTERN.test(draft.name) ? draft.name : slugifySkillName(draft.name)
-
-/** Why the name cannot be saved: nothing typed, or no letter or number to make a slug from. */
-export const skillNameProblem = (name: string): "missing" | "invalid" | null =>
-    !name.trim() ? "missing" : draftSkillName({name}) ? null : "invalid"
-
-/** The skill name input carries this attribute, so a failed create can move the focus to it. */
-export const SKILL_NAME_INPUT = "data-skill-name"
-
-export const toSkillContent = (draft: SkillDraft): Record<string, unknown> => ({
-    name: draftSkillName(draft),
-    description: draft.description.trim(),
+/** The draft as a skill value, with the name as typed. */
+export const fromSkillDraft = (draft: SkillDraft): Record<string, unknown> => ({
+    name: draft.name,
+    description: draft.description,
     body: draft.body,
     files: draft.files,
     allow_executable_files: draft.allowExecutable,
@@ -54,8 +56,58 @@ export const toSkillContent = (draft: SkillDraft): Record<string, unknown> => ({
         : {}),
 })
 
+/** `entry` with the fields the draft changed; every other key of the entry stays as it is. */
+export const mergeSkillDraft = (
+    entry: Record<string, unknown>,
+    draft: SkillDraft,
+): Record<string, unknown> => {
+    const before = fromSkillDraft(toSkillDraft(entry))
+    const next = {...entry}
+    for (const [key, value] of Object.entries(fromSkillDraft(draft)))
+        if (JSON.stringify(value) !== JSON.stringify(before[key])) next[key] = value
+    if (draft.disableModelInvocation == null) delete next.disable_model_invocation
+    return next
+}
+
+/** The stored name: the typed one when the name rule takes it, else its slug ("" when it has none). */
+export const draftSkillName = (draft: Pick<SkillDraft, "name">): string =>
+    skillNameProblem(draft.name) ? slugifySkillName(draft.name) : draft.name
+
+/** A registry skill to edit. A name from before the name rule starts as its slug, so Save works. */
+export const toRegistryDraft = (skill?: Record<string, unknown> | null): SkillDraft => {
+    const draft = toSkillDraft(skill)
+    return {...draft, name: draftSkillName(draft) || draft.name}
+}
+
+/** `mine`, with every field that only `theirs` changed since `base`. */
+export const rebaseSkillDraft = (
+    base: SkillDraft,
+    mine: SkillDraft,
+    theirs: SkillDraft,
+): SkillDraft => {
+    const pick = <K extends keyof SkillDraft>(key: K): SkillDraft[K] =>
+        JSON.stringify(mine[key]) === JSON.stringify(base[key]) ? theirs[key] : mine[key]
+    return {
+        name: pick("name"),
+        description: pick("description"),
+        body: pick("body"),
+        files: pick("files"),
+        allowExecutable: pick("allowExecutable"),
+        disableModelInvocation: pick("disableModelInvocation"),
+    }
+}
+
+/** The skill name input carries this attribute, so a failed create can move the focus to it. */
+export const SKILL_NAME_INPUT = "data-skill-name"
+
+export const toSkillContent = (draft: SkillDraft): Record<string, unknown> => ({
+    ...fromSkillDraft(draft),
+    name: draftSkillName(draft),
+    description: draft.description.trim(),
+})
+
 export const descriptionTooLong = (draft: Pick<SkillDraft, "description">): boolean =>
-    draft.description.length > SKILL_DESCRIPTION_MAX
+    textLength(draft.description) > SKILL_DESCRIPTION_MAX
 
 /** Nothing typed or added yet: leaving loses nothing. */
 export const isSkillDraftEmpty = (draft: SkillDraft): boolean =>

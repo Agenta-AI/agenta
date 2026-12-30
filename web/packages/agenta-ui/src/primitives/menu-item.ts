@@ -1,10 +1,10 @@
 /**
  * The one row every menu-like list renders: DropdownMenu, ContextMenu, Select, Combobox and
  * Command items. 32px tall, 8px side padding, a 16px icon 8px from the text (ROW-02, SPACE-03).
- * The same size on every screen.
+ * 44px where `--menu-row` says so: a phone's sheet, and the phone size of a pane.
  */
 export const MENU_ITEM = [
-    "relative box-border flex min-h-8 w-full cursor-pointer select-none items-center gap-2 outline-none",
+    "relative box-border flex min-h-[var(--menu-row,2rem)] w-full cursor-pointer select-none items-center gap-2 outline-none",
     // ROW-04: 2px between two menu rows, so each hover fill stands on its own.
     "ag-menu-row [.ag-menu-row+&]:mt-0.5",
     "rounded-sm px-2 py-1 text-label",

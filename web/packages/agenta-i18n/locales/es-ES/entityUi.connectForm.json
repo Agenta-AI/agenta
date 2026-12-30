@@ -1,12 +1,13 @@
 {
-    "popupBlocked": "Ventana emergente bloqueada. Redirigiendo en esta pestaña.",
+    "popupBlocked": "Ventana emergente bloqueada. El inicio de sesión se abre en esta pestaña.",
     "connectName": "Conectar {{name}}",
     "name": "Nombre",
-    "required": "Obligatorio",
+    "required": "Escribe un nombre para esta conexión.",
     "nameTaken": "Elige un nombre que no use otra conexión",
-    "namePlaceholder": "p. ej., Mi cuenta de {{name}}",
+    "namePlaceholder": "p. ej. Buzón de soporte",
     "authMethod": "Método de autenticación",
     "apiKey": "Clave de API",
-    "submitFailed": "No se ha podido iniciar la conexión: el servidor la ha rechazado. Inténtalo de nuevo; si sigue fallando, el proveedor de conexiones de esta instalación no está configurado.",
-    "connect": "Conectar"
+    "submitFailed": "No se pudo iniciar la conexión.",
+    "connect": "Conectar",
+    "finishInPopup": "Termina de iniciar sesión en la ventana emergente"
 }

@@ -1,4 +1,7 @@
 {
     "openInNewTab": "Ausführungsverlauf in einem neuen Tab öffnen",
-    "openRunInNewTab": "Diese Ausführung in einem neuen Tab öffnen"
+    "openRunInNewTab": "Diese Ausführung in einem neuen Tab öffnen",
+    "run": "Ausführung",
+    "loadingRun": "Ausführung wird geladen",
+    "loadRunFailed": "Diese Ausführung konnte nicht geladen werden."
 }

@@ -1,13 +1,10 @@
 {
     "cancel": "Annuler",
-    "close": "Fermer",
     "discard": "Abandonner",
     "keepEditing": "Continuer la modification",
+    "leaveLoses": "Si vous les abandonnez, vos modifications de {{name}} seront perdues.",
     "save": "Enregistrer",
     "saveChanges": "Enregistrer les modifications",
-    "saveFailed": "Impossible d’enregistrer la modification. Réessayez.",
-    "saving": "Enregistrement…",
-    "expandFull": "Agrandir en pleine page",
-    "exitFull": "Quitter la pleine page",
+    "saveFailed": "Impossible d’enregistrer vos modifications.",
     "unsavedChanges": "Vous avez des modifications non enregistrées"
 }

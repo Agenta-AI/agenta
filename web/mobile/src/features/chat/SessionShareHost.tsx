@@ -1,7 +1,13 @@
 import {useAtom} from "jotai"
+import dynamic from "next/dynamic"
 
-import {SessionShareDialogBound} from "./SessionShareDialogBound"
 import {shareDialogRequestAtom} from "./shareDialogState"
+
+// Loaded on first open: the dialog and its people search stay out of the app shell.
+const SessionShareDialogBound = dynamic(
+    () => import("./SessionShareDialogBound").then((module) => module.SessionShareDialogBound),
+    {ssr: false},
+)
 
 /**
  * The one Share dialog of the app, for whichever session `shareDialogRequestAtom` names. Mounted

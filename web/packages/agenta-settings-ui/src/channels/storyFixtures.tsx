@@ -1,10 +1,10 @@
 import {useEffect, useState, type ReactNode} from "react"
 
+import {PaneBody, PaneShell, PaneViewHeader} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
 import {ArrowLeft, X} from "@phosphor-icons/react"
 
 import {ChannelConnectFlow} from "./ChannelConnectFlow"
-import {ChannelsPage} from "./ChannelsPage"
 import {
     CHANNEL_PLATFORMS,
     DEFAULT_TOOL_SETTINGS,
@@ -703,6 +703,36 @@ export const InlinePanel = ({
     </div>
 )
 
+/** The agent pane around a view opened from its Channels tab, 440px wide. */
+export const AgentPaneHost = ({
+    back,
+    current,
+    onBack = () => undefined,
+    children,
+}: {
+    /** The place Back goes to: "Channels", or the view the open one came from. */
+    back: string
+    /** The open view's name; none when the path ends at `back`. */
+    current?: string
+    onBack?: () => void
+    children: ReactNode
+}) => (
+    <div
+        data-testid="agent-pane"
+        className="flex h-[640px] w-[440px] flex-col border border-solid border-border"
+    >
+        <PaneShell layout={{kind: "page"}}>
+            <PaneViewHeader
+                crumbs={[back, current]
+                    .filter((text) => text !== undefined)
+                    .map((text) => ({key: text, title: {kind: "text", text}}))}
+                onBack={onBack}
+            />
+            <PaneBody>{children}</PaneBody>
+        </PaneShell>
+    </div>
+)
+
 /** Renders the panel the channel views ask for inside the story's bordered box. */
 export const renderStoryPanel = ({
     open,
@@ -827,42 +857,5 @@ export const ConnectFlowHost = ({
                 </p>
             ) : null}
         </InlinePanel>
-    )
-}
-
-export interface ChannelsPageHostProps {
-    /** The connections the page starts with. */
-    initial?: ChannelConnections
-    loading?: boolean
-    options?: ChannelStoryActionsOptions
-}
-
-/**
- * The channels card with state. The host owns the connections, as the app does: every action
- * mutates the fixture and the card and panel re-render from it.
- */
-export const ChannelsPageHost = ({
-    initial = EMPTY_CONNECTIONS,
-    loading = false,
-    options,
-}: ChannelsPageHostProps) => {
-    const [connections, setConnections] = useState(initial)
-    const [{actions}] = useState(() =>
-        createChannelStoryActions({...options, connections: initial, onChange: setConnections}),
-    )
-
-    return (
-        <div className="w-full max-w-[520px]">
-            <ChannelsPage
-                agentId={AGENT_ID}
-                agentName={AGENT_NAME}
-                workspaceName={WORKSPACE_NAME}
-                hostedHandle={HOSTED_HANDLE}
-                connections={connections}
-                loading={loading}
-                actions={actions}
-                renderPanel={renderStoryPanel}
-            />
-        </div>
     )
 }

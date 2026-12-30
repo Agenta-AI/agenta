@@ -54,7 +54,7 @@ function useGatewayToolsCatalogActions(integrationKey: string) {
 
 function GatewayToolsEnabled({children}: PropsWithChildren) {
     const parent = useDrillInUI()
-    const {connections, isLoading, error} = useToolConnectionsQuery()
+    const {connections, isLoading, failed} = useToolConnectionsQuery()
     const setCatalogDrawerOpen = useSetAtom(toolCatalogDrawerOpenAtom)
 
     const gatewayTools = useMemo<GatewayToolsBridge>(
@@ -71,7 +71,7 @@ function GatewayToolsEnabled({children}: PropsWithChildren) {
                     flags: (connection.flags ?? undefined) as Record<string, unknown> | undefined,
                 })),
             connectionsLoading: isLoading,
-            connectionsErrored: !!error,
+            connectionsErrored: failed,
             onOpenCatalog: () => setCatalogDrawerOpen(true),
             useIntegrationInfo: useGatewayToolsIntegrationInfo,
             useActions: useGatewayToolsCatalogActions,
@@ -90,7 +90,7 @@ function GatewayToolsEnabled({children}: PropsWithChildren) {
                 }
             },
         }),
-        [connections, isLoading, error, setCatalogDrawerOpen],
+        [connections, isLoading, failed, setCatalogDrawerOpen],
     )
 
     // Stable context value: every DrillInUIContext consumer re-renders when this identity changes.

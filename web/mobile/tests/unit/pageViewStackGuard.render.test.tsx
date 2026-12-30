@@ -11,7 +11,6 @@ import {
     useViewStack,
     useViewTitle,
     ViewStackHost,
-    type ViewChromeProps,
     type ViewStack,
 } from "@agenta/ui/view-stack"
 import {createRoot, type Root} from "react-dom/client"
@@ -40,10 +39,9 @@ const {PageViewStackGuard} = await import("@/features/agent-pages/PageViewStackG
 type PageViewStackGuardApi =
     import("@/features/agent-pages/PageViewStackGuard").PageViewStackGuardApi
 
-const Chrome = ({children}: ViewChromeProps) => <div>{children}</div>
 const DirtyBody = () => {
     useViewTitle("Morning check")
-    useViewForm({dirty: true, valid: true, save: async () => true, leaveDescription: "Leave?"})
+    useViewForm({dirty: true, blocked: null, save: async () => true, leaveDescription: "Leave?"})
     return null
 }
 const dirtyView = defineView<Record<string, never>>({
@@ -71,7 +69,9 @@ const start = (url: string, shallow = false) => {
     return aborted
 }
 const button = (text: string) =>
-    [...document.querySelectorAll("button")].find((node) => node.textContent === text)
+    [...document.querySelectorAll("button")].find(
+        (node) => (node.getAttribute("aria-label") ?? node.textContent) === text,
+    )
 
 let host: HTMLDivElement
 let root: Root
@@ -87,7 +87,7 @@ beforeEach(async () => {
     guardRef = {current: null}
     await act(async () =>
         root.render(
-            <ViewStackHost chrome={Chrome}>
+            <ViewStackHost>
                 <PageViewStackGuard guardRef={guardRef} />
                 <Root />
             </ViewStackHost>,
@@ -152,4 +152,31 @@ describe("PageViewStackGuard", () => {
         expect(router.push).not.toHaveBeenCalled()
         expect(router.replace).not.toHaveBeenCalled()
     })
+
+    it.each(["a form with edits", "no form"])(
+        "asks about a later form when a pass given over %s was never used",
+        async (before) => {
+            if (before === "no form") {
+                await act(async () => void stack.closeAll())
+                await act(async () => button("Discard")!.click())
+                await act(async () => guardRef.current?.allowNext())
+            } else {
+                // Escape at the pane's root: the views close and no navigation follows.
+                await act(
+                    async () =>
+                        void guardRef.current?.stack
+                            .closeAll()
+                            .then((left) => left && guardRef.current?.allowNext()),
+                )
+                await act(async () => button("Discard")!.click())
+            }
+            await act(async () => void stack.open(dirtyView, {}, {kind: "project"}))
+            let aborted = false
+            await act(async () => {
+                aborted = start("/m/settings")
+            })
+            expect(aborted).toBe(true)
+            expect(button("Keep editing")).toBeTruthy()
+        },
+    )
 })

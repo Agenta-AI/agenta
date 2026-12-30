@@ -13,13 +13,13 @@ import {useCallback, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
+import {getShortcut, shortcutFaces} from "@agenta/shared/utils"
 import {Keyboard} from "@phosphor-icons/react"
 
 import {SimpleTooltip} from "../../composed"
 import {Button} from "../../primitives"
 
 import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "./KeyboardShortcutsSheet"
-import {ShortcutKeys} from "./ShortcutKeys"
 
 export interface ShortcutsHelpButtonProps {
     /** Turn the `?` hotkey off where a host binds it itself. The button still works. */
@@ -33,6 +33,7 @@ export const ShortcutsHelpButton = ({
 }: ShortcutsHelpButtonProps) => {
     const t = useT(navigationCatalog)
     const [open, setOpen] = useState(false)
+    const sheet = getShortcut("help.sheet")
     useShortcutsSheetHotkey(
         useCallback(() => setOpen(true), []),
         hotkey,
@@ -41,12 +42,8 @@ export const ShortcutsHelpButton = ({
     return (
         <>
             <SimpleTooltip
-                title={
-                    <span className="flex items-center gap-1.5">
-                        {t("navigation.items.keyboardShortcuts")}{" "}
-                        <ShortcutKeys id="help.sheet" tone="inverse" />
-                    </span>
-                }
+                title={t("navigation.items.keyboardShortcuts")}
+                shortcut={sheet && shortcutFaces(sheet)}
             >
                 <Button
                     variant="ghost"

@@ -2,6 +2,7 @@ import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // Imported from source: the DrillInView barrel does not re-export the catalog.
 import {IntegrationCatalog} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/IntegrationCatalog"
+import {IntegrationCatalogPage} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/IntegrationCatalogPage"
 import {buildIntegrationRows} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/toolUtils"
 import type {StoryScope} from "../../.storybook/decorators/withAgentaData"
 import {
@@ -63,6 +64,8 @@ function DrawerHost({tools = [] as unknown[]}) {
                     onAddIntegration: noop,
                     onAddAccount: noop,
                     onAddPersonalIntegration: noop,
+                    onRemoveIntegration: noop,
+                    personalAccounts: true,
                 }}
                 onConnect={noop}
             />
@@ -189,10 +192,7 @@ export const OldFormatRow: Story = {
     ),
 }
 
-/**
- * The same list as the Settings › Integrations page mounts it: the page scrolls, the search sticks
- * to its top, categories are chips, rows sit in two columns, and a project row opens to Run.
- */
+/** The apps on Settings › Integrations. */
 export const SettingsPage: Story = {
     parameters: {
         agenta: {
@@ -202,11 +202,9 @@ export const SettingsPage: Story = {
     },
     render: () => (
         <div className="w-[960px]">
-            <IntegrationCatalog
-                layout="page"
-                searchPlaceholder="Search integrations"
-                projectHeading="Default project"
-                run={{label: "Run action", onRun: noop}}
+            <IntegrationCatalogPage
+                controls={{query: "", category: null, owner: "all", onClearSearch: noop}}
+                canManageProject
                 onConnect={noop}
             />
         </div>

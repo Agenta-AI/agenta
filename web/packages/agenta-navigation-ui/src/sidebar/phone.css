@@ -1,0 +1,453 @@
+/* The sidebar and its sheets below 768px: rows 44px apart, 16px names, 18px icons (SIZE-02, ICON-04
+   and ALIGN-02 name this exception). Comes after `sidebar.css` and replaces only what differs. */
+
+:is(.ag-sb[data-surface="phone"], .ag-sb-sheet) {
+    --sb-icon: 18px;
+    --sb-icon-gap: 12px;
+    /* An icon keeps the size it is drawn with; here each is one step bigger. */
+    svg[width="16"] {
+        width: 18px;
+        height: 18px;
+    }
+    svg:is([width="12"], [data-slot="collapse-caret"]) {
+        width: 14px;
+        height: 14px;
+    }
+    .ag-sb-tile {
+        width: 22px;
+        height: 22px;
+    }
+    /* 16px keeps the page from zooming in on a field. */
+    input {
+        font-size: 16px;
+    }
+    :is([data-size="icon-xs"], [data-size="xs"]) > svg:not([data-slot="collapse-caret"]) {
+        width: 18px;
+        height: 18px;
+    }
+    /* Details. */
+    :is(.text-meta, .ag-sb-count, .ag-sb-sheet-note, [cmdk-group-heading]) {
+        font-size: 13px;
+        line-height: 18px;
+    }
+    /* Messages and their Retry. */
+    :is(.ag-sb-note, .ag-sb-failure, .ag-sb-failure button, .ag-sb-toast, .ag-sb-toast button) {
+        font-size: 15px;
+        line-height: 20px;
+    }
+    :is(.ag-sb-failure, .ag-sb-toast) .ag-sb-tap::after {
+        inset: -10px -8px;
+    }
+}
+
+.ag-sb[data-surface="phone"] {
+    --sb-row: 40px;
+    --sb-gap: 4px;
+    --sb-pad: 12px;
+    --sb-edge: 20px;
+    --sb-tree-x: 19px;
+
+    /* ── Header ── */
+    .ag-sb-header {
+        height: 44px;
+        padding: 0 11px 0 20px;
+    }
+    :is(.ag-sb-trigger, .ag-sb-header-title) {
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 24px;
+        letter-spacing: -0.01em;
+    }
+    .ag-sb-trigger {
+        gap: 10px;
+        height: 44px;
+        padding: 0;
+        background: none;
+    }
+    .ag-sb-trigger > .ag-sb-updown {
+        margin: 0 auto 0 -6px;
+    }
+    .ag-sb-trigger .ag-sb-tile {
+        margin: 0;
+    }
+    .ag-sb-logo,
+    .ag-sb-logo svg {
+        width: 20px;
+        height: 20px;
+    }
+    .ag-sb-logo svg {
+        padding: 4px;
+        box-sizing: border-box;
+    }
+    .ag-sb-header button.ag-sb-tap:not(.ag-sb-trigger),
+    .ag-sb-header a.ag-sb-tap {
+        min-width: 36px;
+        height: 32px;
+        border-radius: var(--radius-md);
+    }
+    .ag-sb-header .ag-sb-tap[data-size="xs"] {
+        padding: 0 8px;
+        font-size: 13px;
+        line-height: 18px;
+    }
+    .ag-sb-header .ag-sb-tap:not(.ag-sb-trigger)::after {
+        inset: -6px 0;
+    }
+    .ag-sb-back-button {
+        margin: 0 2px 0 -11px;
+    }
+
+    /* ── Rows ── */
+    .ag-sb-row-main {
+        gap: var(--sb-icon-gap);
+        padding: 0 var(--sb-pad);
+        font-size: var(--text-body-lg);
+        line-height: var(--text-body-lg--line-height);
+    }
+    /* "More": an icon of ours, with no width of its own to read. */
+    .ag-sb-row-main > svg:first-child {
+        width: var(--sb-icon);
+        height: var(--sb-icon);
+    }
+    .ag-sb-row-main::after {
+        content: "";
+        position: absolute;
+        inset: -2px -8px;
+    }
+    .ag-sb-row[data-current="true"] .ag-sb-name {
+        font-weight: 400;
+    }
+    .ag-sb-row[data-button="true"] {
+        height: 36px;
+        margin: 0 20px 8px;
+    }
+    .ag-sb-row[data-button="true"] > .ag-sb-row-main {
+        justify-content: center;
+        gap: 8px;
+        padding: 0;
+        font-size: 15px;
+        line-height: 20px;
+    }
+    .ag-sb-row[data-button="true"] > .ag-sb-row-main::after {
+        inset: -6px -1px;
+    }
+    .ag-sb-row[data-button="true"] .ag-sb-name {
+        flex: none;
+        font-weight: 500;
+    }
+
+    /* One button at the end of a session: the dots, or the state in their place. */
+    .ag-sb-end {
+        right: 5px;
+    }
+    .ag-sb-end > .ag-sb-kebab {
+        position: static;
+    }
+    .ag-sb-row .ag-sb-end .ag-sb-tap {
+        min-width: 32px;
+        height: 32px;
+        border-radius: var(--radius-md);
+        color: var(--sidebar-soft-icon);
+    }
+    .ag-sb-row .ag-sb-kebab .ag-sb-tap::after {
+        inset: -6px -13px -6px -8px;
+    }
+    .ag-sb-row .ag-sb-branch,
+    .ag-sb-row:not([data-mark]) .ag-sb-branch {
+        margin-right: 0;
+    }
+    .ag-sb-row .ag-sb-branch .ag-sb-tap::after {
+        inset: -6px 0 -6px -8px;
+    }
+    .ag-sb-row[data-session="true"] .ag-sb-row-main {
+        padding-right: 49px;
+    }
+    .ag-sb-row[data-session="true"][data-branch="true"] .ag-sb-row-main {
+        padding-right: 85px;
+    }
+    .ag-sb-row[data-session="true"][data-branch="closed"] .ag-sb-row-main {
+        padding-right: 85px;
+    }
+    /* The number stands right before the caret, both in the room of an open tree's caret. */
+    .ag-sb-row[data-branch="closed"][data-session="true"] .ag-sb-branch {
+        margin-right: -4.5px;
+    }
+    .ag-sb-count {
+        margin-right: -7.5px;
+    }
+    .ag-sb-rename {
+        height: 32px;
+        margin: 0 5px;
+    }
+
+    /* ── Headings ── */
+    .ag-sb-group + .ag-sb-group {
+        margin-top: 20px;
+    }
+    .ag-sb-group[data-open="false"] + .ag-sb-group {
+        margin-top: 10px;
+    }
+    .ag-sb-heading {
+        margin: 0 8px 4px;
+        padding: 0 5px 0 0;
+    }
+    .ag-sb-heading-main {
+        gap: 8px;
+        padding: 0 0 0 var(--sb-pad);
+        font-size: 13px;
+        line-height: 18px;
+    }
+    .ag-sb-heading[data-icon] .ag-sb-heading-main {
+        color: var(--sidebar-soft);
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 20px;
+    }
+    .ag-sb-heading:has(> .ag-sb-heading-caret) .ag-sb-heading-main {
+        position: relative;
+        flex: 0 1 auto;
+    }
+    .ag-sb-heading:has(> .ag-sb-heading-caret) .ag-sb-heading-main::after {
+        content: "";
+        position: absolute;
+        inset: -2px 0;
+    }
+    .ag-sb-heading-caret {
+        position: relative;
+        display: flex;
+        flex: 1 0 28px;
+        align-items: center;
+        height: 100%;
+        padding: 0 6px 0 8px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: none;
+        color: var(--sidebar-soft-icon);
+        cursor: pointer;
+    }
+    .ag-sb-heading-caret::after {
+        content: "";
+        position: absolute;
+        inset: -2px 0;
+    }
+    .ag-sb-heading [data-slot="collapse-caret"] {
+        opacity: 1;
+        color: var(--sidebar-soft-icon);
+    }
+    .ag-sb-heading > .ag-sb-mark {
+        width: 18px;
+        margin: 0 4px 0 auto;
+    }
+    .ag-sb-heading > .ag-sb-mark svg {
+        width: 18px;
+        height: 18px;
+    }
+    .ag-sb-heading-actions {
+        margin: 0;
+    }
+    .ag-sb-heading-actions .ag-sb-tap {
+        min-width: 32px;
+        height: 32px;
+        border-radius: var(--radius-md);
+    }
+    .ag-sb-heading-actions .ag-sb-tap::after {
+        inset: -6px -13px -6px -4px;
+    }
+    .ag-sb-beside-action {
+        padding-right: var(--sb-edge);
+    }
+    :is(.ag-sb-note, .ag-sb-failure) {
+        min-height: 40px;
+    }
+
+    /* ── Scrolling and the bottom ── */
+    .ag-sb-more[data-more="true"] {
+        mask-image: none;
+    }
+    .ag-sb-foot {
+        border-top: 1px solid var(--border-muted);
+    }
+    .ag-sb-row.ag-sb-credits {
+        height: 46px;
+    }
+    .ag-sb-credits > .ag-sb-row-main {
+        gap: 6px;
+        padding: 4px var(--sb-pad) 8px;
+    }
+    .ag-sb-credits > .ag-sb-row-main > .gap-2 {
+        gap: var(--sb-icon-gap);
+    }
+    .ag-sb-toast {
+        bottom: calc(8px + env(safe-area-inset-bottom));
+        min-height: 44px;
+    }
+}
+
+/* ── Bottom sheets ── */
+.ag-sb-sheet {
+    .ag-sb-sheet-title {
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 24px;
+        letter-spacing: -0.01em;
+        translate: 0 -0.85px;
+    }
+    .ag-sb-sheet-note {
+        gap: 6px;
+        margin-left: auto;
+    }
+    .ag-sb-tap {
+        position: relative;
+        min-width: 32px;
+        height: 32px;
+    }
+    .ag-sb-tap::after {
+        content: "";
+        position: absolute;
+        inset: -6px;
+    }
+    .ag-sb-sheet-back {
+        margin: -4px -3px -4px -7px;
+    }
+    .ag-sb-item {
+        gap: var(--sb-icon-gap);
+        height: 44px;
+        padding: 0 12px;
+        border-radius: var(--radius-md);
+        font-size: 15px;
+        line-height: 20px;
+    }
+    .ag-sb-item > svg:first-child {
+        width: var(--sb-icon);
+        height: var(--sb-icon);
+    }
+    :is(.ag-sb-item-value, .ag-sb-choice .text-body-sm) {
+        font-size: 15px;
+        line-height: 20px;
+    }
+    .ag-sb-beside > button[role="switch"] {
+        right: 12px;
+    }
+    .ag-sb-menu-caption {
+        padding: 12px 12px 4px;
+    }
+    .ag-sb-separator {
+        margin: 4px 12px;
+    }
+    :is(.ag-sb-note, .ag-sb-failure) {
+        min-height: 44px;
+        padding: 2px 12px;
+    }
+    /* The search stays while the rows under it scroll. */
+    :is(.ag-sb-search, [data-slot="command-input-wrapper"] > div) {
+        gap: 10px;
+        height: 40px;
+        padding: 0 11px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--popover);
+        box-shadow: none;
+    }
+    .ag-sb-search {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        margin: 0 12px 4px;
+        box-shadow: 0 0 0 4px var(--popover);
+    }
+    .ag-sb-search > svg {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+    }
+    :is(.ag-sb-search, [data-slot="command-input-wrapper"] > div):focus-within {
+        border-color: var(--ring);
+        outline: none;
+    }
+    .ag-sb-search input {
+        outline: none;
+        box-shadow: none;
+    }
+
+    /* The search window. */
+    .ag-sb-find {
+        /* A round corner would cut the line of the field. */
+        border-radius: 0;
+    }
+    [data-slot="command-input-wrapper"] {
+        padding: 0 12px;
+    }
+    [data-slot="command-input-wrapper"] svg {
+        width: 18px;
+        height: 18px;
+        color: var(--muted-foreground);
+    }
+    .ag-sb-find [cmdk-item] {
+        gap: var(--sb-icon-gap);
+        padding: 0 12px;
+        font-size: var(--text-body-lg);
+        line-height: var(--text-body-lg--line-height);
+    }
+    .ag-sb-find-icon {
+        width: 18px;
+        height: 18px;
+    }
+    .ag-sb-find :is(.ag-sb-mark, .ag-sb-mark svg) {
+        width: 18px;
+        height: 18px;
+    }
+    .ag-sb-find [cmdk-group-heading] {
+        padding-inline: 12px;
+    }
+}
+
+/* One scrim at a time: a sheet dims the sidebar and the page together. */
+.ag-sb-phone-scrim {
+    transition: opacity var(--duration-base) var(--ease-out);
+}
+body:has(:is(.ag-sb-sheet, .ag-sb-delete)[data-state="open"]) .ag-sb-phone-scrim {
+    opacity: 0;
+}
+
+/* The question before a delete stands at the bottom edge. */
+@media (max-width: 767.98px) {
+    [data-slot="alert-dialog-positioner"]:has(> .ag-sb-delete) {
+        align-items: flex-end;
+        padding: 0;
+    }
+    .ag-sb-delete {
+        max-width: none;
+        padding: 24px 20px calc(16px + env(safe-area-inset-bottom));
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+    .ag-sb-delete[data-state="open"] {
+        animation: var(--animate-sheet-in-bottom);
+        animation-duration: var(--duration-slow);
+    }
+    .ag-sb-delete [data-slot="alert-dialog-title"] {
+        font-size: 17px;
+        line-height: 24px;
+    }
+    .ag-sb-delete [data-slot="alert-dialog-description"] {
+        font-size: 15px;
+        line-height: 22px;
+    }
+    .ag-sb-delete [data-slot="alert-dialog-footer"] {
+        flex-direction: row;
+        justify-content: flex-end;
+    }
+    .ag-sb-delete button {
+        height: 40px;
+        padding-inline: 14px;
+        background-clip: border-box;
+        font-size: 15px;
+        line-height: 20px;
+    }
+}
+
+:is(.ag-sb-phone, .ag-sb-sheet)[data-state="open"] {
+    animation-duration: var(--duration-slow);
+}
+:is(.ag-sb-phone, .ag-sb-sheet)[data-state="closed"] {
+    animation-timing-function: ease-in;
+}

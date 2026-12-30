@@ -1,44 +1,40 @@
 import {useEffect, useMemo, useRef, useState, type MutableRefObject} from "react"
 
 import {
+    AgentConfigSkeleton,
     SectionMarksContext,
     type MarkableSectionKey,
     type SectionMarks,
 } from "@agenta/entity-ui/drill-in"
-import {formatNumber, useT} from "@agenta/i18n"
-import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
+import {useT} from "@agenta/i18n"
+import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
+import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {PANE_FOOTER_CLASS, PaneFooterSlotContext} from "@agenta/ui/view-stack"
+import {sessionRowVm} from "@agenta/sessions/row"
+import {PaneBody, PaneInnerView} from "@agenta/ui/pane"
+import {Plus} from "@phosphor-icons/react"
 
 import {AccessTab} from "../agent-layout/AccessTab"
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
-import {
-    AGENT_CONFIG_TABPANEL_ID,
-    AgentConfigTabs,
-    agentConfigTabId,
-} from "../agent-layout/AgentConfigTabs"
 import {AutomationsTab} from "../agent-layout/AutomationsTab"
 import {ChannelsTab} from "../agent-layout/ChannelsTab"
-import {PaneBackContext, type PaneBack} from "../agent-layout/paneBack"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {useConfigurationRevision} from "../agent-pages/useConfigurationRevision"
 import {ConfigPane} from "../chat/ConfigPane"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
+import {AgentPaneFrame, agentPaneTabId, usePaneTabLabel, type PaneTab} from "./AgentPaneFrame"
+import {useBuilderPane} from "./builderPaneContext"
+import {ConfigSectionScreen} from "./ConfigSectionScreen"
 import {followAction} from "./followBuilder"
 import type {PaneTabRequest} from "./nextSteps"
 import {PaneDrives} from "./PaneDrives"
-import {PaneNewSessionButton} from "./PaneNewSessionButton"
+import {PaneLoadFailed} from "./PaneLoadFailed"
 import {PaneSessionList} from "./PaneSessionList"
+import {PaneSessionMenuRows} from "./PaneSessionMenuRows"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSessions, usePaneSessionPick} from "./PaneSessions"
-import {PaneSessionSwitcher} from "./PaneSessionSwitcher"
-import {AgentPaneConfigFailed} from "./states/AgentPaneConfigFailed"
-import {AgentPaneConfigSkeleton} from "./states/AgentPaneConfigSkeleton"
-
-/** The pane tabs of an agent tab (B03): the Configuration tabs, then Drives and Sessions. */
-const PANE_TABS = ["agent", "automations", "channels", "access", "drives", "sessions"] as const
-type PaneTab = (typeof PANE_TABS)[number]
+import {ReportPaneView} from "./ReportPaneView"
 
 /**
  * One agent tab of the builder page's pane: a row of pane tabs over the same views as the right
@@ -47,6 +43,8 @@ type PaneTab = (typeof PANE_TABS)[number]
  */
 export const AgentPane = ({
     agentId,
+    agentName = "",
+    initialTab = "agent",
     builderSaveToolCallId = null,
     builderSaveRevisionId = null,
     changedSections,
@@ -61,6 +59,9 @@ export const AgentPane = ({
     onTabRequestDone,
 }: {
     agentId: string
+    /** Names the first crumb of the session list. */
+    agentName?: string
+    initialTab?: PaneTab
     /** The tool call of the builder's latest save of this agent in this visit; the pane follows it. */
     builderSaveToolCallId?: string | null
     /** The revision that save made; the pane shows it unless a form still edits the held one. */
@@ -79,16 +80,19 @@ export const AgentPane = ({
     sessionRequest?: PaneSessionRequest | null
     /** The request was handled (shown, or marked with a dot). */
     onSessionRequestDone?: () => void
-    /** A pane tab of this agent to show (a next steps row). */
+    /** A pane tab of this agent to show, and a view over it. */
     tabRequest?: PaneTabRequest | null
     onTabRequestDone?: () => void
 }) => {
-    const t = useT(builderPageCatalog, agentLayoutPanelCatalog)
-    const [tab, setTab] = useState<PaneTab>("agent")
-    const {revisionId, pin, failed, retry} = useConfigurationRevision(agentId)
+    const t = useT(builderPageCatalog, agentSidebarCatalog, automationsEditorCatalog)
+    const label = usePaneTabLabel()
+    const [tab, setTab] = useState<PaneTab>(initialTab)
+    const {revisionId, pin, failed, retry, retrying} = useConfigurationRevision(agentId)
+    const reportRevision = useBuilderPane()?.onRevisionHeld
+    useEffect(() => {
+        if (revisionId) reportRevision?.(revisionId)
+    }, [reportRevision, revisionId])
     const sessionPick = usePaneSessionPick(projectId, agentId)
-    const sessions = sessionPick.query
-    const sessionCount = sessions.data?.total ?? sessions.data?.sessions?.length ?? 0
     // An automation's "Run now" starts a new session of this agent, as from the panel.
     useTriggerTestRun({entityId: revisionId, agentId, base: `/w/${workspaceId}/p/${projectId}`})
     // The Agent pane tab's dot: the builder saved a change the pane did not move to show.
@@ -97,21 +101,20 @@ export const AgentPane = ({
     const [sessionsDot, setSessionsDot] = useState(false)
     // Each request with focus bumps it, so the session's composer takes the focus.
     const [focusKey, setFocusKey] = useState<number | null>(null)
-    // A view open inside a tab (a channel's manage view) puts its back link in the header.
-    const [paneBack, setPaneBack] = useState<PaneBack | null>(null)
     // The Sessions tab opens on its latest session; its back link shows the whole list.
     const [sessionsList, setSessionsList] = useState(false)
-    const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null)
     // The open pane tab's views: an open form with edits asks before a switch.
+    /** Resolves false when the person keeps the form on screen. */
     const openTab = async (next: PaneTab) => {
-        if (next === tab) return
-        if (guardRef.current && !(await guardRef.current.stack.closeAll())) return
+        if (next === tab) return true
+        if (guardRef.current && !(await guardRef.current.stack.closeAll())) return false
         setTab(next)
         if (next === "agent") setAgentDot(false)
         if (next === "sessions") {
             setSessionsList(false)
             setSessionsDot(false)
         }
+        return true
     }
 
     // Follow the builder (the 10 second rule): a save of this agent shows the Agent pane tab,
@@ -187,7 +190,11 @@ export const AgentPane = ({
     useEffect(() => {
         if (!tabRequest || tabRequest.agentId !== agentId) return
         onTabRequestDone?.()
-        void openTab(tabRequest.tab)
+        const {tab: wanted, view} = tabRequest
+        void openTab(wanted).then((shown) => {
+            if (shown && view)
+                void guardRef.current?.stack.open(view.view, view.params, view.target)
+        })
         // Only a new request is handled.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tabRequest])
@@ -201,28 +208,30 @@ export const AgentPane = ({
         [changedSections, markLabel, onSectionOpened],
     )
 
-    const needsRevision = tab === "agent" || tab === "automations"
-    // With no session to open, the tab shows the list (with "New session").
-    const showSessionList = sessionsList || !sessionPick.session
-    const sessionsBack: PaneBack | null =
-        tab === "sessions" && !showSessionList
-            ? {
-                  title: t("builder.page.sessions"),
-                  onBack: () => setSessionsList(true),
-                  currentNode: <PaneSessionSwitcher pick={sessionPick} />,
-                  actions: <PaneNewSessionButton pick={sessionPick} />,
-              }
-            : null
     let body
-    if (needsRevision && failed) body = <AgentPaneConfigFailed onRetry={retry} />
-    else if (needsRevision && !revisionId) body = <AgentPaneConfigSkeleton />
-    else if (tab === "agent" && revisionId)
+    if ((tab === "agent" || tab === "automations") && failed)
         body = (
-            <SectionMarksContext.Provider value={sectionMarks}>
-                <ConfigPane entityId={revisionId} column />
-            </SectionMarksContext.Provider>
+            <PaneLoadFailed
+                text={
+                    tab === "automations"
+                        ? t("automations.editor.errAgentLoadFailed")
+                        : t("builder.page.configurationFailed")
+                }
+                onRetry={retry}
+                retrying={retrying}
+            />
         )
-    else if (tab === "automations" && revisionId)
+    else if (tab === "agent")
+        body = revisionId ? (
+            <SectionMarksContext.Provider value={sectionMarks}>
+                <ConfigPane entityId={revisionId} />
+            </SectionMarksContext.Provider>
+        ) : (
+            <PaneBody>
+                <AgentConfigSkeleton />
+            </PaneBody>
+        )
+    else if (tab === "automations")
         body = (
             <AutomationsTab
                 revisionId={revisionId}
@@ -233,12 +242,26 @@ export const AgentPane = ({
     else if (tab === "channels")
         body = <ChannelsTab agentId={agentId} workspaceId={workspaceId} projectId={projectId} />
     else if (tab === "access")
-        body = <AccessTab agentId={agentId} workspaceId={workspaceId} projectId={projectId} />
+        body = (
+            <AccessTab
+                agentId={agentId}
+                workspaceId={workspaceId}
+                projectId={projectId}
+                onOpenChannels={() =>
+                    void openTab("channels").then(() =>
+                        // The button that asked for it is gone.
+                        document.getElementById(agentPaneTabId("channels"))?.focus(),
+                    )
+                }
+            />
+        )
     else if (tab === "drives") body = <PaneDrives agentId={agentId} revisionId={revisionId} />
-    else if (showSessionList)
+    else if (sessionsList || !sessionPick.session)
         body = (
             <PaneSessionList
                 pick={sessionPick}
+                agentName={agentName || t("builder.page.kindAgent")}
+                onBack={() => void openTab("agent")}
                 onOpen={(sessionId) => {
                     sessionPick.pick(sessionId)
                     setSessionsList(false)
@@ -249,23 +272,49 @@ export const AgentPane = ({
                 }}
             />
         )
-    else
+    // With no session to open, the tab shows the list (with "New session").
+    else {
+        const showList = () => setSessionsList(true)
+        const name = sessionRowVm(sessionPick.session, {pinned: false, pending: undefined}).title
         body = (
-            <PaneSessions
-                pick={sessionPick}
-                agentId={agentId}
-                projectId={projectId}
-                workspaceId={workspaceId}
-                focusKey={focusKey}
-            />
+            <PaneInnerView
+                crumbs={[
+                    {
+                        key: "sessions",
+                        title: {kind: "text", text: t("builder.page.sessions")},
+                        onSelect: showList,
+                    },
+                    {
+                        key: "session",
+                        title: {
+                            kind: "menu",
+                            text: name,
+                            label: `${name}: ${t("builder.page.switchSession")}`,
+                            children: <PaneSessionMenuRows pick={sessionPick} />,
+                        },
+                    },
+                ]}
+                onBack={showList}
+                actions={[
+                    {
+                        key: "new",
+                        label: t("agentSidebar.newSession"),
+                        icon: <Plus aria-hidden />,
+                        display: "button",
+                        onSelect: sessionPick.startNew,
+                    },
+                ]}
+            >
+                <PaneSessions
+                    pick={sessionPick}
+                    agentId={agentId}
+                    projectId={projectId}
+                    workspaceId={workspaceId}
+                    focusKey={focusKey}
+                />
+            </PaneInnerView>
         )
-
-    const label = (key: PaneTab) =>
-        key === "drives"
-            ? t("builder.page.drives")
-            : key === "sessions"
-              ? t("builder.page.sessions")
-              : t(`agentLayout.panel.${key}`)
+    }
 
     return (
         <div
@@ -284,60 +333,24 @@ export const AgentPane = ({
                 onWorkflowRevisionCommitted={pin}
                 guardRef={guardRef}
             >
-                {() => (
-                    <div data-pane="" className="ag-panel-raised flex h-full min-h-0 flex-col">
-                        <AgentConfigTabs
-                            tabs={PANE_TABS.map((key) => ({
-                                key,
-                                label: label(key),
-                                adornment:
-                                    key === "agent" && agentDot ? (
-                                        <span
-                                            data-testid="pane-tab-dot"
-                                            role="img"
-                                            aria-label={t("builder.page.changedByBuilder")}
-                                            className="size-1.5 shrink-0 rounded-round bg-info"
-                                        />
-                                    ) : key === "sessions" && (sessionCount > 0 || sessionsDot) ? (
-                                        <span className="flex items-center gap-1">
-                                            {sessionCount > 0 ? (
-                                                <span className="text-meta tabular-nums text-muted-foreground">
-                                                    {formatNumber(sessionCount)}
-                                                </span>
-                                            ) : null}
-                                            {sessionsDot ? (
-                                                <span
-                                                    data-testid="pane-tab-sessions-dot"
-                                                    role="img"
-                                                    aria-label={t("builder.page.changedByBuilder")}
-                                                    className="size-1.5 shrink-0 rounded-round bg-info"
-                                                />
-                                            ) : null}
-                                        </span>
-                                    ) : null,
-                            }))}
-                            value={tab}
-                            onSelect={(key) => void openTab(key)}
-                            back={sessionsBack ?? paneBack}
-                        />
-                        <PaneBackContext.Provider value={setPaneBack}>
-                            <PaneFooterSlotContext.Provider value={footerSlot}>
-                                <div
-                                    id={AGENT_CONFIG_TABPANEL_ID}
-                                    role="tabpanel"
-                                    // The session header replaces the tab row, so the panel takes its name.
-                                    aria-labelledby={
-                                        sessionsBack ? undefined : agentConfigTabId(tab)
-                                    }
-                                    aria-label={sessionsBack?.title}
-                                    className="min-h-0 flex-1"
-                                >
-                                    {body}
-                                </div>
-                            </PaneFooterSlotContext.Provider>
-                        </PaneBackContext.Provider>
-                        <div ref={setFooterSlot} className={PANE_FOOTER_CLASS} />
-                    </div>
+                {(section) => (
+                    <AgentPaneFrame
+                        tab={tab}
+                        onTab={(id) => void openTab(id)}
+                        changed={[
+                            ...(agentDot ? (["agent"] as const) : []),
+                            ...(sessionsDot ? (["sessions"] as const) : []),
+                        ]}
+                    >
+                        <ReportPaneView section={tab === "agent" && section.shown !== null} />
+                        <ConfigSectionScreen
+                            section={tab === "agent" ? section.shown : null}
+                            rootTitle={label("agent")}
+                            onBack={section.close}
+                        >
+                            {body}
+                        </ConfigSectionScreen>
+                    </AgentPaneFrame>
                 )}
             </AgentConfigHost>
         </div>

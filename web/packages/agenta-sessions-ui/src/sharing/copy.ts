@@ -5,6 +5,7 @@
  */
 import type {SessionRole} from "@agenta/entities/sharing"
 import {createT, formatLocale} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import sessionsMemberPickerCatalog from "@agenta/i18n/catalogs/sessions.memberPicker"
 import sessionsShareDisclosureCatalog from "@agenta/i18n/catalogs/sessions.shareDisclosure"
 import sessionsSharingCatalog from "@agenta/i18n/catalogs/sessions.sharing"
@@ -13,6 +14,7 @@ const t = createT(
     sessionsSharingCatalog,
     sessionsMemberPickerCatalog,
     sessionsShareDisclosureCatalog,
+    commonCatalog,
 )
 
 /** "A", "A and B", "A, B and C" (English); the list joiner follows the active language. */
@@ -165,7 +167,7 @@ export const sessionSharingCopy = {
         return t("sessions.sharing.loadError")
     },
     get retry() {
-        return t("sessions.sharing.retry")
+        return t("common.retry")
     },
     get conflict() {
         return t("sessions.sharing.conflict")
@@ -188,6 +190,9 @@ export const memberPickerCopy = {
         return t("sessions.memberPicker.footer")
     },
     noMatch: (text: string) => t("sessions.memberPicker.noMatch", {text}),
+    get noMatchHint() {
+        return t("sessions.memberPicker.noMatchHint")
+    },
     get noMembersTitle() {
         return t("sessions.memberPicker.noMembersTitle")
     },
@@ -199,6 +204,9 @@ export const memberPickerCopy = {
     },
     get error() {
         return t("sessions.memberPicker.error")
+    },
+    get retry() {
+        return t("common.retry")
     },
     remove: (name: string) => t("sessions.memberPicker.remove", {name}),
 }
@@ -223,16 +231,20 @@ export const shareDisclosureCopy = {
     },
 
     titleAgent: (agent: string) => t("sessions.shareDisclosure.titleAgent", {agent}),
-    bodyAgent: (project: string, accounts: readonly string[]) =>
-        t("sessions.shareDisclosure.bodyAgent", {project, accounts: joinNames(accounts)}),
-    bodyAgentNoAccounts: (project: string) =>
-        t("sessions.shareDisclosure.bodyAgentNoAccounts", {project}),
-    bodyAgentNoAccountsDrive: (project: string) =>
-        t("sessions.shareDisclosure.bodyAgentNoAccountsDrive", {project}),
-    get cancel() {
-        return t("sessions.shareDisclosure.cancel")
+    bodyAgent: (accounts: readonly string[]) =>
+        t("sessions.shareDisclosure.bodyAgent", {
+            accounts: joinNames(accounts),
+            count: accounts.length,
+        }),
+    bodyAgentDrive: (accounts: readonly string[]) =>
+        t("sessions.shareDisclosure.bodyAgentDrive", {
+            accounts: joinNames(accounts),
+            count: accounts.length,
+        }),
+    get bodyAgentNoAccounts() {
+        return t("sessions.shareDisclosure.bodyAgentNoAccounts")
     },
-    get shareWithProject() {
-        return t("sessions.shareDisclosure.shareWithProject")
+    get bodyAgentNoAccountsDrive() {
+        return t("sessions.shareDisclosure.bodyAgentNoAccountsDrive")
     },
 }

@@ -3,7 +3,7 @@ import {USER_ACCOUNT_SOURCE, type ItemAccount} from "@agenta/entities/accountCho
 import {isConnectionDefault, type ToolConnection} from "@agenta/entities/gatewayTool"
 import type {PersonalAccountsAccess} from "@agenta/entities/secret"
 
-import type {GatewayConnectionSource, ParsedGatewayConnection} from "../../toolUtils"
+import type {ParsedGatewayConnection} from "../../toolUtils"
 
 /** The "Your account" value that follows the viewer's default account. */
 export const USE_MY_DEFAULT = "default"
@@ -34,30 +34,27 @@ export const defaultAccountOf = (
         ? yours.find((connection) => connection.id === account.gateway_connection_id)
         : undefined)
 
+export interface SharedAccountOption {
+    slug: string
+    name: string
+}
+
 /**
- * "Shared account" options: the project's connections of the app by slug, and a saved slug
- * that is not in the list, so the select shows it. The caller clears the saved slug of an account
- * that is known to be gone.
+ * "Shared account" options: the project's connections of the app by slug. A saved slug whose
+ * connection is gone is not one of them: the person picks another.
  */
 export const sharedAccountOptions = (
     projectConnections: readonly Pick<ToolConnection, "slug" | "name">[],
-    entry: Pick<ParsedGatewayConnection, "accountSource" | "connection">,
     /** Slugs the integration's other accounts use: one connection serves one account. */
     usedByOtherAccounts: readonly string[] = [],
-): {slug: string; name: string}[] => {
-    const options: {slug: string; name: string}[] = []
+): SharedAccountOption[] => {
+    const options: SharedAccountOption[] = []
     const seen = new Set<string>(usedByOtherAccounts)
     for (const connection of projectConnections) {
         if (!connection.slug || seen.has(connection.slug)) continue
         seen.add(connection.slug)
         options.push({slug: connection.slug, name: connection.name || connection.slug})
     }
-    if (
-        entry.accountSource !== USER_ACCOUNT_SOURCE &&
-        entry.connection &&
-        !seen.has(entry.connection)
-    )
-        options.push({slug: entry.connection, name: entry.connection})
     return options
 }
 
@@ -90,16 +87,8 @@ export const hasAutomationWithoutPerson = (
             automation.principal?.kind !== "human",
     )
 
-/**
- * What a pick on the switch does: write the account source, or, for one shared account with no
- * connection to share yet, connect one first (the agent switches once it exists).
- */
-export const accountSourcePick = (
-    next: string,
-    entry: Pick<ParsedGatewayConnection, "connection">,
+/** The account that Project starts with: the one it had, else the first one. Undefined: none yet. */
+export const projectAccountFor = (
+    last: string | undefined,
     shared: readonly {slug: string}[],
-): {write: GatewayConnectionSource} | {connect: "project"} => {
-    if (next === USER_ACCOUNT_SOURCE) return {write: {accountSource: USER_ACCOUNT_SOURCE}}
-    const slug = entry.connection || shared[0]?.slug
-    return slug ? {write: {accountSource: "agent", slug}} : {connect: "project"}
-}
+): string | undefined => (shared.find((option) => option.slug === last) ?? shared[0])?.slug

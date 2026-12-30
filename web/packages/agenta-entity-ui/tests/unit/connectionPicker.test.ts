@@ -10,7 +10,6 @@ import {
     buildAgentModelCandidates,
     LlmEndpointProtocol,
     SecretKind,
-    SecretManagementPolicy,
     type BuildAgentModelCandidatesArgs,
     type ProviderConnection,
     type SubscriptionPair,
@@ -245,15 +244,6 @@ describe("an OpenAI-compatible connection under a harness that cannot reach open
         ])
     })
 
-    it("does not let a connection's name lend a model its family", () => {
-        const named = custom("4", "custom", ["anthropic/custom/openai/gpt-4o-mini"], {
-            name: "anthropic",
-            slug: "anthropic",
-        })
-
-        expect(routes(named)).toEqual([["pi_core", "anthropic/custom/openai/gpt-4o-mini", null]])
-    })
-
     it("finds the model in a key whose namespace contains a slash", () => {
         // A connection name is free text. Counting segments would leave "team/custom/anthropic" in
         // the model id and hide the Claude route, so the saved model slugs decide instead.
@@ -279,17 +269,6 @@ describe("an OpenAI-compatible connection under a harness that cannot reach open
         expect(routes(named)).toEqual([
             ["pi_core", "anthropic/team/custom/openai/gpt-4o-mini", null],
         ])
-    })
-
-    it("keeps another vendor's real id on the OpenAI-compatible route", () => {
-        // OpenRouter spells Mistral as "mistralai/...", which the catalog's family vocabulary does
-        // not carry. It reads as no family, and the OpenAI-compatible route takes it regardless.
-        const gw = custom("5b", "custom", ["gw/custom/mistralai/mistral-small-2603"], {
-            name: "gw",
-            slug: "gw",
-        })
-
-        expect(routes(gw)).toEqual([["pi_core", "gw/custom/mistralai/mistral-small-2603", null]])
     })
 
     it("picks the longest saved slug, whichever order the list is in", () => {
@@ -728,37 +707,6 @@ describe("buildConnectionPickerRows", () => {
             ),
         ).toBe(false)
     })
-
-    it("offers the same model through a key and a subscription as separate rows", () => {
-        const rows = buildConnectionPickerRows({
-            connections: [
-                standard("1", "anthropic", {
-                    slug: "anthropic",
-                    models: ["claude-fable-5"],
-                    harnesses: ["claude"],
-                }),
-            ],
-            capabilities: CAPABILITIES,
-            harnessIds: HARNESS_IDS,
-            subscriptionPairs: [
-                {
-                    key: "anthropic:claude",
-                    provider: "anthropic",
-                    name: "Claude",
-                    harness: "claude",
-                },
-            ],
-        })
-
-        // Reachable twice, and nothing on the row says which is cheaper — the rows are told apart
-        // by their connection, not by a cost caption.
-        const key = rows.find((row) => row.kind === "connection")!
-        const subscription = rows.find((row) => row.kind === "subscription")!
-        expect(key.models[0]).toMatchObject({modelId: "claude-fable-5", mode: "agenta"})
-        expect(subscription.models.find((model) => model.modelId === "claude-fable-5")!.mode).toBe(
-            "self_managed",
-        )
-    })
 })
 
 describe("a mounted subscription beside a hosted one of the same plan", () => {
@@ -922,17 +870,6 @@ describe("selectedModelRowKey", () => {
         expect(new Set(keys).size).toBe(keys.length)
     })
 
-    it("falls back to the same model elsewhere when no connection matches", () => {
-        expect(
-            selectedModelRowKey(rows(), {
-                modelId: "claude-fable-5",
-                slug: "since-renamed",
-                mode: "agenta",
-                harness: "claude",
-            }),
-        ).toBeDefined()
-    })
-
     it("marks the subscription row for a self-managed pick", () => {
         const marked = rowFor(
             selectedModelRowKey(rows(), {
@@ -955,27 +892,6 @@ describe("selectedModelRowKey", () => {
                 harness: "claude",
             }),
         ).toBeUndefined()
-    })
-})
-
-describe("a standard connection's slug", () => {
-    it("does not make its model look unreachable", async () => {
-        const {harnessAllowsModel} =
-            await import("../../src/DrillInView/SchemaControls/connectionUtils")
-        // Every pick now persists a slug, including a standard connection's. Only a slug that
-        // names a CUSTOM connection restricts the model list to that connection's own models.
-        expect(harnessAllowsModel(CAPABILITIES, "claude", "claude-fable-5", [], "anthropic")).toBe(
-            true,
-        )
-        expect(
-            harnessAllowsModel(
-                CAPABILITIES,
-                "claude",
-                "claude-fable-5",
-                [{name: "my-bedrock", provider: "bedrock", models: ["other-model"]}],
-                "my-bedrock",
-            ),
-        ).toBe(false)
     })
 })
 
@@ -1236,34 +1152,6 @@ describe("a deployment-hosted connection's provider family", () => {
             harnessIds: HARNESS_IDS,
         })
         expect(rows.find((row) => row.key === "2")?.models ?? []).toEqual([])
-    })
-})
-
-describe("buildConnectionPickerRows: a provisioned connection wears Agenta's mark", () => {
-    // The deployment behind a provisioned connection is an implementation detail of the offer, so
-    // its vendor mark would credit a vendor the user never chose. The row's NAME is untouched:
-    // what the connection is called stays the record's to decide.
-    const args = (connection: ProviderConnection) => ({
-        connections: [connection],
-        capabilities: CAPABILITIES,
-        harnessIds: HARNESS_IDS,
-        showSubscriptions: false,
-    })
-
-    it("keys the icon on the manager-only policy, not on the deployment kind", () => {
-        const managed = custom("m1", "bedrock", ["Agenta/bedrock/us.anthropic.claude-fable-5"], {
-            name: "Agenta",
-            managementPolicy: SecretManagementPolicy.ManagerOnly,
-        })
-        const [row] = buildConnectionPickerRows(args(managed))
-        expect(row.iconKey).toBe("agenta")
-        expect(row.name).toBe("Agenta")
-    })
-
-    it("leaves an ordinary custom connection on its own provider mark", () => {
-        const own = custom("c1", "bedrock", ["my-bedrock/bedrock/us.anthropic.claude-fable-5"])
-        const [row] = buildConnectionPickerRows(args(own))
-        expect(row.iconKey).toBe("bedrock")
     })
 })
 

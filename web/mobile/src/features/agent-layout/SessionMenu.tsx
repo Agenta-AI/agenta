@@ -1,28 +1,37 @@
-import {useCallback, useState} from "react"
+import {useCallback, useMemo, useState} from "react"
 
 import {sessionStatusAtomFamily} from "@agenta/chat/state"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import chatMobileSessionsCatalog from "@agenta/i18n/catalogs/chat.mobileSessions"
 import type {SessionRowVm} from "@agenta/sessions/row"
-import {SessionCardList} from "@agenta/sessions-ui"
+import {SessionCardList, type SessionAutomationOpeners} from "@agenta/sessions-ui"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {BottomSheet} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
-import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
+import {
+    Button,
+    GlideList,
+    MENU_ITEM,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    Spinner,
+} from "@agenta/ui/ui"
+import {useViewOpener} from "@agenta/ui/view-stack"
 import {CaretDown, Chats, MagnifyingGlass, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
 import {useRouter} from "next/router"
 
+import {automationRunView, automationView} from "../automations/automationView"
 import {SessionInspectorSheet} from "../chat/SessionInspectorSheet"
 import {useStartBlankSession} from "../chat/useStartBlankSession"
 import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
 import {sessionMenuListArgs, useSessionMenuChildSessions} from "./useAgentSessionOrder"
 
-const MENU_ROW =
-    "border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent focus-visible:bg-accent"
+const MENU_ROW = "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground"
 
 /**
  * The session menu of the session header: latest sessions, New session, Inspect session, Sessions.
@@ -49,9 +58,37 @@ export const SessionMenu = ({
 }) => {
     const t = useT(agentLayoutHeaderCatalog)
     const router = useRouter()
-    const menu = useSessionRowMenu(base)
-    const startBlank = useStartBlankSession(base)
+    const {open: openView, dialog: viewDialog} = useViewOpener()
     const [open, setOpen] = useState(false)
+    const openers = useMemo<SessionAutomationOpeners>(() => {
+        const [, , workspaceId = "", , projectId = ""] = base.split("/")
+        return {
+            openAutomation: (automationId) => {
+                setOpen(false)
+                void openView(
+                    automationView,
+                    {automationId, workspaceId, projectId, place: "pane"},
+                    {kind: "project"},
+                )
+            },
+            openDelivery: (runId, row) => {
+                setOpen(false)
+                void openView(
+                    automationRunView,
+                    {
+                        runId,
+                        agentId: row.agentId,
+                        automationId: row.automation?.id,
+                        workspaceId,
+                        projectId,
+                    },
+                    {kind: "project"},
+                )
+            },
+        }
+    }, [base, openView])
+    const menu = useSessionRowMenu(base, openers)
+    const startBlank = useStartBlankSession(base)
     // "Inspect session" lives in this menu while the debug preference is on; the sheet stays
     // outside the popover, which closes when it opens.
     const tSessions = useT(chatMobileSessionsCatalog)
@@ -112,7 +149,7 @@ export const SessionMenu = ({
 
     // The menu's own rows under the sessions, the same in the popover and the phone sheet.
     const menuRows = (
-        <div className="flex flex-col border-0 border-t border-solid border-border-muted pt-1">
+        <GlideList className="flex flex-col border-0 border-t border-solid border-border-muted pt-1">
             <button type="button" className={cn(MENU_ITEM, MENU_ROW)} onClick={newSession}>
                 <Plus aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.newSession")}
@@ -138,7 +175,7 @@ export const SessionMenu = ({
                 <Chats aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.sessions")}
             </Link>
-        </div>
+        </GlideList>
     )
 
     if (phone) {
@@ -175,6 +212,7 @@ export const SessionMenu = ({
                     </div>
                 </BottomSheet>
                 {inspector}
+                {viewDialog}
             </>
         )
     }
@@ -201,6 +239,7 @@ export const SessionMenu = ({
                 {menuRows}
             </PopoverContent>
             {inspector}
+            {viewDialog}
         </Popover>
     )
 }

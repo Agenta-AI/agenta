@@ -1,13 +1,10 @@
 {
     "cancel": "Cancelar",
-    "close": "Cerrar",
     "discard": "Descartar",
     "keepEditing": "Seguir editando",
+    "leaveLoses": "Si los descartas, perderás tus cambios en {{name}}.",
     "save": "Guardar",
     "saveChanges": "Guardar cambios",
-    "saveFailed": "No se pudo guardar el cambio. Vuelve a intentarlo.",
-    "saving": "Guardando…",
-    "expandFull": "Ampliar a página completa",
-    "exitFull": "Salir de página completa",
+    "saveFailed": "No se pudieron guardar tus cambios.",
     "unsavedChanges": "Tienes cambios sin guardar"
 }

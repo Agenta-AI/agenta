@@ -153,7 +153,12 @@ export {detectEditorLanguage, getContentLanguage, type EditorLanguage} from "./e
 export {dereferenceSchema, type DereferencedSchemaResult} from "./openapi"
 
 // API error utilities
-export {extractApiErrorMessage, preserveResponseStatus} from "./extractApiErrorMessage"
+export {errorStatus} from "./errorStatus"
+export {
+    extractApiErrorMessage,
+    preserveResponseStatus,
+    serverErrorMessage,
+} from "./extractApiErrorMessage"
 export type {ErrorWithResponseStatus} from "./extractApiErrorMessage"
 
 // Formatting utilities
@@ -371,3 +376,6 @@ export {
 } from "./pageTitle"
 
 export {shortTestcaseId} from "./shortTestcaseId"
+
+export {SINGLE_ATTEMPT} from "./requestAttempts"
+export {firstReadFailed} from "./firstReadFailed"

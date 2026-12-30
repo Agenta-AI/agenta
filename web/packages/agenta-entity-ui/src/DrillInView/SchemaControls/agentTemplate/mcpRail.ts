@@ -110,6 +110,19 @@ export const mcpReplacementOptions = (
 export const mcpsOf = (agent: Record<string, unknown>): unknown[] =>
     Array.isArray(agent.mcps) ? (agent.mcps as unknown[]) : []
 
+/** `mcp.example.com/docs` of an entry saved with its own URL. The query can hold a token. */
+export const mcpItemAddress = (item: Record<string, unknown>): string | undefined => {
+    const {connection} = item
+    if (!connection || typeof connection !== "object" || !("url" in connection)) return undefined
+    if (typeof connection.url !== "string") return undefined
+    try {
+        const {host, pathname} = new URL(connection.url)
+        return `${host}${pathname}`.replace(/\/$/, "")
+    } catch {
+        return undefined
+    }
+}
+
 /** The project's `custom` servers: the namespace an agent's connection reference names. */
 export const customMcpEndpoints = (endpoints: MCPEndpoint[] | undefined): MCPEndpoint[] =>
     (endpoints ?? []).filter((endpoint) => (endpoint.namespace ?? "custom") === "custom")
@@ -172,3 +185,24 @@ export const removeMcpByRef = (mcps: unknown[], ref: ConfigItemRef): unknown[] =
     const index = findMcpIndex(mcps, ref)
     return index < 0 ? mcps : mcps.filter((_, i) => i !== index)
 }
+
+/** One entry of `mcps`: by its key, or by its place when it has no key of its own. */
+export type McpEntryAddress = {item: ConfigItemRef} | {index: number}
+
+/** Where the addressed entry is now; -1 once it is gone. */
+export const mcpEntryIndex = (mcps: unknown[], address: McpEntryAddress): number =>
+    "item" in address
+        ? findMcpIndex(mcps, address.item)
+        : address.index < mcps.length
+          ? address.index
+          : -1
+
+/** The list with the entry at `index` replaced by `next(entry)`. */
+export const updateMcpAt = (
+    mcps: unknown[],
+    index: number,
+    next: (item: Record<string, unknown>) => Record<string, unknown>,
+): unknown[] =>
+    mcps.map((item, i) =>
+        i === index && item && typeof item === "object" ? next({...item}) : item,
+    )

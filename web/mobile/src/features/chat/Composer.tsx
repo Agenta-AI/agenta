@@ -36,9 +36,8 @@ import {cn} from "@/lib/utils"
 import {useProjectPermission} from "../context/useProjectPermission"
 
 import {useIsBuilderChat} from "./builderChat"
+import {BUILDER_COMPOSER_INSET, COMPOSER_INSET} from "./composerInset"
 import {ownsShortcutAt} from "./conversationFocus"
-import {useConversationRole} from "./conversationRole"
-import {useComposerPrefill} from "./useComposerPrefill"
 import {useManageModelProviders} from "./useManageModelProviders"
 
 // Loaded on the first "Add a model provider" that the pane cannot take.
@@ -75,7 +74,6 @@ export const Composer = ({
     modelPickerRef,
     placeholder,
     agentName,
-    hasTurns,
     onNewSession,
     header,
     notice,
@@ -110,8 +108,6 @@ export const Composer = ({
     modelPickerRef?: MutableRefObject<(() => void) | null>
     placeholder?: string
     agentName?: string | null
-    /** The session has turns: the builder page's new chat sits lower. */
-    hasTurns?: boolean
     /** Starts a fresh session: the `/` list offers no /new without it. */
     onNewSession?: () => void
     /** Inside the composer, above the field (the builder's context chip). */
@@ -128,8 +124,6 @@ export const Composer = ({
 }) => {
     const t = useT(chatMobileComposerCatalog)
     const builderChat = useIsBuilderChat()
-    const role = useConversationRole()
-    const pageNewChat = builderChat && role === "page" && !hasTurns
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
     const richInputRef = inputRef ?? ownInputRef
     const ownModelRef = useRef<(() => void) | null>(null)
@@ -137,7 +131,6 @@ export const Composer = ({
     // A tab switch is a route change here, so the draft carries unsent text across it.
     const draft = useComposerDraft({sessionId, richInputRef})
     // The config panel's "Create with AI" writes its starter prompt here.
-    useComposerPrefill(richInputRef)
 
     const slash = useChatSlashCommands({
         entityId,
@@ -217,14 +210,7 @@ export const Composer = ({
     }, [])
 
     return (
-        <div
-            className={cn(
-                // 8px from a phone's edges (the board); 16px each side on wider screens, as the transcript.
-                "bg-background shrink-0 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:px-4 md:pb-4",
-                pageNewChat && "md:pb-6 md:pt-0",
-                className,
-            )}
-        >
+        <div className={cn(builderChat ? BUILDER_COMPOSER_INSET : COMPOSER_INSET, className)}>
             <ContentRail>
                 {/* Rounded as the shell, so the drop layer keeps its corners. */}
                 <div ref={dropHostRef} className="relative rounded-lg">

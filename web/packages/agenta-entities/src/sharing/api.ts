@@ -7,6 +7,7 @@
  * 409) reaches the caller with the API's own message, so the UI can show it.
  */
 import {getSharingClient} from "@agenta/sdk/resources"
+import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import type {z} from "zod"
 
 import {safeParseWithLogging} from "../shared/utils/zodSchema"
@@ -68,7 +69,7 @@ export interface QuerySharingMembersParams extends ProjectScopedParams {
 }
 
 function scopedRequest({projectId, abortSignal}: ProjectScopedParams) {
-    return {queryParams: {project_id: projectId}, abortSignal}
+    return {queryParams: {project_id: projectId}, abortSignal, ...SINGLE_ATTEMPT}
 }
 
 function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, label: string): T {

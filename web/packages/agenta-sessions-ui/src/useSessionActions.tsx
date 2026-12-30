@@ -12,23 +12,24 @@ import {shareUrl} from "@agenta/sessions/link"
 import {pinnedSessionIdsAtom, toggleSessionPinAtom, unpinSessionAtom} from "@agenta/sessions/state"
 import {PINNED_SUBTREE_QUERY_KEY} from "@agenta/sessions/tree"
 import {projectIdAtom} from "@agenta/shared/state"
-import {message, modal} from "@agenta/ui/app-message"
+import {message} from "@agenta/ui/app-message"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {
     ArchiveIcon,
     ArrowSquareOutIcon,
+    ExportIcon,
     LinkSimpleIcon,
     PencilSimpleIcon,
     PushPinIcon,
     PushPinSlashIcon,
     TrashIcon,
-    UsersThreeIcon,
 } from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import type {SessionMenuEntry} from "./menu"
 import {NAMED_SESSION_QUERY_KEYS, withRenamedSession} from "./renameCache"
+import {sessionDeleteRequestAtom} from "./SessionDeleteHost"
 
 const tNow = createT(sessionsRowsCatalog)
 
@@ -83,7 +84,49 @@ export interface SessionLocalCache {
     remove: (target: SessionActionTarget) => void | Promise<unknown>
 }
 
+/** A verb that did not land; `retry` runs it again. */
+export interface SessionActionFailure {
+    verb: "archive" | "unarchive" | "delete"
+    retry: () => void
+}
+
+const defaultFailure = ({verb}: SessionActionFailure) => {
+    switch (verb) {
+        case "archive":
+            return message.error(tNow("sessions.rows.archiveFailed"))
+        case "unarchive":
+            return message.error(tNow("sessions.rows.unarchiveFailed"))
+        case "delete":
+            return message.error(tNow("sessions.rows.deleteFailed"))
+    }
+}
+
+/** How a "Copy share link" ended. */
+export type SessionLinkResult = "copied" | "failed" | "no-link"
+
+const defaultLinkResult = (result: SessionLinkResult) => {
+    switch (result) {
+        case "copied":
+            return message.success(tNow("sessions.rows.linkCopied"))
+        case "failed":
+            return message.error(tNow("sessions.rows.copyFailed"))
+        case "no-link":
+            return message.error(tNow("sessions.rows.noLink"))
+    }
+}
+
+/** Words for a host whose rows are not called sessions (the Builder's chats). */
+export interface SessionActionWords {
+    deleteTitle: string
+    deleteBody: (name: string | null) => string
+}
+
 export interface UseSessionActionsOptions {
+    /** Shows a failed verb the host's way; the default is a plain error message. */
+    onFailed?: (failure: SessionActionFailure) => void
+    /** Says how a "Copy share link" ended the host's way; the default is a plain message. */
+    onLinkResult?: (result: SessionLinkResult, retry: () => void) => void
+    words?: SessionActionWords
     /** Omit on a surface with no local tab cache — every action then goes straight to the server. */
     localCache?: SessionLocalCache
     /**
@@ -120,12 +163,16 @@ export const useSessionActions = ({
     onRemoved,
     currentUserId,
     onShare,
+    onFailed = defaultFailure,
+    onLinkResult = defaultLinkResult,
+    words,
 }: UseSessionActionsOptions = {}) => {
     const queryClient = useQueryClient()
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const pinnedIds = useAtomValue(pinnedSessionIdsAtom)
     const togglePin = useSetAtom(toggleSessionPinAtom)
     const unpin = useSetAtom(unpinSessionAtom)
+    const askDelete = useSetAtom(sessionDeleteRequestAtom)
 
     const revalidate = useCallback(() => {
         void queryClient.invalidateQueries({queryKey: ["sessions-page"]})
@@ -184,81 +231,75 @@ export const useSessionActions = ({
         [isCached, localCache, projectId, queryClient],
     )
 
-    const setArchived = useCallback(
+    /** What follows an archive or a delete that landed. A pinned row leads every list, so the pin goes. */
+    const settleRemoved = useCallback(
         async (target: SessionActionTarget) => {
+            unpin(target.sessionId)
+            await onRemoved?.(target)
+            revalidate()
+        },
+        [onRemoved, revalidate, unpin],
+    )
+
+    const setArchived = useCallback(
+        async function archive(target: SessionActionTarget): Promise<void> {
             if (isCached(target)) {
                 await localCache?.setArchived(target)
             } else {
                 const call = target.archived ? unarchiveSessionRemote : archiveSessionRemote
                 const ok = await call({sessionId: target.sessionId, projectId})
                 if (!ok) {
-                    message.error(
-                        target.archived
-                            ? tNow("sessions.rows.unarchiveFailed")
-                            : tNow("sessions.rows.archiveFailed"),
-                    )
+                    onFailed({
+                        verb: target.archived ? "unarchive" : "archive",
+                        retry: () => void archive(target),
+                    })
                     return
                 }
             }
-            // Archiving drops the pin: a pinned row leads every list, which is the opposite of
-            // what archiving asks for, and the menu will not pin it back until it is unarchived.
-            if (!target.archived) {
-                unpin(target.sessionId)
-                await onRemoved?.(target)
-            }
-            revalidate()
+            if (target.archived) revalidate()
+            else await settleRemoved(target)
         },
-        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [isCached, localCache, onFailed, projectId, revalidate, settleRemoved],
     )
 
     const remove = useCallback(
         (target: SessionActionTarget) => {
-            modal.confirm({
-                centered: true,
-                title: tNow("sessions.rows.deleteTitle"),
+            const deleteNow = async (): Promise<void> => {
+                if (isCached(target)) {
+                    // Awaited: a refetch before the server call ends would put the row back.
+                    await localCache?.remove(target)
+                } else {
+                    const ok = await deleteSessionRemote({sessionId: target.sessionId, projectId})
+                    if (!ok) {
+                        onFailed({verb: "delete", retry: () => void deleteNow()})
+                        return
+                    }
+                }
+                await settleRemoved(target)
+            }
+            askDelete({
+                title: words?.deleteTitle ?? tNow("sessions.rows.deleteTitle"),
                 // Delete is a hard fan-out across turns, streams, interactions and mounts. Say so:
                 // archive sits right next to it in the menu and looks like the same kind of verb.
-                content: tNow("sessions.rows.deleteBody", {
-                    name: target.name?.trim() || tNow("sessions.rows.thisSession"),
-                }),
-                okText: tNow("sessions.rows.delete"),
-                okButtonProps: {danger: true},
-                onOk: async () => {
-                    if (isCached(target)) {
-                        // AWAITED: the local verb fires the server call itself, and revalidating
-                        // ahead of it refetches a list the row is still in — which puts the row
-                        // back until the next poll.
-                        await localCache?.remove(target)
-                    } else {
-                        const ok = await deleteSessionRemote({
-                            sessionId: target.sessionId,
-                            projectId,
-                        })
-                        if (!ok) {
-                            message.error(tNow("sessions.rows.deleteFailed"))
-                            return
-                        }
-                    }
-                    unpin(target.sessionId)
-                    await onRemoved?.(target)
-                    revalidate()
-                },
+                body: words
+                    ? words.deleteBody(target.name?.trim() || null)
+                    : tNow("sessions.rows.deleteBody", {
+                          name: target.name?.trim() || tNow("sessions.rows.thisSession"),
+                      }),
+                onDelete: deleteNow,
             })
         },
-        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [askDelete, isCached, localCache, onFailed, projectId, settleRemoved, words],
     )
 
     const copyShareLink = useCallback(
-        async (target: SessionActionTarget) => {
+        async function copy(target: SessionActionTarget): Promise<void> {
+            const retry = () => void copy(target)
             const link = shareUrl(sharePathFor?.(target) ?? "")
-            if (!link) {
-                message.error(tNow("sessions.rows.noLink"))
-                return
-            }
-            if (await copyToClipboard(link)) message.success(tNow("sessions.rows.linkCopied"))
-            else message.error(tNow("sessions.rows.copyFailed"))
+            if (!link) return onLinkResult("no-link", retry)
+            onLinkResult((await copyToClipboard(link)) ? "copied" : "failed", retry)
         },
-        [sharePathFor],
+        [onLinkResult, sharePathFor],
     )
 
     const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
@@ -310,7 +351,7 @@ export const useSessionActions = ({
                           {
                               key: "share",
                               label: tNow("sessions.rows.share"),
-                              icon: <UsersThreeIcon size={14} />,
+                              icon: <ExportIcon size={14} />,
                           },
                       ]
                     : []
@@ -331,17 +372,18 @@ export const useSessionActions = ({
                           ...copyLink,
                       ]),
             ]
+            const line: SessionMenuEntry = {type: "divider"}
+            const archive: SessionMenuEntry = {
+                key: "archive",
+                label: target.archived
+                    ? tNow("sessions.rows.unarchive")
+                    : tNow("sessions.rows.archive"),
+                icon: <ArchiveIcon size={14} />,
+            }
             return [
                 ...head,
-                // Archive and Delete always come last, after a separator (ACT-03).
-                ...(head.length ? [{type: "divider" as const}] : []),
-                {
-                    key: "archive",
-                    label: target.archived
-                        ? tNow("sessions.rows.unarchive")
-                        : tNow("sessions.rows.archive"),
-                    icon: <ArchiveIcon size={14} />,
-                },
+                // Archive and Delete come last, after a line (ACT-03); Unarchive takes nothing away.
+                ...(target.archived ? [archive, line] : [...(head.length ? [line] : []), archive]),
                 {
                     key: "delete",
                     label: tNow("sessions.rows.delete"),
@@ -379,6 +421,7 @@ export const useSessionActions = ({
     return {
         commitRename,
         setArchived,
+        settleRemoved,
         remove,
         togglePin,
         copyShareLink,

@@ -59,7 +59,6 @@ vi.mock("@agenta/shared/api/env", async (importOriginal) => ({
 }))
 vi.mock("@agenta/entity-ui/secretProvider", () => ({
     KEY_PROVIDERS: [],
-    ProviderDrawer: () => null,
     providerIconFor: () => () => null,
     subscriptionSignInView: {},
     subscriptionTokenView: {},
@@ -699,21 +698,6 @@ describe("first agent onboarding", () => {
 
         act(() => root!.render(<OnboardingFlow {...props} interstitial={<p>Offer</p>} />))
         expect(openDots()).toHaveLength(0)
-    })
-
-    it("names the credits dot Register only while the registration offer takes that step", () => {
-        const creditsDot = () =>
-            [...host!.querySelectorAll<HTMLButtonElement>("nav button")][
-                onboardingSteps().indexOf("credits")
-            ].getAttribute("aria-label")
-
-        // Cloud, and a self-hosted instance with a key: the step sets up credits and models.
-        render(baseProps())
-        expect(creditsDot()).toBe("Credits")
-
-        // A self-hosted instance with no key: the registration offer shows there.
-        render(baseProps({registrationStep: true}))
-        expect(creditsDot()).toBe("Register")
     })
 
     it("offers Skip only on the first-agent step", () => {

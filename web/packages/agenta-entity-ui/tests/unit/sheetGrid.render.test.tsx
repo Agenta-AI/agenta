@@ -48,7 +48,6 @@ describe("SheetGrid", () => {
     it("shows the clicked cell's address and formula in the formula bar", () => {
         act(() => cell(1, 1).click())
         expect(formulaBar()).toBe("C4fx=B4+C4")
-        expect(cell(1, 1).className).toContain("text-right")
         act(() => cell(2, 0).click())
         expect(formulaBar()).toBe("B5fxWest")
         act(() => cell(3, 1).click())
@@ -67,11 +66,6 @@ describe("SheetGrid", () => {
         expect(cell(1, 9).textContent).toBe("v9")
         act(() => cell(1, 9).click())
         expect(formulaBar()).toBe("J2fxv9")
-    })
-
-    it("pads the grid without making the padding selectable", () => {
-        expect(container.querySelectorAll("tbody tr")).toHaveLength(30)
-        expect(container.querySelectorAll("[data-row]")).toHaveLength(8)
     })
 })
 

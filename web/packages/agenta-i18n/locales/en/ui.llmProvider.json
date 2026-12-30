@@ -7,6 +7,9 @@
     "outputLabel": "Output:",
     "providers": "Providers",
     "selectProvider": "Select a provider",
-    "signInToPick": "Your subscription needs a new sign-in. Open Manage model providers to sign in again.",
-    "via": "via"
+    "via": "via",
+    "searchModels": "Search models",
+    "loadingModels": "Loading models",
+    "couldNotLoadModels": "Could not load models.",
+    "noModelsMatch": "No models match “{{query}}”"
 }

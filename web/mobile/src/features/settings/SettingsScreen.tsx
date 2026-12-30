@@ -35,7 +35,6 @@ import {PageLayout} from "../page-layout/PageLayout"
 
 import {LicenseNotices} from "./LicenseNotices"
 import {isNestedSettingsNavEnabled} from "./nestedNav"
-import {useSettingsNavScope} from "./settingsNavScope"
 import {SettingsTabContent} from "./SettingsTabContent"
 import {settingsTabQuery} from "./settingsTabQuery"
 import {SettingsTabRail} from "./SettingsTabRail"
@@ -90,7 +89,6 @@ export const SettingsScreen = ({
     usePreloadSettingsTabs()
 
     const nestedNav = isNestedSettingsNavEnabled()
-    const settingsScope = useSettingsNavScope(workspaceId, projectId)
     const access = useMobileSettingsAccess()
     const active = useActiveSettingsTab()
 
@@ -142,7 +140,6 @@ export const SettingsScreen = ({
             <PageLayout
                 workspaceId={workspaceId}
                 projectId={projectId}
-                scope={settingsScope}
                 title={accountHeader?.title ?? getMobileSettingsTabLabel(active, access)}
                 documentTitle={t("common.settings")}
                 documentContext={accountHeader?.name || undefined}
@@ -190,6 +187,7 @@ export const SettingsScreen = ({
                         <div className="flex flex-col pb-4 text-body">
                             <SettingsTabContent
                                 tab={active}
+                                title={getMobileSettingsTabLabel(active, access)}
                                 workspaceId={workspaceId}
                                 projectId={projectId}
                             />
@@ -222,7 +220,12 @@ export const SettingsScreen = ({
                 video={video}
             >
                 <LicenseNotices projectId={projectId} />
-                <SettingsTabContent tab={active} workspaceId={workspaceId} projectId={projectId} />
+                <SettingsTabContent
+                    tab={active}
+                    title={getMobileSettingsTabLabel(active, access)}
+                    workspaceId={workspaceId}
+                    projectId={projectId}
+                />
             </SettingsPageShell>
         </div>
     )

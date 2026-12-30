@@ -1,19 +1,14 @@
 /**
- * Subagents as views (F03 f1 to f3): "Add subagents" adds with one click and removes with a
- * second, says when agents could not load; the subagent view saves only the description, removes
- * by key and shows the removed state and the configuration load error.
+ * Subagents: "Add subagents" adds and removes with one click and says when agents could not load;
+ * the subagent view saves only the description, removes by key with Undo, and shows the removed
+ * state and the configuration load error.
  */
 import {act, createElement, useMemo} from "react"
 
 import {DrillInUIProvider, type WorkflowReferenceBridge} from "@agenta/editor/drill-in"
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewDef,
-    type ViewTarget,
-} from "@agenta/ui/view-stack"
+import {ListGroup} from "@agenta/ui/composed"
+import {PaneShell} from "@agenta/ui/pane"
+import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {atom, createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -22,14 +17,21 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 import {subagentsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SubagentsSection"
 import {
     findSubagentIndex,
-    removeSubagentByRef,
+    restoreSubagents,
     subagentItemRef,
+    takeSubagents,
     uniqueSlugRef,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/subagentReference"
 import {subagentAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/subagentAddView"
 import {subagentView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/subagentView"
 
-import {byText, change, click, findByText, waitFor} from "./domHelpers"
+import {byText, change, click, findByText, findCurrentCrumb, waitFor} from "./domHelpers"
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
 
 const {writer, listeners} = vi.hoisted(() => ({
     listeners: new Set<() => void>(),
@@ -40,7 +42,10 @@ const {writer, listeners} = vi.hoisted(() => ({
         readOnly: false,
         update: null as unknown as (
             next: (agent: Record<string, unknown>) => Record<string, unknown>,
-        ) => void,
+        ) => boolean,
+        save: async (
+            next: (agent: Record<string, unknown>) => Record<string, unknown>,
+        ): Promise<boolean> => writer.update(next),
     },
 }))
 
@@ -68,9 +73,11 @@ const empty = atom("")
 const currentName = atom("Email writer")
 const nameOf = (workflowId: string) => (workflowId === "wf-email" ? currentName : empty)
 const noIcon = atom(null)
+const loaded = atom({isPending: false})
 vi.mock("@agenta/entities/workflow", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/workflow")>()),
     agentIconAtomFamily: () => noIcon,
+    workflowArtifactQueryAtomFamily: () => loaded,
     workflowMolecule: {
         selectors: {artifactName: (id: string) => nameOf(id), workflowId: () => empty},
     },
@@ -84,15 +91,20 @@ const AGENTS = [
     {id: "wf-week", slug: "weekly-report", name: "Weekly report", description: ""},
 ]
 
-const retries = {catalog: 0, detail: 0}
+const retries = {catalog: 0, detail: 0, list: 0}
 /** Every slug set the catalog was asked for: one set is one cached batch. */
 const catalogKeys = new Set<string>()
 
-const bridge = (options: {failedSlugs?: string[]; detailFailed?: boolean} = {}) =>
+const bridge = (
+    options: {failedSlugs?: string[]; detailFailed?: boolean; listFailed?: boolean} = {},
+) =>
     ({
         enabled: true,
-        workflows: AGENTS,
+        workflows: options.listFailed ? [] : AGENTS,
         workflowsLoading: false,
+        workflowsFailure: options.listFailed
+            ? {retrying: false, onRetry: () => void (retries.list += 1)}
+            : null,
         activate: () => undefined,
         resolveInputSchema: async () => ({type: "object", properties: {q: {type: "string"}}}),
         // Stable per set of slugs, as the real query atoms are.
@@ -130,21 +142,20 @@ const bridge = (options: {failedSlugs?: string[]; detailFailed?: boolean} = {}) 
         }),
     }) as unknown as WorkflowReferenceBridge
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`crumb:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} startRef={actions.footerStartRef} />
-    </div>
-)
-
 const Opener = <P,>({view, params}: {view: ViewDef<P>; params: P}) => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, params, AGENT)}>open</button>
+}
+
+const FIELD = "#agent-subagent-description"
+
+/** Radix opens a menu on pointerdown. */
+const removeInMenu = async () => {
+    const trigger = await findByText("", 'button[aria-label="More actions"]')
+    await act(async () => {
+        trigger.dispatchEvent(new MouseEvent("pointerdown", {bubbles: true, button: 0}))
+    })
+    await click(await findByText("Remove from agent"))
 }
 
 let root: Root
@@ -153,16 +164,20 @@ let host: HTMLDivElement
 const openIn = async <P,>(
     view: ViewDef<P>,
     params: P,
-    workflowReference: WorkflowReferenceBridge = bridge(),
+    workflowReference: WorkflowReferenceBridge | null = bridge(),
 ) => {
     await act(async () =>
         root.render(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={createStore()}>
-                    <DrillInUIProvider components={{workflowReference}}>
-                        <ViewStackHost chrome={Chrome} rootTitle="Agent">
-                            {createElement(Opener<P>, {view, params})}
-                        </ViewStackHost>
+                    <DrillInUIProvider
+                        components={{workflowReference: workflowReference ?? undefined}}
+                    >
+                        <PaneShell layout={{kind: "page"}}>
+                            <ViewStackHost rootTitle="Agent">
+                                {createElement(Opener<P>, {view, params})}
+                            </ViewStackHost>
+                        </PaneShell>
                     </DrillInUIProvider>
                 </Provider>
             </QueryClientProvider>,
@@ -200,9 +215,11 @@ beforeEach(() => {
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
         listeners.forEach((listener) => listener())
+        return true
     })
     retries.catalog = 0
     retries.detail = 0
+    retries.list = 0
 })
 
 afterEach(async () => {
@@ -212,9 +229,9 @@ afterEach(async () => {
 })
 
 describe("Add subagents view", () => {
-    it("adds an agent with one click and removes it from the added row's menu", async () => {
+    it("adds an agent with one click and removes it from the added row's bin", async () => {
         await openIn(subagentAddView, {})
-        await findByText("crumb:Add subagents")
+        await findCurrentCrumb("Add subagents")
         await click(await findByText("Lead finder"))
         await waitFor(() =>
             expect(tools().map((tool) => tool.slug)).toEqual(["email-writer", "lead-finder"]),
@@ -222,81 +239,118 @@ describe("Add subagents view", () => {
         // The added row says so; the schema came from the agent's latest revision.
         expect(tools()[1].input_schema).toEqual({type: "object", properties: {q: {type: "string"}}})
         expect(tools()[1].name).toBeUndefined()
-        // The added row moves under Added, with Remove in its menu.
-        const menuButton = () =>
-            byText("Lead finder", "span")
-                ?.closest(".group\\/row")
-                ?.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')
-        await waitFor(() => expect(menuButton()).toBeTruthy())
-        // Radix opens a menu on pointerdown.
-        await act(async () => {
-            menuButton()!.dispatchEvent(new MouseEvent("pointerdown", {bubbles: true, button: 0}))
-        })
-        await click(
-            await findByText(
-                "",
-                '[role="menuitem"][aria-label="Remove Lead finder as a subagent"]',
-            ),
-        )
+        // The row moves under "On this agent", with a bin.
+        await click(await findByText("", 'button[aria-label="Remove Lead finder"]'))
         await waitFor(() => expect(tools().map((tool) => tool.slug)).toEqual(["email-writer"]))
-        // A picker: no Save, and no Done (the header's back leaves).
-        expect(byText("Done")).toBeUndefined()
+        // A picker: no Save (the header's back leaves).
         expect(byText("Save")).toBeUndefined()
     })
 
-    it("ends the list with the agents that could not load, and Retry loads again", async () => {
+    it("adding with the keyboard keeps the focus in the view", async () => {
+        await openIn(subagentAddView, {})
+        await findCurrentCrumb("Add subagents")
+        await findByText("Lead finder")
+        for (;;) {
+            const add = document.querySelector<HTMLElement>('button[aria-label^="Add "]')
+            if (!add) break
+            const label = add.getAttribute("aria-label")
+            await act(async () => add.focus())
+            await click(add)
+            await waitFor(() =>
+                expect(document.querySelector(`button[aria-label="${label}"]`)).toBeNull(),
+            )
+            await waitFor(() =>
+                expect(document.activeElement?.closest("[data-group-row]")).toBeTruthy(),
+            )
+        }
+    })
+
+    it("a failed agent list is an error with Retry, not No agents yet", async () => {
+        await openIn(subagentAddView, {}, bridge({listFailed: true}))
+        await findByText("Could not load agents.")
+        expect(byText("No agents yet")).toBeUndefined()
+        await click(byText("Retry"))
+        expect(retries.list).toBe(1)
+    })
+
+    it("says how many agents could not load, and Retry loads again", async () => {
         await openIn(subagentAddView, {}, bridge({failedSlugs: ["weekly-report"]}))
-        await findByText("1 agent could not be loaded, so it is not listed.")
+        await findByText("Could not load 1 agent.")
         expect(byText("Weekly report")).toBeUndefined()
-        expect(byText("Added")).toBeTruthy()
+        expect(byText("On this agent", "h3")).toBeTruthy()
         await click(byText("Retry"))
         expect(retries.catalog).toBe(1)
+    })
+})
+
+describe("a failed add", () => {
+    it("says so, frees the row, and Retry adds the agent", async () => {
+        // The first write is lost (the configuration has not loaded).
+        vi.mocked(writer.update).mockReturnValueOnce(false)
+        await openIn(subagentAddView, {})
+        await findCurrentCrumb("Add subagents")
+        await click(await findByText("Lead finder"))
+        await findByText("Could not add Lead finder.")
+        expect(tools()).toHaveLength(1)
+        await click(byText("Retry"))
+        await waitFor(() => expect(tools()).toHaveLength(2))
+        await waitFor(() => expect(byText("Could not add Lead finder.")).toBeUndefined())
     })
 })
 
 describe("Subagent view", () => {
     const item = {list: "tools", key: "email-writer"}
 
+    it("has its title, description and remove in a host with no workflow bridge", async () => {
+        await openIn(subagentView, {item}, null)
+        await findCurrentCrumb("email-writer")
+        await findByText("", FIELD)
+        await removeInMenu()
+        expect(tools()).toEqual([])
+    })
+
     it("Save writes only the description and goes back; Cancel writes nothing", async () => {
         await openIn(subagentView, {item})
-        const field = await findByText("", 'textarea[aria-label="Subagent description"]')
+        const field = await findByText("", FIELD)
         await change(field, "Writes a short first email")
         await click(byText("Save"))
         expect(tools()).toEqual([reference("email-writer", "Writes a short first email")])
-        await waitFor(() => expect(document.querySelector("textarea")).toBeNull())
+        await waitFor(() => expect(document.querySelector(FIELD)).toBeNull())
 
         await click(byText("open"))
-        await change(await findByText("", "textarea"), "changed")
+        await change(await findByText("", FIELD), "changed")
         await click(byText("Cancel"))
         expect(writer.update).toHaveBeenCalledTimes(1)
     })
 
-    it("removes by key after the list changed under the view, and asks first", async () => {
+    it("removes by key after the list changed under the view, and Undo keeps the other edits", async () => {
         await openIn(subagentView, {item})
-        await findByText("", "textarea")
+        await findByText("", FIELD)
         // A builder save puts other entries in front of the subagent.
         writer.agent = {tools: [integration, reference("lead-finder"), ...tools()]}
-        await click(byText("Remove from agent"))
-        const dialog = await findByText("", '[data-testid="remove-from-agent-dialog"]')
-        expect(dialog.textContent).toContain("The agent stays in the project.")
-        expect(writer.update).not.toHaveBeenCalled()
-        await click(byText("Remove"))
-        expect(tools().map((tool) => tool.slug ?? tool.type)).toEqual([
-            "gateway_connection",
-            "lead-finder",
-        ])
+        await removeInMenu()
+        const left = ["gateway_connection", "lead-finder"]
+        const kinds = () => tools().map((tool) => tool.slug ?? tool.type)
+        await waitFor(() => expect(kinds()).toEqual(left))
+        await waitFor(() => expect(document.querySelector(FIELD)).toBeNull())
+        // The view is gone; its Undo still works, on the configuration as it is now.
+        await act(async () =>
+            writer.update((agent) => ({...agent, tools: [...tools(), reference("weekly-report")]})),
+        )
+        await click(await findByText("Undo"))
+        expect(kinds()).toEqual([...left, "email-writer", "weekly-report"])
     })
 
     it("keeps its entry when a write drops the legacy name that keyed it", async () => {
         const legacy = {...reference("lead-finder", "Finds leads"), name: "Leads"}
         writer.agent = {tools: [legacy]}
         await openIn(subagentView, {item: subagentItemRef(legacy, [legacy])!})
-        await findByText("", "textarea")
+        await findByText("", FIELD)
         // A save of this entry elsewhere drops the copied name, so the engine key becomes the slug.
         await act(async () =>
             writer.update(() => ({tools: [reference("lead-finder", "Finds leads")]})),
         )
-        expect(document.querySelector("textarea")).not.toBeNull()
+        expect(document.querySelector(FIELD)).not.toBeNull()
         expect(byText("This subagent is no longer in the agent.")).toBeUndefined()
     })
 
@@ -304,59 +358,51 @@ describe("Subagent view", () => {
         writer.agent = {tools: [reference("lead-finder")]}
         await openIn(subagentView, {item})
         await findByText("This subagent is no longer in the agent.")
-        expect(byText("Save")?.hasAttribute("disabled")).toBe(true)
+        expect(byText("Save")).toBeUndefined()
     })
 
     it("keeps the description editable when the configuration cannot load", async () => {
         await openIn(subagentView, {item}, bridge({detailFailed: true}))
-        await findByText("Couldn't load this agent's configuration.")
-        expect(document.querySelector("textarea")?.hasAttribute("disabled")).toBe(false)
-        await click(byText("Try again"))
+        await findByText("Could not load this agent's configuration.")
+        expect(document.querySelector(FIELD)?.hasAttribute("disabled")).toBe(false)
+        await click(byText("Retry"))
         expect(retries.detail).toBe(1)
     })
 })
 
 describe("Subagents section", () => {
-    it("the row bin asks with the name the row shows, then removes by slug", async () => {
-        const removed: unknown[] = []
+    it("a row shows the agent's current name, and its bin removes that entry", async () => {
         catalogKeys.clear()
         const tool = reference("email-writer")
         const other = reference("lead-finder")
+        writer.agent = {tools: [tool, other]}
         const section = subagentsSection({
-            t: ((key: string) => key) as never,
             hasTools: true,
-            sectionIndicator: () => undefined,
             openAddSubagents: undefined,
-            subagentCount: 2,
             workflowReference: bridge(),
             subagentTools: [
                 {item: tool, index: 0},
                 {item: other, index: 1},
             ],
             openSubagent: () => undefined,
-            removeSubagent: (item) => removed.push(item),
-            removeSubagentAt: () => undefined,
             toolStatusFor: () => undefined,
         })
         if (!section) throw new Error("no section")
         await act(async () =>
             root.render(
                 <QueryClientProvider client={new QueryClient()}>
-                    <Provider store={createStore()}>{section.content}</Provider>
+                    <Provider store={createStore()}>
+                        <ListGroup aria-label="Subagents" foldKey={section.foldKey}>
+                            {section.content}
+                        </ListGroup>
+                    </Provider>
                 </QueryClientProvider>,
             ),
         )
-        const bin = await findByText("", 'button[aria-label^="Remove"]')
-        expect(document.body.textContent).toContain("Email writer")
-        await click(bin)
-        const dialog = await findByText("", '[data-testid="remove-from-agent-dialog"]')
-        expect(dialog.textContent).toContain("Remove Email writer from this agent?")
-        // The dialog reads the name through the rows' own cached batch, not a second request.
+        await click(await findByText("", 'button[aria-label="Remove Email writer"]'))
+        expect(tools()).toEqual([other])
+        // One cached batch for all rows, not a request per row.
         expect([...catalogKeys]).toEqual(["email-writer\nlead-finder"])
-        expect(removed).toEqual([])
-        await click(byText("Remove"))
-        // By slug: a write that drops a copied name while the dialog is open keeps the entry.
-        expect(removed).toEqual([{list: "tools", key: "@slug:email-writer"}])
     })
 })
 
@@ -380,7 +426,7 @@ describe("two legacy subagents with the same copied name", () => {
     it("open, save and remove the second one only", async () => {
         writer.agent = {tools: [us, eu]}
         await openIn(subagentView, {item: subagentItemRef(eu, [us, eu])!})
-        const field = await findByText("", 'textarea[aria-label="Subagent description"]')
+        const field = await findByText("", FIELD)
         expect((field as HTMLTextAreaElement).value).toBe("EU")
         await change(field, "Europe")
         await click(byText("Save"))
@@ -389,9 +435,8 @@ describe("two legacy subagents with the same copied name", () => {
             ["support-eu", "Europe"],
         ])
         await click(byText("open"))
-        await click(await findByText("Remove from agent"))
-        await findByText("", '[data-testid="remove-from-agent-dialog"]')
-        await click(byText("Remove"))
+        await findByText("", FIELD)
+        await removeInMenu()
         expect(tools().map((tool) => tool.slug)).toEqual(["support-us"])
     })
 })
@@ -408,7 +453,7 @@ describe("two legacy subagents with the same slug and different copied names", (
     it("open and save the second one only", async () => {
         writer.agent = {tools: [v1, v2]}
         await openIn(subagentView, {item: subagentItemRef(v2, [v1, v2])!})
-        const field = await findByText("", 'textarea[aria-label="Subagent description"]')
+        const field = await findByText("", FIELD)
         expect((field as HTMLTextAreaElement).value).toBe("Second")
         await change(field, "Changed")
         await click(byText("Save"))
@@ -420,9 +465,8 @@ describe("two legacy subagents with the same slug and different copied names", (
     it("remove the second one only", async () => {
         writer.agent = {tools: [v1, v2]}
         await openIn(subagentView, {item: subagentItemRef(v2, [v1, v2])!})
-        await click(await findByText("Remove from agent"))
-        await findByText("", '[data-testid="remove-from-agent-dialog"]')
-        await click(byText("Remove"))
+        await findByText("", FIELD)
+        await removeInMenu()
         expect(tools().map((tool) => tool.description)).toEqual(["First"])
     })
 })
@@ -438,7 +482,30 @@ describe("subagent keys", () => {
             key: "Leads",
         })
         expect(subagentItemRef(integration, [])).toBeNull()
-        const list = [reference("a"), reference("b")]
-        expect(removeSubagentByRef(list, {list: "tools", key: "c"})).toBe(list)
+    })
+})
+
+describe("remove and undo", () => {
+    const [a, b, c] = ["a", "b", "c"].map((slug) => reference(slug))
+
+    it("puts the entry back in its place, or last when the list got shorter", () => {
+        const {tools: left, removed} = takeSubagents([a, b, c], {kind: "entry", tool: b})
+        expect(left).toEqual([a, c])
+        expect(restoreSubagents(left, removed)).toEqual([a, b, c])
+        expect(restoreSubagents([], removed)).toEqual([b])
+    })
+
+    it("takes one of two identical entries, and every entry of a slug", () => {
+        expect(takeSubagents([a, a, b], {kind: "entry", tool: a}).tools).toEqual([a, b])
+        const second = {...a, name: "Second"}
+        const bySlug = takeSubagents([a, b, second], {kind: "slug", slug: "a"})
+        expect(bySlug.tools).toEqual([b])
+        expect(restoreSubagents(bySlug.tools, bySlug.removed)).toEqual([a, b, second])
+    })
+
+    it("makes no duplicate of an agent that the person added again", () => {
+        const {tools: left, removed} = takeSubagents([a, b], {kind: "entry", tool: a})
+        const again = [...left, reference("a", "added again")]
+        expect(restoreSubagents(again, removed)).toEqual(again)
     })
 })

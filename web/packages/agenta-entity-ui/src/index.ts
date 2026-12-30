@@ -52,15 +52,11 @@ export {
     MoleculeDrillInProvider,
     PlaygroundConfigSection,
     AgentConfigSkeleton,
-    AgentOperationsSections,
-    AgentOperationsSkeleton,
-    InstructionsFileRow,
     preloadAgentTemplateControl,
     useDrillIn,
     type PlaygroundConfigSectionProps,
     type ConfigViewMode,
     type ConfigSectionMoleculeAdapter,
-    type EvaluatorPresetConfig,
     // Types - Molecule Config
     type DrillInMoleculeConfig,
     type DrillInDisplayConfig,
@@ -92,12 +88,10 @@ export {
     useDrillInClassNames,
     // Context
     type DrillInContextValue,
-    type DrillInProviderProps,
     defaultFieldBehaviors,
     // UI Injection Context
     DrillInUIProvider,
     useDrillInUI,
-    defaultShowMessage,
     type DrillInUIComponents,
     type DrillInUIProviderProps,
     // Adapters

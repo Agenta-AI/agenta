@@ -1,84 +1,74 @@
-import {useState} from "react"
+import {useId, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
-import {SimpleTooltip} from "@agenta/ui/composed"
-import {CaretDown, CaretRight, Info} from "@phosphor-icons/react"
+import {RowBadgeView} from "@agenta/ui/composed"
+import {HeightCollapse} from "@agenta/ui/layout"
+import {CollapseCaret} from "@agenta/ui/ui"
 
 /**
- * One collapsible group of the embed settings. A closed group shows its current value, and its
- * error if it has one. Its fields stay mounted while closed, so the preview keeps its state.
+ * One group of the embed settings. A closed one shows its value at the end of its line, or how
+ * many of its values were refused. What it holds is built on first open and stays, so the preview
+ * keeps its state.
  */
 export const EmbedSection = ({
     title,
-    info,
     summary,
-    error,
+    errors = 0,
     defaultOpen = false,
     testId,
     children,
 }: {
     title: string
-    /** A tooltip next to the title. */
-    info?: string
-    /** The current value, shown on the right while the group is closed. */
     summary?: string
-    /** A refused value inside the group, repeated under the title while the group is closed. */
-    error?: string | null
+    errors?: number
     defaultOpen?: boolean
     testId: string
-    children: React.ReactNode
+    children: ReactNode
 }) => {
     const t = useT(publishCatalog)
+    const panelId = useId()
     const [open, setOpen] = useState(defaultOpen)
     return (
-        <section
-            className="flex flex-col gap-2.5 border-0 border-t border-solid border-border pt-3.5"
-            data-testid={testId}
-        >
-            {/* The whole title row toggles; the button inside gives keyboard and screen reader access. */}
-            <div
-                className="flex cursor-pointer items-center gap-1.5"
-                onClick={() => setOpen((value) => !value)}
+        <section className="flex min-w-0 flex-col" data-testid={testId}>
+            <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={panelId}
+                onClick={() => setOpen(!open)}
+                className="flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-left font-[inherit] text-label font-medium text-muted-foreground hover:text-foreground focus-ring in-data-[part-size=phone]:min-h-11"
+                data-testid={`${testId}-toggle`}
             >
-                <button
-                    type="button"
-                    aria-expanded={open}
-                    className="flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-label text-foreground"
-                    data-testid={`${testId}-toggle`}
-                >
-                    {open ? <CaretDown size={12} /> : <CaretRight size={12} />}
-                    {title}
-                </button>
-                {info ? (
-                    <SimpleTooltip title={info}>
-                        <button
-                            type="button"
-                            aria-label={t("publish.aboutSection", {
-                                title: title.toLowerCase(),
-                            })}
-                            onClick={(event) => event.stopPropagation()}
-                            className="inline-flex border-0 bg-transparent p-0 text-muted-foreground"
-                        >
-                            <Info size={14} />
-                        </button>
-                    </SimpleTooltip>
-                ) : null}
-                {!open && summary ? (
-                    <span
-                        className="ml-auto truncate pl-2 text-label text-muted-foreground"
-                        data-testid={`${testId}-summary`}
-                    >
-                        {summary}
+                <span className="shrink-0">{title}</span>
+                <CollapseCaret open={open} />
+                {open ? null : (
+                    <span className="ml-auto flex min-w-0 pl-2" data-testid={`${testId}-summary`}>
+                        {errors ? (
+                            <RowBadgeView
+                                badge={{
+                                    kind: "status",
+                                    tone: "destructive",
+                                    label: t("publish.errorCount", {count: errors}),
+                                }}
+                            />
+                        ) : summary ? (
+                            <span className="truncate font-normal text-muted-foreground">
+                                {summary}
+                            </span>
+                        ) : null}
                     </span>
-                ) : null}
+                )}
+            </button>
+            <div id={panelId}>
+                <HeightCollapse
+                    open={open}
+                    lazy
+                    fade
+                    contentClassName="flex min-w-0 flex-col gap-3 pt-1.5"
+                >
+                    {children}
+                </HeightCollapse>
             </div>
-            {!open && error ? (
-                <span role="alert" className="text-label text-destructive">
-                    {error}
-                </span>
-            ) : null}
-            <div className={open ? "flex flex-col gap-2.5" : "hidden"}>{children}</div>
         </section>
     )
 }

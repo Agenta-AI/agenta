@@ -90,15 +90,13 @@ export function DriveMarkdownEditor({
             >
                 <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={quoteSessionId} />
                 <MarkdownEditor
+                    aria-label={displayPath ?? path}
                     value={value}
                     onChange={onChange}
                     view={mode}
                     onViewApplied={onViewApplied}
-                    showToolbar
                     toolbarContainer={toolbarContainer}
-                    toolbarWrap={false}
-                    hideHeader
-                    bordered={false}
+                    toolbarAlign="end"
                     grow
                     onLinkClick={onLinkClick}
                 />

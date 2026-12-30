@@ -4,7 +4,6 @@ import {
     bandLayout,
     finiteOrNull,
     fitRadarLabels,
-    barPath,
     formatChartValue,
     lineSegments,
     linearScale,
@@ -98,13 +97,6 @@ describe("chart scale math", () => {
     it("x labels thin out when the groups are too narrow for them", () => {
         expect(xLabelEvery(80, 4)).toEqual({every: 1, maxChars: 11})
         expect(xLabelEvery(30, 9).every).toBe(2)
-    })
-
-    it("bar path rounds the value end up or down", () => {
-        expect(barPath(0, 10, 20, 100)).toBe("M0,100 V24 Q0,20 4,20 H6 Q10,20 10,24 V100 Z")
-        expect(barPath(0, 10, 120, 100)).toBe("M0,100 V116 Q0,120 4,120 H6 Q10,120 10,116 V100 Z")
-        // A 2px stub has 2px corners, not 4px ones.
-        expect(barPath(0, 10, 98, 100)).toBe("M0,100 V100 Q0,98 2,98 H8 Q10,98 10,100 V100 Z")
     })
 
     it("truncates and wraps labels with an ellipsis", () => {

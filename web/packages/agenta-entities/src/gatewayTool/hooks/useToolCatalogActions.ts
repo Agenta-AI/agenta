@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useMemo} from "react"
 
 import {catalogPersister} from "@agenta/shared/api/persist"
 import type {QueryKey, QueryPersister} from "@tanstack/react-query"
@@ -6,6 +6,7 @@ import {atom, useAtomValue, useSetAtom} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithInfiniteQuery} from "jotai-tanstack-query"
 
+import {useCatalogPages} from "../../shared/useCatalogPages"
 import {fetchToolActions} from "../api"
 import type {
     ToolCatalogAction,
@@ -17,7 +18,6 @@ type CatalogActionItem = ToolCatalogAction | ToolCatalogActionDetails
 
 const DEFAULT_PROVIDER = "composio"
 const CHUNK_SIZE = 10
-const PREFETCH = 2
 
 // Server-side search atom — set by the drawer, drives the query
 export const toolActionsSearchAtom = atom("")
@@ -63,43 +63,7 @@ export const useToolCatalogActions = (integrationKey: string) => {
         return pages.length > 0 ? (pages[0].total ?? 0) : 0
     }, [query.data?.pages])
 
-    // --- Prefetch logic ---
-    // targetPages = minimum number of pages we want loaded.
-    // Starts at 1 + PREFETCH (initial load + prefetch buffer).
-    // Each sentinel hit adds PREFETCH more (replenish the buffer).
-    const [targetPages, setTargetPages] = useState(1 + PREFETCH)
-    const loadedPages = query.data?.pages?.length ?? 0
+    const pages = useCatalogPages(query, CHUNK_SIZE)
 
-    // Reset target when query resets (search change clears pages)
-    const prevLoadedRef = useRef(loadedPages)
-    useEffect(() => {
-        if (loadedPages === 0 && prevLoadedRef.current > 0) {
-            setTargetPages(1 + PREFETCH)
-        }
-        prevLoadedRef.current = loadedPages
-    }, [loadedPages])
-
-    // Sentinel callback — user scrolled to the prefetch point, request PREFETCH more pages
-    const requestMore = useCallback(() => {
-        setTargetPages((t) => t + PREFETCH)
-    }, [])
-
-    // Keep fetching until loaded >= target
-    useEffect(() => {
-        if (loadedPages < targetPages && query.hasNextPage && !query.isFetchingNextPage) {
-            query.fetchNextPage()
-        }
-    }, [loadedPages, targetPages, query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage])
-
-    return {
-        actions,
-        total,
-        prefetchThreshold: PREFETCH * CHUNK_SIZE,
-        isLoading: query.isPending,
-        isFetchingNextPage: query.isFetchingNextPage,
-        hasNextPage: query.hasNextPage ?? false,
-        error: query.error,
-        requestMore,
-        setSearch,
-    }
+    return {...pages, actions, total, setSearch}
 }

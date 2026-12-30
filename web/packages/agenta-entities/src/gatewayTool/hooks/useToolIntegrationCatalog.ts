@@ -67,5 +67,7 @@ export const useToolIntegrationCatalog = (integrationKey: string) => {
         complete: query.isSuccess,
         isLoading: query.isPending,
         error: query.error,
+        isFetching: query.isFetching,
+        refetch: query.refetch,
     }
 }

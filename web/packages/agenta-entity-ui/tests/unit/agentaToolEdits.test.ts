@@ -9,10 +9,7 @@ import {
     agentaToolEditsBetween,
     applyAgentaToolEdits,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/agentaToolEdits"
-import {
-    BUILDER_CONFIG_SCOPE,
-    isReadOnlyOpenedSkill,
-} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
+import {BUILDER_CONFIG_SCOPE} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
 
 describe("the Agenta tools form edits", () => {
     it("records only the tools whose value changed, with null for off", () => {
@@ -68,14 +65,6 @@ describe("the Agenta tools form edits", () => {
 })
 
 describe("the builder config scope", () => {
-    it("shows Model, Integrations, MCP servers, Secrets, Skills and Advanced only", () => {
-        expect([...BUILDER_CONFIG_SCOPE.sections].sort()).toEqual(
-            ["advanced", "mcp", "model-harness", "secrets", "skills", "tools"].sort(),
-        )
-        expect([...BUILDER_CONFIG_SCOPE.advancedParts]).toEqual(["agentaTools"])
-        expect(BUILDER_CONFIG_SCOPE.agentaToolsFixed).toBe(true)
-    })
-
     it("locks the builder's own skills, and only those", () => {
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-learning"})).toBe(true)
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-manage-project-agents"})).toBe(
@@ -83,13 +72,5 @@ describe("the builder config scope", () => {
         )
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "team-style-guide"})).toBe(false)
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill(null)).toBe(false)
-    })
-
-    it("the item drawer locks the saved builder skill, never a new one typed with the prefix", () => {
-        const skills = [{name: "builder-learning"}, {name: "team-style-guide"}]
-        const scope = BUILDER_CONFIG_SCOPE
-        expect(isReadOnlyOpenedSkill({mode: "edit", index: 0}, skills, scope)).toBe(true)
-        expect(isReadOnlyOpenedSkill({mode: "edit", index: 1}, skills, scope)).toBe(false)
-        expect(isReadOnlyOpenedSkill({mode: "create", index: -1}, skills, scope)).toBe(false)
     })
 })

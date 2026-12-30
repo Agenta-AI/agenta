@@ -187,7 +187,7 @@ describe("useSessionWatch coalescing", () => {
 })
 
 describe("useSessionWatch and the agent sidebar", () => {
-    /** The agent sidebar's pinned read, as `agentSessionsQuery` keys it. */
+    /** A pinned read of one agent's sessions. */
     const agentPinnedKey = [
         "session-list",
         PROJECT,

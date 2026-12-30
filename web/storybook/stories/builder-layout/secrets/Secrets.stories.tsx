@@ -1,7 +1,6 @@
 import {useEffect, useState} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {DrillInUIProvider} from "@agenta/editor/drill-in"
 import type {AgentSecretBinding} from "@agenta/entities/secret"
 import {
@@ -9,28 +8,20 @@ import {
     secretFormView,
     type SecretAttachViewParams,
 } from "@agenta/entity-ui/secret"
-import {createT} from "@agenta/i18n"
-import agentSecretsCatalog from "@agenta/i18n/catalogs/entityUi.agentSecrets"
 import {userAtom} from "@agenta/shared/state"
-import {
-    useViewStack,
-    ViewDrawerHost,
-    ViewStackHost,
-    type ViewDef,
-    type ViewTarget,
-} from "@agenta/ui/view-stack"
+import {useViewStack, ViewStackHost, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // Imported from source: the package barrel does not re-export the agent tab's sections and views.
 import {AgentTemplateSectionList} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/AgentTemplateSectionList"
 import {PermissionPolicySelect} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/PermissionPolicySelect"
-import {secretsSection} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/sections/SecretsSection"
+import {useSecretsSection} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/sections/SecretsSection"
 import {
     advancedView,
     agentaToolsView,
 } from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/advancedViews"
-import {RemoveFromAgentDialog} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/views/RemoveFromAgentDialog"
 import {permissionPolicyOptionsForEnum} from "../../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/permissionPolicy"
+import {RemoveSecretDialog} from "../../../../packages/agenta-entity-ui/src/secret/RemoveSecretDialog"
 import type {StoryScope} from "../../../.storybook/decorators/withAgentaData"
 import {
     CREDENTIALS,
@@ -45,8 +36,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -63,12 +52,12 @@ type Frame =
     | "agenta-tools"
 
 /** Opens the frame's view the way a row or "+" does. */
-const Open = <P,>({
+const Open = <P, R>({
     view,
     params,
     revisionId,
 }: {
-    view: ViewDef<P>
+    view: ViewDef<P, R>
     params: P
     revisionId: string
 }) => {
@@ -80,8 +69,6 @@ const Open = <P,>({
     }, [])
     return null
 }
-
-const tSecrets = createT(agentSecretsCatalog)
 
 const PanelBox = ({children}: {children: React.ReactNode}) => (
     <AgentPanelContext.Provider value={panel}>
@@ -116,31 +103,33 @@ const PolicyFrame = () => {
     )
 }
 
+const SectionFrame = ({revisionId}: {revisionId: string}) => {
+    const section = useSecretsSection({
+        bindings: CREDENTIALS as AgentSecretBinding[],
+        revisionId,
+        canEditSecrets: true,
+        openAttach: () => undefined,
+    })
+    return (
+        <PanelBox>
+            <div className="px-4">
+                <AgentTemplateSectionList sections={section ? [section] : []} />
+            </div>
+        </PanelBox>
+    )
+}
+
 const SecretsFrame = ({frame, revisionId}: {frame: Frame; revisionId: string}) => {
-    if (frame === "section") {
-        const section = secretsSection({
-            sectionIndicator: () => undefined,
-            bindings: CREDENTIALS as AgentSecretBinding[],
-            revisionId,
-            canEditSecrets: true,
-            openAttach: () => undefined,
-        })
-        return (
-            <PanelBox>
-                <div className="px-4">
-                    <AgentTemplateSectionList sections={section ? [section] : []} />
-                </div>
-            </PanelBox>
-        )
-    }
+    if (frame === "section") return <SectionFrame revisionId={revisionId} />
     if (frame === "remove")
         return (
-            <RemoveFromAgentDialog
+            <RemoveSecretDialog
                 open
-                name="BILLING_API_KEY"
-                body={tSecrets("entityUi.agentSecrets.removeAttachmentBody")}
-                onConfirm={() => undefined}
-                onCancel={() => undefined}
+                onOpenChange={() => undefined}
+                envVar="BILLING_API_KEY"
+                revisionId={revisionId}
+                bindings={CREDENTIALS as AgentSecretBinding[]}
+                onRemoved={() => undefined}
             />
         )
     if (frame === "permissions")
@@ -158,7 +147,7 @@ const SecretsFrame = ({frame, revisionId}: {frame: Frame; revisionId: string}) =
     })() as {view: ViewDef<SecretAttachViewParams>; params: SecretAttachViewParams}
     return (
         <PanelBox>
-            <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Open view={open.view} params={open.params} revisionId={revisionId} />
             </ViewStackHost>
         </PanelBox>
@@ -209,17 +198,14 @@ export const Advanced: Story = {args: {frame: "advanced", revisionId: ""}}
 /** F04 f10: Agenta tools, today's body with Cancel and Save. */
 export const AgentaTools: Story = {args: {frame: "agenta-tools", revisionId: ""}}
 
-/** Settings › Secrets: the one secret form, in a drawer with the target project. */
-export const SettingsSecretForm: Story = {
+/** New secret: the project's secret form as a view, as "Connect a server" opens it. */
+export const NewSecret: Story = {
     args: {frame: "section", revisionId: ""},
     render: () => (
-        <ViewDrawerHost
-            request={{
-                view: secretFormView,
-                params: {owners: ["user", "project"]},
-                target: {kind: "project"},
-            }}
-            onClosed={() => undefined}
-        />
+        <PanelBox>
+            <ViewStackHost rootTitle="Agent">
+                <Open view={secretFormView} params={{name: "ACME_API_KEY"}} revisionId="" />
+            </ViewStackHost>
+        </PanelBox>
     ),
 }

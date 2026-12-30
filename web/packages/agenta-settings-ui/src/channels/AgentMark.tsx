@@ -1,26 +1,22 @@
 import {useAgentIconChrome} from "@agenta/entity-ui/agent"
-import {Robot} from "@phosphor-icons/react"
+import {cn} from "@agenta/ui/ui"
+import {RobotIcon} from "@phosphor-icons/react"
 
-export interface AgentMarkProps {
-    agentId?: string
-    /** The tile's edge, in px. */
-    size?: number
-    /** The glyph's edge, in px. */
-    glyph?: number
-    className?: string
-}
+const GLYPH = 14
 
-/** An agent's own icon on its tile; the robot glyph when the agent has none. */
-export const AgentMark = ({agentId, size = 32, glyph = 16, className = ""}: AgentMarkProps) => {
-    const chrome = useAgentIconChrome(agentId, {size: glyph, fallbackGlyph: <Robot size={glyph} />})
+/** An agent's own icon on its 24px tile; the robot glyph when the agent has none. */
+export const AgentMark = ({agentId}: {agentId: string}) => {
+    const chrome = useAgentIconChrome(agentId, {
+        size: GLYPH,
+        fallbackGlyph: <RobotIcon size={GLYPH} />,
+    })
     return (
         <span
-            className={`flex flex-none items-center justify-center rounded-lg ${
-                chrome.customised
-                    ? chrome.className
-                    : "border border-solid border-border bg-background text-muted-foreground"
-            } ${className}`}
-            style={{...chrome.style, width: size, height: size}}
+            className={cn(
+                "flex size-6 flex-none items-center justify-center rounded-sm",
+                chrome.customised ? chrome.className : "bg-muted text-foreground",
+            )}
+            style={chrome.style}
         >
             {chrome.glyph}
         </span>

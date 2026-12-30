@@ -17,8 +17,18 @@
  * callback with `@agenta/entities`, and these tests drive that callback directly — which is
  * exactly what a drawer, a slash command, or the agent itself does in the app.
  */
+import {workflowMolecule} from "@agenta/entities/workflow"
+import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
 import {getDefaultStore, type PrimitiveAtom} from "jotai"
 import {describe, expect, it, beforeEach, afterEach, vi} from "vitest"
+
+import {
+    __resetAgentAutoCommit,
+    agentAutoCommitScheduledAtomFamily,
+    agentAutoCommitStatusAtomFamily,
+    flushAgentAutoCommitAtom,
+    registerAgentAutoCommitHandler,
+} from "../../src/state/execution/agentAutoCommit"
 
 /** Captured at registration so a test can fire a draft write the way the entities layer does. */
 const hoisted = vi.hoisted(() => ({
@@ -85,17 +95,6 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     }
 })
 
-import {workflowMolecule} from "@agenta/entities/workflow"
-import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
-
-import {
-    __resetAgentAutoCommit,
-    agentAutoCommitErrorAtomFamily,
-    agentAutoCommitScheduledAtomFamily,
-    agentAutoCommitStatusAtomFamily,
-    flushAgentAutoCommitAtom,
-} from "../../src/state/execution/agentAutoCommit"
-
 const DEBOUNCE = 1500
 const RETRY = 3000
 const SELF_COMMIT_QUIET = 2000
@@ -145,12 +144,6 @@ beforeEach(() => {
 afterEach(() => {
     vi.clearAllTimers()
     vi.useRealTimers()
-})
-
-describe("wiring", () => {
-    it("registers itself on import — no app has to mount it", () => {
-        expect(hoisted.onDraftChange).toBeTypeOf("function")
-    })
 })
 
 describe("predicate — what must never auto-commit", () => {
@@ -342,7 +335,6 @@ describe("failure", () => {
         await vi.advanceTimersByTimeAsync(RETRY + 100)
         expect(commitCalls).toHaveLength(2)
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("error")
-        expect(store.get(agentAutoCommitErrorAtomFamily(id))).toBe("network down")
 
         // No third attempt: the user drives it from here.
         await vi.advanceTimersByTimeAsync(RETRY * 5)
@@ -361,7 +353,6 @@ describe("failure", () => {
 
         commitOutcome = {success: true, newRevisionId: "new-rev"}
         edit(id)
-        expect(store.get(agentAutoCommitErrorAtomFamily(id))).toBeNull()
         await vi.advanceTimersByTimeAsync(DEBOUNCE + 100)
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("idle")
     })
@@ -382,7 +373,6 @@ describe("failure", () => {
         await vi.advanceTimersByTimeAsync(100)
 
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("idle")
-        expect(store.get(agentAutoCommitErrorAtomFamily(id))).toBeNull()
     })
 
     it("the header's retry fires immediately and spends no fresh automatic retry", async () => {
@@ -391,6 +381,27 @@ describe("failure", () => {
         await store.set(flushAgentAutoCommitAtom, {revisionId: id})
         expect(commitCalls).toHaveLength(1)
         expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("error")
+    })
+})
+
+describe("a throw while saving", () => {
+    it("answers false and shows the error, so nobody waits on 'saving'", async () => {
+        const id = seed(nextId())
+        duringCommit = () => {
+            throw new Error("boom")
+        }
+        await expect(store.set(flushAgentAutoCommitAtom, {revisionId: id})).resolves.toBe(false)
+        expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("error")
+    })
+
+    it("keeps a saved version saved when a host's follow-up throws", async () => {
+        const id = seed(nextId())
+        const unregister = registerAgentAutoCommitHandler("throws", () => {
+            throw new Error("boom")
+        })
+        await expect(store.set(flushAgentAutoCommitAtom, {revisionId: id})).resolves.toBe(true)
+        expect(store.get(agentAutoCommitStatusAtomFamily(id))).toBe("idle")
+        unregister()
     })
 })
 

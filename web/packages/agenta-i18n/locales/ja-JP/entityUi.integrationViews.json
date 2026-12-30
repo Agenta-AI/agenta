@@ -1,17 +1,21 @@
 {
     "accountsStay": "各ユーザー自身のアカウントは接続されたままです。",
-    "appLoadError": "このアプリを読み込めませんでした。",
+    "appLoadError": "このアプリを読み込めませんでした",
     "connectLeaveDescription": "変更を保存してこのプロジェクトでアプリを接続しますか？それとも破棄しますか？",
     "connectionStays": "接続はプロジェクトに残ります。",
     "removeFromAgent": "エージェントから削除",
     "removeTitle": "{{name}} をこのエージェントから削除しますか？",
     "removedState": "この連携はもうエージェントにありません。",
-    "tryAgain": "もう一度試す",
     "accountName": "アカウント名",
     "accountNamePlaceholder": "例: {{name}}",
-    "accountNameViewHelp": "モデルと指示はこの名前を使います。ここで名前を変更できます。",
-    "accountNameAddHelp": "エージェントはこの名前でアカウントを選びます。",
+    "accountNameViewHelp": "モデルと指示がこの名前を使います",
     "accountNameExistingGets": "{{connection}} には {{account}} という名前が付きます。",
-    "accountNameInvalid": "a-z または 0-9 で始めてください。a-z、0-9、- と _ を 32 文字まで使えます。",
-    "accountNameTaken": "別の {{name}} アカウントがすでにこの名前を使っています。"
+    "accountNameInvalid": "a-z、0-9、-、_ を 1～32 文字。先頭は a-z か 0-9。",
+    "accountNameTaken": "別の {{name}} アカウントがすでにこの名前を使っています。",
+    "accountNameRequired": "アカウント名を入力してください。",
+    "readOnlyAgent": "このエージェントは閲覧のみ可能です。変更はできません。",
+    "oldFormat": "旧形式",
+    "oldFormatFix": "削除して、各アカウントを追加し直してください。",
+    "accountNameAddHelp": "エージェントはこの名前でアカウントを選びます。",
+    "oldFormatConvert": "変換"
 }

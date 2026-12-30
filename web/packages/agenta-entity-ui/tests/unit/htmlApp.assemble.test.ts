@@ -173,15 +173,4 @@ describe("assembleRunDocument", () => {
             authored.html.indexOf("agenta-tokens"),
         )
     })
-
-    it("defaults to the real bridge stub", async () => {
-        const {html} = await assembleRunDocument(APP, {
-            dir: "app",
-            io: null,
-            tokens: {},
-            kitCss: null,
-        })
-        expect(BRIDGE_STUB.length).toBeGreaterThan(0)
-        expect(html).toContain(`<script>${BRIDGE_STUB}</script>`)
-    })
 })

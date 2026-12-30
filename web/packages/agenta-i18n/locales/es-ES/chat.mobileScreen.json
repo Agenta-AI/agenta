@@ -3,7 +3,6 @@
     "loadingConversation": "Cargando la conversación",
     "readOnlyNoAgent": "Solo lectura: esta sesión aún no tiene ningún agente al que enviar mensajes.",
     "readOnlyNoRevision": "Solo lectura: este agente aún no tiene ninguna revisión a la que enviar mensajes.",
-    "tryAgain": "Intentar de nuevo",
-    "unreachableDescription": "El servidor no respondió. Comprueba tu conexión y vuelve a intentarlo.",
+    "unreachableDescription": "Comprueba tu conexión.",
     "unreachableTitle": "No se pudo cargar esta sesión"
 }

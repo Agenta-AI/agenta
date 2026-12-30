@@ -15,9 +15,7 @@ import {
     isToolHidden,
     readMcpPolicy,
     resolvedNewToolPermission,
-    setNewToolPermission,
     setToolPermission,
-    staleToolPermissions,
     toolPermissions,
     type McpServerPolicy,
 } from "../../src/mcpEndpoint/core/toolPolicy"
@@ -183,15 +181,6 @@ describe("effectiveToolPermission", () => {
         })
     })
 
-    it("inherits the new-tool floor rather than the server permission", () => {
-        expect(
-            effectiveToolPermission(
-                {permission: "deny", tool_permissions: {echo: "allow"}},
-                "search",
-            ),
-        ).toEqual({permission: "ask", source: "new"})
-    })
-
     it("reports the whole-server decision while the author has opted out", () => {
         expect(effectiveToolPermission({permission: "allow"}, "echo")).toEqual({
             permission: "allow",
@@ -243,33 +232,50 @@ describe("a tool the filter hides", () => {
     })
 })
 
-describe("setNewToolPermission", () => {
-    it("sets and clears it", () => {
-        const set = setNewToolPermission({}, "deny")
-        expect(set.new_tool_permission).toBe("deny")
-        expect(setNewToolPermission(set, null)).not.toHaveProperty("new_tool_permission")
+describe("the first and the last rule of a server", () => {
+    // What a tool with no rule gets, as the run resolves it.
+    const other = (policy: McpServerPolicy) => effectiveToolPermission(policy, "other").permission
+
+    it.each([
+        ["Allow all", {permission: "allow"}, "allow"],
+        ["Deny all", {permission: "deny"}, "deny"],
+        ["Always ask", {permission: "ask"}, "ask"],
+        ["Follow agent policy", {}, "ask"],
+    ] satisfies [string, McpServerPolicy, string][])(
+        "%s: the other tools get what the run gives them, and removing the rule restores it",
+        (_name, saved, value) => {
+            const ruled = setToolPermission(saved, "delete_issue", "deny")
+            expect(ruled.tool_permissions).toEqual({delete_issue: "deny"})
+            expect(ruled.permission).toBe(saved.permission)
+            expect(other(ruled)).toBe(value)
+            expect(setToolPermission(ruled, "delete_issue", null)).toEqual(saved)
+        },
+    )
+
+    it("keeps asking when the last rule leaves a table that overrode a looser permission", () => {
+        const saved: McpServerPolicy = {
+            permission: "allow",
+            tool_permissions: {delete_issue: "deny"},
+        }
+        expect(other(saved)).toBe("ask")
+        expect(setToolPermission(saved, "delete_issue", null)).toEqual({permission: "ask"})
     })
 
-    it("opts in on its own, with no table", () => {
-        expect(isPerTool(setNewToolPermission({}, "ask"))).toBe(true)
-    })
-})
-
-describe("staleToolPermissions", () => {
-    it("names entries for tools the server no longer advertises", () => {
-        const policy: McpServerPolicy = {tool_permissions: {echo: "allow", gone: "deny"}}
-
-        expect(staleToolPermissions(policy, ["echo", "search"])).toEqual(["gone"])
-    })
-
-    it("keeps them rather than pruning, so a decision survives a server blip", () => {
-        // Dropping one silently would re-admit the tool under the new-tool default when the
-        // server started advertising it again.
-        const policy: McpServerPolicy = {tool_permissions: {gone: "deny"}}
-
-        expect(setToolPermission(policy, "echo", "allow").tool_permissions).toEqual({
-            gone: "deny",
-            echo: "allow",
+    it("keeps a floor of its own that differs from the server's permission", () => {
+        const saved: McpServerPolicy = {
+            permission: "allow",
+            tool_permissions: {delete_issue: "allow"},
+            new_tool_permission: "deny",
+        }
+        expect(setToolPermission(saved, "delete_issue", null)).toEqual({
+            permission: "allow",
+            new_tool_permission: "deny",
         })
+    })
+
+    it("keeps a rule for a tool that the server stopped offering", () => {
+        expect(
+            setToolPermission({tool_permissions: {gone: "deny"}}, "echo", "allow").tool_permissions,
+        ).toEqual({gone: "deny", echo: "allow"})
     })
 })

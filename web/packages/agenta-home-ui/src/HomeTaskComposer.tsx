@@ -199,7 +199,6 @@ export const HomeTaskComposer = ({
         // the only way out was the list below.
         <AgentPicker
             trigger="pill"
-            density="compact"
             value={creating ? null : effectiveAgentId}
             placeholder={t("home.composer.newAgent")}
             onChange={(id) => onAgentChange?.(id)}

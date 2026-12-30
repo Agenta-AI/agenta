@@ -3,13 +3,13 @@ import type {DisclosedConnection, ShareDisclosure} from "@agenta/entities/sharin
 import {useAtomValue} from "jotai"
 
 import {shareDisclosureCopy as copy} from "./copy"
-import {disclosureAccountNames, disclosurePersonalAccountNames} from "./result"
+import {disclosureAccountNames, disclosurePersonalAccounts} from "./result"
 
 /** Who the change shares with. The UI ignores `trace_readers_can_read` on purpose. */
 export type ShareDisclosureTarget =
     | {kind: "session-people"; names: readonly string[]}
     | {kind: "session-project"; projectName: string}
-    | {kind: "agent"; agentName: string; projectName: string}
+    | {kind: "agent"; agentName: string}
 
 const titleOf = (target: ShareDisclosureTarget) => {
     if (target.kind === "session-people") return copy.titlePeople(target.names)
@@ -23,10 +23,9 @@ const bodyOf = (
     opensDrive: boolean,
 ) => {
     if (target.kind === "agent") {
-        if (accounts.length) return copy.bodyAgent(target.projectName, accounts)
-        return opensDrive
-            ? copy.bodyAgentNoAccountsDrive(target.projectName)
-            : copy.bodyAgentNoAccounts(target.projectName)
+        if (accounts.length)
+            return opensDrive ? copy.bodyAgentDrive(accounts) : copy.bodyAgent(accounts)
+        return opensDrive ? copy.bodyAgentNoAccountsDrive : copy.bodyAgentNoAccounts
     }
     return accounts.length ? copy.bodySession(accounts) : copy.bodySessionNoAccounts
 }
@@ -43,13 +42,12 @@ export const useShareDisclosureText = (
     const personalOff = useAtomValue(personalAccountsAccessAtom) === "off"
     const personalAccounts = personalOff
         ? []
-        : disclosurePersonalAccountNames(disclosure, providerLabel).map(copy.personalAccount)
-    const isAgent = target.kind === "agent"
+        : disclosurePersonalAccounts(disclosure, providerLabel)
     return {
         title: titleOf(target),
         body: bodyOf(target, accounts, Boolean(disclosure?.private_drives?.length)),
+        /** The accounts that each person signs in to on their own. */
         personalAccounts,
-        cancelLabel: isAgent ? copy.cancel : copy.back,
-        confirmLabel: isAgent ? copy.shareWithProject : copy.share,
+        confirmLabel: copy.share,
     }
 }

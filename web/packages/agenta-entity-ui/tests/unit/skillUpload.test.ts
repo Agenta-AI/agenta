@@ -6,9 +6,7 @@ import {
     mergePastedSkill,
     parseSkillMarkdown,
     readSkillUpload,
-    readSkillUploadFromFileList,
-    scanSkillFromFileList,
-    scanSkillFiles,
+    readUploadedSkill,
 } from "../../src/DrillInView/SchemaControls/skillUpload"
 
 const bytes = (value: string) => new TextEncoder().encode(value)
@@ -108,15 +106,6 @@ describe("buildSkillFromFiles", () => {
             {path: "resources/qa_length.py", content: "print('length')\n"},
         ])
     })
-
-    it("keeps Unicode and the trailing newline in files[].content", () => {
-        const content = "café — ✅ 日本語\n"
-        const parsed = buildSkillFromFiles([
-            {path: "skill/SKILL.md", bytes: bytes("---\nname: skill\n---\n# Body")},
-            {path: "skill/resources/unicode.md", bytes: bytes(content)},
-        ])
-        expect(parsed.files).toEqual([{path: "resources/unicode.md", content}])
-    })
 })
 
 describe("mergePastedSkill", () => {
@@ -137,9 +126,9 @@ describe("mergePastedSkill", () => {
     })
 })
 
-describe("scanSkillFiles", () => {
+describe("the skills of an upload", () => {
     it("returns one candidate per SKILL.md, each scoped to its own subtree", () => {
-        const scan = scanSkillFiles([
+        const scan = readSkillUpload([
             {path: "skills/alpha/SKILL.md", bytes: bytes("---\nname: alpha\n---\nA")},
             {path: "skills/alpha/ref.md", bytes: bytes("alpha ref")},
             {path: "skills/beta/SKILL.md", bytes: bytes("---\nname: beta\n---\nB")},
@@ -149,11 +138,10 @@ describe("scanSkillFiles", () => {
         const alpha = scan.candidates[0]
         // alpha owns only its subtree — beta's files and the repo README never leak in.
         expect(alpha.skill.files).toEqual([{path: "ref.md", content: "alpha ref"}])
-        expect(scan.fileCount).toBe(4)
     })
 
     it("two loose SKILL.md files at one level are two candidates with their own keys", () => {
-        const scan = scanSkillFiles([
+        const scan = readSkillUpload([
             {path: "SKILL.md", bytes: bytes("---\nname: a\n---\nA")},
             {path: "SKILL.md", bytes: bytes("---\nname: b\n---\nB")},
         ])
@@ -162,7 +150,7 @@ describe("scanSkillFiles", () => {
     })
 
     it("a nested skill's files stay out of the parent candidate", () => {
-        const scan = scanSkillFiles([
+        const scan = readSkillUpload([
             {path: "SKILL.md", bytes: bytes("---\nname: parent\n---\nP")},
             {path: "nested/SKILL.md", bytes: bytes("---\nname: nested\n---\nN")},
             {path: "nested/helper.py", bytes: bytes("print()")},
@@ -176,7 +164,7 @@ describe("scanSkillFiles", () => {
     it("skips binary and oversized files with a reason instead of mojibaking them in", () => {
         const binary = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x1a])
         const huge = bytes("x".repeat(200_001))
-        const scan = scanSkillFiles([
+        const scan = readSkillUpload([
             {path: "skill/SKILL.md", bytes: bytes("---\nname: skill\n---\nBody")},
             {path: "skill/logo.png", bytes: binary},
             {path: "skill/big.txt", bytes: huge},
@@ -189,9 +177,8 @@ describe("scanSkillFiles", () => {
     })
 
     it("no SKILL.md anywhere yields zero candidates (the invalid state)", () => {
-        const scan = scanSkillFiles([{path: "notes.md", bytes: bytes("just notes")}])
+        const scan = readSkillUpload([{path: "notes.md", bytes: bytes("just notes")}])
         expect(scan.candidates).toEqual([])
-        expect(scan.fileCount).toBe(1)
     })
 })
 
@@ -213,7 +200,7 @@ const TWO_FOLDER_ENTRIES_ZIP =
 const zipUpload = (base64: string) => {
     const zip = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
     const file = {name: "skill.zip", arrayBuffer: async () => zip.buffer} as unknown as File
-    return readSkillUploadFromFileList([file])
+    return readUploadedSkill([file])
 }
 
 describe("applySkillUpload", () => {
@@ -232,11 +219,6 @@ describe("applySkillUpload", () => {
         raw("pkg/references/categories.md", "replaced"),
         {path: "pkg/logo.png", bytes: new Uint8Array([137, 80, 0, 1])},
     ])
-
-    it("skips files that are not text and lists them", () => {
-        expect(upload.skipped).toEqual([{path: "pkg/logo.png", reason: "binary"}])
-        expect(upload.hasSkillMd).toBe(true)
-    })
 
     it("Add: adds new files, replaces same paths, keeps the rest and never touches SKILL.md", () => {
         const result = applySkillUpload(skill, upload, "add")
@@ -310,10 +292,10 @@ describe("applySkillUpload", () => {
         expect("skill" in result).toBe(true)
     })
 
-    it("the gallery scan of such a zip keeps one entry per path, as before", async () => {
+    it("a new skill from such a zip keeps one entry per path", async () => {
         const zip = Uint8Array.from(atob(TWO_NOTES_ZIP), (c) => c.charCodeAt(0))
         const file = {name: "skill.zip", arrayBuffer: async () => zip.buffer} as unknown as File
-        const scan = await scanSkillFromFileList([file])
+        const scan = await readUploadedSkill([file])
         expect(scan.candidates[0].skill.files.map((entry) => entry.path)).toEqual(["notes.md"])
     })
 

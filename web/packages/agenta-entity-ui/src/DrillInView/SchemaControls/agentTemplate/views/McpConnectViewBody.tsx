@@ -10,23 +10,21 @@ import {useT} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
 import mcpJourneyCatalog from "@agenta/i18n/catalogs/entityUi.mcpJourney"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
-import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
+import {useViewForm, useViewTitle, ViewFooterStart, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
-import {type ConnectionOwner} from "../../../../accounts/ConnectOwnerField"
-import {OwnerField} from "../../../../accounts/OwnerField"
-import {useProjectName} from "../../../../accounts/useProjectName"
+import {OwnerScopeField, type ConnectionOwner} from "../../../../accounts/OwnerScopeField"
 import {useMcpConnectScreens} from "../../../../mcpEndpoint/McpConnectJourney"
+import {secretFormView} from "../../../../secret/views/secretFormView"
 
+import {FooterReason} from "./FooterReason"
 import type {McpConnectViewParams} from "./mcpConnectView"
 
 /** Whether this code runs inside a press the browser still counts (it then allows a window). */
-const hasUserActivation = (): boolean => {
-    const activation = (navigator as Navigator & {userActivation?: {isActive: boolean}})
-        .userActivation
+const hasUserActivation = (): boolean =>
     // Without the API, assume a press: the journey's own window fallback still applies.
-    return activation ? activation.isActive : true
-}
+    navigator.userActivation?.isActive ?? true
 
 const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
     const t = useT(mcpViewsCatalog, mcpJourneyCatalog, mcpConnectCatalog)
@@ -37,90 +35,121 @@ const McpConnectViewBody = ({params, nav}: ViewProps<McpConnectViewParams>) => {
     )
     const reconnect = params.reconnect ?? null
     const [connected, setConnected] = useState<McpConnectedEndpoint | null>(null)
-    // A reconnect repairs the project's sign-in. Otherwise the first permitted owner is the
-    // default, as in the integration connect form.
-    const permitted = reconnect ? null : (params.owners ?? null)
-    // "Who can use it" asks only when the opener allows both owners.
-    const owners = permitted && permitted.length > 1 ? permitted : null
-    const [initialOwner] = useState<ConnectionOwner>(permitted?.[0] ?? "project")
+    // A reconnect repairs the project's sign-in. Otherwise the first permitted owner is the default.
+    const permitted = reconnect ? [] : (params.owners ?? [])
+    const [initialOwner] = useState<ConnectionOwner>(permitted[0] ?? "project")
     const [chosenOwner, setOwner] = useState(initialOwner)
-    const owner = permitted?.includes(chosenOwner) ? chosenOwner : (permitted?.[0] ?? "project")
-    const projectName = useProjectName(owners !== null)
+    const owner = permitted.includes(chosenOwner) ? chosenOwner : (permitted[0] ?? "project")
     const journey = useMcpConnectJourney({
         existingNames,
         reconnect,
         owner,
         onConnected: setConnected,
     })
-    // The screens close the view: their own Cancel links, and the end of the journey (they ask
-    // to close once the connection is made). Navigation has this one owner.
+    const {push} = nav
     const screens = useMcpConnectScreens({
         journey,
         existingNames,
         reconnect,
         onClose: nav.cancel,
-        canvas: true,
-        ownerField: owners ? (
-            <OwnerField<ConnectionOwner>
-                value={owner}
-                owners={owners}
-                onChange={setOwner}
-                projectName={projectName}
-            />
-        ) : null,
+        ownerField:
+            permitted.length > 1 ? (
+                <OwnerScopeField value={owner} owners={permitted} onChange={setOwner} />
+            ) : null,
+        onCreateSecret: push
+            ? (seed, onSaved) =>
+                  void push(secretFormView, seed, {kind: "project"}, ({slug}) => onSaved(slug))
+            : undefined,
     })
-    // The crumb names the step in one verb (canvas F03 f5): "Connect", or "Reconnect".
     useViewTitle(reconnect ? t("entityUi.mcpConnect.reconnect") : t("entityUi.mcpJourney.connect"))
 
     const done = connected !== null || journey.state.status === "connected"
+    const {sealed, settingUp} = screens
+    // A save that waits until the key is checked and its credential has become a connection.
+    const [held, setHeld] = useState<{release: () => void} | null>(null)
     // The address the view opened with: empty, or a reconnect's saved one.
     const [openingUrl] = useState(journey.state.url)
     useViewForm({
-        // Until the connection is made, leaving asks only after the person changed the address or
-        // the owner. Leaving drops the pending connection (see below).
+        // Leaving asks only after a change of address or owner, and drops the pending connection.
         dirty:
             !done &&
+            !sealed &&
             (journey.state.url.trim() !== openingUrl.trim() || chosenOwner !== initialOwner),
         saveWhenClean: true,
         leaveDescription: t("entityUi.mcpViews.connectLeaveDescription"),
-        valid: !done && screens.canConfirm && screens.screen !== "waiting",
-        invalidReason: screens.confirmBlockedReason ?? undefined,
+        // An empty reason turns the action off and says nothing: the screen shows what runs.
+        blocked:
+            !done && screens.canConfirm && screens.screen !== "waiting"
+                ? null
+                : (screens.confirmBlockedReason ?? ""),
         saveLabel: screens.confirmLabel,
-        // Each press runs the screen's action inside the press, so the provider's window can
-        // open. The step stays on this view; the journey shows what happens next.
+        cancel: screens.cancelWait ?? undefined,
         save: async () => {
-            // A step that opens the provider's window needs the press itself: from the
-            // unsaved-changes dialog (after awaits) the browser would refuse the window and the
-            // journey would send the whole tab to the provider. The person stays on the step.
-            if (screens.confirmOpensWindow && !hasUserActivation()) return "stay"
-            screens.confirm()
+            // The provider's window needs the press itself, so the person stays here.
+            if (!settingUp) {
+                if (screens.confirmOpensWindow) {
+                    if (hasUserActivation()) void screens.confirm()
+                } else await screens.confirm()
+            }
+            // The stack lets nobody leave while a save runs, so this one ends with the connection.
+            await new Promise<void>((resolve) => setHeld({release: resolve}))
             return "stay"
         },
     })
+    useEffect(() => {
+        if (!held || settingUp) return
+        held.release()
+        setHeld(null)
+    }, [held, settingUp])
+    useEffect(() => () => held?.release(), [held])
+    // What starts after the press (the check of a key, the end of a sign-in) has no save of its own.
+    const {save, back, cancel} = nav
+    useEffect(() => {
+        if (settingUp) void save()
+    }, [settingUp, save])
 
-    // Connected: the screens have closed the view; tell the opener (it may open the server's
-    // view) and re-check the agents' setup, which the sign-in may have fixed.
-    const {onConnected} = params
+    // Connected: leave, tell the opener, and check again the setup that the sign-in may have fixed.
+    const latest = useRef({onConnected: params.onConnected, back, cancel})
+    latest.current = {onConnected: params.onConnected, back, cancel}
     useEffect(() => {
         if (!connected) return
         void invalidateAgentRequirements()
-        onConnected?.(connected)
-    }, [connected, onConnected])
+        void (async () => {
+            const {onConnected, ...leave} = latest.current
+            // `back` is refused while the leave dialog asks; `cancel` leaves once that is answered.
+            if (!(await leave.back())) leave.cancel()
+            onConnected?.(connected)
+        })()
+    }, [connected])
 
     // Leaving before the end drops the pending connection and closes the provider's window.
-    // The view is already leaving, so this asks for no navigation.
-    const abandonRef = useRef(screens.abandon)
-    abandonRef.current = screens.abandon
-    const doneRef = useRef(done)
-    doneRef.current = done
+    const giveUp = useRef<() => void>(() => undefined)
+    giveUp.current = () => {
+        screens.abandon()
+        params.onLeft?.()
+    }
+    // A stored credential is a connection, also when the person leaves before it is listed.
+    const keptRef = useRef(done || sealed)
+    keptRef.current = done || sealed
     useEffect(
         () => () => {
-            if (!doneRef.current) abandonRef.current()
+            if (!keptRef.current) giveUp.current()
         },
         [],
     )
 
-    return <div className="px-4 py-3">{screens.body}</div>
+    // A phone says what is missing over its button already.
+    const phone = useIsPanePhone()
+    return (
+        <PaneBody>
+            {screens.body}
+            {phone || done || !screens.confirmBlockedReason ? null : (
+                <ViewFooterStart>
+                    <FooterReason>{screens.confirmBlockedReason}</FooterReason>
+                </ViewFooterStart>
+            )}
+        </PaneBody>
+    )
 }
 
 export default McpConnectViewBody

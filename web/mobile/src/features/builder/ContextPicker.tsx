@@ -1,113 +1,98 @@
-import {useState, type ReactNode} from "react"
+import {useState, type ReactElement, type RefObject} from "react"
 
+import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
-import {IconTile, SkeletonRows} from "@agenta/ui/composed"
-import {
-    Command,
-    CommandEmpty,
-    CommandGroup,
-    CommandInput,
-    CommandItem,
-    CommandList,
-    CommandSeparator,
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from "@agenta/ui/ui"
+import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
+import {IconTile} from "@agenta/ui/composed"
+import {PaneSearchMenu, useIsPanePhone, type SearchMenuList} from "@agenta/ui/pane"
 import {Asterisk} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {BuilderItemKind, BuilderListKind} from "./pageContext"
-import {pickOptionsAtom, type PickOption} from "./pickOptions"
+import {pickOptionsAtom} from "./pickOptions"
 import {LIST_COPY} from "./subjectCopy"
 import {subjectIcon} from "./subjectIcon"
 
 /** The search popover behind a list page's context chip (ROW-03). */
 export const ContextPicker = ({
     list,
-    picked,
+    pickedId,
     trigger,
+    anchorRef,
     onPick,
 }: {
     list: BuilderListKind
-    picked: boolean
-    trigger: ReactNode
+    /** The item the chip names now: its row wears the check. */
+    pickedId: string | null
+    trigger: ReactElement
+    /** The composer: the popover sits on it, edge to edge. */
+    anchorRef: RefObject<HTMLElement | null>
     onPick: (item: {kind: BuilderItemKind; id: string; name: string} | null) => void
 }) => {
-    const t = useT(builderAskCatalog)
+    const t = useT(builderAskCatalog, builderPanelCatalog)
+    const phone = useIsPanePhone()
+    const markSize = phone ? 24 : 16
     const [open, setOpen] = useState(false)
     const offered = useAtomValue(pickOptionsAtom)
-    const pick = LIST_COPY[list].pick
-    if (!pick) return <>{trigger}</>
-    const Icon = subjectIcon(pick.item)
-    const options: PickOption[] = offered?.options ?? []
-    const choose = (item: PickOption | null) => {
-        setOpen(false)
-        onPick(item ? {kind: pick.item, ...item} : null)
-    }
+    const copy = LIST_COPY[list].pick
+    if (!copy) return trigger
+    const Icon = subjectIcon(copy.item)
+    const options = offered?.options ?? []
 
+    let rows: SearchMenuList
+    if (offered?.loading && options.length === 0) rows = {kind: "loading"}
+    else if (offered?.failed && options.length === 0)
+        rows = {
+            kind: "error",
+            text: t(copy.failed),
+            onRetry: offered.retry,
+            retrying: offered.retrying,
+        }
+    else
+        rows = {
+            kind: "ready",
+            groups: [
+                {
+                    key: list,
+                    rows: options.map((option) => ({
+                        key: option.id,
+                        label: option.name,
+                        mark:
+                            copy.item === "agent" ? (
+                                <AgentChip workflowId={option.id} size={markSize} />
+                            ) : (
+                                <IconTile size={markSize}>
+                                    <Icon aria-hidden />
+                                </IconTile>
+                            ),
+                        checked: option.id === pickedId,
+                        onSelect: () => onPick({kind: copy.item, ...option}),
+                    })),
+                },
+            ],
+        }
     return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-            <PopoverContent
-                align="start"
-                className="w-popover-md max-w-[calc(100vw-2rem)] p-0"
-                data-testid="builder-context-picker"
-            >
-                <Command>
-                    <CommandInput placeholder={t(pick.search)} aria-label={t(pick.search)} />
-                    <CommandList>
-                        {offered?.loading && options.length === 0 ? (
-                            // The menu's own row height (STATE-02).
-                            <div className="p-1">
-                                <SkeletonRows
-                                    count={3}
-                                    className="gap-0"
-                                    rowClassName="h-8 rounded-md"
-                                />
-                            </div>
-                        ) : offered?.failed && options.length === 0 ? (
-                            <p className="m-0 px-2 py-3 text-meta text-muted-foreground">
-                                {t("builder.ask.listFailed")}
-                            </p>
-                        ) : (
-                            <>
-                                <CommandEmpty>
-                                    {options.length
-                                        ? t("builder.ask.noMatches")
-                                        : t("builder.ask.noItems")}
-                                </CommandEmpty>
-                                <CommandGroup heading={t(pick.heading)}>
-                                    {options.map((option) => (
-                                        <CommandItem
-                                            key={option.id}
-                                            value={`${option.name}\u0000${option.id}`}
-                                            onSelect={() => choose(option)}
-                                        >
-                                            <IconTile size={20}>
-                                                <Icon aria-hidden />
-                                            </IconTile>
-                                            <span className="truncate">{option.name}</span>
-                                        </CommandItem>
-                                    ))}
-                                </CommandGroup>
-                            </>
-                        )}
-                        {picked ? (
-                            <>
-                                <CommandSeparator />
-                                <CommandGroup>
-                                    <CommandItem onSelect={() => choose(null)}>
-                                        <Asterisk aria-hidden />
-                                        {t("builder.ask.askAboutAll")}
-                                    </CommandItem>
-                                </CommandGroup>
-                            </>
-                        ) : null}
-                    </CommandList>
-                </Command>
-            </PopoverContent>
-        </Popover>
+        <PaneSearchMenu
+            open={open}
+            onOpenChange={setOpen}
+            trigger={trigger}
+            anchorRef={anchorRef}
+            title={t(copy.heading)}
+            heading={t(copy.heading)}
+            placeholder={t(copy.search)}
+            emptyText={t(copy.none)}
+            noMatchText={(query) => t(copy.noMatch, {query})}
+            list={rows}
+            lastAction={
+                pickedId || phone
+                    ? {
+                          label: t("builder.ask.askAboutAll"),
+                          icon: <Asterisk aria-hidden />,
+                          onSelect: () => onPick(null),
+                      }
+                    : undefined
+            }
+        />
     )
 }

@@ -59,9 +59,7 @@ const setViewportWide = (wide: boolean) => {
 let host: HTMLDivElement
 let root: Root
 
-const onExport = vi.fn()
-
-const render = async (wide: boolean, pending = false, exportable = true) => {
+const render = async (wide: boolean, pending = false) => {
     setViewportWide(wide)
     menuProps.current = null
     const onEditConfig = vi.fn()
@@ -74,7 +72,6 @@ const render = async (wide: boolean, pending = false, exportable = true) => {
                 pending={pending}
                 onOpenChat={() => undefined}
                 onEditConfig={onEditConfig}
-                onExport={exportable ? onExport : undefined}
             />,
         ),
     )
@@ -106,20 +103,6 @@ describe("the route into an agent's configuration", () => {
         await render(true)
 
         expect(menuProps.current?.onOpen).toBeUndefined()
-    })
-
-    it("offers Export agent on the kebab at every width", async () => {
-        for (const wide of [false, true]) {
-            onExport.mockClear()
-            await render(wide)
-            ;(menuProps.current?.onExport as () => void)()
-            expect(onExport).toHaveBeenCalledOnce()
-        }
-    })
-
-    it("offers no Export agent for an archived agent", async () => {
-        await render(true, false, false)
-        expect(menuProps.current?.onExport).toBeUndefined()
     })
 
     it("draws no kebab at all until the agent's record lands", async () => {

@@ -7,6 +7,7 @@
  */
 import {type ReactNode} from "react"
 
+import {projectIdAtom} from "@agenta/shared/state"
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -57,35 +58,6 @@ vi.mock("@agenta/shared/state", async (importOriginal) => {
     const {atom: jotaiAtom} = await import("jotai")
     return {...(await importOriginal<object>()), userAtom: jotaiAtom({id: "user-1"})}
 })
-vi.mock("@agenta/ui/hooks", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    // The page asks for the compact window; every other query stays the wide window.
-    useWindowMatch: () => page.phone,
-}))
-vi.mock("@agenta/ui/composed", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    SimpleTooltip: ({children}: {children: ReactNode}) => children,
-    usePaneSlide: () => ({animate: false, keepMounted: false}),
-    // The pane's size and growth are what "the pane shows" means on each layout.
-    SplitPane: ({
-        pane,
-        fill,
-        paneSize,
-        paneGrow,
-    }: {
-        pane: ReactNode
-        fill: ReactNode
-        paneSize: number
-        paneGrow?: boolean
-    }) => (
-        <div>
-            <div data-testid="pane" data-size={paneSize} data-grow={String(Boolean(paneGrow))}>
-                {pane}
-            </div>
-            {fill}
-        </div>
-    ),
-}))
 vi.mock("@/components/PageTitle", () => ({PageTitle: () => null}))
 vi.mock("@/features/nav/AppShell", () => ({
     AppShell: ({children}: {children: ReactNode}) => children,
@@ -101,14 +73,8 @@ vi.mock("@/features/builder/swapToAgent", () => ({
     swapToAgent: vi.fn(),
 }))
 vi.mock("@/features/builder-page/BuilderChatTitle", () => ({BuilderChatTitle: () => null}))
-vi.mock("@/features/builder-page/BuilderSaveFailed", () => ({BuilderSaveFailed: () => null}))
 vi.mock("@/features/builder-page/BuilderPaneHome", () => ({BuilderPaneHome: () => null}))
 vi.mock("@/features/builder-page/PaneAddMenu", () => ({PaneAddMenu: () => null}))
-vi.mock("@/features/builder-page/PaneSplitMenu", () => ({
-    PaneSplitMenu: ({children}: {children: ReactNode}) => children,
-    showsPaneSplitMenu: () => false,
-}))
-vi.mock("@/features/builder-page/BuilderTabStrip", () => ({BuilderTabStrip: () => null}))
 vi.mock("@/features/builder-page/BuilderTabContent", () => ({
     BuilderTabContent: ({tab}: {tab: {kind: string; id: string}}) => (
         <div data-testid="tab-content">{`${tab.kind}:${tab.id}`}</div>
@@ -139,6 +105,7 @@ import {
     builderTabsStorageKey,
     type BuilderTabsState,
 } from "@/features/builder-page/builderTabs"
+import {OpenAgentContext} from "@/features/builder-page/openAgent"
 import {AssistantMarkdown} from "@/features/chat/AssistantMarkdown"
 
 import {WithQueryClient} from "../support/queryClient"
@@ -155,8 +122,15 @@ beforeEach(() => {
     page.phone = false
     page.reply = ""
     router.replace.mockClear()
+    router.push.mockClear()
     window.localStorage.clear()
     store = createStore()
+    store.set(projectIdAtom, PROJECT)
+    vi.stubGlobal("matchMedia", () => ({
+        matches: page.phone,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+    }))
 })
 
 afterEach(() => {
@@ -207,7 +181,7 @@ const click = async (anchor: Element, init: MouseEventInit = {}) => {
     })
     return taken
 }
-const pane = () => screen.getByTestId("pane")
+const pane = () => screen.getByTestId("pane-frame")
 const shownTab = () => screen.queryByTestId("tab-content")?.textContent ?? null
 
 describe("an agent link in the builder page chat", () => {
@@ -216,7 +190,7 @@ describe("an agent link in the builder page chat", () => {
             reply: `Done. Open [Support bot](${agentUrl(PROJECT, AGENT)}) to try it.`,
             hidden: true,
         })
-        expect(pane().dataset.size).toBe("0")
+        expect(pane().dataset.state).toBe("closed")
         expect(shownTab()).toBeNull()
 
         expect(await click(link("Support bot"))).toBe(true)
@@ -224,7 +198,7 @@ describe("an agent link in the builder page chat", () => {
         expect(tabsState().tabs.map((tab) => `${tab.kind}:${tab.id}`)).toEqual([`agent:${AGENT}`])
         expect(tabsState().active).toBe(`agent:${AGENT}`)
         expect(shownTab()).toBe(`agent:${AGENT}`)
-        expect(Number(pane().dataset.size)).toBeGreaterThan(0)
+        expect(pane().dataset.state).toBe("open")
         expect(JSON.parse(window.localStorage.getItem(BUILDER_LAYOUT_KEY) ?? "{}").hidden).toBe(
             false,
         )
@@ -257,13 +231,13 @@ describe("an agent link in the builder page chat", () => {
     it("opens the pane full screen on a phone", async () => {
         page.phone = true
         await renderPage({reply: `See [Support bot](/m/w/${WS}/p/${PROJECT}/agents/${AGENT}).`})
-        expect(pane().dataset.grow).toBe("false")
+        expect(pane().dataset.state).toBe("closed")
 
         // The model dropped the origin: the path still opens the agent, not a dead sandbox path.
         expect(await click(link("Support bot"))).toBe(true)
 
         expect(shownTab()).toBe(`agent:${AGENT}`)
-        expect(pane().dataset.grow).toBe("true")
+        expect(pane().dataset).toMatchObject({mode: "phone", state: "open"})
     })
 
     it("leaves a modified click to the browser", async () => {
@@ -272,7 +246,7 @@ describe("an agent link in the builder page chat", () => {
             expect(await click(link("Support bot"), init), JSON.stringify(init)).toBe(false)
         }
         expect(tabsState().tabs).toEqual([])
-        expect(pane().dataset.size).toBe("0")
+        expect(pane().dataset.state).toBe("closed")
     })
 
     it("keeps other links as new-tab links", async () => {
@@ -313,12 +287,31 @@ describe("a spelling that harden rewrites to an agent path", () => {
         expect(screen.queryByRole("link")).toBeNull()
         expect(screen.getByText(/Elsewhere/).textContent).toContain("[blocked]")
         expect(tabsState().tabs).toEqual([])
-        expect(pane().dataset.size).toBe("0")
+        expect(pane().dataset.state).toBe("closed")
     })
 })
 
 describe("an agent link outside the builder page", () => {
-    it("stays a new-tab link", async () => {
+    it("in the Ask pane's chat, opens the agent the way that chat opens agents", async () => {
+        const openAgent = vi.fn()
+        await act(async () => {
+            render(
+                <Provider store={store}>
+                    <OpenAgentContext.Provider value={openAgent}>
+                        <AssistantMarkdown
+                            streaming={false}
+                            text={`See [Support bot](${agentUrl(PROJECT, AGENT)}).`}
+                        />
+                    </OpenAgentContext.Provider>
+                </Provider>,
+            )
+        })
+        expect(await click(link("Support bot"))).toBe(true)
+        expect(openAgent).toHaveBeenCalledWith({id: AGENT, name: ""})
+        expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it("goes to the agent's page", async () => {
         await act(async () => {
             render(
                 <Provider store={store}>
@@ -329,8 +322,7 @@ describe("an agent link outside the builder page", () => {
                 </Provider>,
             )
         })
-        const anchor = link("Support bot")
-        expect(anchor.getAttribute("target")).toBe("_blank")
-        expect(await click(anchor)).toBe(false)
+        expect(await click(link("Support bot"))).toBe(true)
+        expect(router.push).toHaveBeenCalledWith(`/w/${WS}/p/${PROJECT}/agents/${AGENT}`)
     })
 })

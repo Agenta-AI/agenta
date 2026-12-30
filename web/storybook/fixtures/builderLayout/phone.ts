@@ -16,6 +16,3 @@ export const PHONE_ADD_AUTOMATION = [
     {key: "schedule", label: "Scheduled trigger", description: "Run on a recurring schedule"},
     {key: "ai", label: "Create with AI", description: "Describe it and let AI set it up"},
 ] as const
-
-/** M02: the agent rows of the sidebar sheet. */
-export const PHONE_SIDEBAR_ROWS = ["Configuration", "Channels", "Analytics"] as const

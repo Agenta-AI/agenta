@@ -1,4 +1,4 @@
-import {useCallback, useRef, useState} from "react"
+import {useCallback, useRef, useState, type FormEvent} from "react"
 
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {DriveSessionProvider} from "@agenta/entity-ui/drive"
@@ -7,6 +7,8 @@ import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import type {UIMessage} from "ai"
 import {useSetAtom, useStore} from "jotai"
 import {useRouter} from "next/router"
+
+import {ContentRail} from "@/components/ContentRail"
 
 import {rememberBuilderChat} from "../builder/builderChatLink"
 import {agentPageContext, withContextLine} from "../builder/pageContext"
@@ -148,7 +150,9 @@ export const BuilderPageChat = ({
         })
     }, [])
     // The hero follows the composer: empty is "idle", text is "typing".
-    const onComposerInput = () => {
+    const onComposerInput = (event: FormEvent<HTMLElement>) => {
+        // React also passes on what is typed in an open menu, whose element is outside this one.
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
         const text = inputRef.current?.getMarkdown() ?? ""
         setHeroState(text.trim() ? "typing" : "idle")
     }
@@ -184,20 +188,24 @@ export const BuilderPageChat = ({
                             // Above the composer (B01), only in a new chat once it has loaded.
                             aboveComposer={
                                 isNew ? (
-                                    <div className="@container/builder-chat px-3 pb-2">
-                                        {newAgent ? (
-                                            <NewAgentIdeas
-                                                userId={userId}
-                                                onFill={fillComposer}
-                                                onMoreIdeas={() => setIdeasOpen(true)}
-                                            />
-                                        ) : (
-                                            <PageQuickActions
-                                                onFill={fillComposer}
-                                                onPickAgent={pickAgent}
-                                                onMoreIdeas={() => setIdeasOpen(true)}
-                                            />
-                                        )}
+                                    <div className="@container/builder-chat">
+                                        <div className="px-4 pb-2">
+                                            <ContentRail>
+                                                {newAgent ? (
+                                                    <NewAgentIdeas
+                                                        userId={userId}
+                                                        onFill={fillComposer}
+                                                        onMoreIdeas={() => setIdeasOpen(true)}
+                                                    />
+                                                ) : (
+                                                    <PageQuickActions
+                                                        onFill={fillComposer}
+                                                        onPickAgent={pickAgent}
+                                                        onMoreIdeas={() => setIdeasOpen(true)}
+                                                    />
+                                                )}
+                                            </ContentRail>
+                                        </div>
                                     </div>
                                 ) : null
                             }

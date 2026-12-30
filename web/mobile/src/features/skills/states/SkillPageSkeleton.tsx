@@ -1,9 +1,9 @@
 import {useT} from "@agenta/i18n"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
-import {RightPane} from "@agenta/ui/composed"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
+import {RightPane} from "@agenta/ui/pane"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {Files} from "@phosphor-icons/react"
+import {Folder} from "@phosphor-icons/react"
 
 const FILE_ROWS = 8
 
@@ -28,12 +28,8 @@ export const SkillPageSkeleton = () => {
             <RightPane
                 open={expanded}
                 onOpenChange={() => undefined}
-                title={
-                    <span className="flex items-center gap-2">
-                        <Files aria-hidden size={16} />
-                        {t("skills.editor.files")}
-                    </span>
-                }
+                title={t("skills.editor.files")}
+                mark={<Folder aria-hidden />}
                 focusOnOpen={false}
             >
                 <div className="flex flex-col gap-1 px-4 pt-2 sm:px-6">

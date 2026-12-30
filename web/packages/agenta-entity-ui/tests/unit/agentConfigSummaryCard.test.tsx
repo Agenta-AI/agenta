@@ -67,17 +67,6 @@ afterEach(async () => {
 })
 
 describe("AgentConfigSummaryCard", () => {
-    it.each([
-        ["allow", "Allow"],
-        ["allow_reads", "Allow reads"],
-        ["ask", "Ask"],
-        ["deny", "Deny"],
-    ])("shows stored %s as standalone Permissions", async (policy, label) => {
-        await mount({runner: {permissions: {default: policy}}, sandbox: {kind: "daytona"}})
-        expect(row("Permissions").textContent).toBe(`Permissions${label}`)
-        expect(host.textContent).not.toMatch(/Advanced|Sandbox|Daytona/)
-    })
-
     it("counts the MCP servers on the agent without claiming they are authorized", async () => {
         // Whether a configured server is authorized is a live fact this card never reads, and
         // "connected" is the word the settings list, the drawer and the agent rail all reserve
@@ -87,42 +76,6 @@ describe("AgentConfigSummaryCard", () => {
 
         expect(row("MCP servers").textContent).toBe("MCP servers2 configured")
         expect(host.textContent).not.toMatch(/connected/i)
-    })
-
-    it("renders read-only bodyless rows without actions, bands, or empty body padding", async () => {
-        await mount()
-        expect(
-            host.querySelector('button, [role="button"], [tabindex], [aria-expanded]'),
-        ).toBeNull()
-        for (const [title, summary] of [
-            ["Model", "Not set"],
-            ["Instructions", "No instructions"],
-            ["Tools", "None enabled"],
-            ["MCP servers", "None configured"],
-            ["Skills", "None available"],
-            ["Permissions", "Not set"],
-        ]) {
-            const section = row(title)
-            expect(section.textContent).toBe(`${title}${summary}`)
-            expect(section.className).toBe("flex flex-col")
-            expect(section.firstElementChild!.className).not.toMatch(/-mx-4|px-4|bg-/)
-            const body = section.querySelector<HTMLElement>(
-                '[data-slot="height-collapse"] > div > div',
-            )!
-            expect(body).not.toBeNull()
-            expect(body.childElementCount).toBe(0)
-            expect(body.className).toBe("")
-            expect(section.querySelector(".pb-4, .pt-3")).toBeNull()
-            const style = getComputedStyle(body)
-            for (const padding of [
-                style.paddingTop,
-                style.paddingBottom,
-                style.paddingLeft,
-                style.paddingRight,
-            ]) {
-                expect(["", "0px"]).toContain(padding)
-            }
-        }
     })
 
     it("preserves desktop Edit and bodyless row click and keyboard callbacks", async () => {
@@ -186,17 +139,9 @@ describe("AgentConfigSummaryCard", () => {
         expect(host.textContent).not.toContain("Allow")
     })
 
-    it("renders factual empty values when no revision exists", async () => {
-        await mount({}, undefined, {data: null})
-        expect(row("Permissions").textContent).toBe("PermissionsNot set")
-        expect(host.textContent).toContain("No instructions")
-        expect(host.textContent).not.toContain("Allow")
-    })
-
     it("does not show empty configuration values while loading", async () => {
         await mount({}, undefined, {data: null, isPending: true})
         expect(host.textContent).toBe("Configuration")
-        expect(host.querySelectorAll(".h-6.w-full")).toHaveLength(6)
     })
 
     it("shows a retryable error instead of empty configuration values", async () => {

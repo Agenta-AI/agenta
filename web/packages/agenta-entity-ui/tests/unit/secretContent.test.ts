@@ -1,42 +1,58 @@
 import {CustomSecretFormat} from "@agenta/entities/secret"
 import {describe, expect, it} from "vitest"
 
-import {buildSecretContent} from "../../src/secret/SecretForm/content"
+import {readSecretContent} from "../../src/secret/SecretForm/content"
+import type {KvRow} from "../../src/secret/SecretForm/primitives"
 
-const hiddenJsonInput = {
+const hiddenFields = {
     format: CustomSecretFormat.Json,
     originalFormat: CustomSecretFormat.Json,
     valueHidden: true,
+    replacementSupplied: false,
     textValue: "",
-    jsonView: "json" as const,
-    jsonText: "{}",
-    kvRows: [{key: "", value: ""}],
+    kvRows: [],
 }
 
-describe("buildSecretContent", () => {
-    it("preserves untouched hidden JSON after switching to Editor", () => {
-        expect(buildSecretContent({...hiddenJsonInput, replacementSupplied: false})).toEqual({
-            content: undefined,
+describe("readSecretContent", () => {
+    it("keeps the stored value of a write-only secret until the person enters one", () => {
+        expect(readSecretContent(hiddenFields)).toEqual({kind: "keep"})
+        expect(
+            readSecretContent({
+                ...hiddenFields,
+                replacementSupplied: true,
+                kvRows: [
+                    {key: "token", type: "string", text: "new-value"},
+                    {key: "enabled", type: "boolean", text: "true"},
+                ],
+            }),
+        ).toEqual({kind: "replace", content: {token: "new-value", enabled: true}})
+    })
+
+    it("needs a new value when the format changes", () => {
+        expect(readSecretContent({...hiddenFields, format: CustomSecretFormat.Text})).toEqual({
+            kind: "incomplete",
         })
     })
 
-    it("returns the parsed dirty Editor value instead of stale grid state", () => {
-        expect(
-            buildSecretContent({
-                ...hiddenJsonInput,
-                replacementSupplied: true,
-                jsonText: '{"token":"new-value","enabled":true}',
-            }),
-        ).toEqual({content: {token: "new-value", enabled: true}})
+    it("never sends fields with a repeated key, since one value would be lost", () => {
+        const kvRows: KvRow[] = [
+            {key: "token", type: "string", text: "a"},
+            {key: " token ", type: "string", text: "b"},
+        ]
+        expect(readSecretContent({...hiddenFields, replacementSupplied: true, kvRows})).toEqual({
+            kind: "incomplete",
+        })
     })
 
-    it("rejects a hidden format change without replacement content", () => {
-        expect(
-            buildSecretContent({
-                ...hiddenJsonInput,
-                format: CustomSecretFormat.Text,
-                replacementSupplied: false,
-            }),
-        ).toEqual({error: "Enter replacement content before changing the secret format."})
+    it("never sends 0 for a number that is empty or half typed", () => {
+        const read = (text: string) =>
+            readSecretContent({
+                ...hiddenFields,
+                replacementSupplied: true,
+                kvRows: [{key: "port", type: "number", text}],
+            })
+        expect(read("")).toEqual({kind: "incomplete"})
+        expect(read("-")).toEqual({kind: "incomplete"})
+        expect(read("-1.5")).toEqual({kind: "replace", content: {port: -1.5}})
     })
 })

@@ -8,8 +8,6 @@ import {act, createElement} from "react"
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {byText, change, click} from "./domHelpers"
-
 const writes = vi.hoisted(() => ({createMount: vi.fn(), editMount: vi.fn()}))
 
 vi.mock("@agenta/entities/drive", () => writes)
@@ -20,6 +18,8 @@ vi.mock("jotai", async (importOriginal) => ({
 }))
 
 import {DriveFormDialog, type DriveFormDialogProps} from "../../src/drive/DriveFormDialog"
+
+import {byText, change, click} from "./domHelpers"
 
 class StubResizeObserver {
     observe() {}
@@ -62,7 +62,6 @@ describe("DriveFormDialog", () => {
         expect(heading()).toBe("Create volume")
         await change(nameInput(), "Price lists")
         expect(byText("price-lists")).toBeTruthy()
-        expect(document.querySelector("textarea")?.placeholder).toBe("Optional")
         await click(byText("Create volume", "button"))
         expect(writes.createMount).toHaveBeenCalledWith({
             projectId: "p1",
@@ -82,15 +81,31 @@ describe("DriveFormDialog", () => {
         expect(inputs).toContain("price-lists")
     })
 
+    it("keeps what was typed when the save fails, and Retry sends it again", async () => {
+        writes.createMount.mockRejectedValueOnce(new Error("offline"))
+        writes.createMount.mockResolvedValue({id: "m1", slug: "price-lists"})
+        const onSaved = vi.fn()
+        await show({onSaved})
+        await change(nameInput(), "Price lists")
+        await click(byText("Create volume", "button"))
+        expect(nameInput().value).toBe("Price lists")
+        // In the dialog: outside it a press closes the dialog.
+        const toast = document.querySelector('[role="dialog"] [data-pane-toaster]')
+        await vi.waitFor(() => expect(toast?.textContent).toContain("Could not save your changes."))
+        await click(byText("Retry", "button"))
+        expect(writes.createMount).toHaveBeenCalledTimes(2)
+        expect(onSaved).toHaveBeenCalledTimes(1)
+    })
+
     it("opens the slug field when the name gives no slug", async () => {
         await show()
         await change(nameInput(), "研究資料")
-        expect(document.querySelectorAll("input")).toHaveLength(2)
+        expect(document.querySelectorAll("input")).toHaveLength(3)
         expect(byText("Create volume", "button")?.hasAttribute("disabled")).toBe(true)
         const slugInput = document.querySelectorAll("input")[1] as HTMLInputElement
         await change(slugInput, "r")
         await change(slugInput, "research")
-        expect(document.querySelectorAll("input")).toHaveLength(2)
+        expect(document.querySelectorAll("input")).toHaveLength(3)
         expect(slugInput.value).toBe("research")
         expect(byText("Create volume", "button")?.hasAttribute("disabled")).toBe(false)
     })
@@ -115,6 +130,13 @@ describe("DriveFormDialog", () => {
         // The slug is locked: it shows, with no Edit link next to it.
         expect(byText("price-lists")).toBeTruthy()
         expect(byText("Edit", "button")).toBeUndefined()
+        // Save is off until a change, and off again when the change is undone.
+        const saveOff = () => byText("Save", "button")?.hasAttribute("disabled")
+        expect(saveOff()).toBe(true)
+        await change(nameInput(), "Prices")
+        expect(saveOff()).toBe(false)
+        await change(nameInput(), "Price lists")
+        expect(saveOff()).toBe(true)
         await change(nameInput(), "Prices")
         expect(byText("price-lists")).toBeTruthy()
         await click(byText("Save", "button"))

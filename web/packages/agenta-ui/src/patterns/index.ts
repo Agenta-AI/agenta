@@ -54,7 +54,7 @@ export {
     type DropdownButtonProps,
 } from "./DropdownButton"
 
-export {HeightCollapse, type HeightCollapseProps} from "../layout/HeightCollapse"
+export {HeightCollapse, type HeightCollapseProps} from "../primitives/height-collapse"
 
 // ============================================================================
 // LAYOUT COMPONENTS
@@ -64,11 +64,8 @@ export {default as PageLayout, type PageLayoutProps} from "../layout/PageLayout"
 
 export {pageContentWidthClass, pageGutterClass} from "../layout/pageWidth"
 
-export {EntityCard, type EntityCardProps} from "./EntityCard"
-
 // ============================================================================
 // SCROLL COMPONENTS
 // ============================================================================
 
 export {default as ScrollSentinel} from "../layout/ScrollSentinel"
-export {default as ScrollToTopButton} from "../layout/ScrollToTopButton"

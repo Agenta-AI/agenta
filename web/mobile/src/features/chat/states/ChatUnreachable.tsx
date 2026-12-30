@@ -1,45 +1,27 @@
 import {useT} from "@agenta/i18n"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
-import {
-    Button,
-    Empty,
-    EmptyContent,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from "@agenta/ui/ui"
-import {ArrowClockwiseIcon, CloudSlashIcon} from "@phosphor-icons/react"
+import {ErrorBlock} from "@agenta/ui/composed"
 
 /** The session could not be read: a failed request, not a session with no agent or history. */
 export const ChatUnreachable = ({
+    title,
     onRetry,
     retrying,
-    quiet = false,
 }: {
+    /** What could not be reached; the default names the session. */
+    title?: string
     onRetry: () => void
     retrying: boolean
-    /** A regular-weight title, for the builder pane, which draws no semibold text. */
-    quiet?: boolean
 }) => {
     const t = useT(chatMobileScreenCatalog)
     return (
-        <Empty className="m-auto py-16">
-            <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <CloudSlashIcon />
-                </EmptyMedia>
-                <EmptyTitle className={quiet ? "text-body font-normal" : undefined}>
-                    {t("chat.mobileScreen.unreachableTitle")}
-                </EmptyTitle>
-                <EmptyDescription>{t("chat.mobileScreen.unreachableDescription")}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-                <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying}>
-                    <ArrowClockwiseIcon />
-                    {t("chat.mobileScreen.tryAgain")}
-                </Button>
-            </EmptyContent>
-        </Empty>
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+            <ErrorBlock
+                title={title ?? t("chat.mobileScreen.unreachableTitle")}
+                description={t("chat.mobileScreen.unreachableDescription")}
+                onRetry={onRetry}
+                retrying={retrying}
+            />
+        </div>
     )
 }

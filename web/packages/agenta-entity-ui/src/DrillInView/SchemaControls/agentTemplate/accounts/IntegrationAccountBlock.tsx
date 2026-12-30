@@ -1,5 +1,5 @@
-/** The "Owner" part of an integration view (F10): whose account the agent uses, Personal or Project. */
-import {useMemo, type ReactNode} from "react"
+/** Whose account an integration runs under: each person's own, or one of the project. */
+import {useMemo, useRef, useState} from "react"
 
 import {USER_ACCOUNT_SOURCE, userItemKey} from "@agenta/entities/accountChoice"
 import {
@@ -8,44 +8,38 @@ import {
     usePersonalToolConnections,
     useToolConnectionsQuery,
     useToolIntegrationDetail,
-    type ToolConnection,
 } from "@agenta/entities/gatewayTool"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
 import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
-import {ChoiceSwitch} from "@agenta/ui/composed"
-import {Button} from "@agenta/ui/ui"
-import {Plus, User, UsersThree, Warning} from "@phosphor-icons/react"
+import {ListGroup, LoadErrorRow, ScopeSwitch} from "@agenta/ui/composed"
+import {usePaneToast} from "@agenta/ui/pane"
+import {Field, SkeletonBlock} from "@agenta/ui/ui"
+import {UserIcon, UsersThreeIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {useOwnerWord} from "../../../../accounts/OwnerField"
 import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
 import {useAccountChoice} from "../../../../accounts/useAccountChoice"
-import {
-    useItemAccount,
-    useItemWorkflowId,
-    type ItemAccountContext,
-} from "../../../../accounts/useItemAccount"
+import {useItemAccount, type ItemAccountContext} from "../../../../accounts/useItemAccount"
 import type {
     GatewayConnectionSource,
     GatewayConnectionTarget,
     ParsedGatewayConnection,
 } from "../../toolUtils"
 
-import {AccountSelect, CONNECT_ANOTHER} from "./AccountSelect"
-import {EmptyAccountBox} from "./EmptyAccountBox"
-import {FieldHeading} from "./FieldHeading"
+import {AccountSelect} from "./AccountSelect"
 import {
-    accountSourcePick,
     defaultAccountOf,
+    projectAccountFor,
     sharedAccountOptions,
     showAccountSwitch,
     USE_MY_DEFAULT,
     yourAccountValue,
 } from "./integrationAccountSwitch"
-import {useRunsWithoutPerson} from "./useRunsWithoutPerson"
+import {NoPersonBanner} from "./NoPersonBanner"
 
 export interface IntegrationAccountBlockProps {
     target: GatewayConnectionTarget
@@ -53,11 +47,11 @@ export interface IntegrationAccountBlockProps {
     context: ItemAccountContext
     onChange: (source: GatewayConnectionSource) => void
     /**
-     * The integration's other entries (its other accounts). Their connections are not offered,
-     * and while one of them is per-person this entry cannot become per-person too.
+     * The integration's other entries. Their connections are not offered, and while one of them
+     * is per-person this entry cannot become per-person too.
      */
     siblings?: readonly ParsedGatewayConnection[]
-    /** Opens the connect view for this app: `"user"` for the viewer's own, `"project"` shared. */
+    /** Opens the connect view for this app, for the viewer or for the project. */
     onConnect: (owner: "user" | "project") => void
     disabled?: boolean
 }
@@ -68,176 +62,151 @@ export function IntegrationAccountBlock({
     context,
     onChange,
     onConnect,
-    disabled,
+    disabled = false,
     siblings = [],
 }: IntegrationAccountBlockProps) {
     const t = useT(accountSwitchCatalog, accountsCatalog, needsSetupCatalog)
-    // The Settings Owner words, so "whose account" reads the same everywhere.
-    const ownerWord = useOwnerWord()
     const {integration} = useToolIntegrationDetail(target.integration)
     const name = integration?.name || target.integration
-    const {connections, isLoading, error} = useToolConnectionsQuery()
+    const {connections, isLoading, failed, retrying, refetch} = useToolConnectionsQuery()
     const access = useAtomValue(personalAccountsAccessAtom)
-    const eachPerson = entry.accountSource === USER_ACCOUNT_SOURCE
+    const perPerson = entry.accountSource === USER_ACCOUNT_SOURCE
 
-    const projectConnections = useMemo(
-        () =>
-            connections.filter(
-                (connection) =>
-                    connection.provider_key === target.provider &&
-                    connection.integration_key === target.integration,
-            ),
-        [connections, target.integration, target.provider],
-    )
-    const usedBySiblings = useMemo(
-        () => siblings.map((sibling) => sibling.connection).filter(Boolean),
-        [siblings],
-    )
-    // The saved account is not in this project, or it is turned off (it cannot be turned on
-    // again). It is not something to pick, so the select shows no value and the ways to replace it.
-    const gone =
-        Boolean(entry.connection) &&
-        !isLoading &&
-        !error &&
-        !projectConnections.some(
-            (connection) => connection.slug === entry.connection && isConnectionActive(connection),
-        )
-    const current = useMemo(() => (gone ? {...entry, connection: ""} : entry), [gone, entry])
     const shared = useMemo(
         () =>
             sharedAccountOptions(
-                // An account that cannot run is offered only while it is the saved one.
-                projectConnections.filter(
+                // A signed-out account is offered only while it is the saved one.
+                connections.filter(
                     (connection) =>
+                        connection.provider_key === target.provider &&
+                        connection.integration_key === target.integration &&
                         isConnectionActive(connection) &&
-                        (isConnectionValid(connection) || connection.slug === entry.connection),
+                        (connection.slug === entry.connection || isConnectionValid(connection)),
                 ),
-                current,
-                usedBySiblings,
+                siblings.map((sibling) => sibling.connection).filter(Boolean),
             ),
-        [projectConnections, entry.connection, current, usedBySiblings],
+        [connections, target.provider, target.integration, entry.connection, siblings],
     )
-    // An integration holds at most one per-person entry.
-    const personalTaken = siblings.some((sibling) => sibling.accountSource === USER_ACCOUNT_SOURCE)
+    // "Only me" drops the project's account from the saved entry; this brings it back.
+    const lastProjectAccount = useRef(entry.connection)
+    if (!perPerson && entry.connection) lastProjectAccount.current = entry.connection
+    // Project is picked and has no account yet: the saved entry refuses that, so it waits here.
+    const [projectPicked, setProjectPicked] = useState(false)
+    const scope = perPerson && !projectPicked ? "me" : "project"
 
-    // One project account, already the agent's: nothing to pick, so the picker stays hidden.
-    const onlySharedPicked = shared.length === 1 && shared[0].slug === entry.connection
-
-    const pickSource = (next: string) => {
-        const pick = accountSourcePick(next, current, shared)
-        if ("write" in pick) onChange(pick.write)
-        else onConnect(pick.connect)
+    const pickScope = (next: "me" | "project") => {
+        if (next === "me") {
+            setProjectPicked(false)
+            if (!perPerson) onChange({accountSource: USER_ACCOUNT_SOURCE})
+            return
+        }
+        const slug = projectAccountFor(lastProjectAccount.current, shared)
+        if (slug) onChange({accountSource: "agent", slug})
+        else setProjectPicked(true)
     }
 
+    // An integration holds at most one per-person entry.
+    const personalTaken = siblings.some((sibling) => sibling.accountSource === USER_ACCOUNT_SOURCE)
+    const savedAccount = perPerson ? "" : entry.connection
+
     return (
-        <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-                <FieldHeading
-                    label={t("entityUi.accounts.owner")}
-                    note={t("entityUi.accountSwitch.chooseWhose", {name})}
+        <>
+            {showAccountSwitch(access, entry) && !(personalTaken && !perPerson) ? (
+                <ScopeSwitch
+                    value={scope}
+                    levels={["me", "project"]}
+                    onChange={pickScope}
+                    disabled={disabled}
                 />
-                {showAccountSwitch(access, entry) && !(personalTaken && !eachPerson) ? (
-                    <ChoiceSwitch
-                        value={eachPerson ? USER_ACCOUNT_SOURCE : "agent"}
-                        choices={[
-                            {
-                                value: USER_ACCOUNT_SOURCE,
-                                label: ownerWord("user"),
-                                note: t("entityUi.accountSwitch.eachPersonsOwnNote", {name}),
-                            },
-                            {
-                                value: "agent",
-                                label: ownerWord("project"),
-                                note: t("entityUi.accountSwitch.oneSharedNote"),
-                            },
-                        ]}
-                        onChange={pickSource}
-                        aria-label={t("entityUi.accounts.owner")}
+            ) : null}
+            {scope === "me" ? (
+                <>
+                    <NoPersonBanner context={context} />
+                    {access === "on" ? (
+                        // The viewer's own accounts, not the agent: no edit right needed.
+                        <YourAccount
+                            target={target}
+                            name={name}
+                            context={context}
+                            onConnect={() => onConnect("user")}
+                        />
+                    ) : null}
+                </>
+            ) : failed ? (
+                <FailedAccount
+                    label={t("entityUi.accountSwitch.sharedAccount")}
+                    help={t("entityUi.accountSwitch.sharedAccountNote")}
+                    onRetry={() => void refetch()}
+                    retrying={retrying}
+                />
+            ) : isLoading ? (
+                <PendingAccount
+                    label={t("entityUi.accountSwitch.sharedAccount")}
+                    help={t("entityUi.accountSwitch.sharedAccountNote")}
+                />
+            ) : (
+                <Field
+                    label={t("entityUi.accountSwitch.sharedAccount")}
+                    tooltip={t("entityUi.accountSwitch.sharedAccountNote")}
+                >
+                    <AccountSelect
+                        icon={<UsersThreeIcon />}
+                        placeholder={t(
+                            shared.length > 0
+                                ? "entityUi.needsSetup.chooseAccount"
+                                : "entityUi.accountSwitch.noSharedAccountYet",
+                        )}
+                        value={savedAccount}
+                        options={shared.map((option) => ({
+                            value: option.slug,
+                            label: option.name,
+                        }))}
+                        onChange={(slug) => onChange({accountSource: "agent", slug})}
+                        onConnect={() => onConnect("project")}
+                        connectLabel={t("entityUi.accounts.connectAnother", {name})}
+                        fixed={shared.length === 1 && shared[0].slug === savedAccount}
                         disabled={disabled}
                     />
-                ) : null}
-                {eachPerson ? <NoPersonWarning context={context} /> : null}
-            </div>
-
-            {eachPerson ? (
-                // Only the viewer's own accounts, which exist only while personal accounts are on.
-                access === "on" ? (
-                    <YourAccount
-                        target={target}
-                        name={name}
-                        context={context}
-                        // The viewer's own accounts, not the agent: no edit right needed.
-                        onConnect={() => onConnect("user")}
-                    />
-                ) : null
-            ) : onlySharedPicked ? null : (
-                // Picking only matters with two or more project accounts, or none yet.
-                <div className="flex flex-col gap-2">
-                    <FieldHeading
-                        label={t("entityUi.accountSwitch.sharedAccount")}
-                        note={t("entityUi.accountSwitch.sharedAccountNote")}
-                    />
-                    {shared.length === 0 ? (
-                        <EmptyAccountBox
-                            text={t("entityUi.accountSwitch.noSharedAccountYet")}
-                            icon={<UsersThree />}
-                        >
-                            {disabled ? null : (
-                                <Button size="compact" onClick={() => onConnect("project")}>
-                                    {t("entityUi.accountSwitch.connectApp", {name})}
-                                </Button>
-                            )}
-                        </EmptyAccountBox>
-                    ) : (
-                        <AccountSelect
-                            value={current.connection}
-                            placeholder={t("entityUi.needsSetup.chooseAccount")}
-                            options={shared.map((option) => ({
-                                value: option.slug,
-                                label: option.name,
-                            }))}
-                            connectLabel={t("entityUi.accountSwitch.connectAnotherShared")}
-                            onChange={(slug) =>
-                                slug === CONNECT_ANOTHER
-                                    ? onConnect("project")
-                                    : onChange({accountSource: "agent", slug})
-                            }
-                            aria-label={t("entityUi.accountSwitch.sharedAccount")}
-                            disabled={disabled}
-                            icon={<UsersThree size={14} />}
-                        />
-                    )}
-                    {gone && shared.length > 0 && !disabled ? (
-                        // Seen without opening the select: the project may not have the right one.
-                        <Button
-                            size="compact"
-                            variant="outline"
-                            className="self-start"
-                            onClick={() => onConnect("project")}
-                        >
-                            <Plus data-icon="inline-start" />
-                            {t("entityUi.accountSwitch.connectAnotherShared")}
-                        </Button>
-                    ) : null}
-                </div>
+                </Field>
             )}
-        </div>
+        </>
     )
 }
 
-/** Shown when the agent has runs without a person: a channel, or an automation saved by an API key. */
-function NoPersonWarning({context}: {context: ItemAccountContext}) {
+/** The account select while the accounts load. */
+const PendingAccount = ({label, help}: {label: string; help: string}) => (
+    <Field label={label} tooltip={help}>
+        <SkeletonBlock shape="soft" className="h-control in-data-[part-size=phone]:h-11" />
+    </Field>
+)
+
+/** In the place of the account select when the accounts did not load. */
+function FailedAccount({
+    label,
+    help,
+    onRetry,
+    retrying,
+}: {
+    label: string
+    help: string
+    onRetry: () => void
+    retrying: boolean
+}) {
     const t = useT(accountSwitchCatalog)
-    if (!useRunsWithoutPerson(useItemWorkflowId(context))) return null
     return (
-        <div className="flex items-start gap-2 rounded-lg border border-solid border-warning/30 bg-warning/10 px-3 py-2 text-meta leading-4 text-foreground">
-            <Warning size={14} className="mt-px shrink-0 text-warning" />
-            <span>{t("entityUi.accountSwitch.noPersonWarning")}</span>
-        </div>
+        <Field label={label} tooltip={help}>
+            <ListGroup aria-label={label}>
+                <LoadErrorRow
+                    text={t("entityUi.accountSwitch.accountsUnavailable")}
+                    onRetry={onRetry}
+                    retrying={retrying}
+                />
+            </ListGroup>
+        </Field>
     )
 }
 
-/** "Your account": the viewer's own accounts of the app, or "No account yet" and a connect. */
+/** The account that the viewer's own runs use. */
 function YourAccount({
     target,
     name,
@@ -249,72 +218,76 @@ function YourAccount({
     context: ItemAccountContext
     onConnect: () => void
 }) {
-    const t = useT(accountSwitchCatalog, accountsCatalog)
+    const t = useT(accountSwitchCatalog, accountsCatalog, commonCatalog)
+    const toast = usePaneToast()
     const itemKey = userItemKey("app_connection", target.integration)
-    const {workflowId, account, loading, failed} = useItemAccount(context, itemKey)
-    const {connections: personal} = usePersonalToolConnections()
+    const {workflowId, account, ...accountRead} = useItemAccount(context, itemKey)
+    const {connections: personal, ...ownRead} = usePersonalToolConnections()
     const choice = useAccountChoice(workflowId, itemKey)
-    const yours = useMemo<ToolConnection[]>(
-        () => personalConnectionsFor(personal, target),
-        [personal, target],
-    )
+    const yours = useMemo(() => personalConnectionsFor(personal, target), [personal, target])
+    const label = t("entityUi.accountSwitch.yourAccount")
+    const help = t("entityUi.accountSwitch.yourAccountNote", {name})
 
-    let body: ReactNode
-    if (yours.length === 0) {
-        // Canvas F10 f3: a dashed box with the dark connect button.
-        body = (
-            <EmptyAccountBox text={t("entityUi.accountSwitch.noAccountYet")}>
-                <Button size="compact" onClick={onConnect}>
-                    {t("entityUi.accountSwitch.connectApp", {name})}
-                </Button>
-            </EmptyAccountBox>
-        )
-    } else {
-        const fallback = defaultAccountOf(yours, account)
-        const pick = async (value: string) => {
-            if (value === CONNECT_ANOTHER) return onConnect()
-            if (value === yourAccountValue(account)) return
-            if (value === USE_MY_DEFAULT) await choice.clear()
-            else await choice.choose({gatewayConnectionId: value})
-        }
-        body = (
-            <AccountSelect
-                // Unknown until the read answers: show no value rather than a guess.
-                value={loading || failed ? "" : yourAccountValue(account)}
-                options={[
-                    {
-                        value: USE_MY_DEFAULT,
-                        label: t("entityUi.accountSwitch.useMyDefault"),
-                        meta: fallback ? fallback.name || fallback.slug || "" : undefined,
-                    },
-                    ...yours
-                        .filter((connection) => connection.id)
-                        .map((connection) => ({
-                            value: connection.id as string,
-                            label: connection.name || connection.slug || "",
-                        })),
-                ]}
-                connectLabel={t("entityUi.accounts.connectAnother", {name})}
-                icon={<User size={14} />}
-                onChange={(value) => void pick(value)}
-                aria-label={t("entityUi.accountSwitch.yourAccount")}
-                disabled={choice.busy || loading || failed}
+    const failedReads = [ownRead, accountRead].filter((read) => read.failed)
+    if (failedReads.length > 0)
+        return (
+            <FailedAccount
+                label={label}
+                help={help}
+                onRetry={() => failedReads.forEach((read) => void read.refetch())}
+                retrying={failedReads.some((read) => read.retrying)}
             />
         )
+    if (personal === null || accountRead.loading)
+        return <PendingAccount label={label} help={help} />
+
+    const pick = async (value: string) => {
+        if (value === yourAccountValue(account)) return
+        const saved =
+            value === USE_MY_DEFAULT
+                ? await choice.clear()
+                : await choice.choose({gatewayConnectionId: value})
+        if (saved === false)
+            toast.show({
+                id: `account-${itemKey}`,
+                kind: "error",
+                text: t("entityUi.accounts.notSaved"),
+                action: {label: t("common.retry"), onSelect: () => void pick(value)},
+            })
     }
-
+    const fallback = defaultAccountOf(yours, account)
     return (
-        <div className="flex flex-col gap-2">
-            <FieldHeading
-                label={t("entityUi.accountSwitch.yourAccount")}
-                note={t("entityUi.accountSwitch.yourAccountNote", {name})}
+        <Field label={label} tooltip={help}>
+            <AccountSelect
+                icon={<UserIcon />}
+                placeholder={t("entityUi.accountSwitch.noAccountYet")}
+                value={yours.length > 0 ? yourAccountValue(account) : ""}
+                options={[
+                    ...(yours.length > 0
+                        ? [
+                              {
+                                  value: USE_MY_DEFAULT,
+                                  label: t("entityUi.accountSwitch.useMyDefault"),
+                                  meta: fallback?.name || fallback?.slug || undefined,
+                              },
+                          ]
+                        : []),
+                    ...yours.flatMap((connection) =>
+                        connection.id
+                            ? [
+                                  {
+                                      value: connection.id,
+                                      label: connection.name || connection.slug || "",
+                                  },
+                              ]
+                            : [],
+                    ),
+                ]}
+                onChange={(value) => void pick(value)}
+                onConnect={onConnect}
+                connectLabel={t("entityUi.accounts.connectAnother", {name})}
+                saving={choice.busy}
             />
-            {body}
-            {choice.failed ? (
-                <span className="text-meta text-destructive">
-                    {t("entityUi.accounts.choiceFailed")}
-                </span>
-            ) : null}
-        </div>
+        </Field>
     )
 }

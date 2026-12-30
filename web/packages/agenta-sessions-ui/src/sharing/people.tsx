@@ -1,5 +1,5 @@
 import type {ProjectMemberProfile} from "@agenta/entities/sharing"
-import {Avatar, AvatarFallback, cn} from "@agenta/ui/ui"
+import {IconTile} from "@agenta/ui/composed"
 
 /** The fields a person row shows; a member profile fits. */
 export type SharingPerson = Pick<ProjectMemberProfile, "user_id" | "email" | "name"> & {
@@ -20,22 +20,9 @@ const initials = (person: SharingPerson): string => {
         .join("")
 }
 
-/** `default` (28px) in the people list's two-line rows; `small` (24px) in chips and pickers. */
-export const PersonAvatar = ({
-    person,
-    size = "small",
-}: {
-    person: SharingPerson
-    size?: "small" | "default"
-}) => (
-    <Avatar size={size} aria-hidden className="shrink-0">
-        <AvatarFallback
-            className={cn(
-                "bg-muted font-medium text-muted-foreground",
-                size === "small" ? "text-caption" : "text-label",
-            )}
-        >
-            {initials(person)}
-        </AvatarFallback>
-    </Avatar>
+/** The initials on a Mark: 24px in rows and pickers, 16px in a chip. */
+export const PersonAvatar = ({person, size = 24}: {person: SharingPerson; size?: 16 | 24}) => (
+    <IconTile size={size} aria-hidden className="font-semibold">
+        {initials(person)}
+    </IconTile>
 )

@@ -76,6 +76,15 @@ describe("connectionDisplayName", () => {
         ).toBe("Google Maps")
     })
 
+    it("keeps a name a person typed when the slug was made from it", () => {
+        expect(
+            connectionDisplayName(
+                {name: "Support desk", slug: "support-desk", integration_key: "zendesk"},
+                "Zendesk",
+            ),
+        ).toBe("Support desk")
+    })
+
     it("names an unnamed connection by its app when the app is known", () => {
         expect(
             connectionDisplayName(

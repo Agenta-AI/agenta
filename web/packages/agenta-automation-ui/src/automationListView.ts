@@ -1,5 +1,6 @@
 import {createT} from "@agenta/i18n"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
+import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import type {ListTableView} from "@agenta/ui/list-table"
 
 import {
@@ -41,7 +42,7 @@ export const DEFAULT_AUTOMATION_LIST_VIEW: AutomationListView = {
     status: "all",
     agent: "all",
     sort: "updated",
-    group: "none",
+    group: "type",
     mode: "list",
 }
 
@@ -52,7 +53,7 @@ export interface AutomationGroup {
     automations: Automation[]
 }
 
-const tNow = createT(automationsModelCatalog)
+const tNow = createT(automationsModelCatalog, automationsPanelCatalog)
 
 export const automationTypeLabel = (kind: "schedule" | "event"): string =>
     kind === "schedule"
@@ -84,6 +85,14 @@ const matches = (automation: Automation, view: AutomationListView): boolean => {
     return true
 }
 
+/** Name, description and the name of its agent. `term`: trimmed. */
+export const matchesAutomationSearch = (
+    {name, description}: Automation,
+    term: string,
+    agentName = "",
+): boolean =>
+    [name, description, agentName].some((field) => field.toLowerCase().includes(term.toLowerCase()))
+
 const compare = (a: Automation, b: Automation, sort: AutomationSort): number => {
     if (sort === "name") return a.name.localeCompare(b.name, undefined, {sensitivity: "base"})
     return (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")
@@ -96,7 +105,13 @@ const groupOf = (
 ): {key: string; label: string} => {
     switch (grouping) {
         case "type":
-            return {key: automation.kind, label: automationTypeLabel(automation.kind)}
+            return {
+                key: automation.kind,
+                label:
+                    automation.kind === "schedule"
+                        ? tNow("automations.panel.schedules")
+                        : tNow("automations.panel.appTriggers"),
+            }
         case "status": {
             const status = rowStatus(automation)
             return {key: status, label: automationStatusLabel(status)}

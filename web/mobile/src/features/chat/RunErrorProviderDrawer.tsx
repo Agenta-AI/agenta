@@ -6,11 +6,11 @@ import {
     vaultSecretsQueryAtom,
 } from "@agenta/entities/secret"
 import {providerConnectionView, providerListView} from "@agenta/entity-ui/secretProvider"
-import {ViewDrawerHost, type ViewRequest} from "@agenta/ui/view-stack"
+import {RequestedView, type ViewRequest} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 /**
- * The provider form in a drawer over the chat: the failed provider's own connection when the
+ * The provider form, in the page's pane or over the chat: the failed provider's own connection when the
  * project has one, else a new connection of that provider. With no provider, or when the vault
  * cannot be read, the provider list opens instead; it says so and offers "Try again". The form
  * checks the key by itself, and Save stores the connection in the project.
@@ -26,7 +26,7 @@ export const RunErrorProviderDrawer = ({
 }) => {
     const connections = useAtomValue(providerConnectionsAtom)
     const vault = useAtomValue(vaultSecretsQueryAtom)
-    // The drawer opens its view once. The choice of view is made once per opening, so the vault
+    // The choice of view is made once per opening, so the vault
     // refresh after a save does not close and reopen the drawer.
     const chosen = useRef<ViewRequest<unknown> | null>(null)
     if (!open) {
@@ -52,6 +52,6 @@ export const RunErrorProviderDrawer = ({
                   }
         ) as ViewRequest<unknown>
     }
-    // A closed drawer leaves, and the next open mounts a new one.
-    return <ViewDrawerHost request={chosen.current} onClosed={onClose} />
+    // Closed, it leaves; the next open mounts a new one.
+    return <RequestedView request={chosen.current} onClosed={onClose} />
 }

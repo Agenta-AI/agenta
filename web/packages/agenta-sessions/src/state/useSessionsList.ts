@@ -293,6 +293,7 @@ export const useSessionsList = ({
         // resolving is the reload this flag exists to avoid.
         isPlaceholder: listQuery.isPlaceholderData,
         isError: listQuery.isError || pinnedQuery.isError,
+        isFetching: listQuery.isFetching || pinnedQuery.isFetching,
         refetch,
         /** Distinct sessions with an open gate — the rail's "Waiting" count. */
         waitingCount: pendingBySession?.size,

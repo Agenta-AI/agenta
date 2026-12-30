@@ -140,17 +140,6 @@ describe("DriveExplorer read only", () => {
 })
 
 describe("DriveExplorer on a phone (M03)", () => {
-    it("draws one row: the crumb, the View menu (view, sort, filter), and More actions", async () => {
-        await renderExplorer(true)
-        // No row 1: its Back, Forward, View options and file tree buttons are not in the row.
-        const labels = [...host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))
-        expect(labels).not.toContain("Back")
-        expect(labels).not.toContain("View options")
-        expect(labels).toContain("View")
-        expect(labels).toContain("More actions")
-        expect(host.textContent).toContain("All files")
-    })
-
     it("keeps Back, Forward and the file tree in More actions", async () => {
         await renderExplorer(true)
         const menu = await folderMenu()
@@ -172,15 +161,12 @@ describe("DriveExplorer on a phone (M03)", () => {
         expect(retry).toHaveBeenCalled()
     })
 
-    it("draws a failed mount's Retry as a row 1 icon button on the desktop", async () => {
+    it("offers Retry for a failed mount on the desktop", async () => {
         const retry = vi.fn()
         await renderExplorer(false, "", {...drive, partialErrored: true, retry})
         const button = [...host.querySelectorAll("button")].find(
             (b) => b.getAttribute("aria-label") === "Try loading files again",
         )
-        // An icon button like its neighbours, with the rail's warning dot; no "Try again" text.
-        expect(button?.getAttribute("data-size")).toBe("icon-sm")
-        expect(button?.textContent).toBe("")
         expect(button?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
             "Some files couldn’t be loaded",
         )
@@ -211,13 +197,5 @@ describe("DriveExplorer on a phone (M03)", () => {
         const labels = [...host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))
         expect(labels).toContain("Close")
         expect(labels).toContain("Back")
-    })
-
-    it("keeps row 1 on the desktop", async () => {
-        await renderExplorer(false)
-        const labels = [...host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))
-        expect(labels).toContain("Back")
-        // A folder's filters sit in row 2's View menu, so row 1 has no View options.
-        expect(labels).toContain("View")
     })
 })

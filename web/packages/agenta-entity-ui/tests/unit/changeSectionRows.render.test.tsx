@@ -28,23 +28,9 @@ const markup = (section: ChangeSection) =>
 describe("ChangeSections", () => {
     it.each([
         ["skills", "Skills", "web-search"],
-        ["mcps", "MCPs", "linear"],
         ["tools", "Tools", "send_email"],
-        ["subagents", "Subagents", "hourly-news"],
     ] as const)("renders %s rows when the section is open", (id, title, label) => {
         expect(markup(listSection(id, title, label))).toContain(label)
-    })
-
-    it("leaves the card variant on its own wider inset", () => {
-        const html = renderToStaticMarkup(
-            <ChangeSections
-                sections={[listSection("tools", "Tools", "send_email")]}
-                openState={{tools: true}}
-                onToggleSection={() => undefined}
-            />,
-        )
-        expect(html).not.toMatch(/-m[xl]-/)
-        expect(html).toContain("px-3.5")
     })
 
     it("opens a detail view from tool and subagent rows only", () => {

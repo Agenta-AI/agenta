@@ -1,6 +1,18 @@
 {
-    "added": "已添加",
     "configLoadError": "无法加载此 Agent 的配置。",
     "removedState": "此子 Agent 已不在 Agent 中。",
-    "agentStays": "该 Agent 仍保留在项目中。"
+    "empty": "把部分工作交给其他 Agent。",
+    "notAnAgent": "不是 Agent",
+    "removed": "已移除 {{name}}。",
+    "undo": "撤销",
+    "description": "描述",
+    "descriptionHint": "Agent 会读取此描述来决定何时调用此子 Agent。编辑它即可更改其使用时机。",
+    "model": "模型",
+    "noModel": "无模型",
+    "instructions": "指令",
+    "noInstructions": "无指令",
+    "integrations": "集成",
+    "noConnectedApps": "没有已连接的应用",
+    "skills": "Skill",
+    "noSkills": "没有 Skill"
 }

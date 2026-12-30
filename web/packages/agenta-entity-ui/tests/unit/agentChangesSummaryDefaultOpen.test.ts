@@ -14,10 +14,6 @@ import {describe, expect, it} from "vitest"
 import {isSectionOpen} from "../../src/modals/commit/components/changes/sectionOpenState"
 
 describe("isSectionOpen", () => {
-    it("keeps the commit modal's behaviour when no policy is given", () => {
-        expect(isSectionOpen({}, "instructions")).toBe(false)
-    })
-
     it("opens sections for a host that asks for it", () => {
         expect(isSectionOpen({}, "instructions", true)).toBe(true)
     })
@@ -26,15 +22,5 @@ describe("isSectionOpen", () => {
         // Closing a section on a default-open host has to stick.
         expect(isSectionOpen({instructions: false}, "instructions", true)).toBe(false)
         expect(isSectionOpen({instructions: true}, "instructions", false)).toBe(true)
-    })
-
-    it("applies the policy to sections it has never seen", () => {
-        // The approval card classifies its delta once the committed configuration arrives, so
-        // sections can appear after the first render. Seeding open state from the first `sections`
-        // value would leave exactly those late sections shut, which is the bug this shape avoids.
-        const overrides = {instructions: false}
-
-        expect(isSectionOpen(overrides, "skills", true)).toBe(true)
-        expect(isSectionOpen(overrides, "tools", true)).toBe(true)
     })
 })

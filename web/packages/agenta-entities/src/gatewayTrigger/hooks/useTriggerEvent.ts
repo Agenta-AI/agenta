@@ -1,4 +1,5 @@
 import {catalogPersister} from "@agenta/shared/api/persist"
+import {firstReadFailed} from "@agenta/shared/utils"
 import type {QueryKey} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import {atomFamily} from "jotai-family"
@@ -37,7 +38,9 @@ export const useTriggerEvent = (integrationKey: string, eventKey: string) => {
         // `isPending` is true for a *disabled* query (no event selected yet), so
         // gate on actual in-flight fetching to avoid a perpetual spinner.
         isLoading: query.isFetching,
-        error: query.error,
+        /** The read failed, and stays failed while Retry runs. */
+        failed: query.isError || firstReadFailed(query),
+        retrying: query.isFetching,
         refetch: query.refetch,
     }
 }

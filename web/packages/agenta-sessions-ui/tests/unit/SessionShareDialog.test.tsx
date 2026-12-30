@@ -124,6 +124,29 @@ const flush = async () => {
 }
 
 describe("SessionShareDialog", () => {
+    it("a question that closed because the state was unknown does not come back", () => {
+        const shared = sharing({
+            policy: {visibility: "project", owner_user_id: alice.user_id},
+        })
+        const questions = () => document.querySelectorAll('[role="alertdialog"]').length
+        render({sharing: shared})
+        act(() => buttonNamed(sessionSharingCopy.stopSharing)!.click())
+        expect(questions()).toBe(1)
+        render({sharing: shared, loadError: true})
+        expect(questions()).toBe(0)
+        render({sharing: shared})
+        expect(questions()).toBe(0)
+
+        render()
+        act(() =>
+            document.querySelector<HTMLElement>('[role="radio"][aria-checked="false"]')!.click(),
+        )
+        expect(questions()).toBe(1)
+        render({loadError: true})
+        render()
+        expect(questions()).toBe(0)
+    })
+
     it("says when the agent uses each person's own accounts", () => {
         render({usesPersonalAccounts: true})
         expect(text()).toContain(sessionSharingCopy.personalAccountsNote)
@@ -346,12 +369,6 @@ describe("the copied link while nobody else has access", () => {
         render({sharing: state, onCopyLink: () => true, onNotify})
         await copyLink()
         expect(onNotify).toHaveBeenCalledWith(sessionSharingCopy.linkCopied)
-    })
-
-    it("does not warn when the dialog offers no link", () => {
-        render()
-        expect(buttonNamed(sessionSharingCopy.copyLink)).toBeUndefined()
-        expect(text()).not.toContain(sessionSharingCopy.linkCopiedNobodyYet)
     })
 })
 

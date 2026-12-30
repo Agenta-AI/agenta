@@ -1,7 +1,7 @@
 import type {CSSProperties, ReactNode, RefObject, UIEventHandler} from "react"
 
-import type {SidebarScope} from "@agenta/navigation"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
+import {PaneToaster} from "@agenta/ui/pane"
 
 import {PageTitle} from "@/components/PageTitle"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
@@ -23,6 +23,8 @@ import {
 } from "./pageFrame"
 
 const SCREEN_FILL = "flex min-h-0 min-w-0 flex-1 flex-col"
+/** As tall as the page, or as its content. */
+const PAGE_GROW = "flex shrink-0 grow flex-col"
 
 export interface PageLayoutProps {
     workspaceId: string
@@ -36,8 +38,6 @@ export interface PageLayoutProps {
     documentTitle?: string
     /** What the page is about, after the title in the browser tab (an automation's name). */
     documentContext?: string
-    /** Replaces the main nav in the sidebar and the drawer (Settings). */
-    scope?: SidebarScope
     /** One line under the title. */
     description?: ReactNode
     /**
@@ -62,12 +62,17 @@ export interface PageLayoutProps {
     screen?: {header?: ReactNode}
     /** The body fills the page and scrolls itself: an open view pins its header and footer. */
     fillBody?: boolean
+    /**
+     * The page holds a pane's content (under a `PaneToastProvider`): the pane's toasts show at its
+     * foot, and the body is a column at least as tall as the page, so an empty view is centred.
+     */
+    holdsPane?: boolean
     children: ReactNode
 }
 
 /**
  * The general page (DESIGN.md, "Layout and windows"): the sidebar, the content column and the
- * right pane (the shell's slot: render `<RightPane>` from `@agenta/ui/ui` anywhere), with the same
+ * right pane (the shell's slot: render `<RightPane>` from `@agenta/ui/pane` anywhere), with the same
  * top on every page (LAYOUT-03). A page whose top or column is its own (a workbench page) does not
  * use it: it builds on `AppShell` and `ScreenScaffold` directly.
  *
@@ -79,7 +84,6 @@ export const PageLayout = ({
     title,
     documentTitle,
     documentContext,
-    scope,
     description,
     back,
     actions,
@@ -92,6 +96,7 @@ export const PageLayout = ({
     scrollClassName,
     screen,
     fillBody = false,
+    holdsPane = false,
     children,
 }: PageLayoutProps) => {
     const expanded = useIsExpandedWindow()
@@ -104,7 +109,6 @@ export const PageLayout = ({
                 <PageCompactBar
                     workspaceId={workspaceId}
                     projectId={projectId}
-                    scope={scope}
                     width={width}
                     actions={expanded ? undefined : actions}
                 />
@@ -143,7 +147,7 @@ export const PageLayout = ({
                 title={documentTitle ?? (typeof title === "string" ? title : undefined)}
                 context={documentContext}
             />
-            <AppShell workspaceId={workspaceId} projectId={projectId} scope={scope}>
+            <AppShell workspaceId={workspaceId} projectId={projectId}>
                 <ScreenScaffold
                     header={screen ? screen.header : header}
                     scrollRef={scrollRef}
@@ -151,6 +155,7 @@ export const PageLayout = ({
                     scrollStyle={scrollStyle}
                     scrollClassName={scrollClassName}
                     fill={Boolean(screen) || fillBody}
+                    scrollOverlay={holdsPane ? <PaneToaster /> : undefined}
                 >
                     {/* The same elements in every mode, so the body keeps its state. */}
                     <div
@@ -159,7 +164,9 @@ export const PageLayout = ({
                                 ? SCREEN_FILL
                                 : fillBody
                                   ? `${PAGE_GUTTERS} ${SCREEN_FILL}`
-                                  : PAGE_GUTTERS
+                                  : holdsPane
+                                    ? `${PAGE_GUTTERS} ${PAGE_GROW}`
+                                    : PAGE_GUTTERS
                         }
                     >
                         <div
@@ -168,7 +175,7 @@ export const PageLayout = ({
                                     ? SCREEN_FILL
                                     : fillBody
                                       ? `${pageColumn(width)} ${PAGE_BODY_FILL} ${toolbar ? "pt-1" : "pt-6"}`
-                                      : `${pageColumn(width)} ${toolbar ? PAGE_BODY_UNDER_TOOLBAR : PAGE_BODY}`
+                                      : `${pageColumn(width)} ${toolbar ? PAGE_BODY_UNDER_TOOLBAR : PAGE_BODY}${holdsPane ? ` ${PAGE_GROW}` : ""}`
                             }
                         >
                             {children}

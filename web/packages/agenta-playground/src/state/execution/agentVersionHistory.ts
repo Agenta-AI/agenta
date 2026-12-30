@@ -11,7 +11,6 @@
  * in-flight guard, so going through it means exactly one new version.
  */
 import {
-    discardWorkflowDraftAtom,
     updateWorkflowDraftAtom,
     workflowDraftAtomFamily,
     workflowMolecule,
@@ -19,7 +18,11 @@ import {
 } from "@agenta/entities/workflow"
 import {atom} from "jotai"
 
-import {flushAgentAutoCommitAtom, isAgentAutoCommitBusy} from "./agentAutoCommit"
+import {
+    flushAgentAutoCommitAtom,
+    isAgentAutoCommitBusy,
+    takeBackStagedDraftAtom,
+} from "./agentAutoCommit"
 
 /** Prefix of a revert's commit message. */
 export const REVERT_MESSAGE_PREFIX = "Revert to v"
@@ -123,11 +126,8 @@ export const revertAgentRevisionAtom = atom(
 
         const stagedDraft = get(workflowDraftAtomFamily(revisionId))
         const landed = await set(flushAgentAutoCommitAtom, {revisionId, commitMessage})
-        // Draft writes replace the object; a newer one belongs to the edit made while saving.
-        if (!landed && get(workflowDraftAtomFamily(revisionId)) === stagedDraft) {
-            if (priorDraft) set(workflowDraftAtomFamily(revisionId), priorDraft)
-            else set(discardWorkflowDraftAtom, revisionId)
-        }
-        return landed
+        if (landed) return true
+        set(takeBackStagedDraftAtom, {revisionId, prior: priorDraft, staged: stagedDraft})
+        return false
     },
 )

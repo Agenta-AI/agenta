@@ -105,7 +105,7 @@ export const useGatewayConnectFlow = (
     settle: SettleClientTool,
 ) => {
     const [phase, setPhase] = useState<GatewayConnectPhase>("idle")
-    const [providerDrawerOpen, setProviderDrawerOpen] = useState(false)
+    const [connectingProvider, setConnectingProvider] = useState(false)
     const [connectingEndpoint, setConnectingEndpoint] = useState<MCPEndpoint | null>(null)
     const [catalogOpen, setCatalogOpen] = useAtom(toolCatalogDrawerOpenAtom)
     // Whether THIS instance is the one that opened the shared catalog drawer — the atom is
@@ -165,7 +165,7 @@ export const useGatewayConnectFlow = (
         if (settledRef.current || meta.settled) return
         setPhase("connecting")
         if (target.plane === "llm") {
-            setProviderDrawerOpen(true)
+            setConnectingProvider(true)
         } else if (customEndpoint) {
             setConnectingEndpoint(customEndpoint)
         } else {
@@ -179,7 +179,7 @@ export const useGatewayConnectFlow = (
     }, [finish, target])
 
     const onProviderClosed = useCallback(() => {
-        setProviderDrawerOpen(false)
+        setConnectingProvider(false)
         if (!settledRef.current && !meta.settled) finish(gatewayCancelledOutput(target))
     }, [finish, meta.settled, target])
 
@@ -208,7 +208,7 @@ export const useGatewayConnectFlow = (
     return {
         label,
         phase,
-        providerDrawerOpen,
+        connectingProvider,
         connectingEndpoint,
         runConnect,
         onProviderSaved,

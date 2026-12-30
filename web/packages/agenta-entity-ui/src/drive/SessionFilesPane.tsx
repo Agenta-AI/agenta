@@ -1,8 +1,7 @@
 /**
  * SessionFilesPane — the chat host's DOCKED Files pane: this conversation's open + quick-look +
- * staged atoms → the shared {@link DriveExplorer}, rendered inline in a resizable right-side
- * splitter pane (tree RIGHT, content LEFT). The close is row 1's "»" or the host's own
- * session-bar toggle (`closeControl`).
+ * staged atoms → the shared {@link DriveExplorer} (tree RIGHT, content LEFT). The pane around it
+ * closes and widens it.
  *
  * Every opener (tiles, in-thread cards, rail rows, chat links, the config pane's Files section,
  * the agent overview) sets the same per-session atoms; `useSessionFilesPane` folds them into the
@@ -99,9 +98,6 @@ export const useSessionFilesPane = (scope: string, sessionId: string) => {
 export function SessionFilesPane({
     scope,
     sessionId,
-    closeControl = "collapse",
-    expanded = false,
-    onToggleExpand,
     onSelectionChange,
     readOnly = false,
     touch = false,
@@ -110,18 +106,12 @@ export function SessionFilesPane({
     sessionId: string
     /** Every selection, for a host that mirrors it in the URL. */
     onSelectionChange?: (item: DriveLinkItem) => void
-    /** Who closes the pane: row 1's "»" (the desktop), or the host (`"none"` — `/m`, where the
-     * panel icon shows the open state and flips it, and a phone header has the back arrow). */
-    /** `panel`: the right pane's header, with no X; the host's icon closes it. */
-    closeControl?: "collapse" | "none" | "panel"
-    expanded?: boolean
-    onToggleExpand?: () => void
     /** Open and download only (a phone): the explorer offers no write. */
     readOnly?: boolean
     /** A touch screen (a phone): the header and the toolbar share one row. */
     touch?: boolean
 }) {
-    const {open, close} = useSessionFilesPane(scope, sessionId)
+    const {open} = useSessionFilesPane(scope, sessionId)
     const [quickLook] = useAtom(driveQuickLookAtomFamily(sessionId))
     const [staged, setStaged] = useAtom(filesDrawerStagedAtomFamily(sessionId))
     const artifactId = useDriveArtifactId()
@@ -183,14 +173,13 @@ export function SessionFilesPane({
 
     const driveGeneration = useDriveGeneration(drive.mount?.id)
 
-    // Row 1's trailing buttons as the loaded header draws them: Widen, View options, the tree, Close.
-    const canExpand = Boolean(onToggleExpand)
+    // Row 1's trailing buttons as the loaded header draws them: View options and the tree.
     const fallbackChrome = useMemo(
         () => ({
-            phone: touch && closeControl === "none",
-            actions: (canExpand ? 1 : 0) + 2 + (closeControl === "collapse" ? 1 : 0),
+            phone: touch,
+            actions: 2,
         }),
-        [touch, closeControl, canExpand],
+        [touch],
     )
     return (
         <div className="flex h-full min-h-0 w-full flex-col">
@@ -204,15 +193,6 @@ export function SessionFilesPane({
                     folderHint={quickLook?.folder ? initialPath : null}
                     onSelectionChange={onSelectionChange}
                     chrome
-                    onClose={
-                        closeControl === "panel" || (closeControl === "none" && !expanded)
-                            ? undefined
-                            : close
-                    }
-                    expanded={expanded}
-                    onToggleExpand={onToggleExpand}
-                    expandPlacement="before-options"
-                    closeVariant={closeControl === "panel" ? "panel" : "collapse"}
                     mirrored
                     // The rail starts closed: the grid + breadcrumb browse on their own, and the row-1
                     // toggle (or a search, which needs the rows) brings it in; the choice then sticks.

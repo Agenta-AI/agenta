@@ -53,7 +53,7 @@ const button = (label: string): HTMLButtonElement =>
         (item) => item.textContent?.trim() === label,
     ) as HTMLButtonElement
 
-const input = () => document.querySelector("input") as HTMLInputElement
+const input = () => document.querySelector("textarea") as HTMLTextAreaElement
 
 beforeAll(() => loadSubscriptionViews(), 400_000)
 
@@ -85,19 +85,17 @@ describe("a stored Claude token", {timeout: 30_000}, () => {
         })
         await act(() => vi.waitFor(() => expect(input()).toBeTruthy()))
 
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!
         await act(async () => {
             setter.call(input(), TOKEN)
             input().dispatchEvent(new Event("input", {bubbles: true}))
         })
         await act(async () => button("Connect").click())
 
-        await act(() =>
-            vi.waitFor(() => expect(document.body.textContent).not.toContain("Checking…")),
-        )
+        await act(() => vi.waitFor(() => expect(client.setSubscriptionToken).toHaveBeenCalled()))
         expect(client.setSubscriptionToken).toHaveBeenCalledWith(
             {secret_id: "claude-1", token: TOKEN},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         await act(() => vi.waitFor(() => expect(document.body.textContent).toContain("depth:0")))
         expect(document.body.textContent).not.toContain(TOKEN)
@@ -115,19 +113,17 @@ describe("a stored Claude token", {timeout: 30_000}, () => {
         })
         await act(() => vi.waitFor(() => expect(input()).toBeTruthy()))
 
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!
         await act(async () => {
             setter.call(input(), ` ${TOKEN.slice(0, 10)}  ${TOKEN.slice(10)}\u00a0`)
             input().dispatchEvent(new Event("input", {bubbles: true}))
         })
         await act(async () => button("Connect").click())
 
-        await act(() =>
-            vi.waitFor(() => expect(document.body.textContent).not.toContain("Checking…")),
-        )
+        await act(() => vi.waitFor(() => expect(client.setSubscriptionToken).toHaveBeenCalled()))
         expect(client.setSubscriptionToken).toHaveBeenCalledWith(
             {secret_id: "claude-1", token: TOKEN},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 })

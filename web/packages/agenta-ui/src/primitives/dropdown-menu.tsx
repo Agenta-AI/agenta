@@ -7,6 +7,7 @@ import {cn} from "../foundation/utils/cn"
 
 import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM, MENU_ITEM_INSET, MENU_SURFACE} from "./menu-item"
+import {closeWithEscape, isTouchSheet, SheetDrag} from "./use-sheet-drag"
 
 /**
  * DropdownMenu — the shadcn dropdown menu on Radix, styled through the token bridge.
@@ -69,6 +70,7 @@ function DropdownMenuContent({
                 {...props}
             >
                 <MenuGlide />
+                <SheetDrag onClose={closeWithEscape} when={isTouchSheet} />
                 {children}
             </DropdownMenuPrimitive.Content>
         </DropdownMenuPrimitive.Portal>
@@ -239,6 +241,7 @@ function DropdownMenuSubContent({
                 {...props}
             >
                 <MenuGlide />
+                <SheetDrag onClose={closeWithEscape} when={isTouchSheet} />
                 {children}
             </DropdownMenuPrimitive.SubContent>
         </DropdownMenuPrimitive.Portal>

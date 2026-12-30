@@ -15,14 +15,5 @@
     "couldNotLoadDelivery": "Couldn't load this delivery",
     "retry": "Retry",
     "deliveryNotFound": "Delivery not found",
-    "eventIdCopied": "Event ID copied",
-    "when": "When",
-    "runInPlayground": "Run in playground",
-    "viewTrace": "View trace",
-    "viewPayload": "View payload",
-    "copyEventId": "Copy event ID",
-    "noDeliveriesYet": "No deliveries yet",
-    "deliveryDetails": "Delivery details",
-    "deliveries": "Deliveries",
-    "deliveriesFor": "Deliveries · {{name}}"
+    "deliveryDetails": "Delivery details"
 }

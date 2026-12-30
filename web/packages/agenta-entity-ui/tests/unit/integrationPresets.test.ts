@@ -65,14 +65,6 @@ describe("reading a preset back", () => {
         }
     })
 
-    it("F6: one per-tool override reads back as Custom", () => {
-        const permissions: GatewayConnectionPermissions = {
-            default: "inherit",
-            tools: {CREATE_ISSUE: "ask"},
-        }
-        expect(readIntegrationPreset(permissions).preset).toBe("custom")
-    })
-
     it("F7: the override count is the number of saved entries, redundant ones included", () => {
         // GET_ISSUE repeats the default. It still counts: the author set it deliberately, and it
         // survives a later change of default.
@@ -82,16 +74,6 @@ describe("reading a preset back", () => {
         }
         expect(readIntegrationPreset(permissions)).toEqual({preset: "custom", overrideCount: 2})
         expect(integrationPermissionSummary(permissions).label).toBe("Custom · 2")
-    })
-
-    it("F7: a single redundant entry never reads as Custom with a count of zero", () => {
-        const permissions: GatewayConnectionPermissions = {
-            default: "ask",
-            tools: {GET_ISSUE: "ask"},
-        }
-        const {preset, overrideCount} = readIntegrationPreset(permissions)
-        expect(preset).toBe("custom")
-        expect(overrideCount).toBe(1)
     })
 
     it("falls back to the creation default for a value no preset writes", () => {

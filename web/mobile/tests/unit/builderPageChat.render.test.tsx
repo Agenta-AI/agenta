@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The new chat of the builder page (B01, B03): the quick actions sit above the composer, in the
- * slot that shows only while the chat is new, and "Describe the job, or pick a start below" is
- * the placeholder of a new chat only, not of a chat that loads its messages.
+ * The builder page's chat: ideas take the place of the quick actions for a new agent, and a chat
+ * opened from the address has neither of them, nor the placeholder of a new chat.
  */
 import {act, type ReactNode} from "react"
 
@@ -12,20 +11,16 @@ import {queryClientAtom} from "jotai-tanstack-query"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-interface SeenProps {
+interface ChatProps {
     aboveComposer?: ReactNode
-    belowComposer?: ReactNode
     composerPlaceholder?: string
 }
-const seen = vi.hoisted(() => ({props: null as null | SeenProps}))
 vi.mock("@/features/chat/LiveConversation", () => ({
-    LiveConversation: (props: SeenProps) => {
-        seen.props = props
+    LiveConversation: (props: ChatProps) => {
         return (
             <div>
                 <div data-testid="above">{props.aboveComposer}</div>
                 <div data-testid="composer" data-placeholder={props.composerPlaceholder} />
-                <div data-testid="below">{props.belowComposer}</div>
             </div>
         )
     },
@@ -55,7 +50,6 @@ const store = () => {
 let root: Root
 
 beforeEach(() => {
-    seen.props = null
     host = document.createElement("div")
     document.body.append(host)
     root = createRoot(host)
@@ -95,17 +89,6 @@ const render = async (isNew: boolean, newAgent = false) => {
 const byId = (id: string) => host.querySelector(`[data-testid="${id}"]`)
 
 describe("BuilderPageChat", () => {
-    it("puts the quick actions above the composer, not under it (B01)", async () => {
-        await render(true)
-        expect(byId("above")?.querySelector('[data-testid="builder-page-quick-actions"]')).not.toBe(
-            null,
-        )
-        expect(seen.props?.belowComposer).toBeUndefined()
-        expect(byId("composer")?.getAttribute("data-placeholder")).toBe(
-            "Describe the job, or pick an agent",
-        )
-    })
-
     it("shows ideas for a new agent in place of the quick actions", async () => {
         await render(true, true)
         const above = byId("above")

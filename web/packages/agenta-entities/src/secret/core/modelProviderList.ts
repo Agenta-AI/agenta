@@ -41,15 +41,20 @@ export const builtinModelsOf = (
 export const buildModelProviderList = ({
     connections,
     builtinEndpoints,
+    promptsOnly = false,
 }: {
     connections: readonly ProviderConnection[]
     builtinEndpoints: readonly BuiltinModelEndpoint[] | null | undefined
+    /** Prompts run on API keys only: no subscription and no model of Agenta. */
+    promptsOnly?: boolean
 }): ModelProviderList => {
     const own = connections.filter(
         (connection) =>
             !isOrganizationConnection(connection) &&
             connection.managementPolicy !== SecretManagementPolicy.ManagerOnly,
     )
+    const apiKeys = own.filter((connection) => !isSubscriptionConnection(connection))
+    if (promptsOnly) return {builtin: null, subscriptions: [], apiKeys}
     const models = builtinModelsOf(builtinEndpoints)
     return {
         builtin: models.length ? {models} : null,
@@ -57,6 +62,6 @@ export const buildModelProviderList = ({
             connection,
             signInNeeded: !subscriptionIsReady(connection.subscription),
         })),
-        apiKeys: own.filter((connection) => !isSubscriptionConnection(connection)),
+        apiKeys,
     }
 }

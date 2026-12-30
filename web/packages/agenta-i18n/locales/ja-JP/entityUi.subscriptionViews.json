@@ -1,4 +1,3 @@
 {
-    "waitingToConfirm": "{{name}} の確認を待っています",
-    "waitingToConfirmBody": "{{name}} でコードを入力すると、数秒後にサインインがここに届きます。このページで操作する必要はありません。サインインが届くと、このページは自動的に一覧に戻ります。"
+    "waitingToConfirm": "{{name}} の確認を待っています"
 }

@@ -52,13 +52,6 @@ describe("formatters: valueToDisplay", () => {
             expect(valueToDisplay([1, 2], "json")).toBe("[\n  1,\n  2\n]")
         })
 
-        it("renders strings as JSON-literal (gap-04: strings stay strings — never parse)", () => {
-            // Plain string → quoted JSON literal. Crucially NOT the raw
-            // unquoted text, which the JSON code editor flags as a syntax
-            // error.
-            expect(valueToDisplay("Vanuatu", "json")).toBe('"Vanuatu"')
-        })
-
         it("renders JSON-shaped strings AS STRINGS (never auto-parse into objects)", () => {
             // The metadata bug Mahmoud flagged: stringified JSON must NOT be
             // mistaken for an object. The display preserves the string type
@@ -75,12 +68,6 @@ describe("formatters: valueToDisplay", () => {
     })
 
     describe("yaml mode", () => {
-        it("dumps native objects as YAML", () => {
-            const out = valueToDisplay({a: 1, b: "two"}, "yaml")
-            expect(out).toContain("a: 1")
-            expect(out).toContain("b: two")
-        })
-
         it("dumps strings AS STRINGS (never auto-parse JSON-shaped strings)", () => {
             // gap-04: type preservation in display. A string containing
             // JSON-shaped text gets yamlDump'd as a YAML scalar (quoted

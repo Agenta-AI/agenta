@@ -17,6 +17,7 @@ import {
     closeBuilderTab,
     followBuilderResult,
     followBuilderResults,
+    nameBuilderTab,
     openBuilderTab,
     parseTabParam,
     builderTabsAtomFamily,
@@ -71,14 +72,18 @@ export const useBuilderTabs = ({
         [projectId, router, sessionId, workspaceId],
     )
 
-    /** Changes the state; when the active tab moves on this chat's address, the address follows. */
+    /**
+     * Changes the state. The address follows only a change that moves the active tab: a name that
+     * lands before a new link is applied must not put the old tab back in the address.
+     */
     const commit = useCallback(
         (change: (state: BuilderTabsState) => BuilderTabsState) => {
             const base = store.get(tabsAtom)
             const next = change(base)
             if (next !== base) store.set(tabsAtom, next)
             const {addressKey: shown, onThisChat: routed} = address.current
-            if (routed && next.active !== shown) writeAddress(next.active)
+            const moved = next.active !== base.active
+            if (moved && routed && next.active !== shown) writeAddress(next.active)
             return next
         },
         [store, tabsAtom, writeAddress],
@@ -151,7 +156,7 @@ export const useBuilderTabs = ({
                     revisionId: last.revisionId,
                 })
         },
-        [commit, linkedAgentId, sessionId],
+        [commit, linkedAgentId, sessionId, store, tabsAtom],
     )
 
     /** The first message of a new chat: its chip's agent opens a tab; the address names the chat. */
@@ -177,6 +182,10 @@ export const useBuilderTabs = ({
         ),
         activate: useCallback(
             (key: string) => commit((current) => activateBuilderTab(current, key)),
+            [commit],
+        ),
+        rename: useCallback(
+            (key: string, name: string) => commit((current) => nameBuilderTab(current, key, name)),
             [commit],
         ),
         clearChangedSection: useCallback(

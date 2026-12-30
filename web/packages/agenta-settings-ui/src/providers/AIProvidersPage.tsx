@@ -41,15 +41,11 @@ const HARNESS_CATALOG_KEY = "agenta:settings:ai-providers"
 
 const NO_OWNERS: readonly never[] = []
 
-export const SUBSCRIPTION_DOCS_URL = "https://docs.agenta.ai/self-host/quick-start"
-
 /** The deployment kinds the LLM gateway does not serve, so they cannot belong to the organization. */
 const NOT_SHAREABLE_KINDS = new Set(["bedrock"])
 
 /** What the organization's group and the drawer's Owner field need from the host. */
 export interface AIProvidersOrganization {
-    /** The current project's name, for the Project owner's sentence. */
-    projectName: string
     /** The organization's name, for "{org} organization" and the drawer's copy. */
     name: string
     /** `choose` (EE with RBAC), `plan` (EE without it), `all` (OSS). */
@@ -61,8 +57,6 @@ export interface AIProvidersOrganization {
 export interface AIProvidersPageProps {
     /** The host's confirm surface; the page runs the delete. Absent hides the Delete verb. */
     renderRemoveDialog?: (state: ProviderRemovalState) => ReactNode
-    /** Where "configured in the deployment" points. */
-    subscriptionDocsUrl?: string
     /** Adds the organization's group. Absent keeps the project's connections alone. */
     organization?: AIProvidersOrganization
 }
@@ -76,7 +70,7 @@ const useProjectProvidersSource = (): ProvidersSource => {
     const deleteSecret = useSetAtom(deleteSecretAtom)
 
     return useMemo(() => {
-        // Manager-only rows 409 on edit; the drawer still gets every connection.
+        // Manager-only rows 409 on edit; the views still get every connection.
         const rows = connections.filter(
             (connection) => connection.managementPolicy !== SecretManagementPolicy.ManagerOnly,
         )
@@ -110,17 +104,12 @@ const useProjectProvidersSource = (): ProvidersSource => {
             },
             removeFailed: (_failure: unknown, connection: ProviderConnection) =>
                 t("settings.providers.removeFailed", {name: connection.name}),
-            onSaved: mutate,
         }
     }, [connections, loading, capabilities, deleteSecret, mutate, t])
 }
 
 /** Settings → AI providers: one Connected list, the sign-ins to start, then the catalog. */
-export const AIProvidersPage = ({
-    renderRemoveDialog,
-    subscriptionDocsUrl = SUBSCRIPTION_DOCS_URL,
-    organization,
-}: AIProvidersPageProps) => {
+export const AIProvidersPage = ({renderRemoveDialog, organization}: AIProvidersPageProps) => {
     const t = useT(settingsProvidersCatalog, commonCatalog)
     const project = useProjectProvidersSource()
     const scope = useMemo(
@@ -158,7 +147,6 @@ export const AIProvidersPage = ({
         (kind: string): ProviderOwnerChoice | undefined =>
             organization && manageScope && !NOT_SHAREABLE_KINDS.has(kind)
                 ? {
-                      projectName: organization.projectName,
                       organization: manageScope,
                       connections: organizationGroup?.source.connections ?? [],
                       defaultOwner: ownersWithDefault(PAGE_OWNERS.providers, ownerFilter)[0],
@@ -186,7 +174,6 @@ export const AIProvidersPage = ({
                 ownerChips={ownerFilter === "all" && Boolean(organizationGroup)}
                 connectedLabel={organizationGroup ? connectionsHeading(ownerFilter) : undefined}
                 renderRemoveDialog={renderRemoveDialog}
-                subscriptionDocsUrl={subscriptionDocsUrl}
             />
         </>
     )

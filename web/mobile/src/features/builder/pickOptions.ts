@@ -1,4 +1,4 @@
-import {useEffect} from "react"
+import {useEffect, useRef} from "react"
 
 import {atom, useSetAtom} from "jotai"
 
@@ -13,19 +13,34 @@ export const pickOptionsAtom = atom<{
     options: PickOption[]
     loading: boolean
     failed: boolean
+    retrying: boolean
+    /** Reads the page's list again. */
+    retry: () => void
 } | null>(null)
 
 /** Offers the page's items to the context chip while the calling page is mounted. */
 export const usePublishPickOptions = (
     options: readonly PickOption[],
     loading: boolean,
-    failed = false,
+    failed: boolean,
+    retrying: boolean,
+    retry: () => void,
 ) => {
+    const retryRef = useRef(retry)
+    useEffect(() => {
+        retryRef.current = retry
+    })
     const setOptions = useSetAtom(pickOptionsAtom)
     // Keyed by the value: a page rebuilds the array on every render.
-    const key = JSON.stringify([loading, failed, options.map((option) => [option.id, option.name])])
+    const key = JSON.stringify([
+        loading,
+        failed,
+        retrying,
+        options.map((option) => [option.id, option.name]),
+    ])
     useEffect(() => {
-        const [nextLoading, nextFailed, pairs] = JSON.parse(key) as [
+        const [nextLoading, nextFailed, nextRetrying, pairs] = JSON.parse(key) as [
+            boolean,
             boolean,
             boolean,
             [string, string][],
@@ -34,6 +49,8 @@ export const usePublishPickOptions = (
             options: pairs.map(([id, name]) => ({id, name})),
             loading: nextLoading,
             failed: nextFailed,
+            retrying: nextRetrying,
+            retry: () => retryRef.current(),
         }
         setOptions(value)
         return () => setOptions((current) => (current === value ? null : current))

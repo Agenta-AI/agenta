@@ -7,6 +7,9 @@
     "outputLabel": "Ausgabe:",
     "providers": "Anbieter",
     "selectProvider": "Anbieter auswählen",
-    "signInToPick": "Ihr Abonnement braucht eine neue Anmeldung. Öffnen Sie „Modellanbieter verwalten“, um sich erneut anzumelden.",
-    "via": "über"
+    "via": "über",
+    "searchModels": "Modelle suchen",
+    "loadingModels": "Modelle werden geladen",
+    "couldNotLoadModels": "Modelle konnten nicht geladen werden.",
+    "noModelsMatch": "Keine Modelle für „{{query}}“"
 }

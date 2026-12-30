@@ -1,5 +1,15 @@
 {
-    "toolsSummary_one": "{{policy}} · {{count}} outil",
-    "toolsSummary_many": "{{policy}} · {{count}} outils",
-    "toolsSummary_other": "{{policy}} · {{count}} outils"
+    "advanced": "Avancé",
+    "loading": "Chargement des paramètres",
+    "sandbox": "Sandbox",
+    "sandboxHint": "Où s’exécutent les outils et le code de l’agent.",
+    "runsIn": "S’exécute dans",
+    "edited": "Modifié",
+    "editedNotSaved": "Modifié, pas encore enregistré.",
+    "agentaTools": "Outils Agenta",
+    "agentaToolsHint": "Outils que votre agent peut utiliser partout où il s’exécute.",
+    "buildKit": "Kit de création",
+    "buildKitHint": "Outils que l’agent utilise pour se construire lui-même.",
+    "sandboxLocalHelp": "S’exécute sur le serveur qui héberge Agenta.",
+    "sandboxDaytonaHelp": "S’exécute dans un sandbox cloud Daytona."
 }

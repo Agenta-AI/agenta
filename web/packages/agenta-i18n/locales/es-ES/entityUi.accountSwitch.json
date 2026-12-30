@@ -1,16 +1,10 @@
 {
-    "chooseWhose": "Elige qué cuenta de {{name}} usa el agente",
-    "eachPersonsOwnNote": "Cada persona conecta su propia cuenta de {{name}}.",
-    "oneShared": "Una cuenta compartida",
-    "oneSharedNote": "Todos usan una cuenta compartida que tú eliges.",
     "yourAccount": "Tu cuenta",
     "yourAccountNote": "La cuenta de {{name}} que usan tus propias ejecuciones",
     "sharedAccount": "Cuenta compartida",
     "sharedAccountNote": "Todas las ejecuciones usan esta cuenta, sin importar quién las inicie",
     "useMyDefault": "Usar mi cuenta predeterminada",
-    "connectAnotherShared": "Conectar otra cuenta compartida",
-    "noAccountYet": "Aún no hay ninguna cuenta",
-    "connectApp": "Conectar {{name}}",
-    "noSharedAccountYet": "Aún no hay ninguna cuenta compartida",
-    "noPersonWarning": "Las ejecuciones desde un canal o desde una automatización creada con una clave de API no tienen persona. No pueden usar la cuenta propia de cada persona, así que esta integración no está disponible para ellas."
+    "noAccountYet": "Aún no hay cuenta",
+    "noSharedAccountYet": "Aún no hay cuenta compartida",
+    "accountsUnavailable": "No se pudieron cargar las cuentas."
 }

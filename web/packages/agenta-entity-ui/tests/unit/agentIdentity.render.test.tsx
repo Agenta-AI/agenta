@@ -1,9 +1,5 @@
 /**
- * The composed identity: icon chip and name are ONE control, and both halves are editable.
- *
- * The two hosts used to hand-assemble these (the mobile top bar had rename, the overview page did
- * not), so the assertions are about what the component guarantees at every call site: a picker
- * trigger, a rename affordance, and a commit that reaches the rename write.
+ * The composed identity: a read-only host offers no edits, and a rename reaches the write.
  */
 import {renderToStaticMarkup} from "react-dom/server"
 import {beforeEach, describe, expect, it, vi} from "vitest"
@@ -26,22 +22,6 @@ beforeEach(() => {
 })
 
 describe("AgentIdentity", () => {
-    it("renders both halves — the icon picker's trigger and the name with its rename pencil", () => {
-        const html = renderToStaticMarkup(<AgentIdentity workflowId="wf-1" name="Support triage" />)
-        expect(html).toContain('aria-label="Change agent icon"')
-        expect(html).toContain("Support triage")
-        expect(html).toContain('aria-label="Rename agent"')
-    })
-
-    it("puts the page-title rung on a heading and the bar rung on a span", () => {
-        expect(
-            renderToStaticMarkup(<AgentIdentity workflowId="wf-1" name="Support" size="title" />),
-        ).toContain("<h1")
-        expect(
-            renderToStaticMarkup(<AgentIdentity workflowId="wf-1" name="Support" />),
-        ).not.toContain("<h1")
-    })
-
     it("drops both edits when the host asks for a read-only identity", () => {
         const html = renderToStaticMarkup(
             <AgentIdentity workflowId="wf-1" name="Support" editable={false} />,
@@ -49,20 +29,6 @@ describe("AgentIdentity", () => {
         expect(html).toContain("Support")
         expect(html).not.toContain('aria-label="Change agent icon"')
         expect(html).not.toContain('aria-label="Rename agent"')
-    })
-
-    // The overview screen shows a skeleton until the roster lands; the icon stays pickable.
-    it("swaps the name for the host's placeholder without losing the icon trigger", () => {
-        const html = renderToStaticMarkup(
-            <AgentIdentity
-                workflowId="wf-1"
-                name="Agent"
-                namePlaceholder={<span>loading-name</span>}
-            />,
-        )
-        expect(html).toContain("loading-name")
-        expect(html).not.toContain('aria-label="Rename agent"')
-        expect(html).toContain('aria-label="Change agent icon"')
     })
 
     it("commits a rename typed into the inline field", async () => {

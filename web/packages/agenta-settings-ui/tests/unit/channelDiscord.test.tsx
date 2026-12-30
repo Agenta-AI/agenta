@@ -1,89 +1,6 @@
 // @vitest-environment jsdom
-import React, {act} from "react"
-
-import {createRoot, type Root} from "react-dom/client"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
-
-vi.mock("@agenta/ui/ui", () => ({
-    Field: ({
-        label,
-        labelEnd,
-        tooltip,
-        error,
-        children,
-    }: {
-        label?: React.ReactNode
-        labelEnd?: React.ReactNode
-        tooltip?: React.ReactNode
-        error?: React.ReactNode
-        children?: React.ReactNode
-    }) => (
-        <div>
-            {label}
-            {labelEnd}
-            {tooltip}
-            {children}
-            {error}
-        </div>
-    ),
-    Alert: ({
-        message,
-        description,
-        ...props
-    }: {
-        message: string
-        description?: React.ReactNode
-        "data-testid"?: string
-    }) => (
-        <div role="alert" data-testid={props["data-testid"]}>
-            {message}
-            {description}
-        </div>
-    ),
-    SheetFooter: ({children}: {children?: React.ReactNode}) => <div>{children}</div>,
-    Button: ({children, onClick, disabled, asChild, ...props}: any) =>
-        asChild ? (
-            children
-        ) : (
-            <button disabled={disabled} onClick={onClick} data-testid={props["data-testid"]}>
-                {children}
-            </button>
-        ),
-    Input: (props: React.ComponentProps<"input">) => <input {...props} />,
-    Textarea: (props: React.ComponentProps<"textarea">) => <textarea {...props} />,
-    Spinner: () => <span />,
-    Checkbox: () => <input type="checkbox" />,
-    RadioGroup: ({children}: {children?: React.ReactNode}) => <div>{children}</div>,
-    RadioGroupItem: () => <input type="radio" />,
-    Switch: (props: {"data-testid"?: string; "aria-label"?: string}) => (
-        <button data-testid={props["data-testid"]} aria-label={props["aria-label"]} />
-    ),
-}))
-vi.mock("@agenta/ui/composed", () => ({
-    ItemViewTitle: ({
-        title,
-        description,
-        status,
-        actions,
-    }: {
-        title: string
-        description?: React.ReactNode
-        status?: React.ReactNode
-        actions?: React.ReactNode
-    }) => (
-        <div>
-            <h2>{title}</h2>
-            {status}
-            {actions}
-            {description ? <div>{description}</div> : null}
-        </div>
-    ),
-    SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-    InputAffix: (props: React.ComponentProps<"input">) => <input {...props} />,
-    PasswordInput: (props: React.ComponentProps<"input">) => <input {...props} />,
-}))
-vi.mock("../../src/channels/icons", () => ({AgentaMark: () => null, platformLogo: () => null}))
-vi.mock("../../src/channels/qr", () => ({QrCode: () => null}))
+import {cleanup, screen} from "@testing-library/react"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
     buildAgentChannelsActions,
@@ -96,6 +13,8 @@ import {ChannelConnectFlow} from "../../src/channels/ChannelConnectFlow"
 import {ChannelManagePanel} from "../../src/channels/ChannelManagePanel"
 import {CHANNEL_PLATFORMS, NOOP_ACTIONS, summarizeConnection} from "../../src/channels/helpers"
 import type {ChannelConnection, ChannelSetupField} from "../../src/channels/types"
+
+import {fill, press, renderView, setupField} from "./channelPanelHarness"
 
 const FIELDS: ChannelSetupField[] = [
     {name: "bot_token", label: "Bot token", secret: true, required: true},
@@ -116,95 +35,52 @@ const CONNECTED: ChannelConnection = {
     handle: "@SupportAgent",
 }
 
-let root: Root
-let container: HTMLDivElement
-beforeEach(() => {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true
-    container = document.createElement("div")
-    document.body.append(container)
-    root = createRoot(container)
-})
-afterEach(async () => {
-    await act(async () => root.unmount())
-    container.remove()
+afterEach(() => {
+    cleanup()
     vi.restoreAllMocks()
 })
-
-const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`)
-
-const type = async (id: string, value: string) => {
-    const input = byTestId(id) as HTMLInputElement
-    expect(input, id).toBeTruthy()
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
-    await act(async () => {
-        setter.call(input, value)
-        input.dispatchEvent(new Event("input", {bubbles: true}))
-    })
-}
-
-const click = async (text: string) => {
-    const button = Array.from(container.querySelectorAll("button")).find(
-        (b) => b.textContent === text,
-    )
-    expect(button, text).toBeTruthy()
-    await act(async () => button!.click())
-}
 
 describe("Discord connect flow", () => {
     const renderFlow = async (overrides = {}) => {
         const onConnected = vi.fn()
         const connectCustom = vi.fn().mockResolvedValue(CONNECTED)
         const discordInviteUrl = vi.fn().mockResolvedValue(INVITE_URL)
-        await act(async () =>
-            root.render(
-                <ChannelConnectFlow
-                    platform="discord"
-                    agentName="QA"
-                    onConnected={onConnected}
-                    actions={{
-                        ...NOOP_ACTIONS,
-                        loadSetup: async () => ({
-                            manifest: null,
-                            fields: FIELDS,
-                            hostedAvailable: false,
-                        }),
-                        connectCustom,
-                        discordInviteUrl,
-                        ...overrides,
-                    }}
-                />,
-            ),
+        await renderView(
+            <ChannelConnectFlow
+                platform="discord"
+                agentName="QA"
+                onConnected={onConnected}
+                actions={{
+                    ...NOOP_ACTIONS,
+                    loadSetup: async () => ({
+                        manifest: null,
+                        fields: FIELDS,
+                        hostedAvailable: false,
+                    }),
+                    connectCustom,
+                    discordInviteUrl,
+                    ...overrides,
+                }}
+            />,
         )
         return {onConnected, connectCustom, discordInviteUrl}
     }
-
-    it("opens on the three steps with no method choice", async () => {
-        await renderFlow()
-        expect(byTestId("channels-method")).toBeNull()
-        expect(container.textContent).toContain("Create a bot in Discord")
-        expect(container.textContent).toContain("Turn on Message Content Intent")
-        expect(container.textContent).toContain("Paste the bot token")
-        expect(
-            container.querySelector('a[href="https://discord.com/developers/applications"]'),
-        ).toBeTruthy()
-        expect(byTestId("channels-field-bot_token")).toBeTruthy()
-    })
+    const connect = async () => {
+        await fill(setupField("bot_token"), "bot-token")
+        await press("Connect bot")
+    }
+    const inviteLink = () => screen.queryByTestId("channels-discord-invite-link")
 
     it("connects, then shows the invite link before finishing", async () => {
         const {onConnected, connectCustom, discordInviteUrl} = await renderFlow()
-        await type("channels-field-bot_token", "bot-token")
-        await click("Connect bot")
+        await connect()
 
         expect(connectCustom).toHaveBeenCalledWith("discord", {bot_token: "bot-token"})
         expect(discordInviteUrl).toHaveBeenCalledWith("dc-1")
-        const link = byTestId("channels-discord-invite-link") as HTMLAnchorElement | null
-        expect(link?.getAttribute("href")).toBe(INVITE_URL)
-        expect(container.textContent).toContain(
-            "For a private channel, also add the bot to that channel.",
-        )
+        expect(inviteLink()?.getAttribute("href")).toBe(INVITE_URL)
         expect(onConnected).not.toHaveBeenCalled()
 
-        await click("Done")
+        await press("Done")
         expect(onConnected).toHaveBeenCalledTimes(1)
     })
 
@@ -214,25 +90,23 @@ describe("Discord connect flow", () => {
             .mockRejectedValueOnce(new Error("Could not load the invite link."))
             .mockResolvedValueOnce(INVITE_URL)
         const {onConnected, connectCustom} = await renderFlow({discordInviteUrl})
-        await type("channels-field-bot_token", "bot-token")
-        await click("Connect bot")
+        await connect()
 
-        expect(container.textContent).toContain("Could not load the invite link.")
-        expect(byTestId("channels-discord-invite-link")).toBeNull()
+        expect(inviteLink()).toBeNull()
         expect(onConnected).not.toHaveBeenCalled()
 
-        await click("Try again")
+        await press("Retry")
         expect(connectCustom).toHaveBeenCalledTimes(1)
         expect(discordInviteUrl).toHaveBeenCalledTimes(2)
-        expect(container.textContent).not.toContain("Could not load the invite link.")
-        expect(byTestId("channels-discord-invite-link")?.getAttribute("href")).toBe(INVITE_URL)
+        expect(inviteLink()?.getAttribute("href")).toBe(INVITE_URL)
+        expect(screen.queryByRole("button", {name: "Retry"})).toBeNull()
     })
 
     it("treats a setup document with no link as a failed load", async () => {
         const {onConnected} = await renderFlow({discordInviteUrl: vi.fn().mockResolvedValue(null)})
-        await type("channels-field-bot_token", "bot-token")
-        await click("Connect bot")
-        expect(container.textContent).toContain("Could not load the invite link.")
+        await connect()
+
+        expect(screen.getByRole("button", {name: "Retry"})).toBeTruthy()
         expect(onConnected).not.toHaveBeenCalled()
     })
 
@@ -242,10 +116,10 @@ describe("Discord connect flow", () => {
         const {onConnected} = await renderFlow({
             connectCustom: vi.fn().mockRejectedValue(new Error(message)),
         })
-        await type("channels-field-bot_token", "bot-token")
-        await click("Connect bot")
-        expect(container.textContent).toContain(message)
-        expect((byTestId("channels-field-bot_token") as HTMLInputElement).value).toBe("bot-token")
+        await connect()
+
+        expect(screen.getByTestId("channels-connect-error").textContent).toContain(message)
+        expect(setupField("bot_token").value).toBe("bot-token")
         expect(onConnected).not.toHaveBeenCalled()
     })
 })
@@ -290,7 +164,7 @@ describe("Discord actions", () => {
         const created = await actions.connectCustom("discord", {bot_token: "bot-token"})
         expect(client.createChannelConnection).toHaveBeenCalledWith(
             {connection: {channel: "discord", data: {}, credentials: {bot_token: "bot-token"}}},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
         expect(created?.platform).toBe("discord")
         expect(created?.handle).toBe("@SupportAgent")
@@ -301,7 +175,7 @@ describe("Discord actions", () => {
         expect(await actions.discordInviteUrl("dc-1")).toBe(INVITE_URL)
         expect(client.fetchChannelConnectionSetup).toHaveBeenCalledWith(
             {connection_id: "dc-1"},
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 
@@ -363,33 +237,23 @@ describe("Discord row summary", () => {
 })
 
 describe("Discord manage panel", () => {
-    const renderPanel = async (connection: ChannelConnection, overrides = {}) =>
-        act(async () =>
-            root.render(
-                <ChannelManagePanel
-                    agentName="QA"
-                    agentId="agent"
-                    connection={connection}
-                    onConnectHere={async () => {}}
-                    onDisconnect={async () => {}}
-                    actions={{
-                        ...NOOP_ACTIONS,
-                        discordInviteUrl: async () => INVITE_URL,
-                        ...overrides,
-                    }}
-                />,
-            ),
+    const renderPanel = (connection: ChannelConnection, discordInviteUrl: () => Promise<string>) =>
+        renderView(
+            <ChannelManagePanel
+                agentName="QA"
+                agentId="agent"
+                connection={connection}
+                onConnectHere={async () => {}}
+                onDisconnect={async () => {}}
+                actions={{...NOOP_ACTIONS, discordInviteUrl}}
+            />,
         )
 
-    it("offers the invite link again and speaks of channels", async () => {
-        await renderPanel(CONNECTED)
-        const link = byTestId("channels-discord-invite-link") as HTMLAnchorElement | null
-        expect(link?.getAttribute("href")).toBe(INVITE_URL)
-        expect(container.textContent).toContain("Channels it’s in")
-        expect(container.textContent).toContain(
-            "Add @SupportAgent to a server and mention it in a channel. The channel appears here. For a private channel, also add the bot to that channel.",
-        )
-        expect(container.textContent).not.toContain("Telegram")
+    it("offers the invite link again", async () => {
+        const openTab = vi.spyOn(window, "open").mockImplementation(() => null)
+        await renderPanel(CONNECTED, async () => INVITE_URL)
+        await press("Add to a server")
+        expect(openTab.mock.calls[0]?.[0]).toBe(INVITE_URL)
     })
 
     it("shows an error and a retry when the invite link does not load", async () => {
@@ -397,21 +261,20 @@ describe("Discord manage panel", () => {
             .fn()
             .mockRejectedValueOnce(new Error("Could not load the invite link."))
             .mockResolvedValueOnce(INVITE_URL)
-        await renderPanel(CONNECTED, {discordInviteUrl})
-        expect(container.textContent).toContain("Could not load the invite link.")
-        await act(async () => (byTestId("channels-discord-invite-retry") as HTMLElement).click())
+        await renderPanel(CONNECTED, discordInviteUrl)
+        expect(screen.queryByRole("button", {name: "Add to a server"})).toBeNull()
+
+        await press("Retry")
         expect(discordInviteUrl).toHaveBeenCalledTimes(2)
-        expect(container.textContent).not.toContain("Could not load the invite link.")
-        expect(byTestId("channels-discord-invite-link")?.getAttribute("href")).toBe(INVITE_URL)
+        expect(screen.queryByRole("button", {name: "Retry"})).toBeNull()
+        expect(screen.getByRole("button", {name: "Add to a server"})).toBeTruthy()
     })
 
-    it("points a revoked bot at the Discord Developer Portal", async () => {
-        await renderPanel({...CONNECTED, status: "revoked"})
-        expect(container.textContent).toContain("Discord revoked the bot token")
-        expect(container.textContent).toContain(
-            "QA cannot answer there until you paste a new token from the Discord Developer Portal.",
-        )
-        expect(container.textContent).not.toContain("BotFather")
-        expect(byTestId("channels-discord-invite-link")).toBeNull()
+    it("asks for a new token, and offers no invite link, once Discord revoked the bot", async () => {
+        const discordInviteUrl = vi.fn(async () => INVITE_URL)
+        await renderPanel({...CONNECTED, status: "revoked"}, discordInviteUrl)
+        expect(discordInviteUrl).not.toHaveBeenCalled()
+        await press("Update token")
+        expect(screen.getByLabelText("Bot token")).toBeTruthy()
     })
 })

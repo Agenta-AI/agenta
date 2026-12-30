@@ -8,64 +8,92 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@agenta/ui/ui"
-import {Plus} from "@phosphor-icons/react"
+import {CircleNotchIcon, PlusIcon} from "@phosphor-icons/react"
 
-/** The select value of the last row, which opens the connect view instead of picking. */
-export const CONNECT_ANOTHER = "__connect_another__"
+/** The value of the last row, which opens the connect view and picks nothing. */
+const CONNECT_ANOTHER = "__connect_another__"
 
 export interface AccountSelectOption {
     value: string
     label: string
-    /** Right-aligned detail, for example the default account beside "Use my default". */
+    /** At the end of the row ("sam@example.com" of "Use my default"). */
     meta?: string
 }
 
-/** One account select of an integration: its accounts, then a row that connects another one. */
-export function AccountSelect({
-    value,
-    options,
-    onChange,
-    connectLabel,
-    placeholder,
-    disabled,
-    icon,
-    "aria-label": ariaLabel,
-}: {
-    /** Glyph before the value in the trigger (canvas F02 f6: an app glyph, M09: a person). */
-    icon?: ReactNode
+export interface AccountSelectProps {
+    /** Set by the `Field` around it. */
+    id?: string
+    icon: ReactNode
+    /** With no account picked, or none to pick. */
+    placeholder?: string
     value: string
     options: AccountSelectOption[]
     onChange: (value: string) => void
+    onConnect: () => void
     connectLabel: string
-    placeholder?: string
     disabled?: boolean
-    "aria-label": string
-}) {
+    saving?: boolean
+    /** One account and no other choice: no caret. */
+    fixed?: boolean
+}
+
+/** The accounts of an app, then a row that connects another one. */
+export function AccountSelect({
+    id,
+    icon,
+    placeholder,
+    value,
+    options,
+    onChange,
+    onConnect,
+    connectLabel,
+    disabled = false,
+    saving = false,
+    fixed = false,
+}: AccountSelectProps) {
     const selected = options.find((option) => option.value === value)
+    const spinner = (
+        <CircleNotchIcon aria-hidden className="size-3 animate-spin text-muted-foreground" />
+    )
     return (
-        <Select value={selected ? value : ""} onValueChange={onChange} disabled={disabled}>
-            {/* Canvas F02 f6: the compact select (34 px, radius 6, 13 px, an up-down icon). */}
-            <SelectTrigger size="compact" className="w-full gap-2" aria-label={ariaLabel}>
-                {icon ? <span className="flex shrink-0 text-muted-foreground">{icon}</span> : null}
+        <Select
+            value={selected ? value : ""}
+            onValueChange={(next) => (next === CONNECT_ANOTHER ? onConnect() : onChange(next))}
+            disabled={disabled || saving || fixed}
+        >
+            <SelectTrigger
+                id={id}
+                aria-busy={saving || undefined}
+                className="gap-2"
+                icon={saving ? spinner : fixed ? <span /> : undefined}
+            >
+                <OptionIcon>{icon}</OptionIcon>
                 <SelectValue placeholder={placeholder}>
-                    {selected ? <OptionText option={selected} /> : null}
+                    {selected
+                        ? [selected.label, selected.meta].filter(Boolean).join(" · ")
+                        : undefined}
                 </SelectValue>
             </SelectTrigger>
             <SelectContent>
                 {options.map((option) => (
-                    // Regular weight on the picked row too; the check marks it (canvas F10 f5).
-                    <SelectItem
-                        key={option.value}
-                        value={option.value}
-                        className="data-[state=checked]:font-normal"
-                    >
-                        <OptionText option={option} />
+                    <SelectItem key={option.value} value={option.value}>
+                        <span className="flex min-w-0 items-center gap-2">
+                            <OptionIcon>{icon}</OptionIcon>
+                            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                            {option.meta ? (
+                                <span className="max-w-1/2 shrink-0 truncate text-meta font-normal text-muted-foreground">
+                                    {option.meta}
+                                </span>
+                            ) : null}
+                        </span>
                     </SelectItem>
                 ))}
-                <SelectSeparator />
+                {options.length > 0 ? <SelectSeparator /> : null}
                 <SelectItem value={CONNECT_ANOTHER}>
                     <span className="flex items-center gap-2">
-                        <Plus size={14} />
+                        <OptionIcon>
+                            <PlusIcon />
+                        </OptionIcon>
                         {connectLabel}
                     </span>
                 </SelectItem>
@@ -74,13 +102,8 @@ export function AccountSelect({
     )
 }
 
-function OptionText({option}: {option: AccountSelectOption}) {
-    return (
-        <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate">{option.label}</span>
-            {option.meta ? (
-                <span className="shrink-0 text-meta text-muted-foreground">{option.meta}</span>
-            ) : null}
-        </span>
-    )
-}
+const OptionIcon = ({children}: {children: ReactNode}) => (
+    <span aria-hidden className="flex shrink-0 text-muted-foreground [&_svg]:size-3.5">
+        {children}
+    </span>
+)

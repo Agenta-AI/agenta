@@ -1,4 +1,5 @@
 import {
+    eventWords,
     RECENT_TRIGGER_DELIVERIES_LIMIT,
     type TriggerDelivery,
 } from "@agenta/entities/gatewayTrigger"
@@ -22,9 +23,10 @@ const tEditor = createT(automationsEditorCatalog)
 /** The window the run-history caption counts over, and the only one this screen claims. */
 export const RUN_WINDOW_DAYS = 30
 
-/** Newest first — the order every surface here reads deliveries in. */
+/** Newest first, the order every surface here reads deliveries in; one with no readable date is last. */
 export function sortRuns(deliveries: TriggerDelivery[]): TriggerDelivery[] {
-    return [...deliveries].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))
+    const at = ({created_at}: TriggerDelivery) => Date.parse(created_at ?? "") || 0
+    return [...deliveries].sort((a, b) => at(b) - at(a))
 }
 
 /** How many of these ran inside the caption's window. */
@@ -44,6 +46,13 @@ export function runCountCaption(count: number): string {
     return count > RECENT_TRIGGER_DELIVERIES_LIMIT
         ? tEditor("automations.editor.runsIn30DaysOver", {limit: RECENT_TRIGGER_DELIVERIES_LIMIT})
         : tEditor("automations.editor.runsIn30Days", {count})
+}
+
+/** "24 runs", beside when the last one ran. */
+export function runCountShort(count: number): string {
+    return count > RECENT_TRIGGER_DELIVERIES_LIMIT
+        ? tEditor("automations.editor.runsCountOver", {limit: RECENT_TRIGGER_DELIVERIES_LIMIT})
+        : tEditor("automations.editor.runsCount", {count})
 }
 
 /** One run of rows under one heading — a day by default, whatever the view groups by otherwise. */
@@ -93,7 +102,7 @@ function dayLabel(ms: number, now: number): string {
 }
 
 /**
- * "08:00" (UTC) — the stamp a row carries.
+ * "08:00 UTC": the stamp a row carries.
  *
  * Not a relative age: the day heading above the row has already said which day, so repeating
  * "12d ago" on every row would restate the heading and lose the only fact it was missing.
@@ -102,19 +111,20 @@ function dayLabel(ms: number, now: number): string {
 export function runTimeOfDay(delivery: TriggerDelivery): string {
     const at = Date.parse(delivery.created_at ?? "")
     if (!Number.isFinite(at)) return ""
-    return new Date(at).toLocaleTimeString(formatLocale(), {
+    const time = new Date(at).toLocaleTimeString(formatLocale(), {
         hour: "2-digit",
         minute: "2-digit",
         hourCycle: "h23",
         timeZone: "UTC",
     })
+    return `${time} UTC`
 }
 
-/** "Today 08:00" / "Fri 16:12" — the pane header, in the list's day-and-time vocabulary. */
+/** "Today 08:00 UTC", "Fri 16:12 UTC". Empty for a time that does not parse. */
 export function runWhenLabel(delivery: TriggerDelivery, now = Date.now()): string {
     const at = Date.parse(delivery.created_at ?? "")
     if (!Number.isFinite(at)) return ""
-    return `${dayLabel(at, now)} ${runTimeOfDay(delivery)}`.trim()
+    return `${dayLabel(at, now)} ${runTimeOfDay(delivery)}`
 }
 
 /**
@@ -155,49 +165,27 @@ export function runDayGroups(deliveries: TriggerDelivery[], now = Date.now()): R
 export function runLabel(delivery: TriggerDelivery): string {
     if (delivery.data?.is_test) return tNow("automations.model.runTest")
     if (delivery.schedule_id) return tNow("automations.model.runScheduled")
-    const event = readableEventKey(delivery.data?.event_key ?? "")
-    return event || tNow("automations.model.runDefault")
+    const event = eventWords(delivery.data?.event_key)
+    return event
+        ? [event.app, event.words].filter(Boolean).join(" ")
+        : tNow("automations.model.runDefault")
 }
 
-/** "GITHUB_STAR_ADDED_EVENT" → "Github star added". The trailing "EVENT" adds nothing. */
-export function readableEventKey(eventKey: string): string {
-    const words = eventKey
-        .trim()
-        .split(/[_\s./-]+/)
-        .filter(Boolean)
-        .map((part) => part.toLowerCase())
-    if (words.length > 1 && words[words.length - 1] === "event") words.pop()
-    if (!words.length) return ""
-    const sentence = words.join(" ")
-    return sentence.charAt(0).toUpperCase() + sentence.slice(1)
-}
+/** Why the dispatcher skipped a run: it does so only when the agent needs setup. Else null. */
+export const runSkipReason = (delivery: TriggerDelivery): string | null =>
+    deliveryOutcome(delivery) === "skipped"
+        ? runError(delivery) || tNow("automations.model.skippedNeedsSetup")
+        : null
 
-export const skippedNeedsSetupLabel = (): string => tNow("automations.model.skippedNeedsSetup")
-
-/** Dot colour, from `deliveryOutcome` — never `status.type`, which the backend never sets. */
-export function runDotClass(delivery: TriggerDelivery): string {
-    switch (deliveryOutcome(delivery)) {
-        case "ok":
-            return "bg-success"
-        case "bad":
-            return "bg-destructive"
-        case "skipped":
-            return "bg-warning"
-        default:
-            return "bg-muted-foreground/50"
-    }
-}
-
-/** Spoken form of the same thing, for the readers a colour does not reach. */
+/** A run's outcome in one word. */
 export function runOutcomeLabel(delivery: TriggerDelivery): string {
     switch (deliveryOutcome(delivery)) {
         case "ok":
             return tNow("automations.model.outcomeSucceeded")
         case "bad":
             return tNow("automations.model.outcomeFailed")
-        // The dispatcher skips a fire only when the agent's model needs setup.
         case "skipped":
-            return skippedNeedsSetupLabel()
+            return tNow("automations.model.outcomeSkipped")
         default:
             // "Running", not "Pending": a delivery that is neither succeeded nor failed has
             // been handed to the runner, which has it in flight rather than queued.
@@ -277,6 +265,10 @@ export function runFailureReason(delivery: TriggerDelivery): string {
               : tNow("automations.model.failureStopped")
     return detail ? tNow("automations.model.failureWithDetail", {lead, detail}) : lead
 }
+
+/** The app refused its connection: signing in again fixes the next run. */
+export const runNeedsReconnect = (delivery: TriggerDelivery): boolean =>
+    deliveryOutcome(delivery) === "bad" && String(delivery.status?.code ?? "") === "409"
 
 /** The owner filter `useTriggerDeliveries` takes, in this app's vocabulary. */
 export function deliveriesOwner(automation: Automation | null) {

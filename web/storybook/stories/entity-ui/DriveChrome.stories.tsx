@@ -6,13 +6,10 @@ import {
     DriveToolbar,
     DriveTypeMark,
     FileTile,
-    FilesPaneToggle,
     FolderList,
     FolderTile,
 } from "@agenta/entity-ui/drive"
-import {SplitPane} from "@agenta/ui/composed"
 import type {Meta, StoryObj} from "@storybook/nextjs"
-import {expect, userEvent, within} from "storybook/test"
 
 // The Files pane's chrome and content pieces with static props — the states a reviewer cannot
 // reach by clicking a live drive: a saving markdown row, a read-only mount, a search-forced tree,
@@ -79,12 +76,21 @@ export const Row1DrivePage: Story = {
     },
 }
 
-/** Row 1 on a folder, a file, the root, and a docked pane with the collapse control. */
+/**
+ * Row 1 on a folder, a file, the root, and a folder with a failed mount. On a folder the view
+ * options sit in row 2's View menu, so the folder rows pass `filtersInToolbar` as
+ * `DriveExplorer` does; the file row keeps them in row 1.
+ */
 export const Row1: Story = {
     render: () => (
         <div className="flex flex-col gap-4">
             <Frame>
-                <DriveHeader {...headerBase} selectedPath="agent-files/articles" isFolder />
+                <DriveHeader
+                    {...headerBase}
+                    selectedPath="agent-files/articles"
+                    isFolder
+                    filtersInToolbar
+                />
             </Frame>
             <Frame>
                 <DriveHeader
@@ -94,7 +100,13 @@ export const Row1: Story = {
                 />
             </Frame>
             <Frame>
-                <DriveHeader {...headerBase} selectedPath="" isFolder canGoBack={false} />
+                <DriveHeader
+                    {...headerBase}
+                    selectedPath=""
+                    isFolder
+                    treeVisible={false}
+                    onClose={noop}
+                />
             </Frame>
             <Frame>
                 <DriveHeader
@@ -102,15 +114,7 @@ export const Row1: Story = {
                     selectedPath="research"
                     isFolder
                     treeVisible={false}
-                    onClose={noop}
-                    closeVariant="collapse"
-                />
-            </Frame>
-            <Frame>
-                <DriveHeader
-                    {...headerBase}
-                    selectedPath="research"
-                    isFolder
+                    filtersInToolbar
                     partialErrored
                     onRetry={noop}
                 />
@@ -118,77 +122,6 @@ export const Row1: Story = {
         </div>
     ),
 }
-
-const PlaygroundFiles = ({narrow = false}: {narrow?: boolean}) => {
-    const [open, setOpen] = useState(true)
-    const [expanded, setExpanded] = useState(false)
-    return (
-        <div className={`h-[320px] ${narrow ? "w-[390px]" : "w-[1000px]"}`}>
-            <div className="flex h-12 items-center gap-2 px-4">
-                Recent files
-                <span className="ml-auto" title="Total files">
-                    12 files
-                </span>
-                <FilesPaneToggle
-                    open={open}
-                    onToggle={() => {
-                        setOpen(!open)
-                        setExpanded(false)
-                    }}
-                />
-            </div>
-            <SplitPane
-                paneSide="end"
-                paneSize={open && !expanded && !narrow ? 620 : 0}
-                paneGrow={open && (expanded || narrow)}
-                barHidden={expanded || narrow || !open}
-                resizable={!expanded && !narrow && open}
-                fillMin={320}
-                className="h-[272px]"
-                fillClassName={open && (expanded || narrow) ? "hidden" : undefined}
-                fill={<div className="p-4">Conversation</div>}
-                pane={
-                    <div className="h-full bg-colorBgContainer">
-                        <DriveHeader
-                            {...headerBase}
-                            selectedPath="research"
-                            isFolder
-                            expanded={expanded}
-                            onToggleExpand={() => setExpanded(!expanded)}
-                            expandPlacement="before-options"
-                            onClose={() => {
-                                setOpen(false)
-                                setExpanded(false)
-                            }}
-                            closeVariant="collapse"
-                        />
-                        <textarea
-                            aria-label="Unsaved draft"
-                            defaultValue="Keep this draft"
-                            className="m-4"
-                        />
-                    </div>
-                }
-            />
-        </div>
-    )
-}
-
-export const PlaygroundControls: Story = {
-    render: () => <PlaygroundFiles />,
-    play: async ({canvasElement}) => {
-        const canvas = within(canvasElement)
-        const draft = canvas.getByRole("textbox", {name: "Unsaved draft"})
-        await userEvent.click(canvas.getByRole("button", {name: "Expand files pane"}))
-        await expect(canvas.getByRole("button", {name: "Restore files pane"})).toHaveAttribute(
-            "aria-pressed",
-            "true",
-        )
-        await userEvent.click(canvas.getByRole("button", {name: "Restore files pane"}))
-        await expect(canvas.getByRole("textbox", {name: "Unsaved draft"})).toBe(draft)
-    },
-}
-export const PlaygroundNarrow: Story = {render: () => <PlaygroundFiles narrow />}
 
 const Row2Folder = () => {
     const [view, setView] = useState<"grid" | "list">("grid")
@@ -293,18 +226,25 @@ const NODES: DriveTreeNode[] = [
     {name: "Dockerfile", path: "Dockerfile", isFolder: false, size: 412, children: []},
 ]
 
-/** The Finder tiles — every kind's type mark, a selected tile, a hidden file. */
+/** One file of each kind the folder list does not already hold. */
+const MORE_KINDS: DriveTreeNode[] = [
+    {name: "notes.txt", path: "notes.txt", isFolder: false, size: 1210, children: []},
+    {name: "standup.mp3", path: "standup.mp3", isFolder: false, size: 2411724, children: []},
+    {name: "demo.mp4", path: "demo.mp4", isFolder: false, size: 18874368, children: []},
+    {name: "pricing.xlsx", path: "pricing.xlsx", isFolder: false, size: 24576, children: []},
+    {name: "contract.docx", path: "contract.docx", isFolder: false, size: 36864, children: []},
+    {name: "launch.pptx", path: "launch.pptx", isFolder: false, size: 1048576, children: []},
+]
+
+const ALL_KINDS = [...NODES, ...MORE_KINDS]
+
+/** The Finder tiles — every kind's type mark, one selected tile, a hidden file. */
 export const Tiles: Story = {
     render: () => (
         <div className="grid w-[640px] grid-cols-5 gap-x-2 gap-y-1">
-            {NODES.map((n) =>
+            {ALL_KINDS.map((n) =>
                 n.isFolder ? (
-                    <FolderTile
-                        key={n.path}
-                        node={n}
-                        onOpen={noop}
-                        selected={n.name === "skills"}
-                    />
+                    <FolderTile key={n.path} node={n} onOpen={noop} />
                 ) : (
                     <FileTile
                         key={n.path}
@@ -345,7 +285,7 @@ export const TypeMarks: Story = {
         <div className="flex flex-col gap-4">
             {(["tile", "mini", "badge"] as const).map((size) => (
                 <div key={size} className="flex items-center gap-4">
-                    {NODES.filter((n) => !n.isFolder).map((n) => (
+                    {ALL_KINDS.filter((n) => !n.isFolder).map((n) => (
                         <DriveTypeMark key={n.path} path={n.path} size={size} />
                     ))}
                 </div>

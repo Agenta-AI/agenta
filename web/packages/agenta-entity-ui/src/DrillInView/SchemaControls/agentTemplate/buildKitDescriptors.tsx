@@ -1,6 +1,6 @@
 /**
  * Build-kit presentation: the user-facing copy for every row of the playground build kit, and the
- * `describe*` classifiers that turn an overlay entry into an {@link ItemDescriptor}.
+ * `describe*` classifiers that turn an overlay entry into its name and description.
  *
  * The overlay is model-facing config — a platform tool arrives as `{type:"platform", op}` and an
  * embed as an `@ag.embed` reference — so the wire carries no readable name or description and this
@@ -13,9 +13,6 @@
  */
 import {createT, type CatalogKey} from "@agenta/i18n"
 import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
-import {Wrench} from "@phosphor-icons/react"
-
-import type {ItemDescriptor} from "./itemDescriptors"
 
 const t = createT(buildKitCatalog)
 
@@ -34,16 +31,18 @@ interface BuildKitCopyKeys {
 /** The reserved prefix on an Agenta-owned embed slug, dropped before the slug is read out. */
 const AGENTA_SLUG_PREFIX = "__ag__"
 
-/** Sentence-case a `verb_noun` key: `pause_schedule` -> "Pause schedule". Deliberately not
+/** Sentence-case a `verb_noun` or `verb-noun` key: `pause_schedule` -> "Pause schedule". Deliberately not
  * `humanizeActionKey`, which is for provider action keys and carries their acronym table. */
 function humanizeKey(key: string): string {
     const words = key
         .replace(AGENTA_SLUG_PREFIX, "")
-        .split(/[_\s]+/)
+        .split(/[-_\s]+/)
         .filter(Boolean)
     if (words.length === 0) return key
     return [words[0][0].toUpperCase() + words[0].slice(1), ...words.slice(1)].join(" ")
 }
+
+const WIRE_KEY = /^[a-z0-9]+([-_][a-z0-9]+)*$/
 
 /** Copy for the ops the build kit ships. A missing op falls back to a humanized `op`. */
 const BUILD_KIT_TOOL_COPY: Record<string, BuildKitCopyKeys> = {
@@ -223,20 +222,6 @@ const BUILD_KIT_EMBED_COPY: Record<string, BuildKitCopyKeys> = {
     },
 }
 
-/** Every build-kit row wears the same chrome: one list, one kind of thing. */
-const buildKitDescriptor = ({name, description}: BuildKitCopy): ItemDescriptor => ({
-    name,
-    // Prose, never monospace: these are sentences about what a tool does, not identifiers.
-    monoName: false,
-    description,
-    mono: "",
-    icon: <Wrench />,
-    // No type tag: "platform" and "@ag.embed" are internal vocabulary (#6025).
-    tags: [],
-    typeLabel: t("entityUi.buildKit.playgroundToolType"),
-    subtitle: t("entityUi.buildKit.playgroundOnlyTool"),
-})
-
 /** Reads a copy entry in the active language. */
 const copyText = ({name, description}: BuildKitCopyKeys): BuildKitCopy => ({
     name: t(name),
@@ -244,16 +229,14 @@ const copyText = ({name, description}: BuildKitCopyKeys): BuildKitCopy => ({
 })
 
 /** Row for a `{type:"platform", op}` overlay tool. */
-export function describeBuildKitPlatformTool(op: string): ItemDescriptor {
+export function describeBuildKitPlatformTool(op: string): BuildKitCopy {
     const copy = BUILD_KIT_TOOL_COPY[op]
-    return buildKitDescriptor(
-        copy
-            ? copyText(copy)
-            : {
-                  name: humanizeKey(op),
-                  description: t("entityUi.buildKit.playgroundOnlyToolByAgenta"),
-              },
-    )
+    return copy
+        ? copyText(copy)
+        : {
+              name: humanizeKey(op),
+              description: t("entityUi.buildKit.playgroundOnlyToolByAgenta"),
+          }
 }
 
 /** Row for an `@ag.embed` overlay tool or skill. `slug` and `name` come off the wire; the copy
@@ -261,15 +244,15 @@ export function describeBuildKitPlatformTool(op: string): ItemDescriptor {
 export function describeBuildKitEmbed(
     slug: string | undefined,
     name: string | undefined,
-): ItemDescriptor {
+): BuildKitCopy {
     const copy = slug ? BUILD_KIT_EMBED_COPY[slug] : undefined
-    return buildKitDescriptor(
-        copy
-            ? copyText(copy)
-            : {
-                  // A bare slug would put `__ag__future` on screen, which is the wire name again.
-                  name: name ?? (slug ? humanizeKey(slug) : t("entityUi.buildKit.playgroundTool")),
-                  description: t("entityUi.buildKit.playgroundOnlyToolByAgenta"),
-              },
-    )
+    // A skill's name is a key too ("create-template").
+    const readable = name && WIRE_KEY.test(name) ? humanizeKey(name) : name
+    return copy
+        ? copyText(copy)
+        : {
+              // A bare slug would put `__ag__future` on screen, which is the wire name again.
+              name: readable ?? (slug ? humanizeKey(slug) : t("entityUi.buildKit.playgroundTool")),
+              description: t("entityUi.buildKit.playgroundOnlyToolByAgenta"),
+          }
 }

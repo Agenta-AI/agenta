@@ -1,7 +1,6 @@
 import {useEffect} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {SubscriptionSignInCard, subscriptionTokenView} from "@agenta/entity-ui/secretProvider"
 import {userAtom} from "@agenta/shared/state"
 import {
@@ -26,8 +25,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -42,15 +39,21 @@ const chatgptFrame = (copied: boolean) =>
     defineView<Record<string, never>>({
         id: "story.subscriptionSignIn",
         apply: "immediate",
+        // As the real `subscriptionSignInView`: no Done; the card has Cancel.
+        actionRow: false,
         Component: () => {
             useViewTitle("ChatGPT")
+            // The real view body's padding (`SubscriptionSignInViewBody`) around the card.
             return (
                 <SubscriptionSignInCard
+                    provider="chatgpt"
                     name="ChatGPT"
-                    phase="waiting"
-                    attempt={CHATGPT_ATTEMPT}
-                    now={SIGN_IN_NOW}
-                    copied={copied}
+                    state={{
+                        phase: "waiting",
+                        attempt: CHATGPT_ATTEMPT,
+                        now: SIGN_IN_NOW,
+                        copied,
+                    }}
                     onCopy={() => undefined}
                     onCancel={() => undefined}
                     onConnect={() => undefined}
@@ -83,7 +86,7 @@ const PanelFrame = ({frame}: {frame: Frame}) => (
             className="ag-panel-raised flex h-[720px] flex-col border border-solid border-border"
             style={{width: 440}}
         >
-            <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Open frame={frame} />
             </ViewStackHost>
         </div>

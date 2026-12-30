@@ -68,6 +68,7 @@ const TEXT_STYLES = [
     "title",
     "subtitle",
     "metric",
+    "body-lg",
     "body",
     "body-sm",
     "label",

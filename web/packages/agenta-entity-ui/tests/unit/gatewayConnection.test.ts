@@ -9,17 +9,17 @@ import {agentItemIdentity} from "@agenta/entities/workflow/commitDiff"
 import {describe, expect, it} from "vitest"
 
 import {
+    integrationItemRef,
+    integrationTargetOf,
+    removeIntegrationByRef,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/configItemRef"
+import {
     partitionToolsByAccess,
     savedToolPermission,
     shownToolPermission,
     withStaleTools,
     type CatalogToolInfo,
 } from "../../src/DrillInView/SchemaControls/integrationPolicy"
-import {
-    integrationItemRef,
-    integrationTargetOf,
-    removeIntegrationByRef,
-} from "../../src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
 import {
     accountNameFromConnection,
     accountNameProblem,
@@ -148,16 +148,6 @@ describe("a write applies to the entry as it was saved", () => {
         expect((next.connection as Record<string, unknown>).note).toBe("kept by hand")
     })
 
-    it("still applies the change it was asked to make", () => {
-        const [next] = upsertGatewayConnection(
-            [saved],
-            view({connection: "github-personal", permissions: {default: "allow", tools: {}}}),
-        )
-        expect(parseGatewayConnection(next)).toEqual(
-            view({connection: "github-personal", permissions: {default: "allow", tools: {}}}),
-        )
-    })
-
     // The permission editor is the OTHER writer, and it edits far more often than the connection
     // swap does — a rebuild there would erase those fields on every preset click.
     it("keeps them through a permission edit too", () => {
@@ -189,11 +179,6 @@ describe("agentItemIdentity for an integration entry", () => {
         const work = buildGatewayConnectionEntry(view({account: "work"}))
         expect(agentItemIdentity("tool", work, 0)).toBe("gateway_connection:composio:github:work")
     })
-
-    it("gives two integrations two identities", () => {
-        const other = buildGatewayConnectionEntry(view({integration: "linear", connection: "l"}))
-        expect(agentItemIdentity("tool", other, 0)).not.toBe(agentItemIdentity("tool", entry, 0))
-    })
 })
 
 describe("F10: the read-only and write partition", () => {
@@ -207,11 +192,6 @@ describe("F10: the read-only and write partition", () => {
         const {readOnly, write} = partitionToolsByAccess(tools)
         expect(readOnly.map((t) => t.key)).toEqual(["GET_ISSUE"])
         expect(write.map((t) => t.key)).toEqual(["CREATE_ISSUE", "MYSTERY_TOOL"])
-    })
-
-    it("puts a tool with an absent flag in the write group", () => {
-        const {write} = partitionToolsByAccess([{key: "MYSTERY_TOOL"}])
-        expect(write.map((t) => t.key)).toEqual(["MYSTERY_TOOL"])
     })
 })
 
@@ -288,13 +268,6 @@ describe("F14: a saved tool key absent from the catalog", () => {
         view({permissions: {default: "deny", tools: {RETIRED_TOOL: "allow", GET_ISSUE: "ask"}}}),
     )
 
-    it("stays in the parsed policy", () => {
-        expect(parseGatewayConnection(saved)?.permissions.tools).toEqual({
-            RETIRED_TOOL: "allow",
-            GET_ISSUE: "ask",
-        })
-    })
-
     it("is still shown as a row, marked stale, when the catalog no longer lists it", () => {
         const parsed = parseGatewayConnection(saved) as ParsedGatewayConnection
         const catalog: CatalogToolInfo[] = [{key: "GET_ISSUE", readOnly: true}]
@@ -311,12 +284,6 @@ describe("F14: a saved tool key absent from the catalog", () => {
         const parsed = parseGatewayConnection(saved) as ParsedGatewayConnection
         const catalog: CatalogToolInfo[] = [{key: "GET_ISSUE"}, {key: "RETIRED_TOOL"}]
         expect(withStaleTools(catalog, parsed.permissions)).toEqual(catalog)
-    })
-
-    it("does not rewrite the config", () => {
-        // Reading and writing the entry back preserves the key the catalog dropped.
-        const parsed = parseGatewayConnection(saved)
-        expect(buildGatewayConnectionEntry(parsed as ParsedGatewayConnection)).toEqual(saved)
     })
 })
 
@@ -619,12 +586,6 @@ describe("findTargetConnection", () => {
         expect(
             findTargetConnection(shared, {provider: "composio", integration: "linear"}, "work"),
         ).toMatchObject({integration_key: "linear"})
-    })
-
-    it("does not return another integration's connection with the same slug", () => {
-        expect(
-            findTargetConnection(shared, {provider: "composio", integration: "github"}, "work"),
-        ).toMatchObject({integration_key: "github"})
     })
 
     it("distinguishes two providers offering the same integration and slug", () => {

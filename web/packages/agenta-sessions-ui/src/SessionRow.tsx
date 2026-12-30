@@ -1,4 +1,4 @@
-import {memo, type ReactNode} from "react"
+import {memo, type ReactNode, type Ref} from "react"
 
 import {useT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
@@ -37,6 +37,8 @@ export interface SessionRowProps {
     renderAgent?: (agentId: string | null) => ReactNode
     /** The app's verbs for this row, in the neutral shape. No items → no kebab. */
     menuItems?: SessionMenuEntry[]
+    /** The kebab: the control a rename gives the focus back to. */
+    menuRef?: Ref<HTMLButtonElement>
     /** Runs the verb; a returned function is deferred until the menu closes. */
     onMenuSelect?: MenuSelect
     /**
@@ -54,6 +56,7 @@ const SessionRowImpl = ({
     revealActionsOnHover = true,
     renderAgent,
     menuItems,
+    menuRef,
     onMenuSelect,
     rename,
     onOpen,
@@ -179,6 +182,7 @@ const SessionRowImpl = ({
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
+                                ref={menuRef}
                                 variant="ghost"
                                 size="icon-sm"
                                 aria-label={t("sessions.rows.sessionActions")}

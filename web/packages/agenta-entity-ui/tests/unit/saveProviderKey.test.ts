@@ -7,11 +7,7 @@ import {
 } from "@agenta/entities/secret"
 import {describe, expect, it} from "vitest"
 
-import {
-    KEY_PROVIDERS,
-    keyPlaceholderFor,
-    newProviderKeyDraft,
-} from "../../src/secretProvider/useSaveProviderKey"
+import {newProviderKeyDraft} from "../../src/secretProvider/useSaveProviderKey"
 
 const capabilities: HarnessCapabilityMap = {
     pi_core: {
@@ -28,21 +24,6 @@ const capabilities: HarnessCapabilityMap = {
 }
 
 describe("saving one API key without the drawer", () => {
-    it("offers only the single-key providers, most-used first", () => {
-        expect(KEY_PROVIDERS.slice(0, 3).map((entry) => entry.title)).toEqual([
-            "OpenAI",
-            "Anthropic",
-            "Google Gemini",
-        ])
-        expect(KEY_PROVIDERS.map((entry) => entry.kind)).not.toContain("azure")
-        expect(KEY_PROVIDERS).toHaveLength(13)
-    })
-
-    it("shows each provider's key prefix, else names the key", () => {
-        expect(keyPlaceholderFor("anthropic", "Anthropic")).toBe("sk-ant-…")
-        expect(keyPlaceholderFor("acme", "Acme")).toBe("Acme API key")
-    })
-
     it("sends the untouched card's draft: the key, no model list, the default harness", () => {
         const draft = newProviderKeyDraft("anthropic", "sk-ant-1a2b", capabilities)
         expect(draft).toEqual({

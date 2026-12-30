@@ -12,13 +12,12 @@ export {
     type AgentIconChrome,
 } from "./agentIcon"
 export {AgentCard, agentAvatar, type AgentCardData, type AgentCardProps} from "./AgentCard"
+export {AgentChip} from "./AgentChip"
 export {
-    AgentChip,
     AgentPicker,
     AgentPickerPanel,
     type AgentPickerPanelProps,
     type AgentPickerProps,
-    type AgentPickerDensity,
     type AgentPickerTriggerVariant,
 } from "./AgentPicker"
 export {NextTriggersSection, type NextTriggersSectionProps} from "./NextTriggersSection"

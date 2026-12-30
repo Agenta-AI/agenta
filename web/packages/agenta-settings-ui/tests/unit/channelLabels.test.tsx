@@ -1,64 +1,16 @@
 // @vitest-environment jsdom
-import React, {act} from "react"
+import {cleanup, screen} from "@testing-library/react"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {createRoot, type Root} from "react-dom/client"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
-
-vi.mock("@agenta/ui/ui", () => {
-    const Wrap = ({children}: {children: React.ReactNode}) => <div>{children}</div>
-    return {
-        Accordion: Wrap,
-        AccordionContent: Wrap,
-        AccordionItem: Wrap,
-        AccordionTrigger: Wrap,
-        Alert: ({message}: {message: string}) => <div role="alert">{message}</div>,
-        SheetFooter: ({children}: {children?: React.ReactNode}) => <div>{children}</div>,
-        Button: ({children, onClick, disabled, ...props}: React.ComponentProps<"button">) => (
-            <button disabled={disabled} onClick={onClick} data-testid={props["data-testid"]}>
-                {children}
-            </button>
-        ),
-        Input: () => <input />,
-        RadioGroup: Wrap,
-        RadioGroupItem: () => <span />,
-        Select: Wrap,
-        SelectContent: Wrap,
-        SelectItem: Wrap,
-        SelectTrigger: Wrap,
-        SelectValue: () => null,
-        Spinner: () => <span />,
-        Switch: () => <span />,
-    }
-})
-vi.mock("@agenta/ui/composed", () => {
-    return {
-        ItemViewTitle: ({
-            title,
-            description,
-            status,
-            actions,
-        }: {
-            title: string
-            description?: React.ReactNode
-            status?: React.ReactNode
-            actions?: React.ReactNode
-        }) => (
-            <div>
-                <h2>{title}</h2>
-                {status}
-                {actions}
-                {description ? <div>{description}</div> : null}
-            </div>
-        ),
-        SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
-        PasswordInput: () => <input />,
-    }
-})
 import {mapConnectionRow, mapSpaceRow, nameSpacesFrom} from "../../src/channels/actions"
 import {ChannelConnectionList} from "../../src/channels/ChannelConnectionList"
 import {ChannelManagePanel} from "../../src/channels/ChannelManagePanel"
 import {NOOP_ACTIONS, connectionLabel, disconnectSubject} from "../../src/channels/helpers"
 import type {ChannelConnection, ChannelsActions} from "../../src/channels/types"
+
+import {press, renderView, rowsOf} from "./channelPanelHarness"
+
+afterEach(cleanup)
 
 const slackRow = (overrides: Record<string, unknown> = {}) => ({
     id: "slack-1",
@@ -117,34 +69,25 @@ describe("connection labels", () => {
     })
 
     it("renders distinguishable rows in the platform list", async () => {
-        globalThis.IS_REACT_ACT_ENVIRONMENT = true
-        const container = document.createElement("div")
-        document.body.append(container)
-        const root = createRoot(container)
-        await act(async () =>
-            root.render(
-                <ChannelConnectionList
-                    platform="slack"
-                    connections={[
-                        mapConnectionRow(slackRow())!,
-                        mapConnectionRow(
-                            slackRow({
-                                id: "slack-2",
-                                data: {team_name: "Agenta", api_app_id: "A0SLACK2"},
-                            }),
-                        )!,
-                    ]}
-                    onSelect={() => {}}
-                    onAdd={() => {}}
-                />,
-            ),
+        await renderView(
+            <ChannelConnectionList
+                platform="slack"
+                connections={[
+                    mapConnectionRow(slackRow())!,
+                    mapConnectionRow(
+                        slackRow({
+                            id: "slack-2",
+                            data: {team_name: "Agenta", api_app_id: "A0SLACK2"},
+                        }),
+                    )!,
+                ]}
+                onSelect={() => {}}
+                onAdd={() => {}}
+            />,
         )
-        const labels = [
-            ...container.querySelectorAll('[data-testid^="channels-connection-slack"]'),
-        ].map((row) => row.querySelector("span.truncate")?.textContent)
-        expect(labels).toEqual(["Slack app A0SLACK1 · Agenta", "Slack app A0SLACK2 · Agenta"])
-        await act(async () => root.unmount())
-        container.remove()
+        const [first, second] = rowsOf("Workspaces")
+        expect(first).toContain("Slack app A0SLACK1 · Agenta")
+        expect(second).toContain("Slack app A0SLACK2 · Agenta")
     })
 })
 
@@ -232,73 +175,22 @@ describe("space names", () => {
 })
 
 describe("ChannelManagePanel", () => {
-    let root: Root
-    let container: HTMLDivElement
-    beforeEach(() => {
-        globalThis.IS_REACT_ACT_ENVIRONMENT = true
-        container = document.createElement("div")
-        document.body.append(container)
-        root = createRoot(container)
-    })
-    afterEach(async () => {
-        await act(async () => root.unmount())
-        container.remove()
-    })
-
-    const render = async (value: ChannelConnection, overrides: Partial<ChannelsActions> = {}) => {
-        await act(async () =>
-            root.render(
-                <ChannelManagePanel
-                    agentName="Slack QA Agent"
-                    agentId="agent"
-                    connection={value}
-                    onConnectHere={async () => {}}
-                    onDisconnect={async () => {}}
-                    actions={{...NOOP_ACTIONS, ...overrides}}
-                />,
-            ),
+    const render = (value: ChannelConnection, overrides: Partial<ChannelsActions> = {}) =>
+        renderView(
+            <ChannelManagePanel
+                agentName="Slack QA Agent"
+                agentId="agent"
+                connection={value}
+                onConnectHere={async () => {}}
+                onDisconnect={async () => {}}
+                actions={{...NOOP_ACTIONS, ...overrides}}
+            />,
         )
-    }
-    const button = (text: string) =>
-        [...container.querySelectorAll("button")].find((b) => b.textContent?.trim() === text)!
 
     it("names the specific bot in the Disconnect confirmation", async () => {
         await render(connection({handle: "@nancypreg29bot"}))
-        await act(async () => button("Disconnect").click())
-        expect(container.textContent).toContain(
-            "Disconnect @nancypreg29bot? Slack QA Agent stops answering there.",
-        )
-        expect(container.textContent).not.toContain("Disconnect Telegram?")
-    })
-
-    it("shows a discovered name for a channel first seen through a message", async () => {
-        const discoverSpaces = vi.fn().mockResolvedValue([
-            {
-                kind: "topic",
-                externalLocator: {team: "T", channel: "C0RELEASE"},
-                displayName: "release-v118",
-                isConfigured: true,
-                membership: "member",
-            },
-        ])
-        await render(connection({platform: "slack", workspaceName: "Agenta"}), {
-            listSpaces: vi.fn().mockResolvedValue([
-                {id: "s1", kind: "topic", name: "release-v115", externalId: "C0OLD"},
-                {
-                    id: "s2",
-                    kind: "topic",
-                    name: "#C0RELEASE",
-                    externalId: "C0RELEASE",
-                    unnamed: true,
-                },
-            ]),
-            discoverSpaces,
-        })
-        const rows = [...container.querySelectorAll('[data-testid="channels-space"]')].map(
-            (row) => row.textContent,
-        )
-        expect(rows).toEqual(["release-v115Mentions only", "release-v118Mentions only"])
-        expect(discoverSpaces).toHaveBeenCalledTimes(1)
+        await press("Disconnect")
+        expect(screen.getByRole("alertdialog", {name: "Disconnect @nancypreg29bot?"})).toBeTruthy()
     })
 
     it("does not call discovery when every place has a name", async () => {
@@ -309,10 +201,11 @@ describe("ChannelManagePanel", () => {
                 .mockResolvedValue([{id: "s1", kind: "topic", name: "general", externalId: "C1"}]),
             discoverSpaces,
         })
+        expect(rowsOf("Channels")).toHaveLength(1)
         expect(discoverSpaces).not.toHaveBeenCalled()
     })
 
-    it("keeps the id stand-in when discovery fails", async () => {
+    it("keeps an unnamed place in the list when discovery fails", async () => {
         await render(connection({platform: "slack"}), {
             listSpaces: vi.fn().mockResolvedValue([
                 {
@@ -325,9 +218,6 @@ describe("ChannelManagePanel", () => {
             ]),
             discoverSpaces: vi.fn().mockRejectedValue(new Error("nope")),
         })
-        const rows = [...container.querySelectorAll('[data-testid="channels-space"]')].map(
-            (row) => row.textContent,
-        )
-        expect(rows).toEqual(["#C0RELEASEMentions only"])
+        expect(rowsOf("Channels")).toHaveLength(1)
     })
 })

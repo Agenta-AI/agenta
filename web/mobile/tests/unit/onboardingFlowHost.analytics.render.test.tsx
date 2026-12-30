@@ -323,12 +323,6 @@ describe("the onboarding's PostHog events", () => {
         )
         expect(window.localStorage.length).toBe(1)
     })
-
-    it("reports Skip for now as skipped", () => {
-        mount()
-        flow().onSkip()
-        expect(state.captureIntent).toHaveBeenCalledWith({source: "skipped"})
-    })
 })
 
 describe("the registration step after the survey", () => {
@@ -345,13 +339,6 @@ describe("the registration step after the survey", () => {
         })
         // Shown is not answered: the instance flag is set only by Skip or Continue.
         expect(state.dismissOffer).not.toHaveBeenCalled()
-    })
-
-    it("stays away when the instance already has a key", () => {
-        state.license = {isInstanceAdmin: true, data: {license: {key_id: "k"}}}
-        mount()
-        act(() => flow().onStepCompleted("source", draft))
-        expect(offer()).toBeUndefined()
     })
 
     it("shows when the license answer arrives after the survey", () => {
@@ -414,12 +401,5 @@ describe("the registration step after the survey", () => {
         }
         mount()
         expect(flow().registrationStep).toBe(false)
-    })
-
-    it("stays away for a user who is not the instance admin", () => {
-        state.license = {isInstanceAdmin: false, data: {license: null}}
-        mount()
-        act(() => flow().onStepCompleted("source", draft))
-        expect(offer()).toBeUndefined()
     })
 })

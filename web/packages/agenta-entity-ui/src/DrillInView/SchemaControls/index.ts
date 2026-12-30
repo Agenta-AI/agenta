@@ -107,18 +107,12 @@ export {
 } from "./permissionPolicy"
 export type {PermissionPolicy, PermissionPolicyOption} from "./permissionPolicy"
 export {
-    allowedDeployments,
-    allowedProviders,
-    buildModelOptionGroups,
-    harnessAllowsModel,
     bareConnectionModelId,
     modelDisplayName,
     modelLabel,
     providerForModel,
-    vaultModelGroups,
     vaultPickedProviderFamily,
 } from "./connectionUtils"
-export type {ModelOptionGroup, VaultModelSource} from "./connectionUtils"
 // Connection-first model menu (the playground picker's rows + the payload a pick persists).
 export {
     buildConnectionPickerRows,
@@ -154,40 +148,13 @@ export type {ItemDescriptor} from "./agentTemplate/itemDescriptors"
 export {HARNESS_META, harnessMetaFor, selectableHarnesses} from "./harnessMeta"
 export type {HarnessMeta} from "./harnessMeta"
 
-export {McpServerItemControl} from "./McpServerItemControl"
-export type {McpServerItemControlProps} from "./McpServerItemControl"
-
-export {SkillTemplateControl} from "./SkillTemplateControl"
-export type {SkillTemplateControlProps} from "./SkillTemplateControl"
-
-export {SandboxPermissionControl} from "./SandboxPermissionControl"
-export type {SandboxPermissionControlProps} from "./SandboxPermissionControl"
-
-export {ClaudePermissionsControl} from "./ClaudePermissionsControl"
-export type {ClaudePermissionsControlProps} from "./ClaudePermissionsControl"
-export {PiPermissionsControl} from "./PiPermissionsControl"
-export type {PiPermissionsControlProps} from "./PiPermissionsControl"
-
 export {AgentTemplateControl} from "./AgentTemplateControl"
 export type {AgentTemplateControlProps} from "./AgentTemplateControl"
 
-// Agent config redesign (drawer/accordion config view + ported backend-aligned controls).
-export {HarnessSelectControl} from "./HarnessSelectControl"
-export type {HarnessSelectControlProps} from "./HarnessSelectControl"
-export {ConfigItemDrawer} from "./ConfigItemDrawer"
-export type {ConfigItemDrawerProps} from "./ConfigItemDrawer"
-export {JsonObjectEditor} from "./JsonObjectEditor"
-export type {JsonObjectEditorProps} from "./JsonObjectEditor"
 export {MarkdownEditor} from "./MarkdownEditor"
 export type {MarkdownEditorProps} from "./MarkdownEditor"
-export {CodeEditor, codeLanguageFromPath} from "./CodeEditor"
+export {CodeEditor} from "./CodeEditor"
 export type {CodeEditorProps, CodeEditorLanguage} from "./CodeEditor"
-export {ToolFormView} from "./ToolFormView"
-export type {ToolFormViewProps} from "./ToolFormView"
-export {McpServerFormView} from "./McpServerFormView"
-export type {McpServerFormViewProps} from "./McpServerFormView"
-export {SkillFormView} from "./SkillFormView"
-export type {SkillFormViewProps} from "./SkillFormView"
 
 // ============================================================================
 // COMPOSITE CONTROLS

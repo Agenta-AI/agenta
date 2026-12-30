@@ -13,7 +13,7 @@ const agent = (appId = "app-1") => ({
     flags: {is_default: true},
     data: {references: {application: {id: appId}}},
 })
-const fixture = () => {
+const fixture = (projectId: string | null = "project-1") => {
     const client = {
         queryChannelConnections: vi.fn().mockResolvedValue({connections: [connection()]}),
         queryChannelAgents: vi.fn().mockResolvedValue({agents: [agent()]}),
@@ -25,7 +25,7 @@ const fixture = () => {
     }
     const actions = buildAgentChannelsActions({
         client: client as unknown as ChannelsClientLike,
-        projectId: () => "project-1",
+        projectId: () => projectId,
         appId: "app-1",
         resolveAgentName: (id) => (id === "app-1" ? "First agent" : "Other agent"),
         hostedSlackInstallUrl: () => null,
@@ -34,6 +34,12 @@ const fixture = () => {
 }
 
 describe("Channels connection state", () => {
+    it("sends each read once, also before the project is known", async () => {
+        const {client, actions} = fixture(null)
+        await actions.reload()
+        expect(client.queryChannelConnections).toHaveBeenCalledWith({}, {maxRetries: 0})
+    })
+
     it("rejects an ownership lookup failure instead of claiming this agent owns it", async () => {
         const {client, actions} = fixture()
         client.queryChannelAgents.mockRejectedValue({statusCode: 503})
@@ -117,7 +123,7 @@ describe("Channels connection state", () => {
                     flags: {is_default: true, is_active: true},
                 },
             },
-            {queryParams: {project_id: "project-1"}},
+            {queryParams: {project_id: "project-1"}, maxRetries: 0},
         )
     })
 
@@ -140,7 +146,7 @@ describe("Channels connection state", () => {
                         flags: {is_default: true, is_active: true},
                     },
                 },
-                {queryParams: {project_id: "project-1"}},
+                {queryParams: {project_id: "project-1"}, maxRetries: 0},
             )
         }
     })

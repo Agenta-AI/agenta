@@ -1,12 +1,16 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
-import {agentWorkflowsListQueryStateAtom, type Workflow} from "@agenta/entities/workflow"
-import {createT, useT} from "@agenta/i18n"
-import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
-import {EmptyState, IconTile, type IconTileSize} from "@agenta/ui/composed"
 import {
-    Button,
+    agentWorkflowsListQueryStateAtom,
+    invalidateWorkflowsListCache,
+    type Workflow,
+} from "@agenta/entities/workflow"
+import {createT, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
+import {
     cn,
+    GlideList,
     MENU_ITEM,
     Popover,
     PopoverContent,
@@ -14,14 +18,10 @@ import {
     SkeletonBlock,
     Spinner,
 } from "@agenta/ui/ui"
-import {Check, MagnifyingGlass, Plus, Robot} from "@phosphor-icons/react"
-import {CaretDown} from "@phosphor-icons/react"
+import {ArrowClockwise, CaretDown, Check, MagnifyingGlass, Plus, X} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {useAgentIconChrome} from "./agentIcon"
-
-/** How much of an agent a row shows. `relaxed` adds the description line under the name. */
-export type AgentPickerDensity = "relaxed" | "compact"
+import {AgentChip} from "./AgentChip"
 
 /** The shape of the control that opens the panel. */
 export type AgentPickerTriggerVariant = "field" | "pill"
@@ -37,7 +37,6 @@ export interface AgentPickerProps {
      * composer. The panel is identical either way.
      */
     trigger?: AgentPickerTriggerVariant
-    density?: AgentPickerDensity
     /** Shown when a "New agent" row should close the list. Absent ⇒ no row. */
     onCreateAgent?: () => void
     createLabel?: string
@@ -65,81 +64,56 @@ const agentLabel = (agent: Workflow): string =>
 
 const agentDescription = (agent: Workflow): string => agent.description?.trim() ?? ""
 
-/** The panel with nothing to list: the kit empty state with a 40px Mark (STATE-01). */
-const AgentPickerEmpty = ({
-    icon,
+/** The panel with nothing to list: what it is, and one quiet line at most. */
+const AgentPickerNote = ({
+    role,
     title,
     body,
-    action,
 }: {
-    icon: React.ReactNode
+    role: "status" | "alert"
     title: string
-    body: string
-    action?: React.ReactNode
+    body?: string
 }) => (
-    <EmptyState
-        className="gap-3 p-6"
-        image={<IconTile size={40}>{icon}</IconTile>}
-        title={title}
-        description={body}
-    >
-        {action}
-    </EmptyState>
+    <div role={role} className="flex flex-col gap-1 px-3 py-5 text-center">
+        <span className="min-w-0 break-words text-body font-medium leading-5 text-foreground">
+            {title}
+        </span>
+        {body ? <span className="text-body-sm text-muted-foreground">{body}</span> : null}
+    </div>
 )
 
-/** A legacy `box` size class, read as an IconTile size. */
-const BOX_SIZE: Record<string, IconTileSize> = {
-    "size-4": 16,
-    "size-5": 20,
-    "size-6": 24,
-    "size-8": 32,
-    "size-10": 40,
-}
-
-/** The glyph size each Mark size takes (theme `mark-*` usage). */
-const GLYPH_SIZE: Record<IconTileSize, number> = {16: 10, 20: 12, 24: 14, 32: 16, 40: 20}
-
-/**
- * The agent's Mark: an `IconTile` in the agent's own colour, neutral when it has no icon.
- * Exported so every list that names agents draws the same Mark.
- */
-export const AgentChip = ({
-    workflowId,
-    size,
-    box,
-    className,
+/** An action under the list, on the rows' own line. */
+const AgentPickerAction = ({
+    icon,
+    label,
+    busy = false,
+    onSelect,
 }: {
-    workflowId: string | null
-    /** The Mark size, by place: 16 nav and menus, 20 pickers, 24 rows, 32 headers. */
-    size?: IconTileSize
-    /** @deprecated Pass `size`. A `size-*` class here maps to it; other classes are layout. */
-    box?: string
-    /** @deprecated The glyph size comes from `size`. */
-    glyph?: number
-    className?: string
-}) => {
-    const legacy = box?.split(/\s+/).filter(Boolean) ?? []
-    const tile = size ?? legacy.map((name) => BOX_SIZE[name]).find(Boolean) ?? 24
-    const layout = legacy.filter((name) => !BOX_SIZE[name] && !name.startsWith("!rounded"))
-    const glyph = GLYPH_SIZE[tile]
-    const chrome = useAgentIconChrome(workflowId, {
-        size: glyph,
-        fallbackGlyph: <Robot aria-hidden size={glyph} />,
-    })
-    return (
-        <IconTile
-            size={tile}
-            className={cn(chrome.customised && chrome.className, layout, className)}
-            style={chrome.style}
-        >
-            {chrome.glyph}
-        </IconTile>
-    )
-}
+    icon: React.ReactNode
+    label: string
+    busy?: boolean
+    onSelect: () => void
+}) => (
+    <button
+        type="button"
+        onClick={busy ? undefined : onSelect}
+        aria-busy={busy || undefined}
+        aria-disabled={busy || undefined}
+        className={cn(
+            MENU_ITEM,
+            "focus-ring-inset appearance-none border-0 bg-transparent text-left font-[inherit] text-foreground aria-busy:cursor-default",
+        )}
+    >
+        {/* The Mark's slot, so the label lines up with the names. */}
+        <span className="flex size-4 shrink-0 items-center justify-center">
+            {busy ? <Spinner size="small" /> : icon}
+        </span>
+        <span className="min-w-0 truncate">{label}</span>
+    </button>
+)
 
 const AgentPickerRow = ({
     agent,
-    density,
     selected,
     trailing,
     rowRef,
@@ -147,71 +121,43 @@ const AgentPickerRow = ({
     onSelect,
 }: {
     agent: Workflow
-    density: AgentPickerDensity
     selected: boolean
     /** Drawn where the check goes — a spinner while the pick is landing. */
     trailing?: React.ReactNode
     rowRef: (node: HTMLButtonElement | null) => void
     onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void
     onSelect: () => void
-}) => {
-    const t = useT(agentPickerCatalog)
-    const description = agentDescription(agent)
-    return (
-        <button
-            ref={rowRef}
-            type="button"
-            role="option"
-            aria-selected={selected}
-            onKeyDown={onKeyDown}
-            onClick={onSelect}
-            className={[
-                MENU_ITEM,
-                "focus-ring-inset appearance-none border-0 text-left font-[inherit] text-foreground",
-                "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out)]",
-                // The bound agent keeps a tint of its own, so "which one is this set to" survives
-                // the pointer moving down the list — a selected row that only differs by a check
-                // mark loses its answer the moment something else is hovered.
-                selected ? "bg-selected" : "bg-transparent hover:bg-accent",
-            ].join(" ")}
-        >
-            {/* Pickers take a 20px Mark; the two-line row a 32px one. */}
-            <AgentChip workflowId={String(agent.id)} size={density === "relaxed" ? 32 : 20} />
-            <span className="flex min-w-0 flex-1 flex-col">
-                {/* One weight down the column: bolding the bound agent made the list look like
-                    it had a heading in the middle of it. The tint and the check say enough. */}
-                <span className="min-w-0 shrink-0 truncate">{agentLabel(agent)}</span>
-                {/* The description is the row's second line, never a tooltip: what an agent does
-                    is how it is recognised. Said even when there is none, so the rows keep one
-                    height and a blank line never reads as a description that failed to load. */}
-                {density === "relaxed" ? (
-                    <span
-                        className={[
-                            "min-w-0 flex-1 truncate text-meta",
-                            // Fainter than the name it sits under: the description is what you
-                            // scan when the name did not settle it, never the row's first read.
-                            description ? "text-muted-foreground" : "text-muted-foreground/70",
-                        ].join(" ")}
-                    >
-                        {description || t("entityUi.agentPicker.noDescription")}
-                    </span>
-                ) : null}
-            </span>
-            {trailing ??
-                (selected ? (
-                    <Check aria-hidden size={16} className="shrink-0 text-foreground" />
-                ) : null)}
-        </button>
-    )
-}
+}) => (
+    <button
+        ref={rowRef}
+        type="button"
+        role="option"
+        aria-selected={selected}
+        onKeyDown={onKeyDown}
+        onClick={onSelect}
+        className={[
+            MENU_ITEM,
+            "focus-ring-inset appearance-none border-0 bg-transparent text-left font-[inherit] text-foreground",
+        ].join(" ")}
+    >
+        <AgentChip workflowId={String(agent.id)} size={16} />
+        {/* One weight down the column: the check says which one is bound. */}
+        <span className="min-w-0 flex-1 truncate" title={agentDescription(agent) || undefined}>
+            {agentLabel(agent)}
+        </span>
+        {trailing ??
+            (selected ? (
+                <Check aria-hidden size={16} className="shrink-0 text-foreground" />
+            ) : null)}
+    </button>
+)
 
 export interface AgentPickerPanelProps {
-    /** The agents already chosen — each wears the tint and the check. */
+    /** The agents already chosen — each wears the check. */
     selectedIds: readonly string[]
     /** The row whose pick is still landing — it shows a spinner where its check will go. */
     pendingId?: string | null
     onSelect: (agentId: string) => void
-    density?: AgentPickerDensity
     searchPlaceholder?: string
     onCreateAgent?: () => void
     createLabel?: string
@@ -231,7 +177,6 @@ export const AgentPickerPanel = ({
     selectedIds,
     pendingId = null,
     onSelect,
-    density = "compact",
     searchPlaceholder: searchPlaceholderProp,
     onCreateAgent,
     createLabel: createLabelProp,
@@ -239,7 +184,7 @@ export const AgentPickerPanel = ({
     creatingLabel,
     autoFocusSearch = true,
 }: AgentPickerPanelProps) => {
-    const t = useT(agentPickerCatalog)
+    const t = useT(agentPickerCatalog, commonCatalog)
     const searchPlaceholder = searchPlaceholderProp ?? t("entityUi.agentPicker.searchAgents")
     const createLabel = createLabelProp ?? t("entityUi.agentPicker.newAgent")
     const [query, setQuery] = useState("")
@@ -248,6 +193,7 @@ export const AgentPickerPanel = ({
 
     const agentsQuery = useAtomValue(agentWorkflowsListQueryStateAtom)
     const agents = useMemo<Workflow[]>(() => agentsQuery.data ?? [], [agentsQuery.data])
+    const failed = agentsQuery.isError && agents.length === 0
 
     // Name AND description: an agent is often easier to recall by what it does ("posts to
     // #news") than by what someone called it.
@@ -258,6 +204,8 @@ export const AgentPickerPanel = ({
             `${agentLabel(agent)} ${agentDescription(agent)}`.toLowerCase().includes(term),
         )
     }, [agents, query])
+
+    const noMatch = agents.length > 0 && matched.length === 0
 
     // A frame late, because on the opening frame a popover's content is still being positioned
     // — and Radix's own focus lands on the content wrapper, which the host prevents.
@@ -289,12 +237,8 @@ export const AgentPickerPanel = ({
 
     return (
         <>
-            {/* A 20px box, not the rows' 28px chip width: a 14px glass centred in 28px read
-                as a gap between icon and field, and a search field is not a row. */}
-            <label className="flex items-center gap-2 border-0 border-b border-solid border-border-muted px-3 py-2">
-                <span className="flex w-5 shrink-0 items-center justify-center">
-                    <MagnifyingGlass size={14} aria-hidden className="text-muted-foreground" />
-                </span>
+            <label className="flex h-9 items-center gap-2 border-0 border-b border-solid border-border-muted px-3">
+                <MagnifyingGlass size={16} aria-hidden className="shrink-0 text-foreground" />
                 <input
                     ref={searchRef}
                     value={query}
@@ -302,65 +246,40 @@ export const AgentPickerPanel = ({
                     placeholder={searchPlaceholder}
                     aria-label={searchPlaceholder}
                     onKeyDown={onSearchKeyDown}
-                    className="box-border w-full appearance-none border-0 bg-transparent p-0 font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
+                    className="box-border w-full appearance-none border-0 bg-transparent p-0 font-[inherit] text-body-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
             </label>
 
-            <div
+            <GlideList
                 role="listbox"
+                aria-multiselectable={selectedIds.length > 1 || undefined}
                 aria-label={searchPlaceholder}
                 className="flex max-h-72 flex-col overflow-y-auto p-1"
             >
-                {agentsQuery.isPending ? (
-                    // Row geometry, not a spinner — the list replaces this without shifting.
-                    <>
-                        <SkeletonBlock active className="h-8 w-full" />
-                        <SkeletonBlock active className="h-8 w-4/5" />
-                        <SkeletonBlock active className="h-8 w-3/5" />
-                    </>
+                {failed ? (
+                    <AgentPickerNote role="alert" title={t("entityUi.agentPicker.loadFailed")} />
+                ) : agentsQuery.isPending ? (
+                    // The rows' own geometry: the list takes its place without a shift.
+                    <div role="status" aria-busy aria-label={searchPlaceholder}>
+                        {["w-28", "w-36", "w-24"].map((width) => (
+                            <span key={width} className="flex h-8 items-center gap-2 px-2">
+                                <SkeletonBlock shape="mark" className="size-4 shrink-0" />
+                                <SkeletonBlock className={`h-3 ${width}`} />
+                            </span>
+                        ))}
+                    </div>
+                ) : agents.length === 0 ? (
+                    // Two facts: a project with no agents, and a search that matched none of them.
+                    <AgentPickerNote
+                        role="status"
+                        title={t("entityUi.agentPicker.noAgentsYet")}
+                        body={t("entityUi.agentPicker.noAgentsYetBody")}
+                    />
                 ) : matched.length === 0 ? (
-                    // Two different facts: a project with no agents yet, and a search that
-                    // matched none of the ones it has. Telling a reader "no agents" while
-                    // five sit behind a typo sends them looking for a fault that is not there.
-                    agents.length === 0 ? (
-                        <AgentPickerEmpty
-                            icon={<Robot aria-hidden size={20} />}
-                            title={t("entityUi.agentPicker.noAgentsYet")}
-                            body={t("entityUi.agentPicker.noAgentsYetBody")}
-                            action={
-                                onCreateAgent ? (
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="sm"
-                                        onClick={onCreateAgent}
-                                    >
-                                        <Plus aria-hidden />
-                                        {createLabel}
-                                    </Button>
-                                ) : null
-                            }
-                        />
-                    ) : (
-                        <AgentPickerEmpty
-                            icon={<MagnifyingGlass aria-hidden size={20} />}
-                            title={t("entityUi.agentPicker.noAgentsMatch", {query: query.trim()})}
-                            body={t("entityUi.agentPicker.searchCovers")}
-                            action={
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => {
-                                        setQuery("")
-                                        searchRef.current?.focus()
-                                    }}
-                                >
-                                    {t("entityUi.agentPicker.clearSearch")}
-                                </Button>
-                            }
-                        />
-                    )
+                    <AgentPickerNote
+                        role="status"
+                        title={t("entityUi.agentPicker.noAgentsMatch", {query: query.trim()})}
+                    />
                 ) : (
                     matched.map((agent, index) => {
                         if (!agent.id) return null
@@ -370,7 +289,6 @@ export const AgentPickerPanel = ({
                             <AgentPickerRow
                                 key={id}
                                 agent={agent}
-                                density={density}
                                 selected={selected}
                                 trailing={
                                     pendingId === id ? (
@@ -386,31 +304,41 @@ export const AgentPickerPanel = ({
                         )
                     })
                 )}
-            </div>
+            </GlideList>
 
-            {onCreateAgent ? (
-                <div className="flex flex-col border-0 border-t border-solid border-border-muted px-1 pb-1 pt-1">
-                    <button
-                        type="button"
-                        onClick={onCreateAgent}
-                        disabled={creating}
-                        aria-busy={creating || undefined}
-                        className={cn(
-                            MENU_ITEM,
-                            "focus-ring-inset appearance-none border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent",
-                        )}
-                    >
-                        {/* The Mark's slot, so the label lines up with the names. */}
-                        <span
-                            className={`flex shrink-0 items-center justify-center text-muted-foreground ${density === "relaxed" ? "size-8" : "size-5"}`}
-                        >
-                            {creating ? <Spinner size="small" /> : <Plus aria-hidden size={16} />}
-                        </span>
-                        <span className="min-w-0 truncate">
-                            {creating ? (creatingLabel ?? createLabel) : createLabel}
-                        </span>
-                    </button>
-                </div>
+            {failed || noMatch || onCreateAgent ? (
+                <GlideList className="flex flex-col border-0 border-t border-solid border-border-muted p-1">
+                    {failed ? (
+                        <AgentPickerAction
+                            icon={<ArrowClockwise aria-hidden size={16} />}
+                            label={t("common.retry")}
+                            busy={agentsQuery.isFetching}
+                            onSelect={() => {
+                                invalidateWorkflowsListCache()
+                                // This row leaves when the agents are there.
+                                searchRef.current?.focus()
+                            }}
+                        />
+                    ) : null}
+                    {noMatch ? (
+                        <AgentPickerAction
+                            icon={<X aria-hidden size={16} />}
+                            label={t("entityUi.agentPicker.clearSearch")}
+                            onSelect={() => {
+                                setQuery("")
+                                searchRef.current?.focus()
+                            }}
+                        />
+                    ) : null}
+                    {onCreateAgent ? (
+                        <AgentPickerAction
+                            icon={<Plus aria-hidden size={16} />}
+                            label={creating ? (creatingLabel ?? createLabel) : createLabel}
+                            busy={creating}
+                            onSelect={onCreateAgent}
+                        />
+                    ) : null}
+                </GlideList>
             ) : null}
         </>
     )
@@ -421,9 +349,7 @@ export const AgentPickerPanel = ({
  *
  * Every surface that binds an agent — an automation, a composer, a panel — opens THIS, so the
  * search, the ordering, the glyphs and the "New agent" affordance cannot drift between them.
- * The two densities in the design are one component: `relaxed` prints each agent's description
- * under its name for a screen with room to explain, `compact` prints the name alone for a
- * toolbar. Nothing else differs, so a reader who learns one has learned both.
+ * A row is the agent's Mark and its name; what it does is the row's hover text.
  *
  * It fetches its own agents. A picker whose host has to hand it a list is a picker every host
  * gets to populate differently, which is the drift this component exists to end.
@@ -436,7 +362,6 @@ export const AgentPicker = ({
     onChange,
     disabled = false,
     trigger = "field",
-    density = "compact",
     onCreateAgent,
     createLabel: createLabelProp,
     placeholder: placeholderProp,
@@ -584,7 +509,6 @@ export const AgentPicker = ({
                 <AgentPickerPanel
                     selectedIds={selectedIds}
                     onSelect={pick}
-                    density={density}
                     searchPlaceholder={searchPlaceholder}
                     onCreateAgent={onCreateAgent ? create : undefined}
                     createLabel={createLabel}

@@ -7,7 +7,7 @@ import {useSetAtom} from "jotai"
 
 import {AgentLayout} from "../agent-layout/AgentLayout"
 import {SessionHeader} from "../agent-layout/SessionHeader"
-import {useAutomationUrlSync} from "../automations/useAutomationUrlSync"
+import {SessionAutomationLink} from "../automations/SessionAutomationLink"
 import {AppShell} from "../nav/AppShell"
 
 import {selectedRevisionAtomFamily} from "./selectedRevision"
@@ -42,7 +42,7 @@ export const SessionWorkspace = ({
     agentResolving?: boolean
     /**
      * This session's own revision and agent, without the last session's held across a switch.
-     * A linked automation drawer opens with them. Default: `entityId` and `agentId`.
+     * A linked automation opens with them. Default: `entityId` and `agentId`.
      */
     linkEntityId?: string | null
     linkAgentId?: string | null
@@ -60,16 +60,10 @@ export const SessionWorkspace = ({
      * only Home's body) would otherwise stack a second nav rail beside the first.
      */
     bare?: boolean
-    /** Mirror the Files pane and the automation drawer in the URL; only where the URL names this session. */
+    /** Mirror the Files pane and the automation view in the URL; only where the URL names this session. */
     deepLinks?: boolean
 }) => {
     const base = `/w/${workspaceId}/p/${projectId}`
-    useAutomationUrlSync({
-        enabled: deepLinks,
-        ready: !agentResolving && (Boolean(linkEntityId) || !linkAgentId),
-        playgroundEntityId: linkEntityId ?? undefined,
-        scope: sessionId,
-    })
     // Follow the revision an auto-commit produced. Pin it rather than unpinning: unpinning falls
     // back to the latest-revision query, which is stale for a beat, so a commit made FROM an
     // older revision would land the pane on whatever that query last cached.
@@ -114,6 +108,13 @@ export const SessionWorkspace = ({
                     deepLinks={deepLinks}
                     header={
                         <>
+                            <SessionAutomationLink
+                                enabled={deepLinks}
+                                ready={!agentResolving && (Boolean(linkEntityId) || !linkAgentId)}
+                                sessionId={sessionId}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
                             <SessionWorkspaceShortcuts
                                 agentId={agentId ?? null}
                                 sessionId={sessionId}
@@ -132,10 +133,15 @@ export const SessionWorkspace = ({
                             />
                         </>
                     }
-                    conversation={<div className="min-h-0 flex-1">{chat}</div>}
+                    conversation={
+                        <>
+                            <div className="min-h-0 flex-1">{chat}</div>
+                            {/* Inside the layout, so the view it opens finds the right pane. */}
+                            <SessionWorkspaceDrawers />
+                        </>
+                    }
                 />
             </div>
-            <SessionWorkspaceDrawers />
         </DriveSessionProvider>
     )
 

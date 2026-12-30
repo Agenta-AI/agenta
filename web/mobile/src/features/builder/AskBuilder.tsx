@@ -3,7 +3,15 @@ import {BuilderAskPane} from "./BuilderAskPane"
 import type {BuilderSubject} from "./pageContext"
 import {useAskBuilder} from "./useAskBuilder"
 
-/** Ask Builder on a general page: the title row button and the Builder in the right pane. */
+/** The title row button and the Builder in the right pane, for a page that holds the state. */
+export const AskBuilderControl = ({ask}: {ask: ReturnType<typeof useAskBuilder>}) => (
+    <>
+        <AskBuilderButton pressed={ask.open} onClick={ask.toggle} />
+        <BuilderAskPane {...ask.pane} />
+    </>
+)
+
+/** Ask Builder on a general page. */
 export const AskBuilder = ({
     subject,
     workspaceId,
@@ -12,12 +20,4 @@ export const AskBuilder = ({
     subject: BuilderSubject
     workspaceId: string
     projectId: string
-}) => {
-    const ask = useAskBuilder(subject, workspaceId, projectId)
-    return (
-        <>
-            <AskBuilderButton pressed={ask.open} onClick={ask.toggle} />
-            <BuilderAskPane {...ask.pane} />
-        </>
-    )
-}
+}) => <AskBuilderControl ask={useAskBuilder(subject, workspaceId, projectId)} />

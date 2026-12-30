@@ -40,7 +40,7 @@ import {copyToClipboard} from "@agenta/ui/utils"
 | `@agenta/ui/icons` | `src/icons` | `GitHubMark`, `LogoMarks` |
 | `@agenta/ui/llm-icons` | `src/icons/llm-icons` | `LLMIconMap`, provider icons |
 | `@agenta/ui/agent-icon` | `src/icons/agent-icon` | `AgentIcon`, `AgentIconPicker` |
-| `@agenta/ui/components` | `src/patterns` | Selection and presentational components, `EntityCard`, `DropdownButton` |
+| `@agenta/ui/components` | `src/patterns` | Selection and presentational components, `DropdownButton` |
 | `@agenta/ui/components/presentational` | `src/patterns/presentational` | Presentational components |
 | `@agenta/ui/table` | `src/data/infinite-virtual-table` | `InfiniteVirtualTable`, paginated store utilities |
 | `@agenta/ui/list-table` | `src/data/list-table` | `ListTable` |

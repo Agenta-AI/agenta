@@ -1,0 +1,10 @@
+{
+    "label": "Quién puede usarlo",
+    "me": "Solo yo",
+    "project": "Proyecto",
+    "organization": "Organización",
+    "meNote": "Solo tú puedes usarlo.",
+    "projectNote": "Todos en este proyecto pueden usarlo.",
+    "organizationNote": "Todos en la organización pueden usarlo.",
+    "change": "{{scope}}. Cambiar quién puede usarlo"
+}

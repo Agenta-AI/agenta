@@ -1,4 +1,4 @@
-import {useMemo} from "react"
+import {forwardRef, useMemo, useRef} from "react"
 
 import {type AppAccess, type HtmlAppHostOptions} from "@agenta/entities/drive"
 import {
@@ -33,11 +33,16 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const Frame = ({children}: {children: React.ReactNode}) => (
-    <div className="flex h-[440px] w-[760px] flex-col overflow-hidden rounded-lg border border-solid border-colorBorderSecondary bg-colorBgContainer">
+/** The Files pane around the app: positioned, so the access sheet stays inside it as in the drive. */
+const Frame = forwardRef<HTMLDivElement, {children: React.ReactNode}>(({children}, ref) => (
+    <div
+        ref={ref}
+        className="relative flex h-[440px] w-[760px] flex-col overflow-hidden rounded-lg border border-solid border-colorBorderSecondary bg-colorBgContainer"
+    >
         {children}
     </div>
-)
+))
+Frame.displayName = "Frame"
 
 /** One story = one env: the mock host is seeded with the board app; io serves its files. */
 const BodyStory = ({
@@ -51,6 +56,7 @@ const BodyStory = ({
     /** Skip the sheet: the answer is already stored for this mount + dir. */
     preGrant?: AppAccess
 }) => {
+    const frameRef = useRef<HTMLDivElement>(null)
     const env = useMemo<HtmlAppEnv>(() => {
         const seed = createStoryHost(BOARD_APP)
         const baseIo = fixtureIo(seed, APP_DIR)
@@ -70,6 +76,8 @@ const BodyStory = ({
             canEditMounts,
             kitCss: KIT_CSS,
             grants,
+            // As `DriveExplorer` does: the access sheet opens inside the pane, not over the page.
+            sheetContainer: () => frameRef.current,
             createHost: (opts: HtmlAppHostOptions) =>
                 createStoryHost(BOARD_APP, {
                     grant: opts.grant,
@@ -82,7 +90,7 @@ const BodyStory = ({
     }, [])
     return (
         <HtmlAppEnvContext.Provider value={env}>
-            <Frame>
+            <Frame ref={frameRef}>
                 <HtmlAppBody
                     mount={STORY_MOUNT}
                     path={`${APP_DIR}/index.html`}

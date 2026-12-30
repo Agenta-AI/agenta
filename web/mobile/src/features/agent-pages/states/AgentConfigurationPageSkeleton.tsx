@@ -1,5 +1,7 @@
 import {SkeletonBlock} from "@agenta/ui/ui"
 
+import {PANE_INSET_BLEED} from "../../page-layout/pageFrame"
+
 import {AgentConfigSectionsSkeleton} from "./AgentConfigSectionsSkeleton"
 import {AgentPageSkeleton} from "./AgentPageSkeleton"
 
@@ -13,7 +15,7 @@ export const AgentConfigurationPageSkeleton = () => (
             </div>
         }
     >
-        <div className="-mx-4">
+        <div className={PANE_INSET_BLEED}>
             <AgentConfigSectionsSkeleton />
         </div>
     </AgentPageSkeleton>

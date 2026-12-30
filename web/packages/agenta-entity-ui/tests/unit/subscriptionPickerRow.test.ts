@@ -94,14 +94,6 @@ describe("the hosted subscription row", () => {
         })
         expect(group.options).toEqual([])
     })
-
-    it("marks a ready row as a subscription without disabling it", () => {
-        const [group] = buildPickerGroupsWithSections(rowsFor("ready"))
-
-        expect(group.tag).toBe("Subscription")
-        expect(group.disabled).toBeUndefined()
-        expect(group.options).toHaveLength(2)
-    })
 })
 
 // The row may only appear where a sign-in is the fix, which is what `harnessIds` decides.

@@ -10,10 +10,12 @@
 
 import {describe, expect, it} from "vitest"
 
+import {validateSchedule} from "../../src/gatewayTrigger/core/cron"
 import {
     builderToCron,
     cronToBuilder,
     defaultBuilderState,
+    nextRunTime,
     timesFormCleanGrid,
     type ScheduleBuilderState,
 } from "../../src/gatewayTrigger/core/scheduleBuilder"
@@ -166,5 +168,30 @@ describe("timesFormCleanGrid", () => {
                 {hour: 21, minute: 30},
             ]),
         ).toBe(false)
+    })
+})
+
+describe("nextRunTime", () => {
+    const add = (times: ScheduleBuilderState["times"]) => {
+        const daily = state({cadence: "daily", times})
+        const next = nextRunTime(times)
+        return {next, cron: builderToCron({...daily, times: [...times, next]})}
+    }
+
+    it("adds a time that the schedule accepts", () => {
+        const {next, cron} = add([{hour: 9, minute: 0}])
+        expect(next).toEqual({hour: 10, minute: 0})
+        expect(validateSchedule(cron).valid).toBe(true)
+    })
+
+    it("keeps the minute of the others, and goes on after midnight", () => {
+        expect(add([{hour: 17, minute: 30}]).next).toEqual({hour: 18, minute: 30})
+        expect(add([{hour: 23, minute: 30}]).next).toEqual({hour: 0, minute: 30})
+        expect(
+            add([
+                {hour: 9, minute: 0},
+                {hour: 10, minute: 0},
+            ]).next,
+        ).toEqual({hour: 11, minute: 0})
     })
 })

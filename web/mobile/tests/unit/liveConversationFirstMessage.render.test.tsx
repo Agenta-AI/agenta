@@ -128,6 +128,8 @@ vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,
 }))
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
+vi.mock("@/features/chat/ChatOriginLine", () => ({ChatOriginLine: () => null}))
+vi.mock("@/features/chat/ChildSessionLink", () => ({ChildSessionLink: () => null}))
 
 import {LiveConversation} from "@/features/chat/LiveConversation"
 import {useProjectPermission} from "@/features/context/useProjectPermission"

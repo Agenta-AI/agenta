@@ -1,4 +1,15 @@
 {
-    "toolsSummary_one": "{{policy}} · {{count}} tool",
-    "toolsSummary_other": "{{policy}} · {{count}} tools"
+    "advanced": "Advanced",
+    "loading": "Loading settings",
+    "sandbox": "Sandbox",
+    "sandboxHint": "Where the agent's tools and code run.",
+    "runsIn": "Runs in",
+    "edited": "Edited",
+    "editedNotSaved": "Edited, not saved yet.",
+    "agentaTools": "Agenta tools",
+    "agentaToolsHint": "Tools your agent can use wherever it runs.",
+    "buildKit": "Build kit",
+    "buildKitHint": "Tools the agent uses to build itself.",
+    "sandboxLocalHelp": "Runs on the server that hosts Agenta.",
+    "sandboxDaytonaHelp": "Runs in a Daytona cloud sandbox."
 }

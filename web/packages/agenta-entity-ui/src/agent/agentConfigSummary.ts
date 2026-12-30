@@ -20,7 +20,7 @@ export interface AgentConfigSummary {
     harness: string | null
     /** Word count of AGENTS.md, so the row can say how much instruction there is. */
     instructionWords: number | null
-    /** The brief itself, raw — `InstructionsFileRow` derives its own preview from the markdown. */
+    /** The brief itself, as Markdown. The row derives its preview from it. */
     instructions: string | null
     tools: number
     /** The integration behind each gateway-connection tool (`linear`, `github`), in tool order,

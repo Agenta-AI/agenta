@@ -2,7 +2,7 @@
 import {cleanup, fireEvent, render} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
-import {HeightCollapse} from "../../src/layout/HeightCollapse"
+import {HeightCollapse} from "../../src/primitives/height-collapse"
 
 afterEach(cleanup)
 
@@ -17,11 +17,6 @@ describe("HeightCollapse clips only while it is shut or moving", () => {
     it("a body that mounts open does not clip, so a focus ring inside shows whole", () => {
         const {container} = render(body(true))
         expect(box(container).className).not.toContain("overflow-hidden")
-    })
-
-    it("a shut body clips", () => {
-        const {container} = render(body(false))
-        expect(box(container).className).toContain("overflow-hidden")
     })
 
     it("clips while it opens, and stops once the height has arrived", () => {

@@ -4,16 +4,9 @@ import {useEffect, useState} from "react"
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {
-    BottomSheet,
-    BottomSheetMenu,
-    PhonePrimaryAction,
-    PhoneScreenHeader,
-    useIsPhone,
-} from "../../src/shell/phone"
+import {BottomSheet, BottomSheetMenu, useIsPhone} from "../../src/shell/phone"
 import {
     defineView,
-    PhoneViewChrome,
     useViewForm,
     useViewStack,
     useViewTitle,
@@ -21,6 +14,8 @@ import {
     type ViewDef,
     type ViewProps,
 } from "../../src/shell/view-stack"
+
+import {openView, renderInPane} from "./pane/paneTestUtils"
 
 afterEach(cleanup)
 
@@ -33,7 +28,7 @@ const FormBody = ({params, readOnly}: ViewProps<{name: string}>) => {
     useViewTitle(params.name)
     useViewForm({
         dirty: value !== "",
-        valid: true,
+        blocked: null,
         save: async () => true,
         leaveDescription: "leave",
     })
@@ -67,35 +62,27 @@ const OpenOnMount = <P,>({view, params}: {view: ViewDef<P>; params: P}) => {
 }
 
 const renderStack = (view: ViewDef<{name: string}>, phone: boolean) =>
-    render(
-        <ViewStackHost chrome={PhoneViewChrome} rootTitle="Configuration" phone={phone}>
+    renderInPane(
+        <ViewStackHost rootTitle="Configuration">
             <OpenOnMount view={view} params={{name: "AGENTS.md"}} />
         </ViewStackHost>,
+        {kind: phone ? "phone" : "page"},
     )
 
-describe("PhoneViewChrome", () => {
+describe("a view on a phone", () => {
     it("shows the back arrow to the screen before, with its name, and the view's title", async () => {
         renderStack(editableView, true)
-        const back = await screen.findByRole("button", {name: "Back to Configuration"})
-        expect(back.textContent).toBe("Configuration")
+        expect(await screen.findByRole("button", {name: "Back to Configuration"})).toBeTruthy()
         expect(screen.getByRole("heading", {name: "AGENTS.md"})).toBeTruthy()
         // No desktop controls on a phone.
         expect(screen.queryByRole("button", {name: /widen/i})).toBeNull()
         expect(screen.queryByRole("button", {name: "Close"})).toBeNull()
     })
 
-    it("shares the row between Cancel and Save for an editable view, at the kit's size", async () => {
-        renderStack(editableView, true)
-        const save = await screen.findByRole("button", {name: "Save"})
-        expect(save.className).toContain("flex-1")
-        expect(save.className).not.toContain("h-11")
-        expect(screen.getByRole("button", {name: "Cancel"}).className).toContain("flex-1")
-    })
-
     it("the back arrow goes back to the root", async () => {
         renderStack(editableView, true)
         fireEvent.click(await screen.findByRole("button", {name: "Back to Configuration"}))
-        await waitFor(() => expect(screen.queryByTestId("phone-view-chrome")).toBeNull())
+        await waitFor(() => expect(openView()).toBeNull())
         expect(screen.getByText("root")).toBeTruthy()
     })
 })
@@ -127,35 +114,6 @@ describe("readOnly input", () => {
     })
 })
 
-describe("PhoneScreenHeader", () => {
-    it("reads Back without a name, at the kit's size", () => {
-        const onBack = vi.fn()
-        render(<PhoneScreenHeader title="Files" onBack={onBack} />)
-        const back = screen.getByRole("button", {name: "Back"})
-        expect(back.className).not.toContain("h-11")
-        fireEvent.click(back)
-        expect(onBack).toHaveBeenCalledOnce()
-    })
-
-    it("reads its own back label when one is given, and still shows the screen name", () => {
-        render(
-            <PhoneScreenHeader
-                title="Chat history"
-                onBack={() => undefined}
-                backTitle="Chat"
-                backLabel="Back to the chat"
-            />,
-        )
-        const back = screen.getByRole("button", {name: "Back to the chat"})
-        expect(back.textContent).toContain("Chat")
-    })
-
-    it("has no back arrow without onBack", () => {
-        render(<PhoneScreenHeader title="Files" />)
-        expect(screen.queryByRole("button")).toBeNull()
-    })
-})
-
 describe("BottomSheetMenu", () => {
     const Menu = ({onPick}: {onPick: (key: string) => void}) => {
         const [open, setOpen] = useState(true)
@@ -184,14 +142,6 @@ describe("BottomSheetMenu", () => {
             </>
         )
     }
-
-    it("shows the heading and one row per entry, with no visible Cancel", () => {
-        render(<Menu onPick={vi.fn()} />)
-        expect(screen.getByText("Add automation")).toBeTruthy()
-        expect(screen.getByRole("menuitem", {name: /App trigger/})).toBeTruthy()
-        expect(screen.getByText("Run on a recurring schedule")).toBeTruthy()
-        expect(screen.queryByRole("button", {name: "Cancel"})).toBeNull()
-    })
 
     it("a tap on an entry closes the sheet and runs it", () => {
         const onPick = vi.fn()
@@ -236,29 +186,6 @@ describe("BottomSheetMenu", () => {
         fireEvent.keyDown(screen.getByRole("menu"), {key: "Escape"})
         expect(onPick).not.toHaveBeenCalled()
         expect(screen.getByText("closed")).toBeTruthy()
-    })
-})
-
-describe("PhonePrimaryAction", () => {
-    it("is a full-width 44 px button that runs its action", () => {
-        const onClick = vi.fn()
-        render(<PhonePrimaryAction onClick={onClick}>Add integration</PhonePrimaryAction>)
-        const button = screen.getByRole("button", {name: "Add integration"})
-        expect(button.className).toContain("h-control-lg")
-        expect(button.className).toContain("w-full")
-        fireEvent.click(button)
-        expect(onClick).toHaveBeenCalledOnce()
-    })
-
-    it("takes no tap while it loads", () => {
-        const onClick = vi.fn()
-        render(
-            <PhonePrimaryAction onClick={onClick} loading>
-                Add integration
-            </PhonePrimaryAction>,
-        )
-        const button = screen.getByRole("button", {name: /Add integration/})
-        expect((button as HTMLButtonElement).disabled).toBe(true)
     })
 })
 

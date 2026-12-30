@@ -13,7 +13,6 @@
     "groupCount_other": "{{count}} 个群组",
     "hostedTelegramPreview": "此预览中不提供托管的 Telegram 机器人。",
     "inWorkspace": "{{workspace}} 中的 {{subject}}",
-    "loading": "加载中…",
     "looking": "查找中…",
     "onlyAccounts_other": "仅 {{count}} 个账号",
     "onlyPeople_other": "仅 {{count}} 人",

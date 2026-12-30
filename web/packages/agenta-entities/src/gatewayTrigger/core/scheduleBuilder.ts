@@ -16,7 +16,7 @@
  * schedules are a separate concern that needs a backend tz field.
  */
 
-import {describeCron, nextCronRuns, validateCron} from "./cron"
+import {describeCron, nextCronRuns, validateCron, MIN_CRON_INTERVAL_MINUTES} from "./cron"
 import type {ScheduleText} from "./scheduleText"
 
 export type CronCadence = "hourly" | "daily" | "weekly" | "monthly" | "custom"
@@ -149,31 +149,47 @@ export function timesFormCleanGrid(times: CronTimeOfDay[]): boolean {
     return distinct.size === hours.length * minutes.length
 }
 
+/**
+ * The run time "Add" suggests: the next free hour after the last of `times`, at the same minute, so
+ * one cron can hold them all. When none can, the caller says why the suggested one does not fit.
+ */
+export function nextRunTime(times: CronTimeOfDay[]): CronTimeOfDay {
+    const last = sortedTimes(times).at(-1)
+    if (!last) return {...DEFAULT_TIME}
+    const free = Array.from({length: 23}, (_, i) => ({
+        ...last,
+        hour: (last.hour + i + 1) % 24,
+    })).filter(
+        (slot) => !times.some(({hour, minute}) => hour === slot.hour && minute === slot.minute),
+    )
+    return (
+        free.find((slot) => timesFormCleanGrid([...times, slot])) ??
+        free[0] ?? {...last, minute: (last.minute + MIN_CRON_INTERVAL_MINUTES) % 60}
+    )
+}
+
 // ---------------------------------------------------------------------------
 // description — the cadence phrase, the collapsed summary, and the next run
 // ---------------------------------------------------------------------------
 
-/**
- * The cadence on its own, with no run times — "Weekdays", "Every 3h at :00",
- * "Monthly on the 1st". Drives the cadence chips and feeds {@link summarizeSchedule}.
- * `text` gives the words.
- */
-export function describeCadence(state: ScheduleBuilderState, text: ScheduleText): string {
+/** The cadence on its own, with no run times: "Weekdays", "Every Friday", "On day 1". */
+function describeCadence(state: ScheduleBuilderState, text: ScheduleText): string {
     switch (state.cadence) {
         case "custom":
-            return state.cron.trim() || describeCron(state.cron, text)
-        case "hourly": {
-            const n = clampInt(state.everyNHours, 1, 23)
-            return text.everyHours(n, pad2(state.times[0]?.minute ?? 0))
-        }
+            return state.cron.trim()
+        case "hourly":
+            return text.everyHours(
+                clampInt(state.everyNHours, 1, 23),
+                pad2(state.times[0]?.minute ?? 0),
+            )
         case "daily":
-            return text.daily
+            return text.everyDay
         case "weekly":
             return daysPhrase(state.weekdays, text)
         case "monthly":
-            return text.monthlyOn(
+            return text.onDays(
                 joinCapped(
-                    sortedUnique(state.daysOfMonth).map((day) => text.ordinal(day)),
+                    sortedUnique(state.daysOfMonth).map((day) => text.dayOfMonth(day)),
                     text,
                 ),
             )
@@ -187,8 +203,7 @@ export function describeCadence(state: ScheduleBuilderState, text: ScheduleText)
  */
 export function summarizeSchedule(state: ScheduleBuilderState, text: ScheduleText): string {
     const cadence = describeCadence(state, text)
-    if (state.cadence === "custom") return cadence
-    if (state.cadence === "hourly") return text.utc(cadence)
+    if (state.cadence === "custom" || state.cadence === "hourly") return cadence
     return text.atTimesUtc(cadence, timesPhrase(state.times, text))
 }
 
@@ -201,43 +216,12 @@ export function describeSchedule(cron: string, text: ScheduleText): string {
     return representable ? summarizeSchedule(state, text) : describeCron(cron, text)
 }
 
-/**
- * "Next run Mon 17 Aug, 09:00 UTC · in 2 days" — the hint under the schedule row.
- * Hourly appends its daily run count, which is the number people actually check.
- * Empty when the expression has no computable next run, so the caller can fall back.
- */
-export function formatNextRun(
-    cron: string,
-    text: ScheduleText,
-    state?: ScheduleBuilderState,
-    from: Date = new Date(),
-): string {
+/** "Next run Mon, Aug 17, 09:00 UTC". Empty when the expression has no next run. */
+export function formatNextRun(cron: string, text: ScheduleText, from: Date = new Date()): string {
     const next = nextCronRuns(cron, 1, from)[0]
     if (!next) return ""
-
     const time = `${pad2(next.getUTCHours())}:${pad2(next.getUTCMinutes())}`
-    let line = text.nextRun(next, time, relativeFrom(next, from, text))
-
-    if (state?.cadence === "hourly") {
-        line = text.runsPerDay(line, Math.ceil(24 / clampInt(state.everyNHours, 1, 23)))
-    }
-    return line
-}
-
-/**
- * The Name placeholder — "Weekdays 09:00 — daily-update". A cadence that carries its
- * own time (hourly) or is a raw expression (custom) skips the time segment.
- */
-export function suggestScheduleName(
-    state: ScheduleBuilderState,
-    text: ScheduleText,
-    agentName?: string | null,
-): string {
-    const carriesOwnTime = state.cadence === "hourly" || state.cadence === "custom"
-    const cadence = describeCadence(state, text)
-    const withTime = carriesOwnTime ? cadence : `${cadence} ${timesPhrase(state.times, text)}`
-    const agent = agentName?.trim()
-    return agent ? `${withTime} — ${agent}` : withTime
+    return text.nextRun(next, time, relativeFrom(next, from, text))
 }
 
 // ---------------------------------------------------------------------------
@@ -334,6 +318,7 @@ function daysPhrase(days: number[], text: ScheduleText): string {
     const ds = sortedUnique(days)
     if (ds.length === 7) return text.everyDay
     if (ds.length === 5 && [1, 2, 3, 4, 5].every((d) => ds.includes(d))) return text.weekdays
+    if (ds.length === 1) return text.everyWeekday(text.dayLong(ds[0]))
     return joinCapped(
         ds.map((d) => text.dayShort(d)),
         text,

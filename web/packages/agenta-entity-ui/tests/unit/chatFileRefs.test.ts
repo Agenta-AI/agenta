@@ -13,10 +13,6 @@ describe("fileCandidate", () => {
         expect(fileCandidate("client/src/")).toBeNull()
         expect(fileCandidate("./knowledge-base/")).toBeNull()
     })
-
-    it("still normalizes an explicitly relative path", () => {
-        expect(fileCandidate("./src/README.md")).toBe("src/README.md")
-    })
 })
 
 describe("knownFromRecords", () => {

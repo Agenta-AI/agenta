@@ -3,7 +3,6 @@
     "loadingConversation": "Loading conversation",
     "readOnlyNoAgent": "Read-only. This session has no agent to message yet.",
     "readOnlyNoRevision": "Read-only. This agent has no revision to message yet.",
-    "tryAgain": "Try again",
-    "unreachableDescription": "The server didn't respond. Check your connection, then try again.",
-    "unreachableTitle": "Couldn't load this session"
+    "unreachableDescription": "Check your connection.",
+    "unreachableTitle": "Could not load this session"
 }

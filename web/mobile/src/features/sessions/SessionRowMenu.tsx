@@ -1,4 +1,4 @@
-import type {ReactNode} from "react"
+import type {ReactNode, Ref} from "react"
 
 import {
     isMenuDivider,
@@ -30,6 +30,7 @@ export const SessionRowMenu = ({
     onSelect,
     label,
     trigger,
+    triggerRef,
     align = "end",
 }: {
     entries: SessionMenuEntry[]
@@ -38,6 +39,8 @@ export const SessionRowMenu = ({
     label: string
     /** Replaces the row kebab (the builder chat title). Must forward a ref. */
     trigger?: ReactNode
+    /** The control that a rename gives the focus back to. */
+    triggerRef: Ref<HTMLButtonElement>
     /** The menu edge that lines up with the trigger: `start` under a title on the left. */
     align?: "start" | "end"
 }) => {
@@ -45,7 +48,7 @@ export const SessionRowMenu = ({
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger ref={triggerRef} asChild>
                 {trigger ?? (
                     <Button
                         type="button"
@@ -62,7 +65,7 @@ export const SessionRowMenu = ({
             </DropdownMenuTrigger>
             <DropdownMenuContent
                 align={align}
-                className="w-popover-sm"
+                className={align === "start" ? "w-55" : "w-popover-sm"}
                 onCloseAutoFocus={handleCloseAutoFocus}
             >
                 {entries.map((entry, index) =>

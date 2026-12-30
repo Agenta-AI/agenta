@@ -31,3 +31,5 @@ export {
 } from "./useVisualViewport"
 export {useScrollFadeEdges} from "./useScrollFadeEdges"
 export {useHasOpened} from "./useHasOpened"
+export {useSwapsIn} from "./useSwapsIn"
+export {usePassesFocusOut} from "./usePassesFocusOut"

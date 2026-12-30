@@ -1,8 +1,4 @@
-/**
- * The Owner part of an MCP server view (F03 f6, f7): the switch Personal or Project, "Your sign-in"
- * with the account name when the server gave one (task 39.2), and the cases where Personal cannot be
- * picked or the sign-in must not show.
- */
+/** Whose sign-in an MCP server uses, when "Only me" can be picked, and the viewer's own sign-in. */
 import {act, createElement} from "react"
 
 import type {MCPEndpoint} from "@agenta/entities/mcpEndpoint"
@@ -57,7 +53,13 @@ const render = async ({
     server = endpoint(),
     source = "user",
     disabled = false,
-}: {server?: MCPEndpoint; source?: "user" | "agent"; disabled?: boolean} = {}) => {
+    signInRefused = false,
+}: {
+    server?: MCPEndpoint
+    source?: "user" | "agent"
+    disabled?: boolean
+    signInRefused?: boolean
+} = {}) => {
     onChange = vi.fn()
     await act(async () => {
         root.render(
@@ -67,16 +69,13 @@ const render = async ({
                 onChange,
                 context: {revisionId: "rev-1", agent: {}},
                 disabled,
+                signInRefused,
             }),
         )
     })
 }
 
 const text = () => document.body.textContent ?? ""
-const notes = () =>
-    [...document.querySelectorAll('[data-slot="field-help"]')].map((node) =>
-        node.getAttribute("aria-label"),
-    )
 const radio = (label: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((node) =>
         (node.textContent ?? "").includes(label),
@@ -98,50 +97,48 @@ afterEach(async () => {
 })
 
 describe("the account switch", () => {
-    it("offers Personal and Project under Owner, and writes the pick at once", async () => {
+    it("offers Only me and Project, and writes the pick at once", async () => {
         await render({source: "agent"})
-        expect(text()).toContain("Owner")
-        expect(notes()).toContain("Choose whose linear sign-in the agent uses")
-        expect(text()).toContain("Everyone uses their own linear sign-in.")
-        expect(text()).toContain("Everyone uses the sign-in of the project.")
+        expect(text()).toContain("Only you can use it.")
+        expect(text()).toContain("Everyone in this project can use it.")
         expect(radio("Project")?.getAttribute("aria-checked")).toBe("true")
-        await act(async () => radio("Personal")!.click())
+        await act(async () => radio("Only me")!.click())
         expect(onChange).toHaveBeenCalledWith("user")
     })
 
-    it("shows Personal but not pickable with personal accounts off, for a server with no sign-in, and with no server", async () => {
+    it("shows Only me but not pickable with personal accounts off, for a server with no sign-in, and with no server", async () => {
         access.value = "off"
         await render({source: "agent"})
-        expect(radio("Personal")?.disabled).toBe(true)
+        expect(radio("Only me")?.getAttribute("aria-disabled")).toBe("true")
         expect(radio("Project")?.getAttribute("aria-checked")).toBe("true")
 
         access.value = "on"
         await render({server: endpoint({auth_mode: "none"}), source: "agent"})
-        expect(radio("Personal")).toBeUndefined()
-        // No sign-in, no account to name: the whole block is gone (canvas F03 f6).
+        expect(radio("Only me")).toBeUndefined()
+        // No sign-in, no account to name: the whole block is gone.
         expect(host.firstChild).toBeNull()
 
         // A saved Personal on such a server still shows, so it can be changed back.
         await render({server: endpoint({auth_mode: "none"}), source: "user"})
-        expect(radio("Personal")?.getAttribute("aria-checked")).toBe("true")
+        expect(radio("Only me")?.getAttribute("aria-checked")).toBe("true")
 
         await render({server: null as unknown as MCPEndpoint, source: "agent"})
-        expect(radio("Personal")?.disabled).toBe(true)
+        expect(radio("Only me")?.getAttribute("aria-disabled")).toBe("true")
     })
 
-    it("keeps a saved Personal pickable when personal accounts are off", async () => {
+    it("keeps a saved Only me pickable when personal accounts are off", async () => {
         access.value = "off"
         await render({source: "user"})
-        expect(radio("Personal")?.getAttribute("aria-checked")).toBe("true")
-        expect(radio("Personal")?.disabled).toBe(false)
+        expect(radio("Only me")?.getAttribute("aria-checked")).toBe("true")
+        expect(radio("Only me")?.getAttribute("aria-disabled")).toBeNull()
     })
 
     it("warns about runs without a person only when the agent has them", async () => {
         await render()
-        expect(text()).not.toContain("have no person")
+        expect(text()).not.toContain("have no account")
         runsWithoutPerson.value = true
         await render()
-        expect(text()).toContain("so this server is not available to them")
+        expect(text()).toContain("have no account")
     })
 })
 
@@ -149,35 +146,42 @@ describe("your sign-in", () => {
     it("asks a reader who has not signed in to sign in to the server", async () => {
         await render()
         expect(text()).toContain("Your sign-in")
-        expect(notes()).toContain("The linear sign-in your own runs use")
         expect(text()).toContain("Not signed in yet")
-        expect(text()).toContain("Sign in to linear")
+        expect(text()).toContain("Sign in")
     })
 
     it("names the account the server gave, with Sign out", async () => {
         await render({
             server: endpoint({user_sign_in: {is_ready: true, account_name: "Lena at Acme"}}),
         })
-        expect(text()).toContain("Your sign-in: Lena at Acme")
+        expect(text()).toContain("Lena at Acme")
         expect(text()).toContain("Sign out")
     })
 
     it("says Signed in when the server gave no name", async () => {
         await render({server: endpoint({user_sign_in: {is_ready: true}})})
         expect(text()).toContain("Signed in")
-        expect(text()).not.toContain("Your sign-in:")
         expect(text()).toContain("Sign out")
     })
 
     it("shows an expired own sign-in with the sign-in button", async () => {
         await render({server: endpoint({user_sign_in: {is_ready: false}})})
-        expect(text()).toContain("When you run it: your sign-in expired")
-        expect(text()).toContain("Sign in to linear")
+        expect(text()).toContain("Expired")
+        expect(text()).toContain("Sign in")
+    })
+
+    it("asks for a new token when the server refuses the saved one", async () => {
+        const server = endpoint({auth_mode: "api_key", user_sign_in: {is_ready: true}})
+        await render({server})
+        expect(text()).toContain("Sign out")
+        await render({server, signInRefused: true})
+        expect(document.querySelector('[placeholder="Your token"]')).toBeTruthy()
+        expect(text()).not.toContain("Sign in")
     })
 
     it("asks nothing of a reader who may not edit the agent", async () => {
         await render({disabled: true})
-        expect(text()).not.toContain("Sign in to linear")
+        expect(text()).not.toContain("Sign in")
         expect(text()).not.toContain("Not signed in yet")
     })
 })

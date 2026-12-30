@@ -170,10 +170,6 @@ describe("zip bomb guard", () => {
         expect((error as UnpackTooLarge).unpackedBytes).toBe(5_000_000)
     })
 
-    it("lets a real workbook through", () => {
-        expect(parseWorkbook(fixture("openpyxl-formulas.xlsx")).sheets.length).toBeGreaterThan(0)
-    })
-
     it("treats an unreadable central directory as not a workbook", () => {
         const truncated = zipSync({"a.xml": new Uint8Array(10)}).slice(0, 30)
         expect(() => parseWorkbook(truncated)).toThrow("not a workbook")

@@ -1,21 +1,36 @@
-/** The loading shape of the integration and MCP server views: the one-line title over the permission body (STATE-02). */
+/** The loading shape of the integration and MCP server views. */
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {ItemViewTitleSkeleton} from "@agenta/ui/composed"
+import {FieldSkeleton, ItemHeroSkeleton} from "@agenta/ui/composed"
+import {PaneBody, useIsPanePhone} from "@agenta/ui/pane"
 
-import {ToolPermissionsSkeleton} from "../../DrawerSkeletons"
+import {ToolPermissionSkeleton} from "../ToolPermissionBody"
 
-export function ToolPermissionsViewSkeleton({account}: {account?: "switch" | "line"}) {
+export function ToolPermissionsViewSkeleton({
+    meta = false,
+    account = "none",
+}: {
+    /** The line under the name. */
+    meta?: boolean
+    account?: "none" | "switch" | "switch-and-select" | "select"
+}) {
     const t = useT(commonCatalog)
+    const phone = useIsPanePhone()
     return (
-        <div
-            role="status"
-            aria-busy
-            aria-label={t("common.loading")}
-            className="flex min-h-0 flex-1 flex-col"
-        >
-            <ItemViewTitleSkeleton description={false} className="shrink-0 px-4 pt-4" />
-            <ToolPermissionsSkeleton account={account} />
-        </div>
+        <PaneBody>
+            <div
+                role="status"
+                aria-busy
+                aria-label={t("common.loading")}
+                className="flex min-w-0 flex-col gap-4"
+            >
+                {phone ? null : <ItemHeroSkeleton meta={meta} />}
+                {account === "switch" || account === "switch-and-select" ? (
+                    <FieldSkeleton control="scope" />
+                ) : null}
+                {account === "select" || account === "switch-and-select" ? <FieldSkeleton /> : null}
+                <ToolPermissionSkeleton />
+            </div>
+        </PaneBody>
     )
 }

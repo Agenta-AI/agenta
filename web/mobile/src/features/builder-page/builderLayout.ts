@@ -1,3 +1,5 @@
+import {clampPaneWidth} from "@agenta/ui/pane"
+
 /**
  * The layout of the builder page's pane, kept in this browser for every chat (design D16): the pane width,
  * whether the pane is hidden, whether it fills the page and whether it follows the builder. A browser that refuses storage
@@ -21,9 +23,6 @@ export const DEFAULT_BUILDER_PANE_LAYOUT: BuilderPaneLayout = {
     fullScreen: false,
     following: true,
 }
-export const PANE_MIN_WIDTH = 360
-/** The chat keeps its minimum beside the pane, so that room is the real limit on a large screen. */
-export const PANE_MAX_WIDTH = 2400
 
 export const readBuilderPaneLayout = (): BuilderPaneLayout => {
     try {
@@ -33,7 +32,7 @@ export const readBuilderPaneLayout = (): BuilderPaneLayout => {
         return {
             width:
                 typeof value.width === "number" && Number.isFinite(value.width)
-                    ? Math.min(PANE_MAX_WIDTH, Math.max(PANE_MIN_WIDTH, value.width))
+                    ? clampPaneWidth(value.width)
                     : DEFAULT_BUILDER_PANE_LAYOUT.width,
             hidden: value.hidden === true,
             fullScreen: value.fullScreen === true,

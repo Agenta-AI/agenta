@@ -17,7 +17,7 @@ export const FilesTabContent = ({builderSessionId}: {builderSessionId: string}) 
     useEffect(() => setOpen(true), [setOpen])
     return (
         <DriveSessionProvider sessionId={builderSessionId} revisionId={revisionId}>
-            <SessionFilesPane scope={SCOPE} sessionId={builderSessionId} closeControl="none" />
+            <SessionFilesPane scope={SCOPE} sessionId={builderSessionId} />
         </DriveSessionProvider>
     )
 }

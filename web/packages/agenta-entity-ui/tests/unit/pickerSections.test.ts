@@ -2,9 +2,8 @@
  * Unit tests for the agent picker's harness-split flyout (`pickerSections`).
  *
  * What the spec turns on: a model row names no harness of its own (the section above it does), one
- * harness collapses to a single section the flyout renders as a `via` lead-in, several stay several,
- * and a subscription is marked by the olive tag rather than by its name. Runs under
- * @agenta/entity-ui's own vitest runner.
+ * harness collapses to a single section the flyout renders as a `via` lead-in, and several
+ * stay several. Runs under @agenta/entity-ui's own vitest runner.
  */
 import {
     buildAgentModelCandidates,
@@ -63,23 +62,13 @@ const standard = (
     ...overrides,
 })
 
-const rowsFor = (connections: ProviderConnection[], showSubscriptions = false) =>
+const rowsFor = (connections: ProviderConnection[]) =>
     buildConnectionPickerRows({
         candidates: buildAgentModelCandidates({
             connections,
             capabilities: CAPABILITIES,
             harnessIds: HARNESS_IDS,
-            showSubscriptions,
-            subscriptionPairs: showSubscriptions
-                ? [
-                      {
-                          key: "anthropic:claude",
-                          provider: "anthropic",
-                          name: "Claude",
-                          harness: "claude",
-                      },
-                  ]
-                : [],
+            subscriptionPairs: [],
         }),
         connections,
         capabilities: CAPABILITIES,
@@ -166,15 +155,6 @@ describe("buildPickerGroupsWithSections", () => {
         expect(group.options.every((option) => option.searchCaption === "Anthropic prod")).toBe(
             true,
         )
-    })
-
-    it("marks a subscription with the olive tag, never in its name", () => {
-        const groups = buildPickerGroupsWithSections(rowsFor([], true))
-        const subscription = groups.find((group) => group.tag)!
-
-        expect(subscription.tag).toBe("Subscription")
-        expect(subscription.tagTone).toBe("olive")
-        expect(subscription.label).not.toMatch(/subscription/i)
     })
 
     it("leaves a stored key untagged", () => {

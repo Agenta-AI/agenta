@@ -10,7 +10,6 @@
 import {describe, expect, it} from "vitest"
 
 import {describeTool} from "../../src/DrillInView/SchemaControls/agentTemplate/itemDescriptors"
-import {ITEM_KINDS} from "../../src/DrillInView/SchemaControls/agentTemplate/itemKinds"
 import {gatewayToolIdentity, parseGatewayTool} from "../../src/DrillInView/SchemaControls/toolUtils"
 
 const legacyTool = (name: string, extra: Record<string, unknown> = {}) => ({
@@ -146,76 +145,13 @@ describe("describeTool on a canonical gateway object", () => {
         connection: "c",
     })
 
-    it("humanizes the action into a prose (non-mono) name", () => {
+    it("humanizes the action into a readable name", () => {
         expect(descriptor.name.toLowerCase()).toBe("open dm")
         expect(descriptor.name).not.toBe("OPEN_DM")
-        expect(descriptor.monoName).toBe(false)
     })
 
-    it("tags the integration and labels it third-party, not built-in", () => {
+    it("tags the integration, not built-in", () => {
         expect(descriptor.tags).toContain("slack")
         expect(descriptor.tags).not.toContain("built-in")
-        expect(descriptor.typeLabel).toBe("third-party")
-    })
-
-    it("uses the connected-app subtitle", () => {
-        expect(descriptor.subtitle.startsWith("Connected app tool")).toBe(true)
-    })
-})
-
-describe("ITEM_KINDS.tool drill-in routing", () => {
-    const canonical = {type: "gateway", integration: "slack", action: "OPEN_DM", connection: "c"}
-    const builtin = {type: "web_search_preview"}
-
-    it("opens a canonical gateway tool in the Form", () => {
-        expect(ITEM_KINDS.tool.jsonOnly(canonical)).toBe(false)
-    })
-
-    it("keeps a bare builtin tool JSON-only (regression)", () => {
-        expect(ITEM_KINDS.tool.jsonOnly(builtin)).toBe(true)
-    })
-})
-
-describe("add-path identity (useAgentTools derivations, pure)", () => {
-    // Mirror how useAgentTools builds `selectedGatewayIds` from the config's tools array.
-    const selectedGatewayIds = (tools: unknown[]) =>
-        new Set(
-            tools
-                .map((t) => {
-                    const v = parseGatewayTool(t)
-                    return v ? gatewayToolIdentity(v) : null
-                })
-                .filter((s): s is string => Boolean(s)),
-        )
-
-    // Mirror how the drawer builds an action's identity to compare against that set.
-    const idForAction = gatewayToolIdentity({
-        provider: "composio",
-        integration: "slack",
-        action: "OPEN_DM",
-        connection: "c",
-        encoding: "legacy",
-    })
-
-    it("a canonical tool in the config marks the matching drawer action as selected", () => {
-        const tools = [{type: "gateway", integration: "slack", action: "OPEN_DM", connection: "c"}]
-        expect(selectedGatewayIds(tools).has(idForAction)).toBe(true)
-    })
-
-    it("removeGatewayToolByIdentity removes exactly one of two duplicate entries", () => {
-        const dup = {type: "gateway", integration: "slack", action: "OPEN_DM", connection: "c"}
-        const tools: unknown[] = [dup, dup]
-        // Same one-match filter the hook uses.
-        let removed = false
-        const next = tools.filter((t) => {
-            if (removed) return true
-            const v = parseGatewayTool(t)
-            if (v && gatewayToolIdentity(v) === idForAction) {
-                removed = true
-                return false
-            }
-            return true
-        })
-        expect(next).toHaveLength(1)
     })
 })

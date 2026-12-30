@@ -13,13 +13,14 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import {timeAgo} from "@agenta/shared/utils"
+import {ScopeChip} from "@agenta/ui/composed"
 import {BottomSheet, PHONE_BUTTON_CLASS, useIsPhone} from "@agenta/ui/phone"
 import {Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle} from "@agenta/ui/ui"
 import {ArrowSquareOut, Wrench} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import Image from "next/image"
 
-import {OwnerChip} from "../../accounts/OwnerChip"
+import {SCOPE_OF_OWNER} from "../../accounts/OwnerScopeField"
 
 export interface IntegrationConnectionDetailProps {
     connection: ToolConnection
@@ -70,7 +71,7 @@ export const IntegrationConnectionDetail = ({
 
     const owner = connection.user_id ? "user" : "project"
     const allFacts: ({label: string; value: ReactNode} | null)[] = [
-        {label: t("entityUi.accounts.owner"), value: <OwnerChip owner={owner} />},
+        {label: t("entityUi.accounts.owner"), value: <ScopeChip value={SCOPE_OF_OWNER[owner]} />},
         signsIn ? {label: t("entityUi.integrationDrawer.signsInWith"), value: signsIn} : null,
         kind ? {label: t("entityUi.integrationDrawer.kindOfApp"), value: kind} : null,
     ]

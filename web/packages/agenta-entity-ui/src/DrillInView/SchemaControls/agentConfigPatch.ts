@@ -105,9 +105,8 @@ export function readRunnerPermission(parameters: unknown): PermissionPolicy | nu
 }
 
 /**
- * The stored connection slug, or null. Needed alongside the model id wherever a model's
- * availability is judged: a vault-hosted model is only reachable THROUGH its named connection, so
- * `harnessAllowsModel` returns a false negative when the slug is withheld.
+ * The stored connection slug, or null. Read it with the model id wherever availability is judged:
+ * a vault-hosted model is only reachable through its named connection.
  */
 export function readModelConnectionSlug(parameters: unknown): string | null {
     if (!isRecord(parameters)) return null

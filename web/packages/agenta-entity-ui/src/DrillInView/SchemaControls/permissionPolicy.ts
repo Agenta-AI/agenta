@@ -31,7 +31,7 @@ const POLICY_TEXT: Record<PermissionPolicy, {label: PolicyKey; help: PolicyKey}>
         label: "shared.permissionPolicy.allowAll",
         help: "shared.permissionPolicy.allowAllHelp",
     },
-    ask: {label: "shared.permissionPolicy.ask", help: "shared.permissionPolicy.askHelp"},
+    ask: {label: "shared.permissionPolicy.askAll", help: "shared.permissionPolicy.askAllHelp"},
     deny: {label: "shared.permissionPolicy.denyAll", help: "shared.permissionPolicy.denyAllHelp"},
 }
 

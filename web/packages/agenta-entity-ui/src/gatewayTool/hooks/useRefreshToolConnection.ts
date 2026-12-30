@@ -5,104 +5,82 @@ import {
     useToolConnectionActions,
     type ToolConnection,
 } from "@agenta/entities/gatewayTool"
-import {createT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import toolConnectionsCatalog from "@agenta/i18n/catalogs/entityUi.toolConnections"
-import {getAgentaApiUrl, getAgentaWebUrl} from "@agenta/shared/api"
-import {message} from "@agenta/ui/app-message"
+import {usePaneToast} from "@agenta/ui/pane"
 
 import {consentPopupFeatures} from "../../shared/consentPopupFeatures"
+import {openToolAuthPopup} from "../utils/openToolAuthPopup"
 
-// The toasts fire from the refresh callback, outside render.
-const tNow = createT(toolConnectionsCatalog)
+const TOAST_ID = "connection-refresh"
+
+/** The answer, or null once the person closed the blank window that waits for it. */
+const answerWhileOpen = <T>(popup: Window, answer: Promise<T>): Promise<T | null> => {
+    let poll: ReturnType<typeof setInterval>
+    const closed = new Promise<null>((resolve) => {
+        poll = setInterval(() => {
+            if (popup.closed) resolve(null)
+        }, 250)
+    })
+    return Promise.race([answer, closed]).finally(() => clearInterval(poll))
+}
 
 /**
  * Refreshes a connection: re-runs its provider sign-in when it needs one, else re-validates it.
- * Shared by the Settings integrations list and the agent's integration drawer.
+ * Shared by the Settings integrations list and the agent's catalog.
  */
 export function useRefreshToolConnection() {
     const {handleRefresh, invalidateConnections} = useToolConnectionActions()
+    const toast = usePaneToast()
+    const t = useT(toolConnectionsCatalog, commonCatalog)
 
     return useCallback(
-        async (connection: ToolConnection) => {
-            if (!connection.id) return
+        async function refresh(connection: ToolConnection): Promise<void> {
             const connectionId = connection.id
+            if (!connectionId) return
+            const refreshed = () => {
+                invalidateConnections()
+                toast.show({
+                    id: TOAST_ID,
+                    kind: "success",
+                    text: t("entityUi.toolConnections.connectionRefreshed"),
+                })
+            }
             // An OAuth popup opens inside the click, before the await, so it is not blocked.
             const oauth = /oauth/i.test(String(connection.data?.auth_scheme ?? ""))
-            let popup = oauth ? window.open("", "tools_oauth", consentPopupFeatures(window)) : null
+            const popup = oauth
+                ? window.open("", "tools_oauth", consentPopupFeatures(window))
+                : null
             try {
-                const result = await handleRefresh(connectionId)
-
-                const redirectUrl = (result.connection?.data as Record<string, unknown> | undefined)
-                    ?.redirect_url
-
-                if (typeof redirectUrl === "string" && redirectUrl) {
-                    if (popup) popup.location.href = redirectUrl
-                    else
-                        popup = window.open(
-                            redirectUrl,
-                            "tools_oauth",
-                            consentPopupFeatures(window),
-                        )
-
-                    // Runs once, whichever exit fires first (the message or the popup closing).
-                    let done = false
-                    let pollTimer: ReturnType<typeof setInterval> | undefined
-                    const cleanup = async () => {
-                        if (done) return
-                        done = true
-                        if (pollTimer) clearInterval(pollTimer)
-                        window.removeEventListener("message", handler)
-                        window.focus()
-                        // Poll the individual connection endpoint which checks
-                        // Composio for status and updates is_valid in the DB.
-                        try {
-                            await fetchToolConnection(connectionId)
-                        } catch {
-                            /* best-effort */
-                        }
-                        invalidateConnections()
-                        message.success(tNow("entityUi.toolConnections.connectionRefreshed"))
-                    }
-
-                    const trustedOrigins = new Set<string>([window.location.origin])
-                    for (const url of [getAgentaApiUrl(), getAgentaWebUrl()]) {
-                        if (!url) continue
-                        try {
-                            trustedOrigins.add(new URL(url).origin)
-                        } catch {
-                            // ignore invalid env URLs
-                        }
-                    }
-
-                    const handler = (event: MessageEvent) => {
-                        if (
-                            event.data?.type === "tools:oauth:complete" &&
-                            trustedOrigins.has(event.origin)
-                        ) {
-                            void cleanup()
-                        }
-                    }
-
-                    // A blocked popup never closes, so polling for it would never end.
-                    if (!popup) {
-                        message.error(tNow("entityUi.toolConnections.signInPopupBlocked"))
-                        return
-                    }
-                    window.addEventListener("message", handler)
-
-                    // Fallback: detect popup closed
-                    pollTimer = setInterval(() => {
-                        if (popup?.closed) void cleanup()
-                    }, 1000)
-                } else {
+                const answer = handleRefresh(connectionId)
+                const result = popup ? await answerWhileOpen(popup, answer) : await answer
+                if (!result) return
+                const redirectUrl = result.connection?.data?.redirect_url
+                if (typeof redirectUrl !== "string" || !redirectUrl) {
                     popup?.close()
-                    message.success(tNow("entityUi.toolConnections.connectionRefreshed"))
+                    return refreshed()
                 }
+                openToolAuthPopup(
+                    redirectUrl,
+                    () => {
+                        // The read checks the provider and stores whether the connection is valid.
+                        void fetchToolConnection(connectionId)
+                            .catch(() => undefined)
+                            .then(refreshed)
+                    },
+                    toast,
+                )
             } catch {
                 popup?.close()
-                message.error(tNow("entityUi.toolConnections.failedToRefresh"))
+                toast.show({
+                    id: TOAST_ID,
+                    kind: "error",
+                    text: t("entityUi.toolConnections.failedToRefresh"),
+                    action: {label: t("common.retry"), onSelect: () => void refresh(connection)},
+                })
             }
         },
-        [handleRefresh, invalidateConnections],
+        [handleRefresh, invalidateConnections, toast, t],
     )
 }

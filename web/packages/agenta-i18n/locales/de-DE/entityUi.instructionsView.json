@@ -1,4 +1,5 @@
 {
-    "placeholder": "# Rolle\n\nBeschreiben Sie, was der Agent tut und wie er sich verhalten soll…",
-    "title": "Anweisungen"
+    "placeholder": "Rolle\nBeschreiben Sie, was der Agent tut und wie er sich verhalten soll.",
+    "title": "Anweisungen",
+    "loading": "Anweisungen werden geladen"
 }

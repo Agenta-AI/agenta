@@ -1,7 +1,7 @@
 import {useState} from "react"
 
 import type {ProjectMemberProfile} from "@agenta/entities/sharing"
-import {MemberPicker, type SharingPerson} from "@agenta/entity-ui/sharing"
+import {MemberPicker, type SharingPerson} from "@agenta/sessions-ui/sharing"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 const MEMBERS: ProjectMemberProfile[] = [

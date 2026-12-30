@@ -5,10 +5,10 @@ import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {RobotIcon} from "@phosphor-icons/react"
 
 import {agentAvatar} from "./AgentCard"
+import {AgentChip} from "./AgentChip"
 import {useAgentIconChrome} from "./agentIcon"
 import {AgentIconPopover} from "./AgentIconPopover"
 import {AgentNameInline, agentNameLabelClass, type AgentNameSize} from "./AgentNameInline"
-import {AgentChip} from "./AgentPicker"
 import {AGENT_CHIP_BOX, AGENT_CHIP_FALLBACK} from "./chrome"
 
 export type AgentIdentitySize = AgentNameSize

@@ -5,6 +5,7 @@ import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {CheckIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {GlideList} from "../../primitives/menu-glide"
 
 import type {FilterMenuOption} from "./types"
 
@@ -15,17 +16,23 @@ import type {FilterMenuOption} from "./types"
  * search input, and a menu's typeahead steals the letters that input needs.
  */
 export const FilterMenuOptionList = ({
+    label,
     options,
     selected,
+    multi = false,
     emptyText: emptyTextProp,
     autoFocus = true,
     onSelect,
     onDismiss,
     className,
 }: {
+    /** Names the list, where several stand in one menu. */
+    label?: string
     options: FilterMenuOption[]
     /** Every currently-checked value; a single-select row passes one. */
     selected: string[]
+    /** Options toggle: no one row is the chosen one. */
+    multi?: boolean
     emptyText?: string
     autoFocus?: boolean
     onSelect: (value: string) => void
@@ -75,8 +82,10 @@ export const FilterMenuOptionList = ({
     }
 
     return (
-        <div
+        <GlideList
             role="listbox"
+            aria-multiselectable={multi || undefined}
+            aria-label={label}
             aria-orientation="vertical"
             className={cn("flex flex-col", className)}
             onKeyDown={(event) => {
@@ -98,7 +107,7 @@ export const FilterMenuOptionList = ({
                     option.group && option.group !== options[index - 1]?.group ? (
                         <div
                             role="presentation"
-                            className="truncate px-2 pb-1 pt-2 text-caption font-medium text-muted-foreground first:pt-1"
+                            className="truncate px-2 pb-1 pt-2 text-caption font-medium text-muted-foreground [.ag-menu-glide+&]:pt-1"
                         >
                             {option.group}
                         </div>
@@ -120,11 +129,10 @@ export const FilterMenuOptionList = ({
                             className={cn(
                                 // Preflight is off app-wide (antd ships its own reset), so a bare
                                 // <button> needs the resets restated.
-                                "box-border cursor-pointer appearance-none border-0 bg-transparent font-[inherit]",
+                                "ag-menu-row relative box-border cursor-pointer appearance-none border-0 bg-transparent font-[inherit]",
                                 "flex w-full min-h-8 items-center gap-2 rounded-control-sm px-2 py-1 text-left",
-                                "text-label text-foreground outline-none transition-colors",
-                                "hover:bg-accent focus-visible:bg-accent",
-                                "disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent",
+                                "text-label text-foreground outline-none focus-ring-inset",
+                                "disabled:cursor-not-allowed disabled:text-muted-foreground",
                             )}
                         >
                             {option.icon ? (
@@ -144,6 +152,6 @@ export const FilterMenuOptionList = ({
                     </Fragment>
                 )
             })}
-        </div>
+        </GlideList>
     )
 }

@@ -40,22 +40,35 @@ const OPTIONS: McpConnectionOption[] = [
         status: "connected",
         added: true,
     },
-    {slug: "axiom", name: "Axiom", host: "mcp.axiom.co", status: "connected"},
-    {slug: "octolens", name: "Octolens", host: "mcp.octolens.com", status: "login_expired"},
-    {slug: "sentry", name: "Sentry", host: "mcp.sentry.dev", status: "connected"},
+    {slug: "axiom", name: "Axiom", host: "mcp.axiom.co", status: "connected", added: false},
+    {
+        slug: "octolens",
+        name: "Octolens",
+        host: "mcp.octolens.com",
+        status: "login_expired",
+        added: false,
+    },
+    {slug: "sentry", name: "Sentry", host: "mcp.sentry.dev", status: "connected", added: false},
 ]
 
-// The width of the agent panel, where the list's view opens.
+// The width of the agent panel, where the list's view opens; pt-3 as the add view pads it.
 const Frame = (children: React.ReactNode) => (
-    <div className="flex h-[640px] w-[440px] flex-col bg-[var(--ag-colorBgContainer)]">
+    <div className="flex h-[640px] w-[440px] flex-col bg-[var(--ag-colorBgContainer)] pt-3">
         {children}
     </div>
 )
 
+// The handlers the app's MCP add view passes (`McpAddViewBody`): with them the rows draw their
+// "⋯" menu (Refresh, Delete, and Remove from agent on an added row), as in the panel.
 const args = {
+    load: "ready" as const,
+    retrying: false,
+    onRefresh: noop,
+    onDelete: noop,
     onAdd: noop,
     onReconnect: noop,
     onConnectServer: noop,
+    onRemoveFromAgent: noop,
 }
 
 /**
@@ -90,7 +103,7 @@ export const AllRowStates: Story = {
     render: (a) => Frame(<McpAddServerList {...a} />),
 }
 
-/** B2. The header action is gone and the centred block carries the only one. */
+/** The header action is gone and the centred block carries the only one. */
 export const EmptyProject: Story = {
     args: {...args, options: []},
     render: (a) => Frame(<McpAddServerList {...a} />),
@@ -107,12 +120,6 @@ export const NoSearchResults: Story = {
 
 /** Decision 25: three skeleton rows while the project registry is in flight. */
 export const Loading: Story = {
-    args: {...args, options: [], loading: true},
-    render: (a) => Frame(<McpAddServerList {...a} />),
-}
-
-/** The list at full height, for the visual comparison harness. */
-export const OpenState: Story = {
-    args: {...args, options: OPTIONS},
+    args: {...args, options: [], load: "loading"},
     render: (a) => Frame(<McpAddServerList {...a} />),
 }
