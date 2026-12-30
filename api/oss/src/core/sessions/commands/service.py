@@ -31,6 +31,7 @@ THE LATE-STOP GUARDS. A Stop that arrives after its turn ended must not kill the
     which is exact.
 """
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 from uuid import UUID, uuid4
@@ -113,6 +114,10 @@ from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
 
+# How long a chat's stop waits for the start time of a turn that just began.
+_START_TIME_READS = 5
+_START_TIME_WAIT_SECONDS = 0.2
+
 
 class _ContinuationReopenLost(Exception):
     """The durable command changed while a fresh recovery attempt was being created."""
@@ -146,6 +151,7 @@ class InteractionContinuationAdmission:
         execution_state: SessionExecutionState = SessionExecutionState.pending_delivery,
         interactions: Optional[List[SessionInteraction]] = None,
         waiting_for_interactions: bool = False,
+        replayed: bool = False,
     ) -> None:
         self.interaction = interaction
         self.interactions = interactions or [interaction]
@@ -153,6 +159,9 @@ class InteractionContinuationAdmission:
         self.execution_id = execution_id
         self.execution_state = execution_state
         self.waiting_for_interactions = waiting_for_interactions
+        # True when an earlier call with the same key already admitted `command`. An
+        # answer another caller already gave has no `command` instead.
+        self.replayed = replayed
 
 
 class InputContinuationAdmission:
@@ -405,16 +414,19 @@ class SessionCommandsService:
         idempotency_key: Optional[str] = None,
         steer_input_id: Optional[UUID] = None,
         cancelled_by: Optional[CancelledBy] = None,
+        received_at: Optional[datetime] = None,
     ) -> CancelAdmission:
         """`cancelled_by` marks who asked for the cancel when it is not a person:
         `calling_session` for the session tool `cancel_session`. The record route
-        writes it on the turn's `done` record as `cancelledBy`."""
+        writes it on the turn's `done` record as `cancelledBy`. `received_at` is for
+        a caller that knows when the person's request arrived, before this call."""
         if not validate_session_id(session_id):
             raise SessionIdInvalid(session_id)
 
         # FIRST, before any read. The value compared below is the value stored as the row's
         # `created_at`, so the runner can repeat the same comparison against its own memory.
-        received_at = datetime.now(timezone.utc)
+        arrived_before_this_call = received_at is not None
+        received_at = received_at or datetime.now(timezone.utc)
 
         if idempotency_key is not None:
             existing = await self._dao.fetch_by_idempotency_key(
@@ -475,13 +487,14 @@ class SessionCommandsService:
             command = created.command
             return CancelAdmission(command=command, execution_id=None, accepted=False)
 
-        if (
-            expected_execution_id is None
-            and turn_started_at is not None
-            and turn_started_at > received_at
+        if expected_execution_id is None and (
+            turn_started_at > received_at
+            if turn_started_at is not None
+            else arrived_before_this_call
         ):
             # The execution now running began AFTER the user pressed Stop, so it is not the one
-            # they meant. Do not target it, do not touch Redis, and tell the caller there is
+            # they meant. With a request that arrived earlier, a turn whose start is not stored
+            # yet counts as one too: it is starting right now. Do not target it, do not touch Redis, and tell the caller there is
             # nothing of theirs left to stop.
             created = await self._insert(
                 project_id=project_id,
@@ -636,6 +649,95 @@ class SessionCommandsService:
         return CancelAdmission(
             command=command, execution_id=target_turn_id, accepted=True
         )
+
+    async def cancel_current_turn(
+        self,
+        *,
+        project_id: UUID,
+        user_id: Optional[UUID],
+        session_id: str,
+        received_at: datetime,
+    ) -> Optional[CancelAdmission]:
+        """Stop what the session does now, for a caller that knows no execution id (a
+        chat's stop command): the last turn when it waits for a person, else the
+        running turn. `received_at` is when the person's request arrived, the same on
+        every retry: a turn that started later is never stopped. None when no cancel
+        command was needed: a wait without a runner ended here, or the turn ended or
+        started too late."""
+        stream = await self._streams.fetch_header(
+            project_id=project_id, session_id=session_id
+        )
+        turn_id = stream.turn_id if stream else None
+        if turn_id is not None and await self._execution_is_parked_on_a_gate(
+            project_id=project_id, session_id=session_id, execution_id=turn_id
+        ):
+            if stream.turn_started_at and stream.turn_started_at > received_at:
+                return None
+            try:
+                return await self.request_cancel(
+                    project_id=project_id,
+                    user_id=user_id,
+                    session_id=session_id,
+                    expected_execution_id=turn_id,
+                    received_at=received_at,
+                )
+            except ExecutionExpectationFailed:
+                # The watchdog released an idle wait, so no lock names this turn, or a
+                # person answered it just now and its continuation runs.
+                if await self._end_released_wait(
+                    project_id=project_id,
+                    session_id=session_id,
+                    execution_id=turn_id,
+                ):
+                    return None
+        # A turn takes its lock a moment before its start time is stored.
+        for _ in range(_START_TIME_READS):
+            running, started_at = await self._resolve_target(
+                project_id=project_id, session_id=session_id, expected_turn_id=None
+            )
+            if running is None or started_at is not None:
+                break
+            await asyncio.sleep(_START_TIME_WAIT_SECONDS)
+        try:
+            return await self.request_cancel(
+                project_id=project_id,
+                user_id=user_id,
+                session_id=session_id,
+                received_at=received_at,
+            )
+        except ExecutionExpectationFailed:
+            return None  # the turn ended while the stop was on its way
+
+    async def _end_released_wait(
+        self, *, project_id: UUID, session_id: str, execution_id: str
+    ) -> bool:
+        """End a turn that waits for a person after its lock is gone, and close its
+        questions. No runner holds it, so no command is needed. False when an answer
+        continued it first."""
+        if self._executions is None:
+            return False
+        async with self._dao.transaction() as transaction:
+            result = await self._executions.settle(
+                project_id=project_id,
+                session_id=session_id,
+                execution_id=execution_id,
+                terminal_outcome=SessionCommandOutcome.stopped.value,
+                settled_by=SETTLED_BY_WATCHDOG,
+                settled_at=datetime.now(timezone.utc),
+                transaction=transaction,
+            )
+            cancelled = await self._interactions.cancel_session_pending(
+                project_id=project_id,
+                session_id=session_id,
+                only_turn_id=execution_id,
+                transaction=transaction,
+                publish=False,
+            )
+        if cancelled:
+            await self._interactions.publish_session_pending_cancelled(
+                project_id=project_id, session_id=session_id
+            )
+        return result.won or bool(cancelled)
 
     async def cancelled_by_steer(
         self,
@@ -823,6 +925,7 @@ class SessionCommandsService:
                     command=existing,
                     execution_id=execution_id,
                     interactions=[by_id[item] for item in requested],
+                    replayed=True,
                 )
             else:
                 if source.terminal_outcome is not None or source.state in (
@@ -847,7 +950,7 @@ class SessionCommandsService:
                 transitioned: List[SessionInteraction] = []
                 for interaction_id, answer in interaction_answers:
                     interaction = by_id[interaction_id]
-                    # A row that already holds an answer is a replay: a client resends
+                    # A row that already holds an answer was sent before: a client resends
                     # every answer of the paused message. A `resolved` row was consumed
                     # by a run already and has nothing left to continue.
                     if interaction.status in (

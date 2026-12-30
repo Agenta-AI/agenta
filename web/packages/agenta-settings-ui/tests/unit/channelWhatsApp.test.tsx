@@ -396,7 +396,31 @@ describe("WhatsApp manage panel", () => {
         const save = byTestId("channels-token-save") as HTMLButtonElement
         expect(save.disabled).toBe(false)
         await act(async () => save.click())
-        expect(updateCredentials).toHaveBeenCalledWith("wa-1", {access_token: "EAAG-new-token"})
+        expect(updateCredentials).toHaveBeenCalledWith(
+            "wa-1",
+            {access_token: "EAAG-new-token"},
+            {reactivate: false},
+        )
+    })
+
+    it("turns a refused connection on again with its new secret", async () => {
+        const updateCredentials = vi.fn().mockResolvedValue(undefined)
+        await renderPanel(
+            {
+                loadSetup: async () => ({manifest: null, fields: FIELDS, hostedAvailable: false}),
+                updateCredentials,
+            },
+            {...CONNECTED, status: "revoked"},
+        )
+        await act(async () => (byTestId("channels-update-token") as HTMLButtonElement).click())
+        await type("channels-token-access_token", "EAAG-new-token")
+        await act(async () => (byTestId("channels-token-save") as HTMLButtonElement).click())
+
+        expect(updateCredentials).toHaveBeenCalledWith(
+            "wa-1",
+            {access_token: "EAAG-new-token"},
+            {reactivate: true},
+        )
     })
 
     it("replaces the access token and app secret", async () => {

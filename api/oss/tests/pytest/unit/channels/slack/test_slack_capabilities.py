@@ -22,7 +22,12 @@ EXPECTED = {
         "forwardfill": {"supported": True, "requires_permission": "channels:history"},
     },
     "rendering": {
-        "controls": {"update": True, "ephemeral": True, "indicator": "message"},
+        "controls": {
+            "update": True,
+            "ephemeral": True,
+            "indicator": "message",
+            "steps": False,
+        },
         "buttons": {"supported": True, "max": 5},
         "text": {"format": "markdown", "max_chars": 3000},
         "files": {

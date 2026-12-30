@@ -84,7 +84,7 @@ import {ChannelAgentPicker} from "../../src/channels/ChannelAgentPicker"
 import {ChannelManagePanel} from "../../src/channels/ChannelManagePanel"
 import {ChannelsHubView} from "../../src/channels/ChannelsHubView"
 import {EMPTY_CONNECTIONS, NOOP_ACTIONS} from "../../src/channels/helpers"
-import type {ChannelConnection} from "../../src/channels/types"
+import type {ChannelConnection, ChannelPlatform} from "../../src/channels/types"
 
 let root: Root
 let container: HTMLDivElement
@@ -234,6 +234,10 @@ describe("channel actions", () => {
             editChannelAgent: vi.fn().mockResolvedValue({}),
             createChannelAgent: vi.fn().mockResolvedValue({}),
             createTelegramHostedBindLink: vi.fn().mockRejectedValue(refusal),
+            editChannelConnection: vi.fn().mockResolvedValue({}),
+            archiveChannelConnection: vi
+                .fn()
+                .mockResolvedValue({platform_notice: "One step left."}),
         }
         const actions = buildAgentChannelsActions({
             client: client as unknown as ChannelsClientLike,
@@ -266,6 +270,30 @@ describe("channel actions", () => {
             },
             {queryParams: {project_id: "project-1"}},
         )
+    })
+
+    it.each([
+        [true, {flags: {is_active: true}}],
+        [false, {}],
+    ])(
+        "sends new secrets, and the active flag only to reactivate (%s)",
+        async (reactivate, flags) => {
+            const {client, actions} = fixture()
+            await actions.updateCredentials("slack-1", {bot_token: "new"}, {reactivate})
+            expect(client.editChannelConnection).toHaveBeenCalledWith(
+                {
+                    connection_id: "slack-1",
+                    connection: {id: "slack-1", credentials: {bot_token: "new"}, ...flags},
+                },
+                {queryParams: {project_id: "project-1"}},
+            )
+        },
+    )
+
+    it("returns the notice of a disconnect for Linear only", async () => {
+        const {actions} = fixture()
+        expect(await actions.disconnect("linear" as ChannelPlatform, "c-1")).toBe("One step left.")
+        expect(await actions.disconnect("slack", "c-1")).toBeNull()
     })
 
     it("passes a refusal on with the server's message, naming no privacy rule", async () => {
