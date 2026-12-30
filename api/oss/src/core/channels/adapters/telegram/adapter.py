@@ -655,8 +655,14 @@ def _parse_callback_query(callback: Dict[str, Any]) -> Optional[ChannelInboundEv
 
 
 def _quoted_ref(message: Dict[str, Any]) -> Optional[str]:
+    if message.get("external_reply"):
+        return "another chat"  # never one of this chat's message ids
     quoted = (message.get("reply_to_message") or {}).get("message_id")
-    return str(quoted) if quoted is not None else None
+    # Telegram marks each plain message in a forum topic as a reply to the message
+    # that opened the topic, whose id is the topic's id.
+    if quoted is None or quoted == message.get("message_thread_id"):
+        return None
+    return str(quoted)
 
 
 def _telegram_time(value: Any) -> Optional[datetime]:

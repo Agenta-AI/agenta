@@ -106,6 +106,7 @@ class InMemoryChannels:
         dao.fetch_current_thread = self._async(self._current_thread)
         dao.fetch_active_thread = self._async(self._current_thread)
         dao.fetch_threads_awaiting_choice = self._async(self._awaiting_choice)
+        dao.fetch_threads_with_choice_since = self._async(self._awaiting_choice)
         dao.create_thread = self._async(self._create_thread)
         dao.query_threads = self._async(lambda **kw: list(self.threads))
         dao.set_pending_choice = self._async(self._set_pending_choice)

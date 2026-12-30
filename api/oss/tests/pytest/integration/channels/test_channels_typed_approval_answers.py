@@ -51,7 +51,11 @@ from oss.src.core.channels.utils import ChannelKeyGrain
 from oss.src.core.sessions.interactions.dtos import SessionInteractionStatus
 from oss.src.core.sessions.interactions.types import InteractionNotFound
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
-from oss.src.dbs.postgres.channels.dbes import ChannelInboxEventDBE, ChannelThreadDBE
+from oss.src.dbs.postgres.channels.dbes import (
+    ChannelConnectionDBE,
+    ChannelInboxEventDBE,
+    ChannelThreadDBE,
+)
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
 from oss.tests.pytest.unit.channels.contract.fakes import WellBehavedFakeAdapter
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
@@ -165,6 +169,7 @@ class Chat:
             event=await self.receive("hello", addressed=True),
         )
         self.thread_id = resolution.thread.id
+        self.space_id = resolution.space.id
         return self
 
     async def receive(
@@ -205,6 +210,7 @@ class Chat:
             event=ChannelOutboxEventCreate(
                 connection_id=self.scope["connection_id"],
                 thread_id=self.thread_id,
+                space_id=self.space_id,
                 turn_id=uuid.uuid4().hex,
                 key=uuid.uuid4(),
                 state=ChannelDeliveryState.SENT,
@@ -214,6 +220,38 @@ class Chat:
             ),
         )
         return event.id
+
+    async def other_connection(self):
+        connection = ChannelConnectionDBE(
+            id=uuid.uuid4(),
+            project_id=self.project["project_id"],
+            slug=f"second-{uuid.uuid4().hex[:8]}",
+            channel="slack",
+            external_key=uuid.uuid4(),
+            created_by_id=self.scope["user_id"],
+            flags={"is_active": True, "is_verified": True},
+        )
+        async with self.dao.engine.session() as session:
+            session.add(connection)
+            await session.commit()
+            return connection.id
+
+    async def start_new_conversation(self):
+        closed = await self.service.close_thread(
+            **self.project, user_id=None, thread_id=self.thread_id
+        )
+        thread = await self.dao.create_thread(
+            **self.project,
+            user_id=None,
+            thread=ChannelThreadCreate(
+                space_id=closed.space_id,
+                agent_id=closed.agent_id,
+                external_key=closed.external_key,
+                session_id=str(uuid.uuid4()),
+                data=closed.data.model_copy(update={"pending_choice": None}),
+            ),
+        )
+        self.thread_id, self.space_id = thread.id, thread.space_id
 
     async def second_agent_thread(self, *, connection_id=None, external_key=None):
         """Another agent's open conversation in the same place."""
@@ -565,7 +603,9 @@ async def test_another_agents_card_in_the_same_thread_counts_wherever_it_is_stor
     first = await chat.ask()
     first_thread = chat.thread_id
     chat.thread_id = await chat.second_agent_thread(
-        connection_id=uuid.uuid4() if place == "another connection" else None,
+        connection_id=await chat.other_connection()
+        if place == "another connection"
+        else None,
         external_key=uuid.uuid4() if place == "one session per message" else None,
     )
     await chat.ask()
@@ -592,22 +632,60 @@ async def test_another_agents_card_in_the_same_thread_counts_wherever_it_is_stor
     assert chat.answers == [(first, True)]
 
 
-async def test_a_reply_to_another_message_of_the_agent_does_not_answer(channels_scope):
-    chat = await Chat(channels_scope, "telegram").start()
-    old_card = await chat.post("41")
-    card = await chat.post("42")
-    request = await chat.ask(outbox_event_id=card)
-    assert old_card != card
+async def test_a_request_left_on_a_removed_connection_blocks_nothing(channels_scope):
+    chat = await Chat(channels_scope, kind=ChannelSpaceKind.TOPIC).start()
+    request = await chat.ask()
+    first_thread = chat.thread_id
+    other = await chat.other_connection()
+    chat.thread_id = await chat.second_agent_thread(connection_id=other)
+    await chat.ask()
+    await chat.dao.archive_connection(
+        **chat.project, user_id=channels_scope["user_id"], connection_id=other
+    )
 
-    await chat.process(await chat.receive("Approve", quoted_ref="41"))
+    chat.thread_id = first_thread
+    await chat.process(await chat.receive("Approve"))
+    assert chat.answers == [(request, True)]
+
+
+async def test_a_reply_answers_only_the_card_it_quotes(channels_scope):
+    chat = await Chat(channels_scope, "telegram").start()
+    await chat.post("40")
+    # `!new`: the old card stays in the chat, and its conversation is closed
+    await chat.start_new_conversation()
+    await chat.post("41")
+    request = await chat.ask(outbox_event_id=await chat.post("42"))
+
+    # the old card, an earlier message, and one that is not the agent's
+    for other in ("40", "41", "7"):
+        await chat.process(await chat.receive("Approve", quoted_ref=other))
     assert (chat.answers, chat.turns) == ([], [])
 
-    # a reply to the card itself, or to a message that is not the agent's
     await chat.process(await chat.receive("Approve", quoted_ref="42"))
     assert chat.answers == [(request, True)]
-    second = await chat.ask()
-    await chat.process(await chat.receive("Approve", quoted_ref="7"))
-    assert chat.answers == [(request, True), (second, True)]
+
+
+@pytest.mark.parametrize("newer", [False, True])
+async def test_a_late_stamp_never_brings_back_an_answered_or_replaced_card(
+    channels_scope, newer
+):
+    chat = await Chat(channels_scope).start()
+    old = await chat.ask(shown=False)
+    card = await chat.pending()
+    current = await chat.ask() if newer else None
+    if not newer:
+        await chat.service.set_pending_choice(
+            **chat.project, thread_id=chat.thread_id, pending_choice=None
+        )
+
+    await chat.service.set_pending_choice(
+        **chat.project,
+        thread_id=chat.thread_id,
+        pending_choice=card,
+        expected_interaction_id=old,
+        accepted=True,
+    )
+    assert await chat.open_request() == current
 
 
 async def test_text_is_unclear_once_when_the_other_session_was_deleted(channels_scope):

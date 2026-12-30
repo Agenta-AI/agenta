@@ -543,14 +543,26 @@ class ChannelsDAOInterface(ABC):
         *,
         project_id: UUID,
         #
-        space: ChannelSpace,
-        changed_since: Optional[datetime] = None,
+        space_id: UUID,
+        external_key: Optional[UUID],
     ) -> List[ChannelThread]:
-        """The active threads in this place that have a pending choice, newest
-        first. A shared place (not a DM) includes the same place of the project's
-        other connections, such as a second Slack app in the channel. With
-        `changed_since`, also the threads that got, lost or closed a choice since
-        then."""
+        """The active threads under this key, one for each agent, that have a
+        pending choice, newest first."""
+        ...
+
+    @abstractmethod
+    async def fetch_threads_with_choice_since(
+        self,
+        *,
+        project_id: UUID,
+        #
+        space: ChannelSpace,
+        since: datetime,
+    ) -> List[ChannelThread]:
+        """The threads in this place that have a pending choice, or got, lost or
+        closed one since then. A shared place (not a DM) includes the same place
+        of the project's other active connections, such as a second Slack app in
+        the channel."""
         ...
 
     @abstractmethod

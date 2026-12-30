@@ -126,6 +126,17 @@ _INSTALLATION_SENDERS_OF_AGENT_SQL = text(
 )
 
 
+def _awaits_choice():
+    return and_(
+        # a cleared choice is stored as JSON null, which passes a bare
+        # IS NOT NULL; compare the text form, which `json` supports where `<>`
+        # on the json value itself does not.
+        ChannelThreadDBE.data["pending_choice"].astext.isnot(None),
+        ChannelThreadDBE.data["pending_choice"].astext != "null",
+        ChannelThreadDBE.flags["is_active"].astext == "true",
+    )
+
+
 class ChannelsDAO(ChannelsDAOInterface):
     def __init__(self, engine: TransactionsEngine = None):
         if engine is None:
@@ -1527,42 +1538,58 @@ class ChannelsDAO(ChannelsDAOInterface):
         *,
         project_id: UUID,
         #
-        space: ChannelSpace,
-        changed_since: Optional[datetime] = None,
+        space_id: UUID,
+        external_key: Optional[UUID],
     ) -> List[ChannelThread]:
-        """The active threads in this place, whichever agent holds them, that have
-        a pending choice. A thread row changes only with its choice or when it
-        closes, which is what `changed_since` reads."""
+        """The active threads under this key, whichever agent holds them, that
+        have a pending choice. A typed answer carries no agent, so the agent that
+        asked is found through the question it left open."""
+        return await self._fetch_threads(
+            ChannelThreadDBE.project_id == project_id,
+            ChannelThreadDBE.space_id == space_id,
+            ChannelThreadDBE.external_key == external_key,
+            _awaits_choice(),
+        )
+
+    async def fetch_threads_with_choice_since(
+        self,
+        *,
+        project_id: UUID,
+        #
+        space: ChannelSpace,
+        since: datetime,
+    ) -> List[ChannelThread]:
+        """A thread row changes only with its choice or when it closes, which is
+        what `since` reads."""
         in_place = ChannelThreadDBE.space_id == space.id
         if space.kind is not ChannelSpaceKind.PRIVATE:
             in_place = ChannelThreadDBE.space_id.in_(
-                select(ChannelSpaceDBE.id).where(
+                select(ChannelSpaceDBE.id)
+                .join(
+                    ChannelConnectionDBE,
+                    and_(
+                        ChannelConnectionDBE.project_id == ChannelSpaceDBE.project_id,
+                        ChannelConnectionDBE.id == ChannelSpaceDBE.connection_id,
+                    ),
+                )
+                .where(
                     ChannelSpaceDBE.project_id == project_id,
                     ChannelSpaceDBE.external_key == space.external_key,
+                    ChannelConnectionDBE.deleted_at.is_(None),
+                    ChannelConnectionDBE.flags["is_active"].astext == "true",
                 )
             )
+        return await self._fetch_threads(
+            ChannelThreadDBE.project_id == project_id,
+            in_place,
+            or_(_awaits_choice(), ChannelThreadDBE.updated_at >= since),
+        )
+
+    async def _fetch_threads(self, *conditions) -> List[ChannelThread]:
         async with self.engine.session() as session:
             stmt = (
                 select(ChannelThreadDBE)
-                .where(
-                    ChannelThreadDBE.project_id == project_id,
-                    in_place,
-                    or_(
-                        # a cleared choice is stored as JSON null, which passes a
-                        # bare IS NOT NULL; compare the text form, which `json`
-                        # supports where `<>` on the json value itself does not.
-                        and_(
-                            ChannelThreadDBE.data["pending_choice"].astext.isnot(None),
-                            ChannelThreadDBE.data["pending_choice"].astext != "null",
-                            ChannelThreadDBE.flags["is_active"].astext == "true",
-                        ),
-                        *(
-                            [ChannelThreadDBE.updated_at >= changed_since]
-                            if changed_since is not None
-                            else []
-                        ),
-                    ),
-                )
+                .where(*conditions)
                 .order_by(ChannelThreadDBE.created_at.desc())
             )
             result = await session.execute(stmt)

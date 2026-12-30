@@ -320,6 +320,32 @@ async def test_parse_event_records_date_and_message_id():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fields, quoted_ref",
+    [
+        ({}, None),
+        # a plain message in a forum topic, then a reply in it
+        ({"message_thread_id": 5, "reply_to_message": {"message_id": 5}}, None),
+        ({"message_thread_id": 5, "reply_to_message": {"message_id": 7}}, "7"),
+        ({"external_reply": {"message_id": 7}}, "another chat"),
+    ],
+)
+async def test_what_a_message_replies_to(fields, quoted_ref):
+    message = {
+        "message_id": 12,
+        "from": {"id": 555, "is_bot": False},
+        "chat": {"id": -100, "type": "supergroup"},
+        "text": "approve",
+        **fields,
+    }
+    event = await TelegramAdapter().parse_event(
+        body=json.dumps({"update_id": 4, "message": message}).encode(),
+        connection=_connection(),
+    )
+    assert event.processed.quoted_ref == quoted_ref
+
+
+@pytest.mark.asyncio
 async def test_parse_event_skips_the_bots_own_message():
     adapter = TelegramAdapter()
     body = json.dumps(
