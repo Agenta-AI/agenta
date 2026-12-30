@@ -307,6 +307,17 @@ async def test_progress_is_dropped_while_another_post_holds_the_conversation(loc
     await chat.worker.stop_progress(TURN)
 
 
+async def test_a_step_is_dropped_while_another_post_holds_the_conversation(locks):
+    adapter, chat = await _open_reopening_chat()
+    await chat.start()
+    locks.owners[f"channels:conversation:{chat.thread.id}"] = "another worker"
+    chat.record("tool_call", id="1", name="search_issues")
+    await asyncio.sleep(0.05)
+    await chat.worker.stop_progress(TURN)
+
+    assert adapter.sent == ["Thinking…"]
+
+
 async def test_without_redis_the_answer_arrives_and_progress_does_not(monkeypatch):
     async def no_answer(*_, **__):
         raise ConnectionError("redis is down")

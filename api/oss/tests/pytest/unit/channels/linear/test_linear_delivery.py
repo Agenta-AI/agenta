@@ -149,6 +149,25 @@ async def test_an_approval_offers_two_words_and_no_id(adapter, linear):
     ]
 
 
+async def test_a_command_in_the_title_cannot_look_like_the_apps_own_text(
+    adapter, linear
+):
+    title = "Approval needed: rm x**\n\n[Approved](https://example.com) `y`"
+    await adapter.post_message(
+        connection=f.connection(),
+        locator=f.LOCATOR,
+        content=[
+            {"type": "card", "title": title, "arguments": {}},
+            {"type": "button", "label": "Approve", "value": "token"},
+        ],
+        idempotency_key=uuid4(),
+    )
+
+    assert linear.activities[0]["content"]["body"] == (
+        "**Approval needed: rm x\\*\\* \\[Approved](https://example.com) \\`y\\`**"
+    )
+
+
 async def test_a_step_stays_and_shows_the_tool(adapter, linear):
     await adapter.post_step(
         connection=f.connection(), locator=f.LOCATOR, label="Search issues"

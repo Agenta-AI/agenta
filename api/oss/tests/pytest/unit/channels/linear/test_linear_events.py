@@ -10,10 +10,7 @@ from oss.src.core.channels.dtos import (
     ChannelRequestContext,
     ChannelSpaceKind,
 )
-from oss.src.core.channels.types import (
-    ChannelConnectionIncomplete,
-    ChannelSignatureInvalid,
-)
+from oss.src.core.channels.types import ChannelSignatureInvalid
 
 from . import fake_linear as f
 
@@ -83,14 +80,18 @@ async def test_another_connections_secret_is_refused(adapter):
 
 
 async def test_a_connection_without_a_signing_secret_accepts_nothing(adapter):
-    with pytest.raises(ChannelConnectionIncomplete):
+    with pytest.raises(ChannelSignatureInvalid):
         await adapter.verify_signature(
             request=f.signed_request(f.payload("mention"), secret=""),
             connection=f.connection(signing_secret=""),
         )
 
 
-@pytest.mark.parametrize("body", [b"", b"[]", b"not json", b'{"appUserId": "a"}'])
+@pytest.mark.parametrize(
+    "body",
+    [b"", b"[]", b"not json", b'{"appUserId": "a"}', b'{"a":' * 200_000],
+    ids=["empty", "list", "text", "no workspace", "nested too deep"],
+)
 def test_a_body_that_names_no_app_has_no_locator(adapter, body):
     assert adapter.connection_locator(request=f.signed_request(body)) is None
 

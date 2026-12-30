@@ -466,7 +466,7 @@ A typed answer can also be lost. The person sees no message, the approval stays 
 - **The 10 second limit depends on the queue.** The first activity needs the queue, the routing and at most one token request. If the inbox queue is slow, Linear shows the agent as unresponsive, and the first activity recovers the session. Task 3.4 measures the time.
 - **A wrong signing secret is silent.** Linear has no check for it. The "nothing received yet" state names the cause.
 - **Steps show tool names to everyone who can see the issue.** D9 lists the choice. Inputs and results never go out.
-- **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received. Linear repeats the comment of a mention inside this text, and Agenta does not change Linear's text.
+- **The chat in Agenta shows less than the agent received.** For a `created` event it shows the issue's title and the person's words, and the session takes its name from them. The agent gets the full `promptContext`, which Linear writes with markup. This changed after the live check: the session list showed that markup as the name.
 - **Text in an issue can try to instruct the agent.** This is the same as in every channel. The approval rules and the agent's own tool list are the limits.
 - **A cancelled turn says "Stopped." on every channel.** This replaces a wrong failure text.
 - **An open approval stays in Linear when someone answers it in Agenta.** Linear activities cannot be edited. A later answer in Linear is dropped (D8, D16).

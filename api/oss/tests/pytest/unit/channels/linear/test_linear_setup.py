@@ -104,11 +104,18 @@ async def test_an_address_linear_cannot_reach_gets_no_link(adapter, base_url):
     assert json.loads(document.content)["webhook"]["url"] == url
 
 
-async def _verify(adapter, *, credentials=_CREDENTIALS, stored=False):
+async def _verify(adapter, *, credentials=_CREDENTIALS, stored=False, **locator):
     return await adapter.verify_connection(
         connection=ChannelConnectionCreate(
             channel="linear",
-            data={"client_id": " client "},
+            data={
+                "client_id": " client ",
+                "connection_locator": {
+                    "linear_organization_id": f.ORGANIZATION_ID,
+                    "app_user_id": f.APP_USER_ID,
+                    **locator,
+                },
+            },
             external_key=uuid4() if stored else None,
         ),
         credentials=credentials,
@@ -206,6 +213,14 @@ async def test_a_new_signing_secret_alone_makes_no_call(adapter, linear):
 
     assert discovered == {}
     assert linear.token_requests == []
+
+
+@pytest.mark.parametrize("key", ["linear_organization_id", "app_user_id"])
+async def test_a_new_secret_of_another_app_is_refused(adapter, key):
+    with pytest.raises(ChannelConnectionVerificationFailed) as failed:
+        await _verify(adapter, stored=True, **{key: "another"})
+
+    assert failed.value.message == _REJECTED
 
 
 async def test_a_new_client_secret_alone_is_checked(adapter, linear):

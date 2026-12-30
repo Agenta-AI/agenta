@@ -2,6 +2,7 @@
 core's shapes. No I/O: the adapter owns the HTTP calls."""
 
 import json
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -16,12 +17,13 @@ from oss.src.core.channels.render.approval import approval_details
 from oss.src.core.channels.render.render import INDICATOR_TEXT
 
 _EVENT_TYPE = "AgentSessionEvent"
+_MARKDOWN = re.compile(r"([\\*_~`|<\[])")
 
 
 def parse_body(body: bytes) -> Dict[str, Any]:
     try:
         payload = json.loads(body) if body else {}
-    except ValueError:
+    except (ValueError, RecursionError):  # RecursionError: nested too deep
         return {}
     return payload if isinstance(payload, dict) else {}
 
@@ -155,7 +157,9 @@ def _approval_body(content: List[Dict[str, Any]]) -> str:
             blocks.append(part["text"])
         elif part.get("type") == "card":
             if part.get("title"):
-                blocks.append(f"**{part['title']}**")
+                # A harness can report a whole command as the tool's name.
+                title = _MARKDOWN.sub(r"\\\1", " ".join(part["title"].split()))
+                blocks.append(f"**{title}**")
             if part.get("text"):
                 blocks.append(part["text"])
             details = approval_details(part.get("arguments"))

@@ -28,6 +28,7 @@ from oss.src.core.channels.types import (
     ChannelCredentialRevoked,
     ChannelLocatorIncomplete,
     ChannelsError,
+    ChannelSignatureInvalid,
 )
 from oss.src.utils.env import env
 
@@ -182,6 +183,13 @@ class LinearAdapter(ChannelAdapterInterface):
                 channel=self.channel, message=_CHECK_FAILED
             ) from e
 
+        stored = (connection.data or {}).get("connection_locator") if is_stored else {}
+        if any(discovered.get(key) != value for key, value in (stored or {}).items()):
+            # A secret of another app: the row would name one app and act as another.
+            raise ChannelConnectionVerificationFailed(
+                channel=self.channel, message=_VALUES_REJECTED
+            )
+
         base_url = (env.agenta.api_url or "").rstrip("/")
         return {**discovered, "webhook_url": f"{base_url}/channels/linear/events/"}
 
@@ -202,12 +210,15 @@ class LinearAdapter(ChannelAdapterInterface):
     async def verify_signature(
         self, *, request: ChannelRequestContext, connection: ChannelConnection
     ) -> str:
+        data = connection.data or {}
+        if not data.get("signing_secret"):
+            # The same answer as for a wrong signature: it names no connection.
+            raise ChannelSignatureInvalid(channel=self.channel)
         verify_linear_signature(
             headers=request.headers,
             body=request.body,
             signing_secret=_required(connection, "signing_secret"),
         )
-        data = connection.data or {}
         return _required_value(data.get("connection_locator") or {}, "app_user_id")
 
     async def parse_event(
