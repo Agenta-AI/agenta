@@ -117,6 +117,10 @@ async def test_a_new_session_starts_with_linears_prompt(adapter, name):
     # The comment is in the prompt already, so nothing is added to it.
     assert event.processed.content == [{"type": "text", "text": body["promptContext"]}]
     assert event.processed.sender == _PERSON
+    # The chat in Agenta shows this, and names the session after it.
+    assert event.processed.display_text == (
+        f"ENG-12 Fix the login error\n{body['agentActivity']['content']['body']}"
+    )
 
 
 async def test_a_session_without_a_prompt_gets_the_issue(adapter):
@@ -156,6 +160,7 @@ async def test_a_follow_up_is_the_persons_own_text(adapter):
     assert event.processed.content == [
         {"type": "text", "text": "why do you need this?"}
     ]
+    assert event.processed.display_text is None
     assert event.processed.sent_at == datetime(
         2026, 12, 30, 17, 38, 1, 74000, tzinfo=timezone.utc
     )

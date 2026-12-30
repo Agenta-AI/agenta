@@ -625,6 +625,9 @@ class ChannelInboxEventProcessed(BaseModel):
     # facts the sender's side supplied about where the message came from (the
     # embed's host page); shown to the model as provided, never verified
     context: Optional[Dict[str, Any]] = None
+    # what the chat in Agenta shows for this message, where `content` is a text
+    # that the platform wrote for the agent (Linear's prompt for an issue)
+    display_text: Optional[str] = None
 
     @field_validator("content", "sender", "context", mode="after")
     @classmethod

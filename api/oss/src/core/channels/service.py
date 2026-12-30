@@ -3014,11 +3014,14 @@ class ChannelsService:
             else:
                 own = processed.content
             content.extend(own)
-            words.extend(
-                part["text"]
-                for part in own
-                if part.get("type") == "text" and isinstance(part.get("text"), str)
-            )
+            if processed.display_text is not None:
+                words.append(processed.display_text)
+            else:
+                words.extend(
+                    part["text"]
+                    for part in own
+                    if part.get("type") == "text" and isinstance(part.get("text"), str)
+                )
             sender = processed.sender if isinstance(processed.sender, dict) else {}
             senders.add(str(sender.get("id")))
 
@@ -3327,6 +3330,8 @@ def _platform_label(channel: str) -> str:
         return "Telegram"
     if channel.startswith("slack"):
         return "Slack"
+    if channel == "linear":
+        return "Linear"
     return channel
 
 

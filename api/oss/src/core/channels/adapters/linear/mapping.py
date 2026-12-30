@@ -87,6 +87,8 @@ def parse_event(payload: Dict[str, Any]) -> Optional[ChannelInboundEvent]:
     organization_id = _text(payload, "organizationId")
     session_id = _text(session, "id")
     title = _title(issue)
+    words = _text(_object(activity, "content"), "body")
+    display_text = None
 
     action = payload.get("action")
     if action == "created":
@@ -96,14 +98,11 @@ def parse_event(payload: Dict[str, Any]) -> Optional[ChannelInboundEvent]:
         text = _text(payload, "promptContext") or "\n\n".join(
             part for part in (title, _text(issue, "description")) if part
         )
+        display_text = "\n".join(part for part in (title, words) if part) or None
     elif action == "prompted":
         external_id = _text(activity, "id")
         sender = _sender(_object(activity, "user"))
-        text = (
-            f"{COMMAND_SIGIL}stop"
-            if activity.get("signal") == "stop"
-            else _text(_object(activity, "content"), "body")
-        )
+        text = f"{COMMAND_SIGIL}stop" if activity.get("signal") == "stop" else words
     else:
         return None
     if not (organization_id and session_id and external_id and sender and text):
@@ -125,6 +124,7 @@ def parse_event(payload: Dict[str, Any]) -> Optional[ChannelInboundEvent]:
             sender=sender,
             sent_at=_sent_at(_text(activity, "createdAt")),
             message_ref=_text(activity, "id") or None,
+            display_text=display_text,
         ),
         addressed=True,
     )

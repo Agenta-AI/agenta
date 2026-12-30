@@ -78,6 +78,7 @@ class _Session:
         )
 
     async def _run(self, *, turn_id, turn_input, **_):
+        self.turn_input = turn_input
         self.runs.append((turn_id, json.dumps(turn_input, default=str)))
 
     async def _respond(self, *, interaction_id, answer, **_):
@@ -205,6 +206,10 @@ async def test_a_mention_shows_thinking_then_the_answer(session):
 
     [(turn_id, turn_input)] = session.runs
     assert "why does this fail?" in turn_input
+    assert "From Sam Example (Linear id " in turn_input
+    assert session.turn_input.display_content == (
+        "ENG-12 Fix the login error\n@triagehelper why does this fail?"
+    )
     # Before any event of the run, so a slow start is never silent.
     assert session.shown() == [THINKING]
 
