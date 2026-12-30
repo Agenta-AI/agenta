@@ -2,10 +2,12 @@
 
 import asyncio
 import traceback
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from oss.src.core.gateways.policy.types import SecretInvalidError
 from oss.src.core.secrets.context import set_crypt_key
@@ -341,6 +343,86 @@ async def test_tenancy_check_refuses_project_owned_platform_kind_row(org):
                 project_id=project_id,
                 bound_secret=row_id,
                 target="endpoint",
+            )
+
+
+class _OneConnection:
+    """An engine whose sessions and transactions are savepoints on one connection."""
+
+    def __init__(self, connection):
+        self._connection = connection
+
+    @asynccontextmanager
+    async def transaction(self):
+        async with self._connection.begin_nested():
+            yield self._connection
+
+    @asynccontextmanager
+    async def session(self):
+        async with AsyncSession(
+            bind=self._connection, join_transaction_mode="create_savepoint"
+        ) as session:
+            yield session
+
+
+@asynccontextmanager
+async def _before_the_migration():
+    """The database without the newest kind, for one connection: the label has another name
+    in a transaction that is rolled back, so parallel tests keep it."""
+    async with get_transactions_engine().transaction() as connection:
+        await connection.execute(
+            text(
+                "ALTER TYPE secretkind_enum "
+                "RENAME VALUE 'COMPOSIO_PROJECT' TO 'NOT_MIGRATED_YET'"
+            )
+        )
+        yield _OneConnection(connection)
+        await connection.rollback()
+
+
+async def test_owner_reads_work_before_the_migration_of_a_platform_kind(org):
+    """The Helm chart starts the new pods before it runs the migrations."""
+    seeded, _ = org
+    org_id, project_id = seeded.organization_id, seeded.project_ids[0]
+    async with _before_the_migration() as engine:
+        dao = SecretsDAO(engine=engine)
+        for owner in (
+            _organization(org_id),
+            _project(project_id),
+            _user(org_id, seeded.user_ids["owner"]),
+        ):
+            assert await dao.list(owner=owner) == []
+        effective = await dao.load_effective(project_id=project_id)
+        assert (effective.secrets, effective.organization) == ([], [])
+        async with engine.session() as session:
+            with pytest.raises(SecretInvalidError):
+                await check_secret_is_owned_by_project(
+                    session,
+                    project_id=project_id,
+                    bound_secret=uuid4(),
+                    target="endpoint",
+                )
+        assert (
+            await dao.get_platform_secret(
+                organization_id=org_id, kind=SecretKind.COMPOSIO_PROJECT
+            )
+            is None
+        )
+
+
+async def test_nothing_is_created_before_the_migration_of_a_platform_kind(org):
+    """What `create` makes at the provider could not be stored, and its key would be lost."""
+    seeded, _ = org
+
+    async def _create():
+        raise AssertionError("create must not run")
+
+    async with _before_the_migration() as engine:
+        with pytest.raises(SecretStorageError):
+            await SecretsDAO(engine=engine).create_platform_secret_once(
+                organization_id=seeded.organization_id,
+                kind=SecretKind.COMPOSIO_PROJECT,
+                create=_create,
             )
 
 

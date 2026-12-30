@@ -78,6 +78,7 @@ from oss.src.core.secrets.types import (
     SecretStorageError,
 )
 from oss.src.dbs.postgres.secrets.data_keys import SecretDataKeysDAO
+from oss.src.dbs.postgres.secrets.filters import KIND_LABEL, NOT_PLATFORM_KIND
 from oss.src.dbs.postgres.secrets.dbes import (
     SecretDataKeyDBE,
     SecretProjectDBE,
@@ -129,7 +130,7 @@ LEFT JOIN secret_data_keys k ON k.organization_id = p.organization_id
 LEFT JOIN LATERAL (
     SELECT {_COLUMNS}, false AS from_organization FROM secrets s
     WHERE s.project_id = p.id AND s.kind IS NOT NULL
-      AND s.kind NOT IN ({_PLATFORM_KIND_LABELS})
+      AND s.kind::text NOT IN ({_PLATFORM_KIND_LABELS})
     UNION ALL
     SELECT {_COLUMNS}, true AS from_organization FROM secrets s
     WHERE s.project_id IS NULL AND s.user_id IS NULL
@@ -184,12 +185,6 @@ def owner_columns(owner: SecretOwner) -> dict:
     return {"organization_id": owner.organization_id, "user_id": owner.id}
 
 
-_NOT_PLATFORM_KIND = or_(
-    SecretsDBE.kind.is_(None),
-    SecretsDBE.kind.not_in(sorted(PLATFORM_SECRET_KINDS)),
-)
-
-
 def _require_platform_kind(kind: SecretKind) -> SecretKind:
     if not isinstance(kind, SecretKind) or kind not in PLATFORM_SECRET_KINDS:
         raise ValueError("Only platform secret kinds are allowed here.")
@@ -202,27 +197,27 @@ def _platform_filter(*, organization_id: UUID, kind: SecretKind) -> list:
         SecretsDBE.project_id.is_(None),
         SecretsDBE.user_id.is_(None),
         SecretsDBE.slug.is_(None),
-        SecretsDBE.kind == kind,
+        KIND_LABEL == kind.name,
     ]
 
 
 def _owner_filter(owner: SecretOwner, *, shareable: bool = False) -> list:
     columns = owner_columns(owner)
     if "project_id" in columns:
-        return [SecretsDBE.project_id == owner.id, _NOT_PLATFORM_KIND]
+        return [SecretsDBE.project_id == owner.id, NOT_PLATFORM_KIND]
     if "user_id" in columns:
         # Only the owner's own rows in that organization; never an organization row.
         return [
             SecretsDBE.organization_id == owner.organization_id,
             SecretsDBE.user_id == owner.id,
-            _NOT_PLATFORM_KIND,
+            NOT_PLATFORM_KIND,
         ]
     # Organization rows: no project and no person. A user row is never one.
     filters = [
         SecretsDBE.organization_id == owner.id,
         SecretsDBE.project_id.is_(None),
         SecretsDBE.user_id.is_(None),
-        _NOT_PLATFORM_KIND,
+        NOT_PLATFORM_KIND,
     ]
     if shareable:
         filters.append(SecretsDBE.kind.in_(sorted(ORGANIZATION_SECRET_KINDS)))
@@ -1163,7 +1158,10 @@ class SecretsDAO(SecretsDAOInterface):
                 found = await connection.execute(
                     select(SecretsDBE.id)
                     .where(
-                        *_platform_filter(organization_id=organization_id, kind=kind)
+                        *_platform_filter(organization_id=organization_id, kind=kind),
+                        # Compared as the enum on purpose: before the migration of the
+                        # kind this fails, and `create` must not make what cannot be stored.
+                        SecretsDBE.kind == kind,
                     )
                     .limit(1)
                 )
