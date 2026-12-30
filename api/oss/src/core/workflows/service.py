@@ -5684,6 +5684,15 @@ class WorkflowsService:
                 authority=envelope.authority
             )
             if acting_user_id is None:
+                principal = envelope.authority.principal
+                log.warning(
+                    "[access] run credential denied",
+                    project_id=str(project_id),
+                    principal_kind=principal.kind.value,
+                    principal_id=str(principal.id),
+                    action="issue_run_credential",
+                    reason="principal_inactive",
+                )
                 raise MissingPrincipal("The run's principal is not active")
 
             run_agent_id = await self.resolve_run_agent_id(

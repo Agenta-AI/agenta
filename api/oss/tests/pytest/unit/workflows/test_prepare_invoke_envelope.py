@@ -2,7 +2,7 @@
 
 import inspect
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -204,8 +204,19 @@ async def test_inactive_principal_gets_no_token(prelude, monkeypatch):
             return None
 
     monkeypatch.setattr(access_module, "_access_service", _Inactive())
+    warning = Mock()
+    monkeypatch.setattr(workflows_service_module.log, "warning", warning)
+    envelope = _scoped(prelude)
     with pytest.raises(MissingPrincipal):
-        await _prepare(prelude, envelope=_scoped(prelude), user_id=uuid4())
+        await _prepare(prelude, envelope=envelope, user_id=uuid4())
+    warning.assert_called_once_with(
+        "[access] run credential denied",
+        project_id=str(prelude.project_id),
+        principal_kind="human",
+        principal_id=str(envelope.authority.principal.id),
+        action="issue_run_credential",
+        reason="principal_inactive",
+    )
 
 
 async def test_prepare_invoke_writes_the_resolved_agent_never_the_callers(prelude):
