@@ -33,7 +33,8 @@ def unauthed_api(ag_env):
 
     def _request(method: str, endpoint: str, **kwargs):
         url = f"{api_url}{endpoint}"
-        return session.request(method=method, url=url, timeout=BASE_TIMEOUT, **kwargs)
+        kwargs.setdefault("timeout", BASE_TIMEOUT)
+        return session.request(method=method, url=url, **kwargs)
 
     yield _request
 
