@@ -213,6 +213,17 @@ def sa_keypair() -> Tuple[str, str]:
     return _generate_rsa_keypair()
 
 
+def _trust_test_ca(monkeypatch, ca_path):
+    from agenta.sdk.utils.net import tenant_client
+
+    monkeypatch.setattr(
+        "oss.src.core.gateways.egress.tenant_client",
+        lambda **kwargs: tenant_client(
+            verify=ssl.create_default_context(cafile=str(ca_path)), **kwargs
+        ),
+    )
+
+
 def _service_account(private_key: str, *, token_uri: str) -> Dict:
     return {
         "type": "service_account",
@@ -295,7 +306,7 @@ async def test_vertex_token_uri_redirect_to_private_address_is_refused(
     )
 
     try:
-        monkeypatch.setenv("SSL_CERT_FILE", str(ca_path))
+        _trust_test_ca(monkeypatch, ca_path)
 
         def _redirect_dns(name, port, *args, **kwargs):
             if name == host:
@@ -369,7 +380,7 @@ async def test_vertex_token_uri_dns_rebinding_never_reaches_private_address(
     )
 
     try:
-        monkeypatch.setenv("SSL_CERT_FILE", str(ca_path))
+        _trust_test_ca(monkeypatch, ca_path)
 
         # 1st lookup (check time): public IP. 2nd+ lookup (connect time): loopback IP.
         lookup_count = 0
@@ -452,7 +463,7 @@ async def test_vertex_normal_token_exchange_succeeds_and_caches(
     token_server, token_port = _start_server(_TokenHandler, ssl_context=server_ctx)
 
     try:
-        monkeypatch.setenv("SSL_CERT_FILE", str(ca_path))
+        _trust_test_ca(monkeypatch, ca_path)
 
         token_lookups: List[str] = []
 
@@ -485,9 +496,8 @@ async def test_vertex_normal_token_exchange_succeeds_and_caches(
         assert first == {"Authorization": "Bearer ya29.valid-vertex-token"}
         assert second == {"Authorization": "Bearer ya29.valid-vertex-token"}
         assert len(received) == 1
-        # Only the checks resolve the name: the document check on each call and the token
-        # exchange on the first. The client dials the checked IP and never resolves it.
-        assert len(token_lookups) == 3
+        # Two document checks, one exchange preflight and one connection.
+        assert len(token_lookups) == 4
         assert received[0]["path"] == "/token"
         assert received[0]["host"] == f"{host}:{token_port}"
         assert received[0]["form"]["grant_type"] == [

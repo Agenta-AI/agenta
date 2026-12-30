@@ -1519,6 +1519,9 @@ judged as the IPv4 address it carries. The guard applies to webhooks, workflow h
 check of a custom model provider URL when the API saves or tests it, organization single
 sign-on (OIDC) providers, and the MCP servers that an agent calls through the runner. Public HTTPS URLs are not affected.
 
+Agenta connects directly to these endpoints. It does not use `HTTP_PROXY`, `HTTPS_PROXY` or
+`ALL_PROXY` for them.
+
 The setting does not control the calls that the Agenta gateway makes to a custom model
 provider URL or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
 controls those calls. See [Agenta gateways](#agenta-gateways).
