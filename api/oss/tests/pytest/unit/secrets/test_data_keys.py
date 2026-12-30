@@ -390,7 +390,7 @@ async def test_a_new_data_key_that_does_not_come_back_the_same_is_refused():
     ],
 )
 async def test_the_settings_that_do_not_fit_the_database_stop_the_start(
-    with_kms, local_key_allowed, counts, has_secrets, refusal, warnings
+    with_kms, local_key_allowed, counts, has_secrets, refusal, warnings, refusals
 ):
     ring = DataKeyRing(
         crypt_key=CRYPT_KEY,
@@ -400,10 +400,11 @@ async def test_the_settings_that_do_not_fit_the_database_stop_the_start(
     check = ring.check_start(counts=counts, has_secrets=has_secrets)
     if refusal is None:
         await check
-        assert warnings == []
+        assert warnings == refusals == []
     else:
-        with pytest.raises(MasterKeyMisconfigured, match=refusal):
+        with pytest.raises(MasterKeyMisconfigured, match=refusal) as raised:
             await check
+        assert [line["reason"] for line in refusals] == [str(raised.value)]
 
 
 async def test_one_unusable_data_key_warns_and_does_not_stop_the_start(warnings):
@@ -414,13 +415,17 @@ async def test_one_unusable_data_key_warns_and_does_not_stop_the_start(warnings)
     assert len(warnings) == 1
 
 
-async def test_a_short_crypt_key_warns_and_an_empty_one_stops_the_start(warnings):
+async def test_a_short_crypt_key_warns_and_an_empty_one_stops_the_start(
+    warnings, refusals
+):
     await DataKeyRing(crypt_key="short").check_start(counts={}, has_secrets=False)
     assert "32 characters" in warnings[0]
     with pytest.raises(MasterKeyMisconfigured, match="AGENTA_CRYPT_KEY"):
         await DataKeyRing(crypt_key="replace-me").check_start(
             counts={}, has_secrets=False
         )
+    [refusal] = refusals
+    assert "AGENTA_CRYPT_KEY is required" in refusal["reason"]
 
 
 async def test_every_process_that_uses_data_keys_runs_the_start_check(monkeypatch):

@@ -131,7 +131,7 @@ Agenta stores secrets such as LLM provider keys in encrypted form. From this ver
 
 The migration job moves the existing secrets. You enter no secret again. Before you upgrade:
 
-1. **Install 0.133.10 first, if you run an older version.** Wait until every container runs it, and then install this version. Containers of 0.133.10 read the moved secrets, so nothing fails during the upgrade. If you skip 0.133.10, the containers of the older version cannot read the moved secrets until they stop, and webhook deliveries that wait in the queue can be lost.
+1. **Install 0.133.10 first, if you run an older version.** Wait until every container runs it, and then install this version. Containers of 0.133.10 read the moved secrets, so nothing fails during the upgrade. If you skip 0.133.10, stop the containers of the older version before the migration job runs. While they run next to the moved secrets, every request that needs one of these secrets fails, and an event for a webhook with a secret is not sent and leaves no delivery record. The older version changes no moved secret, so everything works again when the new containers run.
 2. **Back up the core database**, and keep the current value of `AGENTA_CRYPT_KEY` as long as you keep the backup.
 3. **Do not change `AGENTA_CRYPT_KEY` in the same upgrade.** To change it, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) before or after the upgrade.
 

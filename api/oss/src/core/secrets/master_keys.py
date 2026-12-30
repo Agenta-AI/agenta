@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from oss.src.core.secrets.sealing import KEY_BYTES, data_key_aad, seal, unseal
-from oss.src.core.secrets.security_log import get_workload
+from oss.src.core.secrets.security_log import get_workload, log_refusal
 from oss.src.core.secrets.types import (
     MasterKeyRefused,
     SecretDoesNotOpen,
@@ -34,6 +34,12 @@ from oss.src.utils.logging import get_module_logger
 log = get_module_logger(__name__)
 
 LOCAL_PREFIX = "local:"
+
+
+def misconfigured(message: str) -> MasterKeyMisconfigured:
+    """The error for settings that do not fit, after its log line."""
+    log_refusal(message)
+    return MasterKeyMisconfigured(message)
 
 
 class MasterKey(ABC):
@@ -98,7 +104,7 @@ class LocalMasterKey(MasterKey):
     @classmethod
     async def from_crypt_key(cls, crypt_key: str) -> "LocalMasterKey":
         if is_unconfigured_key(crypt_key):
-            raise MasterKeyMisconfigured(
+            raise misconfigured(
                 "AGENTA_CRYPT_KEY is required and must not use the placeholder. It "
                 "protects the stored secrets."
             )
@@ -229,7 +235,7 @@ class KmsMasterKey(MasterKey):
         transport: Optional[httpx.AsyncBaseTransport] = None,
     ):
         if not _KMS_KEY_NAME.fullmatch(name):
-            raise MasterKeyMisconfigured(
+            raise misconfigured(
                 "AGENTA_SECRETS_KMS_KEY_NAME must have the form "
                 "projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>."
             )

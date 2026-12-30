@@ -160,7 +160,7 @@ async def test_replace_moves_every_owner_and_a_second_run_gives_new_keys(world, 
     assert f"local master key {name}: 1 data keys, 3 secrets" in output
 
 
-async def test_the_move_to_kms_and_back(world, run):
+async def test_the_move_to_kms_and_back(world, run, refusals):
     stored = await _store_one_per_owner(world, world.former_dao())
     moving = {"kms": True, "local_key_allowed": True}
 
@@ -176,6 +176,9 @@ async def test_the_move_to_kms_and_back(world, run):
         await run("replace", "--master-key", "local", kms=True)
     with pytest.raises(MasterKeyMisconfigured, match="KMS_KEY_NAME is not set"):
         await run("replace")
+    assert len(refusals) == 2
+    assert "LOCAL_KEY_ALLOWED=true" in refusals[0]["reason"]
+    assert "KMS_KEY_NAME is not set" in refusals[1]["reason"]
     assert [row[2] for row in await _data_keys(world)] == [KMS_NAME]
 
     assert (await run("replace", "--master-key", "local", **moving))[0] == 0
@@ -291,10 +294,8 @@ async def test_the_job_moves_to_kms_when_a_data_key_is_there(world, move, run):
 
 @pytest.mark.parametrize("crypt_key", ["", "replace-me", NEW_CRYPT_KEY])
 async def test_the_job_fails_when_the_crypt_key_opens_nothing(
-    world, move, crypt_key, monkeypatch
+    world, move, crypt_key, refusals
 ):
-    refusals = []
-    monkeypatch.setattr(replacement_module, "log_refusal", refusals.append)
     stored = await _store_one_per_owner(world, world.former_dao())
     before = await world.rows()
     with pytest.raises(MasterKeyMisconfigured, match="AGENTA_CRYPT_KEY"):
@@ -306,8 +307,10 @@ async def test_the_job_fails_when_the_crypt_key_opens_nothing(
     with pytest.raises(MasterKeyMisconfigured, match="AGENTA_CRYPT_KEY"):
         await move(crypt_key=crypt_key)
     await _assert_values(world, world.dao(kms=False), stored)
+    reasons = [line["reason"] for line in refusals]
+    assert len(reasons) == 2 and all("AGENTA_CRYPT_KEY" in line for line in reasons)
     if crypt_key == NEW_CRYPT_KEY:
-        assert refusals == [
+        assert reasons == [
             "AGENTA_CRYPT_KEY opens no stored secret",
             "AGENTA_CRYPT_KEY opens no stored data key",
         ]

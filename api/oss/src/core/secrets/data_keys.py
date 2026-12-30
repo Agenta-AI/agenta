@@ -20,6 +20,7 @@ from oss.src.core.secrets.master_keys import (
     KmsMasterKey,
     LocalMasterKey,
     MasterKey,
+    misconfigured,
     retrieve_exception,
 )
 from oss.src.core.secrets.security_log import log_refusal
@@ -29,7 +30,6 @@ from oss.src.core.secrets.types import (
     MasterKeyNotAccepted,
     MasterKeyRefused,
     SecretDoesNotOpen,
-    MasterKeyMisconfigured,
     MasterKeyUnavailable,
 )
 from oss.src.utils.env import env, is_unconfigured_key
@@ -180,7 +180,7 @@ class DataKeyRing:
         self._check_kms_name(names)
         if self._kms is not None and not self._local_accepted:
             if has_secrets and not names:
-                raise MasterKeyMisconfigured(_MOVE_MISSING)
+                raise misconfigured(_MOVE_MISSING)
 
         usable = {self._kms.name} if self._kms is not None else set()
         if self._local_accepted:
@@ -201,9 +201,9 @@ class DataKeyRing:
 
     def _check_kms_name(self, names: Sequence[str]) -> None:
         if names and self._kms is None:
-            raise MasterKeyMisconfigured(_KMS_NAME_MISSING)
+            raise misconfigured(_KMS_NAME_MISSING)
         if names and self._kms.name not in names:
-            raise MasterKeyMisconfigured(_KMS_NAME_WRONG)
+            raise misconfigured(_KMS_NAME_WRONG)
 
     # -- a new data key --------------------------------------------------------------
 
@@ -232,7 +232,7 @@ class DataKeyRing:
         if self._kms is not None and not local:
             return self._kms
         if not self._local_accepted:
-            raise MasterKeyMisconfigured(_LOCAL_KEY_NOT_ALLOWED)
+            raise misconfigured(_LOCAL_KEY_NOT_ALLOWED)
         return await self._local_master_key()
 
     async def replacement_data_key(
