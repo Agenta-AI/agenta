@@ -17,6 +17,7 @@ COMPOSE = ROOT / "hosting/docker-compose"
 KEYS = {
     "AGENTA_ADMIN_KEY": "dummy-admin-key-0123456789-0123456789",
     "AGENTA_MAINTENANCE_KEY": "dummy-maintenance-key-0123456789-01234",  # gitleaks:allow
+    "AGENTA_SECRET_TOKEN_KEY": "dummy-secret-token-key-0123456789-0123",  # gitleaks:allow
     "AGENTA_AUTH_KEY": "a" * 64,
     "AGENTA_CRYPT_KEY": "b" * 64,
     "AGENTA_RUNNER_TOKEN": "c" * 64,
@@ -105,6 +106,8 @@ def test_preflight():
             "worker-streams.AGENTA_CRYPT_KEY",
             "worker-streams.AGENTA_ADMIN_KEY",
             "cron.AGENTA_MAINTENANCE_KEY",
+            "cron.AGENTA_SECRET_TOKEN_KEY",
+            "worker-queues.AGENTA_SECRET_TOKEN_KEY",
             "worker-queues.AGENTA_CRYPT_KEY",
             "alembic.AGENTA_CRYPT_KEY",
             "alembic.POSTGRES_URI_CORE",
@@ -166,12 +169,16 @@ def test_preflight():
         ):
             run(KEYS, {name: "!s3n!"}, name)
             run(KEYS | {name: "other"}, {name: "!s3n!"}, name)
-        private_port_keys = ("AGENTA_ADMIN_KEY", "AGENTA_MAINTENANCE_KEY")
+        own_value_keys = (
+            "AGENTA_ADMIN_KEY",
+            "AGENTA_MAINTENANCE_KEY",
+            "AGENTA_SECRET_TOKEN_KEY",
+        )
         for name in (
             key,
             "AGENTA_AUTH_KEY",
             "AGENTA_SERVICES_INTERNAL_KEY",
-            *private_port_keys,
+            *own_value_keys,
         ):
             for value in ("   ", " replace-me "):
                 run(KEYS | {name: value}, {}, name)
@@ -185,7 +192,7 @@ def test_preflight():
             key,
             "AGENTA_AUTH_KEY",
             "SUPERTOKENS_API_KEY",
-            *private_port_keys,
+            *own_value_keys,
         ):
             missing = {k: v for k, v in KEYS.items() if k != name}
             run(missing, {}, name)

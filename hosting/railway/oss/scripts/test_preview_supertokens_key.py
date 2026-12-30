@@ -96,7 +96,7 @@ class SharedKeyTestCase(unittest.TestCase):
     def setUp(self):
         FakeRailway.variables = {}
 
-    def apply(self, function="apply_supertokens_core_key"):
+    def apply(self, function="apply_supertokens_core_key", **extra_env):
         edges = [{"node": {"serviceId": s, "serviceName": s}} for s in SERVICES]
         services = {"data": {"environment": {"serviceInstances": {"edges": edges}}}}
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,6 +109,7 @@ class SharedKeyTestCase(unittest.TestCase):
                 "RAILWAY_API_TOKEN": "fake",
                 "RW_GRAPHQL_URL": f"http://127.0.0.1:{self.server.server_port}/",
                 "RW_RETRY_MAX": "1",
+                **extra_env,
             }
             result = subprocess.run(
                 [
@@ -213,6 +214,13 @@ class SecretTokenKeyTests(SharedKeyTestCase):
             [s for s in SERVICES if self.clone_var(s, name) == key], holders
         )
         self.assertEqual(self.forced(result), [*holders, "services"])
+
+    def test_a_key_in_the_shell_never_reaches_the_clone(self):
+        name, given = "AGENTA_SECRET_TOKEN_KEY", "d" * 64
+        result = self.apply("apply_ci_secret_token_key", **{name: given})
+        self.assertRegex(self.clone_var("api", name), r"^(?!d{64})[0-9a-f]{64}$")
+        self.assertNotIn(given, json.dumps(list(FakeRailway.variables.values())))
+        self.assertNotIn(given, result.stdout + result.stderr)
 
 
 class ConfigureSecretTokenKeyTests(unittest.TestCase):

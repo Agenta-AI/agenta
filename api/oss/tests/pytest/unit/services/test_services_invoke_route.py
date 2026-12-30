@@ -570,6 +570,7 @@ def _setup_access_verdict(
     resource_allowed=True,
 ):
     monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(env.agenta, "services_url", SERVICES_BASE_URL)
 
     calls = []
@@ -933,7 +934,7 @@ async def test_invoke_rejects_secret_token_with_401(monkeypatch):
         organization_id=str(ORGANIZATION_ID),
         grants=None,
         envelope=envelope,
-        run_deadline_at=None,
+        run_deadline=None,
     )
     secret_with_grant = await auth_module.sign_secret_token(
         user_id=str(USER_ID),
@@ -941,7 +942,7 @@ async def test_invoke_rejects_secret_token_with_401(monkeypatch):
         organization_id=str(ORGANIZATION_ID),
         grants=[SECRET_RESOLVE_GRANT],
         envelope=envelope,
-        run_deadline_at=None,
+        run_deadline=None,
     )
     secret_callback = await auth_module.sign_secret_token(
         user_id=str(USER_ID),
@@ -950,7 +951,7 @@ async def test_invoke_rejects_secret_token_with_401(monkeypatch):
         grants=None,
         audience=SERVICE_CALLBACK_TOKEN_AUDIENCE,
         envelope=envelope,
-        run_deadline_at=None,
+        run_deadline=None,
     )
 
     upstream_calls: list[httpx.Request] = []
@@ -3009,7 +3010,7 @@ async def test_invoke_rejects_secret_token_with_invalid_workflow_id_query_with_4
         organization_id=str(ORGANIZATION_ID),
         grants=[SECRET_RESOLVE_GRANT],
         envelope=envelope,
-        run_deadline_at=None,
+        run_deadline=None,
     )
     mint_calls, sign_calls = _install_mint_spy(monkeypatch)
 

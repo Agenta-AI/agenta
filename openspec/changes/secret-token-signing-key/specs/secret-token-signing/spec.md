@@ -57,7 +57,7 @@ From release two, a token that continues a run SHALL be signed with the key of t
 
 #### Scenario: A run credential without a deadline claim
 - **WHEN** a run credential has no `run_deadline_at` claim
-- **THEN** its expiry is the deadline of the run, and a new token keeps the key of the run
+- **THEN** the API gives the run a deadline, and a new token keeps the key of the run
 
 ### Requirement: Start checks
 The API and both workers SHALL refuse to start when `AGENTA_SECRET_TOKEN_KEY` is set to the placeholder, starts or ends with white space, has fewer than 32 characters, or equals another platform key that the process has. From release two they SHALL also refuse to start without the key.

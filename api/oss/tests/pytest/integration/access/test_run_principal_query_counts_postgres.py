@@ -369,6 +369,9 @@ async def test_exchange_warm_runs_no_access_statement_and_unchanged_endpoint_sta
     import oss.src.middlewares.auth as auth_module
 
     monkeypatch.setattr(auth_module, "_SECRET_KEY", "unit-test-secret-key-32-bytes!!")
+    monkeypatch.setattr(
+        auth_module, "_SECRET_TOKEN_KEY", "unit-test-secret-key-32-bytes!!"
+    )
     access = _bearer(
         seeded.user_ids["editor"],
         project_id=seeded.project_ids[0],
@@ -400,6 +403,9 @@ async def test_gateway_credentials_warm_runs_no_access_statement(
     )
 
     monkeypatch.setattr(auth_module, "_SECRET_KEY", "unit-test-secret-key-32-bytes!!")
+    monkeypatch.setattr(
+        auth_module, "_SECRET_TOKEN_KEY", "unit-test-secret-key-32-bytes!!"
+    )
     monkeypatch.setattr(access_module, "_access_service", _service(edition))
     access = _bearer(
         seeded.user_ids["viewer"],

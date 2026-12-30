@@ -29,6 +29,7 @@ from oss.src.core.tools.platform_handlers import (
 )
 from oss.tests.pytest.utils.memberships import RecordingRbac
 from oss.tests.pytest.utils.principals import (
+    make_run_deadline,
     InMemoryPrincipalsDAO,
     make_envelope,
     make_request_access,
@@ -93,7 +94,7 @@ def world(monkeypatch) -> _World:
 
 async def _refusal(access) -> dict:
     with pytest.raises(_Refusal) as raised:
-        await session_caller_of(access)
+        await session_caller_of(access, run_deadline=make_run_deadline())
     return raised.value.error.model_dump(exclude_none=True)
 
 
@@ -123,6 +124,19 @@ async def test_a_run_credential_without_the_claim_is_refused(world):
     assert error["message"] == "Only an agent run can call session tools."
 
 
+async def test_a_run_credential_without_a_deadline_is_refused(world):
+    with pytest.raises(_Refusal) as raised:
+        await session_caller_of(
+            world.access_of(
+                world.ben,
+                kind="run_credential",
+                session_id=world.ben_session.session_id,
+            ),
+            run_deadline=None,
+        )
+    assert raised.value.error.code == RUN_CREDENTIAL_REQUIRED
+
+
 async def test_the_caller_comes_from_the_claims(world):
     agent_id = uuid4()
     caller = await session_caller_of(
@@ -131,7 +145,8 @@ async def test_the_caller_comes_from_the_claims(world):
             kind="run_credential",
             session_id=world.ben_session.session_id,
             agent_id=agent_id,
-        )
+        ),
+        run_deadline=make_run_deadline(),
     )
     assert caller.run_session_id == world.ben_session.session_id
     assert caller.run_agent_id == agent_id
@@ -144,7 +159,7 @@ async def test_a_session_made_private_after_the_mint_is_refused(world):
         world.ben, kind="run_credential", session_id=world.ana_shared.session_id
     )
     assert (
-        await session_caller_of(access)
+        await session_caller_of(access, run_deadline=make_run_deadline())
     ).run_session_id == world.ana_shared.session_id
 
     key = (world.world.project_id, world.ana_shared.session_id)
@@ -162,7 +177,8 @@ async def test_a_credential_of_another_session_acts_only_as_that_session(world):
     caller = await session_caller_of(
         world.access_of(
             world.ben, kind="run_credential", session_id=world.ben_session.session_id
-        )
+        ),
+        run_deadline=make_run_deadline(),
     )
     assert caller.run_session_id == world.ben_session.session_id
     assert not await caller_may(
@@ -176,7 +192,8 @@ async def test_a_hidden_target_session_is_refused_and_a_visible_one_allowed(worl
     caller = await session_caller_of(
         world.access_of(
             world.ben, kind="run_credential", session_id=world.ben_session.session_id
-        )
+        ),
+        run_deadline=make_run_deadline(),
     )
     for action in (Permission.VIEW_SESSIONS, Permission.RUN_SESSIONS):
         assert not await caller_may(
@@ -191,7 +208,8 @@ async def test_a_target_right_is_view_or_run_only(world):
     caller = await session_caller_of(
         world.access_of(
             world.ana, kind="run_credential", session_id=world.ana_private.session_id
-        )
+        ),
+        run_deadline=make_run_deadline(),
     )
     with pytest.raises(ValueError):
         await caller_may(
@@ -239,6 +257,7 @@ async def _call(world, access, *, arguments):
             project_id=str(world.world.project_id),
             user_id=str(access.acting_user_id),
             run_envelope=access.envelope,
+            run_deadline=make_run_deadline(),
         ),
         headers={},
     )

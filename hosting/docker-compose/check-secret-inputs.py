@@ -36,6 +36,7 @@ def selected_inputs(path):
             "AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64",
             "AGENTA_STARTER_CREDITS_BRIDGE_ALERT_WEBHOOK",
             "AGENTA_MAINTENANCE_KEY",
+            "AGENTA_SECRET_TOKEN_KEY",
             "ACTIVE_DIRECTORY_OAUTH_CLIENT_ID",
             "ACTIVE_DIRECTORY_DIRECTORY_ID",
             "POSTGRES_DB_PREFIX",
@@ -72,6 +73,7 @@ def selected_inputs(path):
         "AGENTA_AUTH_KEY",
         "AGENTA_ADMIN_KEY",
         "AGENTA_MAINTENANCE_KEY",
+        "AGENTA_SECRET_TOKEN_KEY",
         "AGENTA_CRYPT_KEY",
         "AGENTA_SERVICES_INTERNAL_KEY",
     ):
@@ -122,6 +124,8 @@ def check(path, web_mode, command):
         require(service, "AGENTA_AUTH_KEY", selected["AGENTA_AUTH_KEY"])
     for service in ("api", "cron"):
         require(service, "AGENTA_MAINTENANCE_KEY", selected["AGENTA_MAINTENANCE_KEY"])
+    for service in backend:
+        require(service, "AGENTA_SECRET_TOKEN_KEY", selected["AGENTA_SECRET_TOKEN_KEY"])
     for service in (*backend, "alembic"):
         require(service, "AGENTA_CRYPT_KEY", selected["AGENTA_CRYPT_KEY"])
     require("api", "SUPERTOKENS_API_KEY", selected["SUPERTOKENS_API_KEY"])

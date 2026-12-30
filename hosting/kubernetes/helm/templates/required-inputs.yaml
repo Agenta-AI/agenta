@@ -55,7 +55,7 @@
     {{- $_ := set $passwords $password true -}}
   {{- end -}}
 {{- end -}}
-{{- $backend := list "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" -}}
+{{- $backend := list "AGENTA_AUTH_KEY" "AGENTA_SECRET_TOKEN_KEY" "AGENTA_CRYPT_KEY" "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" -}}
 {{- $migration := list "POSTGRES_PASSWORD" "AGENTA_CRYPT_KEY" -}}
 {{- if eq (include "agenta.edition" .) "ee" -}}
   {{- $migration = append $migration "REDIS_VOLATILE_PASSWORD" -}}
@@ -200,7 +200,7 @@
           {{- if or (not (trim $value)) (and $previous (ne $previous $value)) -}}
             {{- fail (printf "%s missing or inconsistent Secret %s key %s" $component $name $ref.key) -}}
           {{- end -}}
-          {{- if and (has $var (list "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY")) (eq (trim $value) "replace-me") -}}
+          {{- if and (has $var (list "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_SECRET_TOKEN_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY")) (eq (trim $value) "replace-me") -}}
             {{- fail (printf "%s invalid %s" $component $var) -}}
           {{- end -}}
           {{- if hasKey $uris $var -}}
