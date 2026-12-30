@@ -927,6 +927,9 @@ deploy_all() {
         return 1
     fi
 
+    # The API creates the store bucket when it starts, so the store must be up first.
+    wait_services_success "${RW_INFRA_WAIT_SECONDS:-420}" seaweedfs || return 1
+
     # One patchCommit for every changed app image (deploys them, alembic
     # included, in parallel — alembic's startCommand waits for Postgres and
     # the other apps ride their restart policy until migrations land).
