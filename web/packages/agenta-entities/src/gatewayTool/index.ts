@@ -49,7 +49,12 @@ export type {
     ToolResult,
     ToolResultData,
 } from "./core"
-export {isConnectionActive, isConnectionValid, isConnectionDefault} from "./core"
+export {
+    connectionNeedsReconnect,
+    isConnectionActive,
+    isConnectionDefault,
+    isConnectionValid,
+} from "./core"
 
 // ---------------------------------------------------------------------------
 // API — Fern-backed HTTP wrappers

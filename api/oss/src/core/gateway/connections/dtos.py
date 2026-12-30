@@ -98,11 +98,26 @@ class Connection(
         return False
 
     @property
+    def needs_reconnect(self) -> bool:
+        """True when the connection was made in the shared project and must be connected again."""
+        if self.flags and isinstance(self.flags, dict):
+            return bool(self.flags.get("needs_reconnect", False))
+        return False
+
+    @property
     def has_auth(self) -> bool:
         """False for a no-auth toolkit connection (no Composio auth config/account)."""
         return not (
             self.data and isinstance(self.data, dict) and self.data.get("no_auth")
         )
+
+
+class ConnectionActivation(BaseModel):
+    """A completed sign-in. `reconnected` is true for the one activation that cleared
+    the connection's reconnect mark."""
+
+    connection: Connection
+    reconnected: bool = False
 
 
 class ConnectionCreate(
@@ -169,6 +184,8 @@ class ConnectionRefreshResponse(BaseModel):
     is_valid: Optional[bool] = None
     redirect_url: Optional[str] = None
     auth_config_id: Optional[str] = None
+    # Where a new link lives at the provider; None for the deployment's shared project.
+    provider_project_id: Optional[str] = None
 
 
 def entity_for(*, owner: Optional[SecretOwner], project_id: Any) -> str:

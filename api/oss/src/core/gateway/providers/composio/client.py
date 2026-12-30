@@ -37,6 +37,8 @@ def composio_http_client() -> httpx.AsyncClient:
         timeout=composio_timeout(),
         transport=httpx.AsyncHTTPTransport(retries=COMPOSIO_CONNECT_RETRIES),
         mounts=_environment_proxy_mounts(),
+        # A key header goes to Composio's address only, never to where it redirects.
+        follow_redirects=False,
     )
 
 

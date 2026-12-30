@@ -163,6 +163,8 @@ Ensure it contains the following keys:
     - REDIS_DURABLE_PASSWORD        # if bundled redis has a password
     - SENDGRID_API_KEY              # email
     - COMPOSIO_API_KEY              # composio
+    - COMPOSIO_ORG_API_KEY          # composio, one project per organization; also set
+                                    # composio.orgApiKey to any value to turn it on
     - CLOUDFLARE_TURNSTILE_SECRET_KEY
     - LOOPS_API_KEY
     - DAYTONA_API_KEY

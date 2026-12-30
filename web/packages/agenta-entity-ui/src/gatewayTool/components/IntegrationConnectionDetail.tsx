@@ -1,6 +1,7 @@
 import {useState, type ReactNode} from "react"
 
 import {
+    connectionNeedsReconnect,
     isConnectionActive,
     isConnectionValid,
     toolCatalogActionsInfiniteFamily,
@@ -85,7 +86,11 @@ export const IntegrationConnectionDetail = ({
                     aria-hidden
                     className="mr-1 inline-block size-1.5 rounded-round bg-current align-middle"
                 />
-                {works ? t("common.connected") : t("entityUi.integrationDrawer.needsSignInAgain")}
+                {works
+                    ? t("common.connected")
+                    : connectionNeedsReconnect(connection)
+                      ? t("common.needsReconnect")
+                      : t("entityUi.integrationDrawer.needsSignInAgain")}
             </span>
             {connectedWhen ? (
                 <span className="text-muted-foreground">

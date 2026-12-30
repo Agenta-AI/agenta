@@ -1524,6 +1524,14 @@ class ComposioConfig(BaseModel):
     """Composio integration configuration"""
 
     api_key: str | None = os.getenv("COMPOSIO_API_KEY")
+    # The Composio organization key. Set, every Agenta organization gets its own Composio
+    # project, made on first use. Only the API reads it, and only to make a
+    # project and its key. Unset, every call uses `api_key` (one shared project).
+    org_api_key: str | None = os.getenv("COMPOSIO_ORG_API_KEY")
+    # Outbound IPs or CIDRs allowed to use newly created per-organization project keys.
+    project_key_allowed_ips: list[str] = Field(
+        default_factory=lambda: _load_csv_env_list("COMPOSIO_PROJECT_KEY_ALLOWED_IPS")
+    )
     api_url: str = composio_api_url()
     # Dev: when set, unknown-trigger drops log at WARNING instead of INFO.
     webhook_target: str | None = os.getenv("COMPOSIO_WEBHOOK_TARGET")
@@ -1549,6 +1557,11 @@ class ComposioConfig(BaseModel):
     def enabled(self) -> bool:
         """Composio enabled if API key is present"""
         return bool(self.api_key)
+
+    @property
+    def project_per_organization(self) -> bool:
+        """Whether new connections go to a Composio project of their own organization."""
+        return self.enabled and bool(self.org_api_key)
 
     model_config = ConfigDict(extra="ignore")
 
