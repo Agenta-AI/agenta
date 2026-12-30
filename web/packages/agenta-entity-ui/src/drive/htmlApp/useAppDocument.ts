@@ -43,6 +43,9 @@ export function useAppDocument({
 }): AppDocument | null {
     const [doc, setDoc] = useState<AppDocument | null>(null)
     const version = useRef(0)
+    // New text of the entry waits for Reload, so a running app keeps its state.
+    const entryText = useRef(entryContent)
+    entryText.current = entryContent
 
     // The entry starts from the text the caller holds; Reload and the other pages read the drive.
     useEffect(() => {
@@ -53,7 +56,7 @@ export function useAppDocument({
             setDoc({srcDoc: buildRunFrame(html), version: version.current})
         }
         const load = async () => {
-            const held = path === entryPath ? entryContent : null
+            const held = path === entryPath ? entryText.current : null
             const html = held !== null && run === 0 ? held : ((await io?.fetchText(path)) ?? held)
             if (!alive) return
             if (html === null) {
@@ -78,7 +81,7 @@ export function useAppDocument({
             alive = false
         }
         // `resolveTokens` is read here only; a theme change goes through `host.setTheme`.
-    }, [path, entryPath, entryContent, io, dir, kitCss, bridgeStub, title, run, onError])
+    }, [path, entryPath, io, dir, kitCss, bridgeStub, title, run, onError])
 
     return doc
 }
