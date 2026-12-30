@@ -805,7 +805,7 @@ def test_calculate_costs_sets_incremental_values_for_cost_supported_types(monkey
     span_idx = {span.span_id: span}
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         lambda **_: (0.12, 0.34),
     )
 
@@ -826,7 +826,7 @@ def test_calculate_costs_preserves_instrumentation_reported_total(monkeypatch):
     span.attributes["ag"]["metrics"]["costs"]["incremental"] = {"total": 0.0042}
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         lambda **_: (0.12, 0.34),
     )
 
@@ -850,7 +850,7 @@ def test_calculate_costs_swallows_calculation_errors(monkeypatch):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _raise,
     )
 
@@ -892,7 +892,7 @@ def test_calculate_costs_passes_cached_tokens_to_the_pricer(
         return (0.005, 0.001)
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _capture,
     )
 
@@ -932,7 +932,7 @@ def test_calculate_costs_sends_the_cached_count_as_an_int(monkeypatch):
         return (0.001, 0.002)
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _capture,
     )
 
@@ -964,7 +964,7 @@ def test_calculate_costs_omits_cache_kwarg_when_nothing_was_cached(monkeypatch):
         return (0.1, 0.2)
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _legacy_signature,
     )
 
@@ -992,7 +992,7 @@ def test_calculate_costs_ignores_a_zero_cached_count(monkeypatch):
         return (0.1, 0.2)
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _legacy_signature,
     )
 
@@ -1025,7 +1025,7 @@ def test_calculate_costs_ignores_a_non_numeric_cached_count(monkeypatch):
         return (0.1, 0.2)
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _legacy_signature,
     )
 
@@ -1057,7 +1057,7 @@ def test_calculate_costs_ignores_a_negative_cached_count(monkeypatch):
         return (0.1, 0.2)
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _legacy_signature,
     )
 
@@ -1091,7 +1091,7 @@ def test_calculate_costs_prefers_cache_read_over_cached_when_both_present(monkey
         return (0.001, 0.002)
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _capture,
     )
 
@@ -1119,7 +1119,7 @@ def test_calculate_costs_bills_cached_tokens_below_fresh_input(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         _priced,
     )
 
@@ -1176,7 +1176,7 @@ def test_calculate_and_propagate_metrics_runs_full_pipeline(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         lambda model, prompt_tokens, completion_tokens: (
             prompt_tokens * 0.01,
             completion_tokens * 0.02,
@@ -1506,9 +1506,7 @@ def test_calculate_costs_marks_a_pricer_failure(monkeypatch):
     def _raise(**_):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token", _raise
-    )
+    monkeypatch.setattr("litellm.cost_calculator.cost_per_token", _raise)
     span = _llm_span(
         tokens={"prompt": 10, "completion": 20},
         meta={"request": {"model": "gpt-4o"}},
@@ -1527,9 +1525,7 @@ def test_calculate_costs_passes_cache_writes_to_litellm(monkeypatch):
         seen.update(kwargs)
         return (0.5, 0.25)
 
-    monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token", _capture
-    )
+    monkeypatch.setattr("litellm.cost_calculator.cost_per_token", _capture)
     span = _llm_span(
         tokens={"prompt": 1000, "completion": 100, "cache_creation": 300},
         meta={"request": {"model": "claude-sonnet-4-5"}},
@@ -1737,7 +1733,7 @@ def test_calculate_costs_prices_llm_typed_spans(monkeypatch):
     span_idx = {span.span_id: span}
 
     monkeypatch.setattr(
-        "oss.src.core.tracing.utils.pricing.cost_calculator.cost_per_token",
+        "litellm.cost_calculator.cost_per_token",
         lambda **_: (0.12, 0.34),
     )
 

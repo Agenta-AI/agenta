@@ -2,7 +2,17 @@ import json
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum
-from typing import Annotated, ClassVar, List, Union, Optional, Dict, Literal, Any
+from collections.abc import Iterator, Mapping
+from typing import (
+    Annotated,
+    Any,
+    ClassVar,
+    Dict,
+    List,
+    Literal,
+    Optional,
+    Union,
+)
 
 from pydantic import ConfigDict, BaseModel, HttpUrl, RootModel
 from pydantic import Field, model_validator, AliasChoices
@@ -18,7 +28,7 @@ from agenta.sdk.agents.dtos import (
 from agenta.sdk.agents.mcp import MCPServerConfig
 from agenta.sdk.agents.tools import DEFAULT_AGENTA_TOOLS, ToolConfig
 from agenta.sdk.agents.wire_models import run_contract_schemas
-from agenta.sdk.utils.assets import supported_llm_models, model_metadata
+from agenta.sdk.utils.assets import supported_llm_models, get_model_metadata
 from agenta.sdk.utils.helpers import _PLACEHOLDER_RE
 from agenta.sdk.utils.rendering import (
     StructuredRenderingError,
@@ -59,11 +69,14 @@ def MCField(  # pylint: disable=invalid-name
 ) -> Field:
     # Pydantic 2.12+ no longer allows post-creation mutation of field properties
     if isinstance(choices, dict):
-        json_extra = {
-            "choices": choices,
-            "x-ag-type": "grouped_choice",
-            "x-ag-metadata": model_metadata,
-        }
+
+        def json_extra(schema: dict[str, Any]) -> None:
+            # A callable, so the model cost metadata (which imports litellm) is only built
+            # when a schema is generated, not when the field is declared.
+            schema["choices"] = choices
+            schema["x-ag-type"] = "grouped_choice"
+            schema["x-ag-metadata"] = get_model_metadata()
+
     elif isinstance(choices, list):
         json_extra = {"choices": choices, "x-ag-type": "choice"}
     else:
@@ -1080,7 +1093,7 @@ def _model_catalog_type() -> dict:
         "default": _DEFAULT_AGENT_MODEL,
         "choices": deepcopy(supported_llm_models),
         "x-ag-type": "grouped_choice",
-        "x-ag-metadata": deepcopy(model_metadata),
+        "x-ag-metadata": deepcopy(get_model_metadata()),
     }
 
 
@@ -1778,28 +1791,60 @@ class _ToolEmbedRefSchema(BaseModel):
 AgentTemplateSchema.model_rebuild()
 
 
-CATALOG_TYPES = {
-    Message.ag_type(): _dereference_schema(Message.model_json_schema()),
-    Messages.ag_type(): _dereference_schema(Messages.model_json_schema()),
-    "model": _model_catalog_type(),
-    AgLLM.ag_type(): _dereference_schema(AgLLM.model_json_schema()),
-    AgLLMs.ag_type(): _dereference_schema(AgLLMs.model_json_schema()),
-    AgLoop.ag_type(): _dereference_schema(AgLoop.model_json_schema()),
-    AgTool.ag_type(): _dereference_schema(AgTool.model_json_schema()),
-    AgTools.ag_type(): _dereference_schema(AgTools.model_json_schema()),
-    AgContext.ag_type(): _dereference_schema(AgContext.model_json_schema()),
-    AgPermissions.ag_type(): _dereference_schema(AgPermissions.model_json_schema()),
-    AgResponse.ag_type(): _dereference_schema(AgResponse.model_json_schema()),
-    PromptTemplate.ag_type(): _dereference_schema(PromptTemplate.model_json_schema()),
-    AgentTemplateSchema.ag_type(): _dereference_schema(
-        AgentTemplateSchema.model_json_schema()
-    ),
-    SkillTemplateSchema.ag_type(): _dereference_schema(
-        SkillTemplateSchema.model_json_schema()
-    ),
-    # The `/run` wire contract (request + result), exported from the dedicated Pydantic wire
-    # models in `agenta.sdk.agents.wire_models`. This puts the service<->runner wire interface in
-    # the SDK the same way the other catalog types are exposed; a freshness test asserts these
-    # entries match a fresh export so the schema cannot drift from the models.
-    **run_contract_schemas(),
-}
+class _LazyCatalog(Mapping):
+    """Read-only mapping whose callable values are computed on first access and cached.
+
+    The ``"model"`` entry carries the model cost metadata, which imports litellm (and with it
+    litellm's price table download). Deferring it keeps ``import agenta`` free of that cost.
+    """
+
+    def __init__(self, entries: dict[str, Any]) -> None:
+        self._entries = entries
+
+    def __getitem__(self, key: str) -> dict[str, Any]:
+        value = self._entries[key]
+        if callable(value):
+            value = value()
+            self._entries[key] = value
+        return value
+
+    def __contains__(self, key: object) -> bool:
+        # Mapping's default looks the value up, which would build a lazy entry.
+        return key in self._entries
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._entries)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+
+CATALOG_TYPES: Mapping[str, dict[str, Any]] = _LazyCatalog(
+    {
+        Message.ag_type(): _dereference_schema(Message.model_json_schema()),
+        Messages.ag_type(): _dereference_schema(Messages.model_json_schema()),
+        "model": _model_catalog_type,
+        AgLLM.ag_type(): _dereference_schema(AgLLM.model_json_schema()),
+        AgLLMs.ag_type(): _dereference_schema(AgLLMs.model_json_schema()),
+        AgLoop.ag_type(): _dereference_schema(AgLoop.model_json_schema()),
+        AgTool.ag_type(): _dereference_schema(AgTool.model_json_schema()),
+        AgTools.ag_type(): _dereference_schema(AgTools.model_json_schema()),
+        AgContext.ag_type(): _dereference_schema(AgContext.model_json_schema()),
+        AgPermissions.ag_type(): _dereference_schema(AgPermissions.model_json_schema()),
+        AgResponse.ag_type(): _dereference_schema(AgResponse.model_json_schema()),
+        PromptTemplate.ag_type(): _dereference_schema(
+            PromptTemplate.model_json_schema()
+        ),
+        AgentTemplateSchema.ag_type(): _dereference_schema(
+            AgentTemplateSchema.model_json_schema()
+        ),
+        SkillTemplateSchema.ag_type(): _dereference_schema(
+            SkillTemplateSchema.model_json_schema()
+        ),
+        # The `/run` wire contract (request + result), exported from the dedicated Pydantic wire
+        # models in `agenta.sdk.agents.wire_models`. This puts the service<->runner wire interface in
+        # the SDK the same way the other catalog types are exposed; a freshness test asserts these
+        # entries match a fresh export so the schema cannot drift from the models.
+        **run_contract_schemas(),
+    }
+)
