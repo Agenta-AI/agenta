@@ -87,7 +87,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
         <CrumbItem key={item.key} crumb={item} first={first} current={item.key === currentKey} />
     )
     return (
-        <Breadcrumb className="min-w-0">
+        <Breadcrumb className="min-w-0 flex-1">
             <BreadcrumbList ref={list} className="min-w-0 flex-nowrap">
                 {head.map((item, index) => crumb(item, index === 0))}
                 {inMenu.length > 0 ? (
@@ -131,7 +131,13 @@ function CrumbItem({crumb, first, current}: {crumb: PaneCrumb; first: boolean; c
     return (
         <>
             {first ? null : <Separator />}
-            <BreadcrumbItem className={current ? "min-w-0" : "shrink-0"}>
+            <BreadcrumbItem
+                className={cn(
+                    current ? "min-w-0" : "shrink-0",
+                    // A field takes the room up to the tools.
+                    crumb.title.kind === "node" && "flex-1",
+                )}
+            >
                 <CrumbTitle crumb={crumb} current={current} />
             </BreadcrumbItem>
         </>

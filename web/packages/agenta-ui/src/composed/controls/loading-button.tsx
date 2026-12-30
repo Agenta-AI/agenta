@@ -63,10 +63,11 @@ export function LoadingButton({
             {!loading ? (
                 children
             ) : loadingLabel ? (
-                <>
-                    <CircleNotchIcon aria-hidden className="size-3.5 animate-spin" />
-                    {loadingLabel}
-                </>
+                // An array: one fragment would take the size of an icon button.
+                [
+                    <CircleNotchIcon key="spinner" aria-hidden className="size-3.5 animate-spin" />,
+                    loadingLabel,
+                ]
             ) : overIcon ? (
                 <span className="relative inline-flex">
                     <span className="inline-flex opacity-0">{icon}</span>

@@ -19,7 +19,7 @@ import {EntryMeta} from "./EntryMeta"
 import {useDriveEntry} from "./useDriveEntry"
 
 const ROW = "box-border flex h-full w-full min-w-0 items-center rounded-md px-2"
-const META = "shrink-0 text-label text-muted-foreground"
+const META = "shrink-0 text-label font-normal text-muted-foreground"
 /** Kind 88px, Size 56px, Modified 72px, 12px apart. */
 export const COLUMNS = {kind: "w-22", size: "w-14 text-right", modified: "w-18"} as const
 
@@ -200,7 +200,7 @@ export function DriveListRow({
                     />
                 )}
                 {folderName && !view.page && !naming ? (
-                    <span className="min-w-0 truncate text-label text-muted-foreground">
+                    <span className="min-w-0 truncate text-label font-normal text-muted-foreground">
                         {folderName}
                     </span>
                 ) : null}

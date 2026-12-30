@@ -2,6 +2,7 @@ import {useEffect, useRef} from "react"
 
 import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
+import {FileIcon} from "@phosphor-icons/react"
 
 /** The drop lands in the open folder: a line around the entries. */
 export const DropFrame = () => (
@@ -28,8 +29,9 @@ export function DropChip({count}: {count: number}) {
         <span
             ref={chip}
             role="status"
-            className="pointer-events-none fixed left-0 top-0 z-50 rounded-md border border-solid border-border bg-popover px-2 py-1 text-meta text-popover-foreground opacity-0 shadow-overlay"
+            className="pointer-events-none fixed left-0 top-0 z-50 flex items-center gap-1.5 rounded-md border border-solid border-border bg-popover px-2 py-1 text-meta text-popover-foreground opacity-0 shadow-overlay"
         >
+            <FileIcon aria-hidden className="size-3.5" />
             {t("entityUi.driveBrowser.files", {count})}
         </span>
     )

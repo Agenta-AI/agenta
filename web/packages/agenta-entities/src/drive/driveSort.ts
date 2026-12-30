@@ -21,8 +21,11 @@ export const nextDriveSort = (sort: DriveSort, key: DriveSortKey): DriveSort => 
     direction: sort.key === key && sort.direction === "natural" ? "reversed" : "natural",
 })
 
-const byName = (a: DriveTreeNode, b: DriveTreeNode) =>
-    a.name.replace(/^\./, "").localeCompare(b.name.replace(/^\./, ""))
+/** The order of the "Name" sort; the dot of a hidden file does not count. */
+export const compareEntryNames = (a: string, b: string): number =>
+    a.replace(/^\./, "").localeCompare(b.replace(/^\./, ""))
+
+const byName = (a: DriveTreeNode, b: DriveTreeNode) => compareEntryNames(a.name, b.name)
 
 const itemCount = (node: DriveTreeNode) => node.itemCount ?? node.children.length
 

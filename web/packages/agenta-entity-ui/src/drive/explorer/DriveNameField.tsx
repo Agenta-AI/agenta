@@ -87,9 +87,9 @@ export function DriveNameField({
                 onKeyDown={onKeyDown}
                 onBlur={() => void commit()}
                 className={cn(
-                    "h-control-xs rounded-md bg-background px-2 py-0 text-label",
+                    "h-control-xs rounded-md bg-background px-2 py-0 text-label font-normal",
                     tile && "min-w-full max-w-45 text-center [field-sizing:content]",
-                    place === "title" && "max-w-60",
+                    place === "title" && "max-w-80",
                 )}
             />
             {problem ? (

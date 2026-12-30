@@ -104,7 +104,7 @@ export function DriveList({label, rows}: {label: string; rows: readonly Row[]}) 
                                 <div
                                     role="status"
                                     style={{paddingLeft: 28 + row.depth * 24}}
-                                    className="flex h-full items-center text-label text-muted-foreground"
+                                    className="flex h-full items-center text-label font-normal text-muted-foreground"
                                 >
                                     {t("entityUi.driveBrowser.couldNotLoadFiles")}
                                 </div>

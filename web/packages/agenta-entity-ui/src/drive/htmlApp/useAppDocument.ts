@@ -44,7 +44,7 @@ export function useAppDocument({
     const [doc, setDoc] = useState<AppDocument | null>(null)
     const version = useRef(0)
 
-    // The entry uses the text the caller holds; a sibling page is read through `io`.
+    // The entry starts from the text the caller holds; Reload and the other pages read the drive.
     useEffect(() => {
         let alive = true
         setDoc(null)
@@ -53,7 +53,8 @@ export function useAppDocument({
             setDoc({srcDoc: buildRunFrame(html), version: version.current})
         }
         const load = async () => {
-            const html = path === entryPath ? entryContent : io ? await io.fetchText(path) : null
+            const held = path === entryPath ? entryContent : null
+            const html = held !== null && run === 0 ? held : ((await io?.fetchText(path)) ?? held)
             if (!alive) return
             if (html === null) {
                 onError(tNow("entityUi.driveApp.pageNotFound", {path}))

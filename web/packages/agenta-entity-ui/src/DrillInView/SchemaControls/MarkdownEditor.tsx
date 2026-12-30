@@ -55,6 +55,8 @@ export interface MarkdownEditorProps {
     "aria-label": string
     value: string
     onChange: (next: string) => void
+    /** `onChange` on every edit, not 300ms after the last: for a host that saves on its own. */
+    immediate?: boolean
     placeholder?: string
     /** Read only: the bar stays in place, off. */
     disabled?: boolean
@@ -199,6 +201,7 @@ export function MarkdownEditor({
     "aria-label": ariaLabel,
     value,
     onChange,
+    immediate = false,
     placeholder,
     disabled,
     autoFocus = false,
@@ -328,7 +331,7 @@ export function MarkdownEditor({
                 ref={scrollRef}
                 data-in-form={inForm ? "" : undefined}
                 {...(disabled ? {tabIndex: 0, role: "region", "aria-label": ariaLabel} : {})}
-                className="md-prose min-h-0 flex-1 overflow-y-auto"
+                className="md-prose relative min-h-0 flex-1 overflow-y-auto"
                 onMouseDown={focusOnBlankClick}
             >
                 <SharedEditor
@@ -339,6 +342,7 @@ export function MarkdownEditor({
                     initialValue={text}
                     value={text}
                     handleChange={handleChange}
+                    disableDebounce={immediate}
                     disabled={disabled}
                     placeholder={placeholder}
                     editorProps={{

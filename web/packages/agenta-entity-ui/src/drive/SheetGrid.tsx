@@ -100,6 +100,9 @@ const GridRow = memo(function GridRow({
     )
 })
 
+/** Picked at first, as in a spreadsheet, so the bar is never blank. */
+const FIRST_CELL: CellBox = {top: 0, left: 0, bottom: 0, right: 0}
+
 /** A sheet as a grid: column letters, row numbers, and a formula bar for the picked cell. */
 export function SheetGrid({
     rows,
@@ -114,9 +117,10 @@ export function SheetGrid({
     /** Keeps row 1 in view while scrolling, for files whose first row names the columns. */
     stickyFirstRow?: boolean
 }) {
-    // Tied to the rows it was picked on, so a refreshed file starts with no selection.
+    // Tied to the rows it was picked on, so a refreshed file starts at its first cell.
     const [picked, setPicked] = useState<{rows: SheetCell[][]; box: CellBox} | null>(null)
-    const box = comments ? comments.box : picked?.rows === rows ? picked.box : null
+    const box = comments ? comments.box : picked?.rows === rows ? picked.box : FIRST_CELL
+    const read = box ?? FIRST_CELL
     const width = tableWidth(rows)
     const onClick = (e: MouseEvent) => {
         const cell =
@@ -130,8 +134,8 @@ export function SheetGrid({
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <FormulaBar
-                address={box ? encodeCell(origin.r + box.top, origin.c + box.left) : ""}
-                cell={box ? rows[box.top]?.[box.left] : undefined}
+                address={encodeCell(origin.r + read.top, origin.c + read.left)}
+                cell={rows[read.top]?.[read.left]}
             />
             <div className="min-h-0 flex-1 overflow-auto">
                 <table

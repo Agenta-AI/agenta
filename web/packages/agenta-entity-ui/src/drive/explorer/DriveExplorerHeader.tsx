@@ -277,7 +277,12 @@ function FileTools({chrome, fileMenu}: DriveExplorerHeaderProps) {
                     <ChatCircleDotsIcon aria-hidden />
                 </PaneIconButton>
             ) : null}
-            <PaneMoreMenu items={[...chrome.menu, ...fileMenu]} />
+            <PaneMoreMenu
+                items={[
+                    ...chrome.menu,
+                    ...fileMenu.map((item, index) => (index ? item : {...item, startsGroup: true})),
+                ]}
+            />
         </>
     )
 }

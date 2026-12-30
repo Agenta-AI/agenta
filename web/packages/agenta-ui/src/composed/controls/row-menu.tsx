@@ -1,4 +1,4 @@
-import type {ReactNode} from "react"
+import {Fragment, type ReactNode} from "react"
 
 import {CaretRightIcon} from "../../icons/centred-icons"
 import {
@@ -24,6 +24,8 @@ export interface RowMenuItem {
     detail?: string
     /** It opens one more list, not an action at once: a caret at its end. */
     opensPicker?: boolean
+    /** A line over it, unless it is the first row. */
+    startsGroup?: boolean
 }
 
 /** The rows of a ··· menu; destructive rows come last, after a line, whatever the order. */
@@ -70,7 +72,12 @@ export function RowMenuItems({
         )
     const rows = (
         <>
-            {safe.map(row)}
+            {safe.map((item, index) => (
+                <Fragment key={item.key}>
+                    {item.startsGroup && index > 0 ? <DropdownMenuSeparator /> : null}
+                    {row(item)}
+                </Fragment>
+            ))}
             {safe.length > 0 && destructive.length > 0 ? <DropdownMenuSeparator /> : null}
             {destructive.map(row)}
         </>

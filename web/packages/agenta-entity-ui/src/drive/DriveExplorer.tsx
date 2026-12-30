@@ -15,6 +15,7 @@ import {
 import {
     ancestorPaths,
     canWriteAt,
+    compareEntryNames,
     type DriveId,
     type DriveScope,
     type DriveTreeNode,
@@ -38,7 +39,6 @@ import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {LoadErrorBanner, RowMenuItems} from "@agenta/ui/composed"
 import {isNarrowPane, PaneConfirmDialog, usePaneLayout} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/ui"
-
 
 import {DriveFileView} from "./DriveFileView"
 import {useCopyDrivePath, useCopyText, useDriveItemDownload} from "./driveItemActions"
@@ -71,6 +71,7 @@ import {LinesSkeleton} from "./previews/PreviewSkeleton"
 import {useDriveListing} from "./useDriveListing"
 import {useDrivePasteUpload} from "./useDrivePasteUpload"
 import {useDriveWrites} from "./useDriveWrites"
+import {useRetriedFailure} from "./useRetriedFailure"
 import {useSelectionReveal} from "./useSelectionReveal"
 import {useUploadReveal} from "./useUploadReveal"
 
@@ -180,7 +181,8 @@ function Explorer({
         (paths: string[]) => {
             reveal.current(paths)
             paths.forEach(addFresh)
-            setSelected(paths.at(-1) ?? null)
+            const first = [...paths].sort((a, b) => compareEntryNames(nameOf(a), nameOf(b)))[0]
+            setSelected(first ?? null)
         },
         [addFresh, setSelected],
     )
@@ -409,7 +411,8 @@ function Explorer({
             uploadOf: (at) => uploadByPath.get(at),
             retryUpload: uploads.retryUpload,
             removeUpload: uploads.dismissUpload,
-            isTemporary,
+            // What just arrived says when: "Just now".
+            isTemporary: (at) => isTemporary(at) && !fresh.has(at),
             select: setSelected,
             open: (node) => {
                 // An upload has no bytes to show yet.
@@ -431,6 +434,7 @@ function Explorer({
             uploads.retryUpload,
             uploads.dismissUpload,
             isTemporary,
+            fresh,
             setSelected,
             openPath,
             toggle,
@@ -513,18 +517,22 @@ function Explorer({
     }
 
     // --- What shows -------------------------------------------------------------------------
+    const fetching = Boolean(drive.isFetching) || lazy.fetchingDirs.size > 0
+    const {retried, retry} = useRetriedFailure(drive.retry, fetching)
     const rootLoaded = lazy.loadedDirs.has("")
     const hasEntries = tree.length > 0
     const driveFailed =
         !hasEntries &&
         ((drive.errored && drive.fileCount === 0) ||
             Boolean(drive.partialErrored) ||
-            lazy.failedDirs.has(""))
+            lazy.failedDirs.has("") ||
+            retried?.kind === "drive")
     const driveLoading =
         !driveFailed && (drive.mount ? !rootLoaded : drive.isLoading) && !hasEntries
     const level = folder === "" ? "loaded" : folderNodes.length ? "loaded" : levelOf(folder)
-    const retry = () => drive.retry?.()
-    const retrying = Boolean(drive.isFetching)
+    const levelFailed =
+        level === "failed" ||
+        (level === "loading" && retried?.kind === "folder" && retried.at === folder)
 
     const emptyReason: DriveEmptyReason = searching
         ? {kind: "search", query: deferredSearch}
@@ -537,7 +545,9 @@ function Explorer({
             ? failedLevels.length === 1
                 ? t("entityUi.driveBrowser.nameCouldNotLoad", {name: nameOf(failedLevels[0])})
                 : t("entityUi.driveBrowser.someFilesCouldNotLoad")
-            : null
+            : retried?.kind === "partial"
+              ? retried.text
+              : null
 
     const entries = (() => {
         if (driveFailed)
@@ -545,8 +555,8 @@ function Explorer({
                 <DriveBannerRow>
                     <LoadErrorBanner
                         text={t("entityUi.driveBrowser.couldNotLoadFiles")}
-                        onRetry={retry}
-                        retrying={retrying}
+                        onRetry={() => retry({kind: "drive"})}
+                        retrying={retried !== null}
                     />
                 </DriveBannerRow>
             )
@@ -563,20 +573,25 @@ function Explorer({
             )
         if (searching && lazy.search.kind === "searching" && !nodes.length)
             return <DriveSkeleton view={view} page={page} touch={touch} rows={4} />
-        if (!searching && level === "loading")
-            return <DriveSkeleton view={view} page={page} touch={touch} />
-        if (!searching && level === "failed")
+        if (!searching && levelFailed)
             return (
                 <DriveBannerRow>
                     <LoadErrorBanner
                         text={t("entityUi.driveBrowser.nameCouldNotLoad", {name: nameOf(folder)})}
-                        onRetry={retry}
-                        retrying={retrying || lazy.fetchingDirs.has(folder)}
+                        onRetry={() => retry({kind: "folder", at: folder})}
+                        retrying={retried !== null || lazy.fetchingDirs.has(folder)}
                     />
                 </DriveBannerRow>
             )
+        if (!searching && level === "loading")
+            return <DriveSkeleton view={view} page={page} touch={touch} />
         if (!nodes.length && naming?.kind !== "new")
-            return <DriveEmpty reason={emptyReason} canAdd={canAdd} />
+            return (
+                // At the top of the body, as every other state.
+                <div className="shrink-0 pt-2">
+                    <DriveEmpty reason={emptyReason} canAdd={canAdd} />
+                </div>
+            )
         const label = searching
             ? t("entityUi.driveBrowser.searchResults")
             : nameOf(folder) || t("entityUi.driveExplorer.allFiles")
@@ -708,8 +723,8 @@ function Explorer({
                                     <LoadErrorBanner
                                         tone="warning"
                                         text={partial}
-                                        onRetry={retry}
-                                        retrying={retrying}
+                                        onRetry={() => retry({kind: "partial", text: partial})}
+                                        retrying={retried !== null}
                                     />
                                 </DriveBannerRow>
                             ) : null}
