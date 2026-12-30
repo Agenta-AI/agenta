@@ -444,7 +444,14 @@ async def test_deliver_webhook_permissive_public_target_keeps_body(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "answer", [302, 404, 503, httpx.ConnectError("refused"), httpx.ReadTimeout("slow")]
+    "answer",
+    [
+        302,
+        404,
+        503,
+        httpx.ConnectError("certificate is not valid for '93.184.216.34'"),
+        httpx.ReadTimeout("no answer from 93.184.216.34"),
+    ],
 )
 async def test_a_failed_delivery_logs_no_path_and_no_query_of_the_address(
     answer, _configured_crypt_key

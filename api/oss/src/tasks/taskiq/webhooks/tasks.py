@@ -341,11 +341,12 @@ async def _send(
     except Exception as e:
         prefix = "Timeout: " if isinstance(e, httpx.TimeoutException) else ""
         error = delivery_error(e, prepared, prefix=prefix)
+        # Only the type: the text of an error can name the host.
         log.error(
             "[WEBHOOKS TASK] No answer subscription=%s delivery=%s error=%s",
             subscription_id,
             delivery_id,
-            error,
+            type(e).__name__,
         )
         code = "0"
         message = "failed"

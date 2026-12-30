@@ -54,10 +54,10 @@ from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
 from oss.src.tasks.asyncio.webhooks.dispatcher import WebhooksDispatcher
 from oss.src.tasks.taskiq.shared.broker import (
     ProducerOnlyRedisStreamBroker,
-    TrimOnAckRedisStreamBroker,
 )
 from oss.src.tasks.taskiq.webhooks import retries, tasks
 from oss.src.tasks.taskiq.webhooks import worker as worker_module
+from oss.src.tasks.taskiq.webhooks.broker import WebhooksRedisStreamBroker
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
 from oss.src.utils import caching
 from oss.src.utils.crypting import encrypt
@@ -222,7 +222,7 @@ class _Pipeline:
     async def run_worker(self):
         """The production worker loop, until no delivery is queued or waits for a try."""
         client_name = f"worker-{uuid4().hex}"
-        broker = TrimOnAckRedisStreamBroker(
+        broker = WebhooksRedisStreamBroker(
             url=env.redis.uri_durable,
             queue_name=self.queue_name,
             consumer_group_name=CONSUMER_GROUP,
@@ -1119,6 +1119,38 @@ async def test_a_try_that_redis_refuses_is_stored_later(pipeline, monkeypatch):
     assert len(pipeline.sent) == 2
     delivery = (await pipeline.deliveries())[subscription.id]
     assert delivery.status.message == "success"
+
+
+@pytest.mark.parametrize("moment", ["sending", "storing the next try"])
+async def test_a_delivery_that_is_cancelled_stays_in_the_queue(
+    pipeline, monkeypatch, moment
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    reached = asyncio.Event()
+
+    async def _never_ends(*_args, **_kwargs):
+        reached.set()
+        await asyncio.Event().wait()
+
+    if moment == "sending":
+        monkeypatch.setattr(tasks, "send_webhook_request", _never_ends)
+    else:
+        pipeline.answers = [500]
+        monkeypatch.setattr(Redis, "zadd", _never_ends)
+    await pipeline.queue_event(subscription, _event())
+    before = asyncio.all_tasks()
+
+    worker = asyncio.create_task(pipeline.run_worker())
+    await asyncio.wait_for(reached.wait(), timeout=10)
+    # What asyncio.run does when the worker process ends after an error.
+    running = asyncio.all_tasks() - before
+    for task in running:
+        task.cancel()
+    await asyncio.gather(worker, *running, return_exceptions=True)
+
+    pending = await pipeline.redis.xpending(pipeline.queue_name, CONSUMER_GROUP)
+    assert pending["pending"] == 1
+    assert await pipeline.redis.xlen(pipeline.queue_name) == 1
 
 
 async def test_a_new_try_survives_a_failed_read_of_the_subscription(
