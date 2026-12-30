@@ -88,11 +88,12 @@ async def test_another_connections_secret_is_refused_and_logged(adapter, monkeyp
     assert logged == [(connection.id,)]
 
 
-async def test_a_connection_without_a_signing_secret_accepts_nothing(adapter):
+@pytest.mark.parametrize("stored", ["", "  ", None])
+async def test_a_connection_without_a_signing_secret_accepts_nothing(adapter, stored):
     with pytest.raises(ChannelSignatureInvalid):
         await adapter.verify_signature(
             request=f.signed_request(f.payload("mention"), secret=""),
-            connection=f.connection(signing_secret=""),
+            connection=f.connection(signing_secret=stored),
         )
 
 

@@ -2,17 +2,22 @@
 
 import json
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
 
 import httpx
 import pytest
 
 from oss.src.core.channels.adapters.linear.manifest import linear_app_name
-from oss.src.core.channels.dtos import ChannelConnectionCreate, ChannelSetupIdentity
+from oss.src.core.channels.dtos import (
+    ChannelConnectionCreate,
+    ChannelKeyGrain,
+    ChannelSetupIdentity,
+)
 from oss.src.core.channels.types import (
     ChannelConnectionIncomplete,
     ChannelConnectionVerificationFailed,
 )
+
+from oss.src.core.channels.utils import compose_external_key
 
 from . import fake_linear as f
 
@@ -105,18 +110,20 @@ async def test_an_address_linear_cannot_reach_gets_no_link(adapter, base_url):
 
 
 async def _verify(adapter, *, credentials=_CREDENTIALS, stored=False, **locator):
+    key = compose_external_key(
+        await adapter.fetch_capabilities(),
+        ChannelKeyGrain.CONNECTION,
+        {
+            "linear_organization_id": f.ORGANIZATION_ID,
+            "app_user_id": f.APP_USER_ID,
+            **locator,
+        },
+    )
     return await adapter.verify_connection(
         connection=ChannelConnectionCreate(
             channel="linear",
-            data={
-                "client_id": " client ",
-                "connection_locator": {
-                    "linear_organization_id": f.ORGANIZATION_ID,
-                    "app_user_id": f.APP_USER_ID,
-                    **locator,
-                },
-            },
-            external_key=uuid4() if stored else None,
+            data={"client_id": " client "},
+            external_key=key if stored else None,
         ),
         credentials=credentials,
     )
@@ -224,6 +231,19 @@ async def test_a_new_secret_of_another_app_is_refused(adapter, key):
         "This client secret belongs to another Linear app. Connect that app as a "
         "new connection."
     )
+
+
+async def test_a_blank_signing_secret_is_refused_for_a_stored_connection(
+    adapter, linear
+):
+    with pytest.raises(ChannelConnectionIncomplete):
+        await _verify(
+            adapter,
+            credentials={"client_secret": "new", "signing_secret": "  "},
+            stored=True,
+        )
+
+    assert linear.token_requests == []
 
 
 async def test_a_new_client_secret_alone_is_checked(adapter, linear):

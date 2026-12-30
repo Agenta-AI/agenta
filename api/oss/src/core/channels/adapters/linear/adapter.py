@@ -16,6 +16,7 @@ from oss.src.core.channels.dtos import (
     ChannelConnection,
     ChannelConnectionCreate,
     ChannelInboundEvent,
+    ChannelKeyGrain,
     ChannelPerson,
     ChannelRequestContext,
     ChannelSetupDoc,
@@ -30,6 +31,7 @@ from oss.src.core.channels.types import (
     ChannelsError,
     ChannelSignatureInvalid,
 )
+from oss.src.core.channels.utils import compose_external_key
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 
@@ -158,7 +160,7 @@ class LinearAdapter(ChannelAdapterInterface):
             return {}
         client_id = _required(connection, "client_id")
         client_secret = _required_value(credentials, "client_secret")
-        if not is_stored:
+        if not is_stored or "signing_secret" in credentials:
             _required_value(credentials, "signing_secret")
 
         try:
@@ -190,8 +192,11 @@ class LinearAdapter(ChannelAdapterInterface):
                 channel=self.channel, message=_CHECK_FAILED
             ) from e
 
-        stored = (connection.data or {}).get("connection_locator") if is_stored else {}
-        if any(discovered.get(key) != value for key, value in (stored or {}).items()):
+        # The key, because a caller's edit can change `data` but never the key.
+        key = compose_external_key(
+            fetch_linear_capabilities(), ChannelKeyGrain.CONNECTION, discovered
+        )
+        if is_stored and key != connection.external_key:
             # A secret of another app: the row would name one app and act as another.
             raise ChannelConnectionVerificationFailed(
                 channel=self.channel, message=_OTHER_APP
@@ -219,20 +224,18 @@ class LinearAdapter(ChannelAdapterInterface):
     ) -> str:
         data = connection.data or {}
         try:
-            if not data.get("signing_secret"):
-                # The same answer as for a wrong signature: it names no connection.
-                raise ChannelSignatureInvalid(channel=self.channel)
             verify_linear_signature(
                 headers=request.headers,
                 body=request.body,
                 signing_secret=_required(connection, "signing_secret"),
             )
-        except ChannelSignatureInvalid:
-            # Linear cannot check this secret, so a wrong one shows only here.
+        except (ChannelSignatureInvalid, ChannelConnectionIncomplete) as e:
+            # Linear cannot check this secret, so a wrong or missing one shows only
+            # here. Both get the same answer: it names no connection.
             log.warning(
                 "[CHANNELS] linear signature refused connection=%s", connection.id
             )
-            raise
+            raise ChannelSignatureInvalid(channel=self.channel) from e
         return _required_value(data.get("connection_locator") or {}, "app_user_id")
 
     async def parse_event(
