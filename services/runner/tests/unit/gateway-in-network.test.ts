@@ -73,8 +73,8 @@ describe("inNetworkApiRoute", () => {
     assert.equal(inNetworkApiRoute(`https://eu.example.com/apix${ROUTE}`), undefined);
   });
 
-  it("moves a host.docker.internal route when the public host is localhost or 0.0.0.0", () => {
-    for (const publicUrl of ["http://localhost/api", "http://0.0.0.0/api"]) {
+  it("moves a host.docker.internal route when the public host is a rewritten local host", () => {
+    for (const publicUrl of ["http://localhost/api", "http://127.0.0.1/api", "http://0.0.0.0/api"]) {
       process.env.AGENTA_API_URL = publicUrl;
       assert.equal(
         inNetworkApiRoute(`http://host.docker.internal/api${ROUTE}`),
@@ -83,7 +83,7 @@ describe("inNetworkApiRoute", () => {
     }
   });
 
-  it("matches host.docker.internal only for a localhost or 0.0.0.0 public host", () => {
+  it("matches host.docker.internal only for a rewritten local public host", () => {
     process.env.AGENTA_API_URL = "http://10.0.0.5/api";
     assert.equal(inNetworkApiRoute(`http://host.docker.internal/api${ROUTE}`), undefined);
     process.env.AGENTA_API_URL = "http://localhost:8080/api";
