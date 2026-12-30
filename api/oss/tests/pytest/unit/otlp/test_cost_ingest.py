@@ -235,6 +235,7 @@ GEMINI_THINKING_METADATA = dumps(
     ],
 )
 def test_vercelai_gemini_thinking_tokens_are_priced_as_output(usage):
+    is_v6 = "ai.usage.outputTokenDetails.reasoningTokens" in usage
     span = _ingest(
         {
             "ai.model.id": "gemini-2.5-flash",
@@ -247,6 +248,12 @@ def test_vercelai_gemini_thinking_tokens_are_priced_as_output(usage):
     # 1000 input at 3e-7, 200 + 3000 output at 2.5e-6.
     assert _costs(span)["prompt"] == pytest.approx(0.0003)
     assert _costs(span)["completion"] == pytest.approx(0.008)
+
+    # The reported output count stays as it is; the v5 spans get the marker instead.
+    ag = span.attributes["ag"]
+    completion = ag["metrics"]["tokens"]["incremental"]["completion"]
+    marker = ag["meta"].get("usage", {}).get("output_tokens_includes_reasoning")
+    assert (completion, marker) == ((3200, None) if is_v6 else (200, False))
 
 
 @pytest.mark.parametrize(
