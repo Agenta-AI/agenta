@@ -7,7 +7,7 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_lifespan_wires_the_commands_service_into_the_watchdog(monkeypatch):
+async def test_lifespan_starts_the_watchdog_and_the_store_bucket_task(monkeypatch):
     with patch("alembic.script.ScriptDirectory.from_config", return_value=object()):
         routers = importlib.import_module("entrypoints.routers")
 
@@ -26,7 +26,17 @@ async def test_lifespan_wires_the_commands_service_into_the_watchdog(monkeypatch
     monkeypatch.setattr(routers, "_composio_adapters", {})
     monkeypatch.setattr(routers, "_composio_connections_adapters", {})
     monkeypatch.setattr(routers, "_composio_triggers_adapters", {})
-    monkeypatch.setattr(routers.env.store, "bucket", None)
+    # The store never answers: the start must not wait for it.
+    monkeypatch.setattr(routers.env.store, "bucket", "bucket")
+    bucket_task = {}
+
+    async def ensure_bucket(*, bucket):
+        bucket_task["task"] = asyncio.current_task()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(
+        routers, "store", SimpleNamespace(enabled=True, ensure_bucket=ensure_bucket)
+    )
     monkeypatch.setattr(routers.env, "composio", SimpleNamespace(enabled=False))
     monkeypatch.setattr(routers, "check_for_new_core_migrations", AsyncMock())
     monkeypatch.setattr(routers, "check_for_new_tracing_migrations", AsyncMock())
@@ -40,7 +50,7 @@ async def test_lifespan_wires_the_commands_service_into_the_watchdog(monkeypatch
     monkeypatch.setattr(routers, "orphan_sweep_loop", watchdog)
     monkeypatch.setattr(routers, "attachment_sweep_loop", AsyncMock())
 
-    async with routers.lifespan():
+    async with asyncio.timeout(5), routers.lifespan():
         await asyncio.sleep(0)
         watchdog.assert_awaited_once_with(
             transactions_engine,
@@ -50,6 +60,9 @@ async def test_lifespan_wires_the_commands_service_into_the_watchdog(monkeypatch
             commands_service=routers.session_commands_service,
         )
         assert routers.session_commands_service is not None
+        assert not bucket_task["task"].done()
+
+    assert bucket_task["task"].cancelled()
 
 
 @pytest.mark.asyncio
