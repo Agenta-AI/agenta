@@ -31,6 +31,7 @@ THE LATE-STOP GUARDS. A Stop that arrives after its turn ended must not kill the
     which is exact.
 """
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 from uuid import UUID, uuid4
@@ -112,6 +113,10 @@ from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
+
+# How long a chat's stop waits for the start time of a turn that just began.
+_START_TIME_READS = 5
+_START_TIME_WAIT_SECONDS = 0.2
 
 
 class _ContinuationReopenLost(Exception):
@@ -420,6 +425,7 @@ class SessionCommandsService:
 
         # FIRST, before any read. The value compared below is the value stored as the row's
         # `created_at`, so the runner can repeat the same comparison against its own memory.
+        arrived_before_this_call = received_at is not None
         received_at = received_at or datetime.now(timezone.utc)
 
         if idempotency_key is not None:
@@ -481,13 +487,14 @@ class SessionCommandsService:
             command = created.command
             return CancelAdmission(command=command, execution_id=None, accepted=False)
 
-        if (
-            expected_execution_id is None
-            and turn_started_at is not None
-            and turn_started_at > received_at
+        if expected_execution_id is None and (
+            turn_started_at > received_at
+            if turn_started_at is not None
+            else arrived_before_this_call
         ):
             # The execution now running began AFTER the user pressed Stop, so it is not the one
-            # they meant. Do not target it, do not touch Redis, and tell the caller there is
+            # they meant. With a request that arrived earlier, a turn whose start is not stored
+            # yet counts as one too: it is starting right now. Do not target it, do not touch Redis, and tell the caller there is
             # nothing of theirs left to stop.
             created = await self._insert(
                 project_id=project_id,
@@ -683,6 +690,14 @@ class SessionCommandsService:
                     execution_id=turn_id,
                 ):
                     return None
+        # A turn takes its lock a moment before its start time is stored.
+        for _ in range(_START_TIME_READS):
+            running, started_at = await self._resolve_target(
+                project_id=project_id, session_id=session_id, expected_turn_id=None
+            )
+            if running is None or started_at is not None:
+                break
+            await asyncio.sleep(_START_TIME_WAIT_SECONDS)
         try:
             return await self.request_cancel(
                 project_id=project_id,

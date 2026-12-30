@@ -1096,7 +1096,14 @@ class ChannelsOutboxWorker:
         if overwrite_final is None:
             overwrite_final = final
 
-        content = [part.model_dump(exclude_none=True) for part in item.parts]
+        sent = [part.model_dump(exclude_none=True) for part in item.parts]
+        # The end of a failed run can be reported before its error is stored, and
+        # again after. The error mark is no new message, so it is left out of what
+        # is stored and compared; the platform still gets it.
+        content = [
+            {key: value for key, value in part.items() if key != "error"}
+            for part in sent
+        ]
 
         # Two workers can hold the same delivery: turn_ended is published by
         # two sources (SessionTurnsService.complete_turn and the records worker
@@ -1123,6 +1130,7 @@ class ChannelsOutboxWorker:
                 event=claimed,
                 connection=connection,
                 capabilities=capabilities,
+                sent=sent,
                 content=content,
                 thread=thread,
                 final=final,
@@ -1145,11 +1153,13 @@ class ChannelsOutboxWorker:
         event: ChannelOutboxEvent,
         connection: ChannelConnection,
         capabilities: ChannelCapabilities,
+        sent: List[Dict],
         content: List[Dict],
         thread: ChannelThread,
         final: bool,
         delivery_key: UUID,
     ) -> bool:
+        """`sent` is what the platform gets, `content` what the row keeps of it."""
         dao = self.channels_service.channels_dao
         # Fences every write below: a worker whose claim went stale and was
         # taken over cannot overwrite the new holder's receipt.
@@ -1190,7 +1200,7 @@ class ChannelsOutboxWorker:
                 receipt = await adapter.edit_message(
                     connection=connection,
                     external_locator=event.data.external_locator,
-                    content=content,
+                    content=sent,
                     idempotency_key=idempotency_key,
                 )
             elif has_receipt:
@@ -1199,7 +1209,7 @@ class ChannelsOutboxWorker:
                 receipt = await adapter.post_message(
                     connection=connection,
                     locator=event.data.external_locator,
-                    content=content,
+                    content=sent,
                     idempotency_key=idempotency_key,
                 )
             else:
@@ -1210,7 +1220,7 @@ class ChannelsOutboxWorker:
                 receipt = await adapter.post_message(
                     connection=connection,
                     locator=thread.data.external_locator or {},
-                    content=content,
+                    content=sent,
                     idempotency_key=idempotency_key,
                 )
         except ChannelDeliveryHeld as exc:

@@ -4,15 +4,17 @@ The real commands service, over a real Postgres and a fake Redis: which turn the
 stop reaches, and what the session accepts after it.
 """
 
+import asyncio
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
 from sqlalchemy import text
 
 from oss.src.core.access.principals import envelope_to_json
+from oss.src.core.sessions.commands import service as commands_service
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.sessions.commands.types import InteractionResponseConflict
 from oss.src.core.sessions.executions.dtos import SessionExecutionState
@@ -194,9 +196,7 @@ async def test_a_stop_after_the_answer_cancels_the_continued_run(
 ):
     approval = await _insert_pending_interaction(command_scope, token="answered")
     continued = await session.approve(approval)
-    await acquire_running(
-        session.lock, turn_id=continued.execution_id, **session.lock_ids
-    )
+    await session.start_turn(continued.execution_id)
 
     admission = await session.stop()
 
@@ -237,6 +237,33 @@ async def test_a_stop_never_reaches_a_turn_that_started_after_it_arrived(
     if approval:
         assert await session.status(approval) == SessionInteractionStatus.pending
     assert (await session.stop()).execution_id == "turn-B"
+
+
+async def test_a_stop_never_marks_a_turn_whose_start_is_not_stored_yet(
+    session, monkeypatch
+):
+    """The turn holds the lock, and its row still names the one before."""
+    monkeypatch.setattr(commands_service, "_START_TIME_WAIT_SECONDS", 0)
+    arrived = _now()
+    await acquire_alive(session.lock, turn_id="turn-B", **session.lock_ids)
+    await acquire_running(session.lock, turn_id="turn-B", **session.lock_ids)
+
+    admission = await session.stop(arrived)
+
+    assert not admission.accepted and admission.execution_id is None
+
+
+async def test_a_stop_waits_for_the_start_time_of_the_turn_it_means(session):
+    await acquire_alive(session.lock, turn_id="turn-B", **session.lock_ids)
+    await acquire_running(session.lock, turn_id="turn-B", **session.lock_ids)
+    started = _now()
+    stop = asyncio.create_task(session.stop(started + timedelta(seconds=1)))
+    await asyncio.sleep(0.1)
+    await session.start_turn("turn-B")
+
+    admission = await stop
+
+    assert admission.accepted and admission.execution_id == "turn-B"
 
 
 async def test_a_stop_with_nothing_to_stop_is_not_an_error(session):

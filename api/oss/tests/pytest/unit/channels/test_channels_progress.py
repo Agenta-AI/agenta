@@ -46,6 +46,7 @@ class _Adapter(WellBehavedFakeAdapter):
         controls["steps"] = steps
         controls["update"] = update
         self.sent = []
+        self.parts = []
         self.step_started = asyncio.Event()
         self.step_gate = asyncio.Event()
         self.step_gate.set()
@@ -53,10 +54,12 @@ class _Adapter(WellBehavedFakeAdapter):
 
     async def post_message(self, *, content, **kwargs):
         self.sent.append(content[-1].get("text"))
+        self.parts += content
         return await super().post_message(content=content, **kwargs)
 
     async def edit_message(self, *, content, **kwargs):
         self.sent.append(content[-1].get("text"))
+        self.parts += content
         return await super().edit_message(content=content, **kwargs)
 
     async def post_step(self, *, connection, locator, label):
@@ -245,7 +248,7 @@ async def test_a_run_that_fails_after_some_text_marks_only_its_last_part(ending)
 
     await chat.end()
 
-    assert [part.get("error") for part in chat.content] == [None, None, True]
+    assert [part.get("error") for part in adapter.parts] == [None, None, True]
 
 
 @pytest.mark.parametrize("stop_reason", ["end_turn", "cancelled"])
@@ -256,15 +259,15 @@ async def test_a_run_that_did_not_fail_has_no_error_mark(stop_reason):
 
     await chat.end()
 
-    assert [part["text"] for part in chat.content] == ["Here it is."]
-    assert "error" not in chat.content[0]
+    assert [part["text"] for part in chat.adapter.parts] == ["Here it is."]
+    assert "error" not in chat.adapter.parts[0]
 
 
 async def test_a_run_with_no_answer_or_no_start_is_marked():
     chat = await _Chat(_Adapter()).open()
     chat.record("done", stopReason="end_turn")
     await chat.end()
-    assert chat.content == [
+    assert chat.adapter.parts == [
         {"type": "text", "text": NO_ANSWER_TEXT, "format": "markdown", "error": True}
     ]
 
@@ -284,7 +287,7 @@ async def test_a_run_stopped_before_any_text_says_stopped(caplog):
         await chat.end()
 
     assert chat.adapter.sent == ["Thinking…", "Stopped."]
-    assert "error" not in chat.content[0]
+    assert "error" not in chat.adapter.parts[-1]
     assert not caplog.records
 
 
