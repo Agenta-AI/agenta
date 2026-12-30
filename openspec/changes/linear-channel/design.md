@@ -388,7 +388,7 @@ The route answers 200 with the shared body. The other routes keep 202. Linear's 
 | `stop_shown` | `rendering.controls` | The platform itself shows that a stop was requested. |
 | `post_received`, `post_step` | adapter interface | The first activity and one tool step. Both are optional. |
 | `error` | `RenderPart` | The part tells the person that the run failed. |
-| `accepted_at` | `ChannelPendingChoice` | When the platform accepted the approval message. `posted_at` is earlier. |
+| `shown_at` | `ChannelPendingChoice` | When the platform accepted the approval message. `posted_at` is earlier. |
 | `written_at` | `ChannelInboxEvent`, computed | When the person wrote the message, at the latest. |
 | `quoted_ref` | `ChannelInboxEventProcessed` | The message that a reply quotes, where the platform names it. |
 
@@ -413,32 +413,51 @@ It contains the agent's name, its description and the public webhook address. It
 
 The setup is the variant without an approval of the [approved design](https://linear.app/agenta/document/design-add-an-agenta-agent-to-linear-a7caf23a2080): two steps, and the button "Connect Linear". There is no install link, no "Check approval" and no state "Not installed yet".
 
-### D16. Which approval an answer counts for
+### D16. Which approval an answer counts for (decided 2026-12-30)
 
 Linear shows the value of the selected option as the person's message. The value is therefore the label, "Approve" or "Deny", and not the choice token. The answer then names no approval. A selected option and typed text also arrive in the same form, so Agenta cannot tell them apart.
 
-The same is true for typed text on the other channels: `resolve_pending_choice` accepts a label without case, or the number of the option, and uses the approval that is open when the event is processed. So the rule is shared. It ships in its own pull request, separate from Linear, and Linear adds nothing to it.
+The same is true for typed text on the other channels: `resolve_pending_choice` accepts a label without case, or the number of the option, and uses the approval that is open when the event is processed. So the rule is shared. It ships in its own pull request, separate from Linear, and Linear adds nothing to it. Mahmoud decided that typed answers stay possible in every channel, with this rule. The limit below is accepted.
 
 The rule covers only approvals, and only answers that name none: a label or a number. An answer with a choice token, such as a click in Slack, keeps its exact match. A label or a number counts only when all of this is true:
 
-1. **Written later than the approval was shown.** The time of the answer is `written_at`, the earlier of the platform's time (`sent_at`) and the time when Agenta stored the event. Where the platform gives no time, `sent_at` is the time of arrival. The time of the approval is `accepted_at`, a new field of `ChannelPendingChoice`. The database clock sets it when the platform has accepted the approval message. It does not mean that the person approved. The same time is not later, and a missing time does not count.
+1. **Written later than the approval was shown.** The time of the answer is `written_at`, the earlier of the platform's time (`sent_at`) and the time when Agenta stored the event. Where the platform gives no time, `sent_at` is the time of arrival. The time of the approval is `shown_at`, a new field of `ChannelPendingChoice`. The database clock sets it when the platform has accepted the approval message. The same time is not later, and a missing time does not count.
 2. **No other agent waits.** No other agent has an open question in the same place, and this did not change since the person wrote. The same place is the same direct chat or the same thread, also through another connection of the project. Otherwise the text does not say whom it answers. Buttons still work.
-3. **No reply to another message.** Where the platform says which message a reply quotes, it must be the open approval.
+3. **No reply to another message.** Where the platform says which message a reply quotes, it must be the open approval. In a Slack direct chat, a message in a thread is a reply to the message that the thread hangs under. Agenta posts approvals there at the top level, and an answer at the top level is no reply. In a Slack channel, each thread is its own conversation, so this does not apply.
+4. **No later approval next to it.** No other conversation in the same place showed an approval after the open one that Agenta still stores. This includes a conversation that was closed with `!new` and whose run asks later. Otherwise the person can mean the one that they saw last. An approval that was answered in the chat is no longer stored. One that was answered in Agenta, or whose session was deleted, still is. An earlier approval of a closed conversation does not count here, so answers after `!new` still work. When the platform gave no clear answer to the send of the later approval, it still counts, because it can be in the chat. One short case is left: the open approval is shown while the send of the other one is still in progress and then ends with no clear answer. It belongs to the limit below.
 
 **A repeated event**, from a second delivery or a retry, is safe because of point 1. A newer approval is always accepted after the event was stored, so the event is too old for it. The event is marked as consumed before Agenta sends the answer on. A repeated event can still answer the same open approval, if the first try failed before that. In every other case it does nothing, and it never starts a turn.
 
-`accepted_at` is not `posted_at`, which is set before the post. Until the post is accepted, a label or a number does not count.
+`shown_at` is not `posted_at`, which is set before the post. Until the post is accepted, a label or a number does not count.
 
 **An answer that does not count** is dropped: the event is consumed, nothing is posted, and the agent does not get the text. The approval stays open, so the person can answer it. A message from Agenta would hide it: in Linear, a `response` ends the wait.
 
 **Other text** joins the queue, and the approval stays open. When the thread holds no approval, "Approve" is a normal message to the agent. It cannot approve a tool call. When the approval was already closed, for example in Agenta, the first "Approve" is dropped and the thread forgets the approval (D8).
 
-**In Linear,** `sent_at` is `agentActivity.createdAt`, which the test confirmed on the `prompted` events. An agent session belongs to one agent and Linear names no quoted message, so points 2 and 3 never apply there. The open approval that Agenta stored decides, never `agentSession.status`, which was `pending` while a question was open.
+**In Linear,** `sent_at` is `agentActivity.createdAt`, which the test confirmed on the `prompted` events. An agent session belongs to one agent and Linear names no quoted message, so points 2 to 4 never apply there. The open approval that Agenta stored decides, never `agentSession.status`, which was `pending` while a question was open.
 
-**Accepted limits.** In these cases a label or a number is dropped, and the person sees no message. The approval stays open, and a button or Agenta still answers it.
+**The limit of typed answers (decided by Mahmoud on 2026-12-30).** A typed answer does not name its approval. Agenta takes it for the one open approval that it finds. If the person means something else, for example a colleague, another agent's question or an earlier approval, the open approval is answered. A button always names its approval, so this limit does not apply to it. The buttons of a conversation that was closed with `!new` do not work, as before.
+
+Known examples of the limit. "Reproduced in a test" means a one-time test during the review, which is not in the repository.
+
+- **A message to a colleague.** A person writes "approve" to a colleague in a group thread while an approval is open there. Reproduced in a test.
+- **Topics in a Telegram group.** Agenta treats the group as one conversation, so "approve" in one topic can answer an approval in another topic. Reproduced in a test with an invented message.
+- **A normal question of another agent.** The person types "1" to answer it, and the open approval of the first agent is answered. A question from a conversation that was closed with `!new` has the same effect. Reproduced in a test.
+- **A second "Approve" just after the next approval appeared.** Reproduced in a test. In Linear this can happen too.
+- **A reply on a bridge.** The bridge contract has no field for the quoted message, so a reply to an old approval can answer the open one. Reproduced in a test with an invented message.
+- **A bridge that sends no readable `time` and also delivers late.** Agenta then uses the time when it stored the message, so an old answer can answer a newer approval. A bridge should always send `time`. Reproduced in a test with an invented message.
+- **The order in Slack after `!new`.** When two runs start and ask in a different order, the last approval in the chat is not the newest one. Read from the code only.
+- **Quotes in Teams chats, and a Slack channel that two workspaces share** when both have an app in the same project. Read from the code only.
+
+A typed answer can also be lost. The person sees no message, the approval stays open, and nothing is approved. A button or Agenta still answers it.
 
 - **A very quick answer.** Some platforms give the time in whole seconds, so an answer in the first moments can look older than the approval. In a calculation for platform calls of up to 1 second, an answer that was sent 2 seconds or more after the request always counted. Linear gives milliseconds.
-- **Another agent in the thread that no longer waits.** Its approval was already answered in Agenta, its session was deleted, or its app was removed or switched off. This cannot happen in Linear.
+- **Another agent that no longer waits.** Its approval was answered in Agenta, its session was deleted, or its app was removed or switched off. Agenta still stores the approval, so it blocks typed answers until that agent asks again or its conversation is closed. This cannot happen in Linear.
+- **After `!use`.** An approval that was answered in the chat can still block typed answers in the other conversation of the same agent. This cannot happen in Linear.
+- **An approval with no stored time.** It was open during the update, or the platform call timed out.
+- **A WhatsApp approval that is held** because the reply window is closed. The customer never saw it, and Agenta sends it only when a turn starts or ends. It needs an answer in Agenta.
+- **A clock that is behind.** This is the clock of a bridge, or our own server's clock on a channel that gives no time.
+- **A reply to the first part of a long approval.** Agenta stores only the ID of the last part.
 
 ## Risks / Trade-offs
 
@@ -453,4 +472,4 @@ The rule covers only approvals, and only answers that name none: a label or a nu
 
 ## Migration
 
-None. Existing connections have no new required data. An approval that is open during the update has no `accepted_at`, so a label or a number cannot answer it. A click with a token still works, and people can answer it in Agenta. The same is true if Agenta stops between the post of an approval and the write of its time. To roll back, remove the adapter from the registry: Linear then gets a 404, and the stored connections stay.
+None. Existing connections have no new required data. An approval that is open during the update has no `shown_at`, so a label or a number cannot answer it. A click with a token still works, and people can answer it in Agenta. The same is true if Agenta stops between the post of an approval and the write of its time. To roll back, remove the adapter from the registry: Linear then gets a 404, and the stored connections stay.

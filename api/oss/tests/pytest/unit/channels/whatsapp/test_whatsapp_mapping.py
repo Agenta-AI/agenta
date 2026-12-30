@@ -31,6 +31,19 @@ def test_text_message_is_one_private_addressed_message():
     # Meta's own timestamp, which the 24-hour window counts from
     assert event.processed.sent_at.timestamp() == 1758700000
     assert event.processed.message_ref == "wamid.A"
+    assert event.processed.quoted_ref is None
+
+
+def test_a_reply_names_the_message_it_quotes():
+    body = p.text_body("Approve", message_id="wamid.B")
+    [message] = body["entry"][0]["changes"][0]["value"]["messages"]
+    message["context"] = {"from": "15550100000", "id": "wamid.CARD"}
+
+    [event] = mapping.parse_events(
+        body=p.encode(body), phone_number_id=p.PHONE_NUMBER_ID
+    )
+
+    assert event.processed.quoted_ref == "wamid.CARD"
 
 
 def test_button_and_list_replies_are_actions_carrying_the_token():

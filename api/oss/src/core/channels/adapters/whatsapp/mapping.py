@@ -209,6 +209,7 @@ def _parse_message(
             # window and the STOP/START order count from when it was sent
             sent_at=_sent_at(message.get("timestamp")),
             message_ref=str(message_id),
+            quoted_ref=(message.get("context") or {}).get("id"),
         ),
         addressed=True,
     )
