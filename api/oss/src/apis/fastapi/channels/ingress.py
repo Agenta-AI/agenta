@@ -230,6 +230,18 @@ class ChannelsIngressRouter:
             status_code=status.HTTP_202_ACCEPTED,
         )
 
+        # Linear: one address for every app. The body names the workspace and the
+        # app user. Linear counts only a 200 as delivered.
+        self.router.add_api_route(
+            "/linear/events/",
+            self.ingest_linear_event,
+            methods=["POST"],
+            operation_id="ingest_linear_event",
+            include_in_schema=False,
+            response_model=ChannelEventAck,
+            status_code=status.HTTP_200_OK,
+        )
+
         # Bridges share one route -- their channel key is unknown at build time.
         self.router.add_api_route(
             "/bridge/events/",
@@ -651,6 +663,11 @@ class ChannelsIngressRouter:
     @handle_channel_adapter_exceptions()
     async def ingest_teams_event(self, request: Request) -> Any:
         return await self._ingest(channel="teams", request=request)
+
+    @intercept_exceptions()
+    @handle_channel_adapter_exceptions()
+    async def ingest_linear_event(self, request: Request) -> Any:
+        return await self._ingest(channel="linear", request=request)
 
     @intercept_exceptions()
     @handle_channel_adapter_exceptions()
