@@ -257,7 +257,7 @@ const config: Config = {
           position: "right",
         },
         {
-          href: "https://cal.com/mahmoud-mabrouk-ogzgey/demo",
+          href: "https://cal.com/agentaai/call",
           position: "right",
           html: "<button class='nav_secondary_button'>Book a demo</button>",
         },
@@ -299,7 +299,7 @@ const config: Config = {
           items: [
             { label: "Website", href: "https://agenta.ai" },
             { label: "Blog", href: "https://agenta.ai/blog" },
-            { label: "Book a demo", href: "https://cal.com/mahmoud-mabrouk-ogzgey/demo" },
+            { label: "Book a demo", href: "https://cal.com/agentaai/call" },
             { label: "Contact", href: "https://agenta.ai/contact" },
           ],
         },

@@ -8,7 +8,7 @@ const body = `## Book a demo
 30 minutes. We'll show you how Agenta fits your LLM workflow and answer any
 questions you have.
 
-- [Book a 30-minute demo](https://cal.com/mahmoud-mabrouk-ogzgey/demo?duration=30)
+- [Book a 30-minute demo](https://cal.com/agentaai/call)
 - [Get started free](https://cloud.agenta.ai/)
 
 ## Direct contact
