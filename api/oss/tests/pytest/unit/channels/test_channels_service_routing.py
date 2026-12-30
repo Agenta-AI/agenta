@@ -1534,7 +1534,7 @@ class TestTriggerGate:
                 ChannelPendingChoiceItem(label="Deny", token="deny"),
             ],
             posted_at=datetime.now(timezone.utc),
-            accepted_at=datetime.now(timezone.utc),
+            shown_at=datetime.now(timezone.utc),
             interaction_id="int-9",
         )
         waiting = ChannelThread(
@@ -1861,7 +1861,7 @@ class TestApprovalAnswers:
                 ChannelPendingChoiceItem(label="Deny", token="deny"),
             ],
             posted_at=datetime.now(timezone.utc),
-            accepted_at=datetime.now(timezone.utc),
+            shown_at=datetime.now(timezone.utc),
             interaction_id="int-42",
         )
         thread = ChannelThread(
@@ -1904,7 +1904,7 @@ class TestApprovalAnswers:
                 ChannelPendingChoiceItem(label="Deny", token="deny"),
             ],
             posted_at=datetime.now(timezone.utc),
-            accepted_at=datetime.now(timezone.utc),
+            shown_at=datetime.now(timezone.utc),
             interaction_id="int-7",
         )
         waiting = ChannelThread(
@@ -2058,7 +2058,7 @@ class TestApprovalAnswers:
                         ChannelPendingChoiceItem(label="Approve", token="approve")
                     ],
                     posted_at=datetime.now(timezone.utc),
-                    accepted_at=datetime.now(timezone.utc),
+                    shown_at=datetime.now(timezone.utc),
                     interaction_id="int-7",
                 )
             ),

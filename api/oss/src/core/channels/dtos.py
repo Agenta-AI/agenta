@@ -550,11 +550,11 @@ class ChannelPendingChoice(BaseModel):
     expiry bookkeeping."""
 
     choices: List[ChannelPendingChoiceItem]
-    # before the send, so never a limit for answers: that is `accepted_at`
+    # before the send, so never a limit for answers: that is `shown_at`
     posted_at: datetime
     # when the platform accepted the card, None until then: an answer that names
     # no card (a typed "Approve" or "1") counts only if it was written later
-    accepted_at: Optional[datetime] = None
+    shown_at: Optional[datetime] = None
     # the parked session interaction this choice answers, when it is an
     # approval card: the answer goes to the sessions respond path, and no
     # new turn opens

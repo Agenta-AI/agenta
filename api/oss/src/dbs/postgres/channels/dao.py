@@ -1566,7 +1566,7 @@ class ChannelsDAO(ChannelsDAOInterface):
         what `since` reads."""
         table = ChannelThreadDBE
         choice = table.data["pending_choice"]
-        accepted_at = cast(choice["accepted_at"].astext, TIMESTAMP(timezone=True))
+        shown_at = cast(choice["shown_at"].astext, TIMESTAMP(timezone=True))
         if space.kind is ChannelSpaceKind.PRIVATE:
             in_conversation = table.space_id == space.id
         else:
@@ -1591,9 +1591,9 @@ class ChannelsDAO(ChannelsDAOInterface):
                         table.updated_at >= since,
                         and_(
                             choice["posted_at"].astext.isnot(None),
-                            # A send with no clear result leaves no `accepted_at`,
+                            # A send with no clear result leaves no `shown_at`,
                             # and its card can still be in the chat.
-                            func.coalesce(accepted_at, table.updated_at) > shown_after,
+                            func.coalesce(shown_at, table.updated_at) > shown_after,
                         ),
                     ),
                 )
@@ -1687,7 +1687,7 @@ class ChannelsDAO(ChannelsDAOInterface):
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
-        accepted: bool = False,
+        shown: bool = False,
     ) -> Optional[ChannelThread]:
         async with self.engine.session() as session:
             stmt = (
@@ -1721,12 +1721,12 @@ class ChannelsDAO(ChannelsDAOInterface):
             if (
                 pending_choice is not None
                 and stored.get("interaction_id") == pending_choice.interaction_id
-                and stored.get("accepted_at")
+                and stored.get("shown_at")
             ):
                 # the same card, handled again: it was in the chat since then
-                data["pending_choice"]["accepted_at"] = stored["accepted_at"]
-            elif pending_choice is not None and accepted:
-                data["pending_choice"]["accepted_at"] = now.isoformat()
+                data["pending_choice"]["shown_at"] = stored["shown_at"]
+            elif pending_choice is not None and shown:
+                data["pending_choice"]["shown_at"] = now.isoformat()
             thread_dbe.data = data
             thread_dbe.updated_at = now
 

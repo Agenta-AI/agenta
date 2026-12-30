@@ -307,12 +307,12 @@ class Chat:
             interaction_id=interaction_id,
             outbox_event_id=outbox_event_id,
         )
-        for accepted in (False, True) if shown else (False,):
+        for in_chat in (False, True) if shown else (False,):
             await self.service.set_pending_choice(
                 **self.project,
                 thread_id=self.thread_id,
                 pending_choice=pending_choice,
-                accepted=accepted,
+                shown=in_chat,
             )
         return interaction_id
 
@@ -482,7 +482,7 @@ async def test_a_lost_answer_reaches_its_own_request_on_the_second_run(channels_
 async def test_the_time_of_the_answer_must_be_later_than_the_card(channels_scope):
     chat = await Chat(channels_scope).start()
     await chat.ask()
-    shown_at = (await chat.pending()).accepted_at
+    shown_at = (await chat.pending()).shown_at
     await chat.process(await chat.receive("Approve", sent_at=shown_at))
     assert chat.answers == []
 
@@ -861,7 +861,7 @@ async def test_a_late_stamp_never_brings_back_an_answered_or_replaced_card(
         thread_id=chat.thread_id,
         pending_choice=card,
         expected_interaction_id=old,
-        accepted=True,
+        shown=True,
     )
     assert await chat.open_request() == current
 

@@ -362,11 +362,11 @@ class FakeChannelsDAO(ChannelsDAOInterface):
         thread_id,
         pending_choice,
         expected_interaction_id=None,
-        accepted=False,
+        shown=False,
     ):
-        if accepted:
+        if shown:
             pending_choice = pending_choice.model_copy(
-                update={"accepted_at": datetime.now(timezone.utc)}
+                update={"shown_at": datetime.now(timezone.utc)}
             )
         thread = self.threads.get(thread_id)
         if thread is None:
@@ -876,7 +876,7 @@ async def test_pending_interaction_writes_the_thread_s_pending_choice(
     assert stored.data.pending_choice.interaction_id == "row-int-1"
     # the gate id in the session's records: the widget shows the step it names
     assert stored.data.pending_choice.interaction_token == "int-1"
-    assert stored.data.pending_choice.accepted_at is not None
+    assert stored.data.pending_choice.shown_at is not None
 
 
 @pytest.mark.asyncio
@@ -912,8 +912,8 @@ async def test_a_typed_answer_counts_only_once_the_platform_accepted_the_card(
             session_id=session_id,
         )
         pending = channels_dao.threads[thread.id].data.pending_choice
-        assert during_post[-1].accepted_at is None
-        assert (pending.accepted_at is not None) is outcome
+        assert during_post[-1].shown_at is None
+        assert (pending.shown_at is not None) is outcome
 
 
 @pytest.mark.asyncio

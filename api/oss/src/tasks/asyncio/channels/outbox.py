@@ -489,7 +489,7 @@ class ChannelsOutboxWorker:
                 and pending_choice is not None
                 and pending_choice.outbox_event_id == event.id
             ):
-                await self._accept_choice(
+                await self._mark_choice_shown(
                     project_id=project_id,
                     thread=thread,
                     pending_choice=pending_choice,
@@ -503,7 +503,7 @@ class ChannelsOutboxWorker:
                 # Refused, or its outcome unknown: FAILED for good. The parts
                 # after it and the new answer still go.
 
-    async def _accept_choice(
+    async def _mark_choice_shown(
         self,
         *,
         project_id: UUID,
@@ -517,7 +517,7 @@ class ChannelsOutboxWorker:
             thread_id=thread.id,
             pending_choice=pending_choice,
             expected_interaction_id=pending_choice.interaction_id,
-            accepted=True,
+            shown=True,
         )
 
     async def _signal_native(
@@ -925,7 +925,7 @@ class ChannelsOutboxWorker:
                 )
                 all_delivered = all_delivered and delivered
                 if delivered and pending_choice is not None:
-                    await self._accept_choice(
+                    await self._mark_choice_shown(
                         project_id=project_id,
                         thread=thread,
                         pending_choice=pending_choice,

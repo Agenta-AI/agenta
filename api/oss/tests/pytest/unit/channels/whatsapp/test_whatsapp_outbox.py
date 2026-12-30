@@ -494,14 +494,14 @@ async def test_a_held_approval_takes_a_typed_answer_only_after_its_release(
             attributes=attributes,
         )
     await _end(worker, thread, "t1")
-    assert dao.threads[thread.id].data.pending_choice.accepted_at is None
+    assert dao.threads[thread.id].data.pending_choice.shown_at is None
 
     dao.customer_wrote(space, message_id="wamid.BACK")
     await _start(worker, dao.threads[thread.id], "t2")
     await worker.stop_progress("t2")
 
     assert [m["type"] for m in graph.sent] == ["interactive"]
-    assert dao.threads[thread.id].data.pending_choice.accepted_at is not None
+    assert dao.threads[thread.id].data.pending_choice.shown_at is not None
 
 
 async def test_the_release_of_an_older_reply_does_not_accept_a_card_that_stays_held(
@@ -538,7 +538,7 @@ async def test_the_release_of_an_older_reply_does_not_accept_a_card_that_stays_h
     await worker.stop_progress("t3")
 
     assert graph.texts_to(p.CUSTOMER) == ["an older answer"]
-    assert dao.threads[thread.id].data.pending_choice.accepted_at is None
+    assert dao.threads[thread.id].data.pending_choice.shown_at is None
 
 
 async def test_a_held_reply_whose_release_outcome_is_unknown_is_never_resent(

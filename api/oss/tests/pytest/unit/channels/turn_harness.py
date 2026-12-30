@@ -177,11 +177,11 @@ class InMemoryChannels:
         thread_id,
         pending_choice,
         expected_interaction_id=None,
-        accepted=False,
+        shown=False,
     ):
-        if accepted:
+        if shown:
             pending_choice = pending_choice.model_copy(
-                update={"accepted_at": datetime.now(timezone.utc)}
+                update={"shown_at": datetime.now(timezone.utc)}
             )
         for index, thread in enumerate(self.threads):
             if thread.id == thread_id:

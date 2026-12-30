@@ -608,10 +608,10 @@ class ChannelsDAOInterface(ABC):
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
-        accepted: bool = False,
+        shown: bool = False,
     ) -> Optional[ChannelThread]:
         """Overwrite the thread's single pending-choice slot, in place.
-        `accepted` stamps `accepted_at` with the database clock; the same card
+        `shown` stamps `shown_at` with the database clock; the same card
         handled again keeps its first stamp.
 
         Same "update in place by id, never insert" shape as close_thread. A

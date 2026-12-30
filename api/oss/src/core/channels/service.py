@@ -2156,10 +2156,10 @@ class ChannelsService:
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
-        accepted: bool = False,
+        shown: bool = False,
     ) -> Optional[ChannelThread]:
         """Overwrite the thread's single pending-choice slot; None clears it.
-        `accepted` stamps the card as shown in the chat since now.
+        `shown` stamps the card as shown in the chat since now.
 
         The one write path for the slot, so the dispatchers never reach the
         DAO directly: the outbox sets a card's choice here, the inbox clears
@@ -2173,7 +2173,7 @@ class ChannelsService:
                 if expected_interaction_id is not None
                 else {}
             ),
-            accepted=accepted,
+            shown=shown,
         )
 
     # --- capability + policy: adapter reads, no persistence --------------- #
@@ -2762,11 +2762,7 @@ class ChannelsService:
         it. Else what is unclear, for the log."""
         card = thread.data.pending_choice
         written_at = event.written_at
-        if (
-            written_at is None
-            or card.accepted_at is None
-            or written_at <= card.accepted_at
-        ):
+        if written_at is None or card.shown_at is None or written_at <= card.shown_at:
             return "not written after the approval was shown"
         quoted = event.data.processed.quoted_ref
         if quoted is not None:
@@ -2790,7 +2786,7 @@ class ChannelsService:
                 if field in locator
             },
             since=written_at,
-            shown_after=card.accepted_at,
+            shown_after=card.shown_at,
         ):
             return "another approval in this conversation"
         return None
