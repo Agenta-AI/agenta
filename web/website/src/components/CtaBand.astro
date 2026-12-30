@@ -24,10 +24,10 @@ const {
   body = "Build with skills and tools, run on any harness in any environment, and improve with real feedback. All open source.",
   primaryLabel = "Start building",
   primaryHref = "https://cloud.agenta.ai/",
-  secondaryLabel = "Book a demo",
-  secondaryHref = "https://cal.com/mahmoud-mabrouk-ogzgey/demo?duration=30",
+  secondaryLabel = "Book a call",
+  secondaryHref = "/book-a-call",
 } = Astro.props as Props;
-// Docs links open in a new tab everywhere on the site; app and demo links do not.
+// Docs links open in a new tab everywhere on the site; app and booking links do not.
 const docsTab = (href: string) =>
   /^https:\/\/(docs\.agenta\.ai|agenta\.ai\/docs)/.test(href) ? { target: "_blank", rel: "noopener" } : {};
 

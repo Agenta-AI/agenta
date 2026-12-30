@@ -5,25 +5,14 @@ import Site from "../layouts/Site.astro";
 
 // Contact page — the live site has no standalone /contact (returns 404; footer
 // "Contact" links to /imprint instead). This page consolidates contact details
-// from the Impressum and adds the Book-a-demo CTA so users landing here get a
+// from the Impressum and adds the Book-a-call CTA so users landing here get a
 // clear next action without needing to parse legal text.
-
-const DEMO_URL =
-  "https://cal.com/mahmoud-mabrouk-ogzgey/demo?duration=30";
 ---
 
 <Site
   title="Contact — Agenta"
-  description="Get in touch with the Agenta team. Book a 30-minute demo, email us, or join the community on GitHub, Slack, and LinkedIn."
+  description="Get in touch with the Agenta team. Book a 30-minute call, email us, or join the community on GitHub, Slack, and LinkedIn."
   showCta={false}
-  cta={{
-    title: "Ready to see Agenta in action?",
-    body: "Book a 30-minute demo and we'll walk you through the platform.",
-    primaryLabel: "Book a demo",
-    primaryHref: DEMO_URL,
-    secondaryLabel: "Get started free",
-    secondaryHref: "https://cloud.agenta.ai/",
-  }}
 >
   <!-- ══ HERO ══════════════════════════════════════════════════════════ -->
   <Section tone="flat"
@@ -42,7 +31,7 @@ const DEMO_URL =
       <p
         style="margin:0;font:var(--text-body-md);color:var(--th-text-body);max-width:540px;text-wrap:pretty;"
       >
-        Book a demo, reach us by email, or find us on the channels below.
+        Book a call, reach us by email, or find us on the channels below.
       </p>
     </div>
   </Section>
@@ -53,7 +42,7 @@ const DEMO_URL =
       style="max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:32px;"
     >
 
-      <!-- Book a demo panel -->
+      <!-- Book a call panel -->
       <div
         class="ag-info-panel"
         style="border:1px solid var(--th-border-subtle);padding:40px 40px 40px;background:var(--ct-panel-bg);display:flex;flex-direction:column;gap:20px;"
@@ -62,22 +51,20 @@ const DEMO_URL =
           <h2
             style="margin:0 0 8px;font:300 28px/1.15 var(--font-display,'GT Alpina',serif);color:var(--th-text-hi);"
           >
-            Book a demo
+            Book a call
           </h2>
           <p style="margin:0;font:var(--text-body-md);color:var(--th-text-body);">
-            30 minutes. We'll show you how Agenta fits your LLM workflow and answer
-            any questions you have.
+            30 minutes with a founder. Tell us what your team or your clients need
+            from agents, and get straight answers.
           </p>
         </div>
 
         <a
-          href={DEMO_URL}
-          target="_blank"
-          rel="noopener noreferrer"
+          href="/book-a-call"
           class="ag-btn ag-btn--primary"
           style="align-self:flex-start;"
         >
-          Book a 30-minute demo
+          Book a 30-minute call
         </a>
       </div>
 
