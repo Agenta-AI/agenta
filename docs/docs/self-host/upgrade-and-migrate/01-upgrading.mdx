@@ -38,6 +38,8 @@ What happens to agent runs that are in progress during the upgrade:
 - A run that started before the upgrade stays on `AGENTA_AUTH_KEY`. It works until its fixed deadline, 12 hours after its start by default.
 - If you upgrade from a version before 0.133.10, or did not set the key with 0.133.10, the old containers refuse the new tokens. While old and new containers run side by side, a run can fail. Start it again when all containers run the new version.
 
+If you must go back to an older version, go back to 0.133.10 only, and keep `AGENTA_SECRET_TOKEN_KEY` set. Version 0.133.10 accepts the tokens of both keys, so active agent runs continue. An older version refuses the new tokens. Every agent run that started after the upgrade then stops after about one minute, and you cannot continue its session.
+
 Keep `AGENTA_AUTH_KEY`. It is still required.
 
 ## Upgrading past 0.133.9: the API calls the services container inside the network {#upgrading-services-internal-url}
