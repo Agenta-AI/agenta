@@ -639,11 +639,16 @@ async def test_a_request_left_on_a_removed_connection_blocks_nothing(channels_sc
     other = await chat.other_connection()
     chat.thread_id = await chat.second_agent_thread(connection_id=other)
     await chat.ask()
+    before = await chat.receive("Approve")
     await chat.dao.archive_connection(
         **chat.project, user_id=channels_scope["user_id"], connection_id=other
     )
 
+    # both waited when the person wrote this
     chat.thread_id = first_thread
+    await chat.process(before)
+    assert (chat.answers, chat.turns) == ([], [])
+
     await chat.process(await chat.receive("Approve"))
     assert chat.answers == [(request, True)]
 

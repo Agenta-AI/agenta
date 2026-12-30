@@ -319,14 +319,19 @@ async def test_parse_event_records_date_and_message_id():
     assert event.processed.sent_at == datetime.fromtimestamp(1700000000, timezone.utc)
 
 
+_TOPIC = {"message_thread_id": 5, "is_topic_message": True}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "fields, quoted_ref",
     [
         ({}, None),
         # a plain message in a forum topic, then a reply in it
-        ({"message_thread_id": 5, "reply_to_message": {"message_id": 5}}, None),
-        ({"message_thread_id": 5, "reply_to_message": {"message_id": 7}}, "7"),
+        ({**_TOPIC, "reply_to_message": {"message_id": 5}}, None),
+        ({**_TOPIC, "reply_to_message": {"message_id": 7}}, "7"),
+        # a reply to the first message of a chain, in a group without topics
+        ({"message_thread_id": 5, "reply_to_message": {"message_id": 5}}, "5"),
         ({"external_reply": {"message_id": 7}}, "another chat"),
     ],
 )

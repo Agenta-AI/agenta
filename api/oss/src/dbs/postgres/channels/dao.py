@@ -1575,8 +1575,15 @@ class ChannelsDAO(ChannelsDAOInterface):
                 .where(
                     ChannelSpaceDBE.project_id == project_id,
                     ChannelSpaceDBE.external_key == space.external_key,
-                    ChannelConnectionDBE.deleted_at.is_(None),
-                    ChannelConnectionDBE.flags["is_active"].astext == "true",
+                    or_(
+                        and_(
+                            ChannelConnectionDBE.deleted_at.is_(None),
+                            ChannelConnectionDBE.flags["is_active"].astext == "true",
+                        ),
+                        # removed or switched off only since then
+                        ChannelConnectionDBE.deleted_at >= since,
+                        ChannelConnectionDBE.updated_at >= since,
+                    ),
                 )
             )
         return await self._fetch_threads(

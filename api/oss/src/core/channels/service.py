@@ -2408,7 +2408,7 @@ class ChannelsService:
                 ),
             )
 
-        agent, is_only_question = await self._agent_awaiting_answer(
+        agent = await self._agent_awaiting_answer(
             project_id=project_id,
             space=space,
             event=event,
@@ -2577,7 +2577,13 @@ class ChannelsService:
             event.written_at is None
             or pending_choice.accepted_at is None
             or event.written_at <= pending_choice.accepted_at
-            or not is_only_question
+            or await self._another_question_was_open(
+                project_id=project_id,
+                space=space,
+                event=event,
+                asked=thread,
+                capabilities=capabilities,
+            )
             or not await self._quotes_nothing_else(
                 project_id=project_id, event=event, pending_choice=pending_choice
             )
@@ -2724,14 +2730,13 @@ class ChannelsService:
         space: ChannelSpace,
         event: ChannelInboxEvent,
         capabilities: ChannelCapabilities,
-    ) -> Tuple[Optional[ChannelAgent], bool]:
-        """The agent whose open question this message answers, if any, and whether
-        no other question was open here since the person wrote. A typed "Approve"
-        carries no agent, and the default agent is the wrong one in a room with
-        several: the thread that holds the pending choice knows."""
+    ) -> Optional[ChannelAgent]:
+        """The agent whose open question this message answers, if any. A typed
+        "Approve" carries no agent, and the default agent is the wrong one in a
+        room with several: the thread that holds the pending choice knows."""
         candidate = _first_text(event.data.processed.content)
         if not candidate.strip():
-            return None, False
+            return None
         if space.kind is ChannelSpaceKind.PRIVATE:
             thread_key = space.external_key
         else:
@@ -2740,7 +2745,7 @@ class ChannelsService:
                     capabilities, ChannelKeyGrain.THREAD, event.data.external_locator
                 )
             except Exception:  # pylint: disable=broad-exception-caught
-                return None, False
+                return None
         matching = [
             thread
             for thread in await self.channels_dao.fetch_threads_awaiting_choice(
@@ -2754,32 +2759,51 @@ class ChannelsService:
             is not None
         ]
         if not matching:
-            return None, False
-        asked, is_only_question = matching[0], False
-        # A click names its question. Typed text does not, so the others matter.
-        if event.kind is not ChannelEventKind.ACTION and event.written_at is not None:
-            open_ids = [
-                thread.id
-                for thread in await self.channels_dao.fetch_threads_with_choice_since(
-                    project_id=project_id, space=space, since=event.written_at
-                )
-                if (
-                    space.kind is ChannelSpaceKind.PRIVATE
-                    or thread.external_key == thread_key
-                    # one conversation for each message: the row has that message's key
-                    or _thread_key(capabilities, thread.data.external_locator)
-                    == thread_key
-                )
-                and await self._was_open_since(
+            return None
+        asked = matching[0]
+        if len(matching) > 1 and event.kind is not ChannelEventKind.ACTION:
+            # typed text fits each of them: the newest one that is still open
+            for thread in matching:
+                if await self._was_open_or_drop_orphan(
                     project_id=project_id, thread=thread, moment=event.written_at
-                )
-            ]
-            asked = next((t for t in matching if t.id in open_ids), asked)
-            is_only_question = not any(id_ != asked.id for id_ in open_ids)
-        agent = await self.channels_dao.fetch_agent(
+                ):
+                    asked = thread
+                    break
+        return await self.channels_dao.fetch_agent(
             project_id=project_id, agent_id=asked.agent_id
         )
-        return agent, is_only_question
+
+    async def _another_question_was_open(
+        self,
+        *,
+        project_id: UUID,
+        space: ChannelSpace,
+        event: ChannelInboxEvent,
+        asked: ChannelThread,
+        capabilities: ChannelCapabilities,
+    ) -> bool:
+        """Did another agent wait for an answer in this conversation when the person
+        wrote, or since? Then typed text does not say whom it answers."""
+        if event.written_at is None:
+            return True
+        for thread in await self.channels_dao.fetch_threads_with_choice_since(
+            project_id=project_id, space=space, since=event.written_at
+        ):
+            if (
+                thread.id != asked.id
+                and (
+                    space.kind is ChannelSpaceKind.PRIVATE
+                    or thread.external_key == asked.external_key
+                    # one conversation for each message: the row has that message's key
+                    or _thread_key(capabilities, thread.data.external_locator)
+                    == asked.external_key
+                )
+                and await self._was_open_or_drop_orphan(
+                    project_id=project_id, thread=thread, moment=event.written_at
+                )
+            ):
+                return True
+        return False
 
     async def _quotes_nothing_else(
         self,
@@ -2800,7 +2824,7 @@ class ChannelsService:
         receipt = (card.data.external_locator if card and card.data else None) or {}
         return str(receipt.get("message_id")) == quoted
 
-    async def _was_open_since(
+    async def _was_open_or_drop_orphan(
         self,
         *,
         project_id: UUID,
@@ -2808,7 +2832,8 @@ class ChannelsService:
         moment: Optional[datetime],
     ) -> bool:
         """Did this thread have an open question at `moment` or later? A thread
-        keeps an approval that was answered in Agenta, so its session is asked."""
+        keeps an approval that was answered in Agenta, so its session is asked. An
+        approval whose session was deleted counts once, and is cleared here."""
         if moment is None or (
             thread.updated_at is not None and thread.updated_at >= moment
         ):
@@ -2824,8 +2849,7 @@ class ChannelsService:
                 interaction_id=UUID(pending_choice.interaction_id),
             )
         except InteractionNotFound:
-            # Deleted with its session, nobody knows when: in doubt this text answers
-            # nothing. The leftover goes, so the next one is clear.
+            # Nobody knows when it was deleted, so in doubt it was open.
             await self.set_pending_choice(
                 project_id=project_id,
                 thread_id=thread.id,
