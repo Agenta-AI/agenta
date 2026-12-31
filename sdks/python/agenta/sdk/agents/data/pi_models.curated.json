@@ -234,6 +234,12 @@
       "tagline": "Small open multimodal model",
       "description": "Tencent's open-weight multimodal reasoning model for text and image input, about a quarter of the size of Hy4, with a 1M-token context.",
       "ratings": {"cost": 5, "intelligence": 4, "speed": 3}
+    },
+    "openrouter/minimax/minimax-m4": {
+      "label": "MiniMax M4",
+      "tagline": "Demanding agentic workloads",
+      "description": "Open-weight multimodal reasoning model from MiniMax for demanding agentic workloads, including complex software engineering and long-horizon tasks.",
+      "ratings": {"cost": 4, "intelligence": 4, "speed": 3}
     }
   }
 }
