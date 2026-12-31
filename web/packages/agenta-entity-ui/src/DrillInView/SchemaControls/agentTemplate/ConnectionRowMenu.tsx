@@ -2,6 +2,7 @@
 import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import {SimpleTooltip} from "@agenta/ui/composed"
@@ -26,12 +27,15 @@ export interface ConnectionMenuItem {
 
 export function ConnectionRowMenu({
     items = [],
+    needsReconnect = false,
     onRefresh,
     onRevoke,
     onRemoveFromAgent,
     onDelete,
 }: {
     items?: ConnectionMenuItem[]
+    /** The connection must be linked again: Refresh reads "Reconnect". */
+    needsReconnect?: boolean
     onRefresh: () => void
     /** Absent for someone who may not change the connection (read-only on the project). */
     onRevoke?: () => void
@@ -40,7 +44,7 @@ export function ConnectionRowMenu({
     /** Deletes the project's connection, after the host's question. */
     onDelete?: () => void
 }) {
-    const t = useT(integrationDrawerCatalog, integrationViewsCatalog)
+    const t = useT(commonCatalog, integrationDrawerCatalog, integrationViewsCatalog)
     return (
         <DropdownMenu>
             <SimpleTooltip title={t("entityUi.integrationDrawer.connectionActions")}>
@@ -66,7 +70,9 @@ export function ConnectionRowMenu({
                 ))}
                 <DropdownMenuItem onSelect={onRefresh}>
                     <ArrowClockwise />
-                    {t("entityUi.integrationDrawer.refresh")}
+                    {needsReconnect
+                        ? t("common.reconnect")
+                        : t("entityUi.integrationDrawer.refresh")}
                 </DropdownMenuItem>
                 {onRevoke ? (
                     <DropdownMenuItem onSelect={onRevoke}>

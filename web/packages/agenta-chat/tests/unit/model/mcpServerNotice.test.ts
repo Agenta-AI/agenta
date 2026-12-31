@@ -43,6 +43,20 @@ const AUTH_NOTICE = {
     },
 }
 
+/** Each person uses their own sign-in, and the person of the run has none. */
+const OWN_SIGN_IN_NOTICE = {
+    serverName: "acme_notion",
+    reasonCode: "handshake_http_error",
+    status: 404,
+    message: "MCP server acme_notion failed to connect: 404",
+    detail: {
+        code: "sign_in_missing",
+        message: "Sign in to Acme Notion to use it. ⟦agenta_code:sign_in_missing⟧",
+        retryable: false,
+        details: {cause: "sign_in_missing", target: "custom/acme-notion"},
+    },
+}
+
 /** A server that is simply down: no refusal body, so no remedy rides it. */
 const UNREACHABLE_NOTICE = {
     serverName: "acme",
@@ -69,6 +83,16 @@ describe("readMcpServerNotice", () => {
         expect(notice?.serverName).toBe("mock-mcp")
         expect(notice?.needsAuthorization).toBe(true)
         expect(notice?.slug).toBe("or85-oauth-8c3491eb")
+        expect(notice?.needsOwnSignIn).toBe(false)
+    })
+
+    it("reads a missing own sign-in, with the server its refusal names", () => {
+        expect(readMcpServerNotice(OWN_SIGN_IN_NOTICE)).toEqual({
+            serverName: "acme_notion",
+            slug: "acme-notion",
+            needsAuthorization: true,
+            needsOwnSignIn: true,
+        })
     })
 
     it("keeps a notice that carries no remedy, and offers none", () => {

@@ -5,6 +5,7 @@ commands read and write through `ChannelsService` only.
 """
 
 import re
+from datetime import datetime
 from typing import List, Optional, Union
 from uuid import UUID
 
@@ -169,16 +170,19 @@ async def dispatch_stop(
     project_id: UUID,
     user_id: UUID,
     thread: ChannelThread,
-) -> CancelAdmission:
+    received_at: datetime,
+) -> Optional[CancelAdmission]:
     """`!stop` — the same durable cancel the Stop button sends through
     `POST /sessions/{session_id}/cancel`, no new cancellation mechanism. The
-    runner stops the running turn and keeps its partial answer.
+    runner stops the running turn and keeps its partial answer. A turn that
+    waits for an approval or another answer is stopped too.
     """
 
-    return await commands_service.request_cancel(
+    return await commands_service.cancel_current_turn(
         project_id=project_id,
         user_id=user_id,
         session_id=thread.session_id,
+        received_at=received_at,
     )
 
 
@@ -211,7 +215,7 @@ async def resolve_use_target(
     return target
 
 
-DispatchResult = Union[List[ChannelThread], ChannelThread, CancelAdmission]
+DispatchResult = Union[List[ChannelThread], ChannelThread, Optional[CancelAdmission]]
 
 
 async def dispatch_command(
@@ -223,6 +227,7 @@ async def dispatch_command(
     thread: ChannelThread,
     capabilities: ChannelCapabilities,
     parsed: ParsedCommand,
+    received_at: datetime,
 ) -> DispatchResult:
     """Routes an already-parsed command to its handler.
 
@@ -262,6 +267,7 @@ async def dispatch_command(
             project_id=project_id,
             user_id=user_id,
             thread=thread,
+            received_at=received_at,
         )
 
     if parsed.command == COMMAND_USE:

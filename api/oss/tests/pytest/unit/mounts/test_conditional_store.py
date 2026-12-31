@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from miniopy_async.error import S3Error
 
+from oss.src.core.mounts.types import MountStorageUnavailable
 from oss.src.core.store.storage import ObjectStore
 
 
@@ -28,8 +29,6 @@ async def test_conditional_put_sends_precondition_and_never_falls_back():
 @pytest.mark.asyncio
 async def test_conditional_put_maps_a_missing_bucket_to_storage_unavailable():
     # The sibling store paths already map NoSuchBucket; a raw S3Error here was a 500.
-    from oss.src.core.mounts.types import MountStorageUnavailable
-
     store = ObjectStore(endpoint_url=None, access_key=None, secret_key=None)
     put = AsyncMock(
         side_effect=S3Error("NoSuchBucket", "gone", "file", None, None, None)
@@ -37,3 +36,18 @@ async def test_conditional_put_maps_a_missing_bucket_to_storage_unavailable():
     store._client = lambda: SimpleNamespace(_put_object=put)
     with pytest.raises(MountStorageUnavailable):
         await store.put_object_if_absent(bucket="bucket", key="file", body=b"seed")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "listing", ["list_objects_v2", "list_objects_page", "list_objects_shallow"]
+)
+async def test_listing_maps_a_missing_bucket_to_storage_unavailable(listing):
+    async def list_objects(bucket, **options):
+        raise S3Error("NoSuchBucket", "gone", "file", None, None, None)
+        yield
+
+    store = ObjectStore(endpoint_url=None, access_key=None, secret_key=None)
+    store._client = lambda: SimpleNamespace(list_objects=list_objects)
+    with pytest.raises(MountStorageUnavailable):
+        await getattr(store, listing)(bucket="bucket", prefix="mounts/")

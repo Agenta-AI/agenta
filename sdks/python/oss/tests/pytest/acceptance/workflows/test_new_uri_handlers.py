@@ -186,7 +186,7 @@ class TestHookV0Acceptance:
             ctx = RunningContext(revision=revision.model_dump(mode="json"))
 
             with running_context_manager(ctx):
-                with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", True):
+                with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="true"):
                     result = run(
                         _hook_v0(inputs={"question": "Paris?"}, outputs="Paris")
                     )
@@ -231,7 +231,7 @@ class TestHookV0Acceptance:
             ctx = RunningContext(revision=revision.model_dump(mode="json"))
 
             with running_context_manager(ctx):
-                with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", True):
+                with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="true"):
                     run(_hook_v0(inputs={"city": "Paris"}, outputs="correct"))
 
             ready.wait(timeout=2)
@@ -273,7 +273,7 @@ class TestHookV0Acceptance:
             ctx = RunningContext(revision=revision.model_dump(mode="json"))
 
             with running_context_manager(ctx):
-                with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", True):
+                with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="true"):
                     run(
                         _hook_v0(
                             inputs={"q": "What is 2+2?"},

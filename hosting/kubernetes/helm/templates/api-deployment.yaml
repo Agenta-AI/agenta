@@ -145,6 +145,9 @@ spec:
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.servicesInternalEnv" .)) | nindent 12 }}
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.privatePortEnv" .)) | nindent 12 }}
+            {{- with include "agenta.composioProjectsEnv" . }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" $ "component" "api" "env" .) | nindent 12 }}
+            {{- end }}
             - name: SCRIPT_NAME
               value: "/api"
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.agentRunner.servicesEnv" .)) | nindent 12 }}

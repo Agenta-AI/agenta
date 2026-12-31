@@ -1581,9 +1581,7 @@ class _RecordingProbe:
 
 @pytest.fixture(autouse=True)
 def _secure_egress(monkeypatch):
-    """The insecure-egress flag defaults ON, so the guard is pinned off explicitly —
-    otherwise the http and localhost cases below would assert nothing."""
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
 
 @pytest.fixture

@@ -1584,6 +1584,7 @@ class TestEveryAgentCarriesALinkToItsPage:
             tracing_service=None,
             run_admission=AsyncMock(),
             organization_id=ORGANIZATION,
+            run_deadline=None,
         )
 
         assert result.content["agent"]["url"] == self.URL

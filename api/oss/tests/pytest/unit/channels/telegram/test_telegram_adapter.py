@@ -305,6 +305,7 @@ async def test_parse_event_records_date_and_message_id():
             "update_id": 3,
             "message": {
                 "message_id": 12,
+                "reply_to_message": {"message_id": 7},
                 "date": 1700000000,
                 "from": {"id": 555, "is_bot": False},
                 "chat": {"id": 999, "type": "private"},
@@ -314,7 +315,39 @@ async def test_parse_event_records_date_and_message_id():
     ).encode()
     event = await adapter.parse_event(body=body, connection=_connection())
     assert event.processed.message_ref == "12"
+    assert event.processed.quoted_ref == "7"
     assert event.processed.sent_at == datetime.fromtimestamp(1700000000, timezone.utc)
+
+
+_TOPIC = {"message_thread_id": 5, "is_topic_message": True}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fields, quoted_ref",
+    [
+        ({}, None),
+        # a plain message in a forum topic, then a reply in it
+        ({**_TOPIC, "reply_to_message": {"message_id": 5}}, None),
+        ({**_TOPIC, "reply_to_message": {"message_id": 7}}, "7"),
+        # a reply to the first message of a chain, in a group without topics
+        ({"message_thread_id": 5, "reply_to_message": {"message_id": 5}}, "5"),
+        ({"external_reply": {"message_id": 7}}, "another chat"),
+    ],
+)
+async def test_what_a_message_replies_to(fields, quoted_ref):
+    message = {
+        "message_id": 12,
+        "from": {"id": 555, "is_bot": False},
+        "chat": {"id": -100, "type": "supergroup"},
+        "text": "approve",
+        **fields,
+    }
+    event = await TelegramAdapter().parse_event(
+        body=json.dumps({"update_id": 4, "message": message}).encode(),
+        connection=_connection(),
+    )
+    assert event.processed.quoted_ref == quoted_ref
 
 
 @pytest.mark.asyncio

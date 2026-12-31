@@ -181,6 +181,9 @@ class _Platform:
         )
 
         monkeypatch.setattr(auth, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes")
+        monkeypatch.setattr(
+            auth, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes"
+        )
         monkeypatch.setattr(env.agenta, "services_url", "http://services.test")
         monkeypatch.setattr(
             workflows,
@@ -472,6 +475,7 @@ async def _child_run(platform):
             request=request,
             envelope=child,
             admitted_agent_id=agent_id,
+            **({} if detached else {"run_deadline": None}),
         )
 
 
@@ -489,6 +493,7 @@ async def _test_run(platform, **arguments):
         workflows_service=platform.service,
         tracing_service=FakeTracingService(),
         envelope=platform.envelope(),
+        run_deadline=None,
     )
 
 
@@ -618,6 +623,7 @@ async def test_inline_configuration_gets_no_digest(platform, extra, parameters):
             user_id=platform.runner,
             request=request,
             envelope=platform.envelope(),
+            run_deadline=None,
         )
     assert platform.bodies == []
 
@@ -647,6 +653,7 @@ async def test_content_changed_in_place_after_the_read_gets_no_digest(platform):
             user_id=platform.runner,
             request=request,
             envelope=platform.envelope(),
+            run_deadline=None,
         )
 
 
@@ -682,6 +689,7 @@ async def test_the_answer_to_a_refused_run_holds_no_configuration(platform):
         user_id=platform.runner,
         request=WorkflowServiceRequest(references=platform.references()),
         envelope=platform.envelope(),
+        run_deadline=None,
     )
     assert response.status.code == 403
     assert "instructions" not in response.model_dump_json()
@@ -753,6 +761,7 @@ async def test_a_malformed_embed_is_left_to_the_service(platform):
         user_id=platform.runner,
         request=request,
         envelope=platform.envelope(),
+        run_deadline=None,
     )
     assert credentials
     assert request.data.revision["data"]["parameters"] == platform.data.parameters
@@ -840,6 +849,7 @@ async def _run_through_the_api(platform, flags):
         user_id=platform.runner,
         request=WorkflowServiceRequest(references=platform.references(), flags=flags),
         envelope=platform.envelope(),
+        run_deadline=None,
     )
 
 
@@ -849,7 +859,7 @@ async def _run_at_the_service(platform, flags):
         project_id=str(platform.project_id),
         organization_id=str(platform.world.world.organization_id),
         envelope=platform.envelope(),
-        run_deadline_at=None,
+        run_deadline=None,
     )
     async with httpx.AsyncClient() as client:
         return await client.post(
@@ -1033,6 +1043,7 @@ async def test_a_start_after_a_long_wait_signs_a_new_credential(
             user_id=platform.runner,
             request=WorkflowServiceRequest(references=platform.references()),
             envelope=platform.envelope(),
+            run_deadline=None,
         )
     request = Request({"type": "http", "headers": [], "path": "/", "method": "GET"})
     with pytest.raises(Exception):

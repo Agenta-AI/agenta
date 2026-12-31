@@ -10,7 +10,10 @@ from agenta.sdk.litellm.literals import (
 from agenta.sdk.litellm.mockllm import AWS_CREDENTIAL_SPELLINGS, VERTEX_CREDENTIAL_KEYS
 from agenta.sdk.litellm.refusals import log_dropped, log_refused
 from agenta.sdk.utils.logging import get_module_logger
-from agenta.sdk.utils.net import assert_endpoint_url_allowed
+from agenta.sdk.utils.net import (
+    assert_endpoint_url_allowed,
+    custom_provider_egress_allowed,
+)
 from agenta.sdk.utils.providers import normalize_provider_kind
 from agenta.sdk.contexts.routing import RoutingContext
 from agenta.sdk.contexts.running import RunningContext
@@ -207,7 +210,9 @@ def _check_aws_credentials(family: str, settings: Dict[str, Any]) -> None:
 
 def _url_allowed(url: str) -> bool:
     try:
-        assert_endpoint_url_allowed(url)
+        assert_endpoint_url_allowed(
+            url, allow_insecure=custom_provider_egress_allowed()
+        )
     except ValueError:
         return False
     return True

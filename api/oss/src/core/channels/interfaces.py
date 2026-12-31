@@ -538,16 +538,51 @@ class ChannelsDAOInterface(ABC):
         ...
 
     @abstractmethod
-    async def fetch_thread_awaiting_choice(
+    async def fetch_threads_awaiting_choice(
         self,
         *,
         project_id: UUID,
         #
         space_id: UUID,
         external_key: Optional[UUID],
+    ) -> List[ChannelThread]:
+        """The active threads under this key, one for each agent, that have a
+        pending choice, newest first."""
+        ...
+
+    @abstractmethod
+    async def fetch_thread_by_interaction(
+        self,
+        *,
+        project_id: UUID,
+        #
+        space_id: UUID,
+        interaction_id: str,
     ) -> Optional[ChannelThread]:
-        """The active thread under this key, whichever agent holds it, that
-        has a pending choice; None when nothing is waiting for an answer."""
+        """The thread in this space whose pending choice is this interaction, closed
+        or not. The newest one, should two threads hold it."""
+        ...
+
+    @abstractmethod
+    async def has_other_choice_since(
+        self,
+        *,
+        project_id: UUID,
+        #
+        thread_id: UUID,
+        space: ChannelSpace,
+        thread_fields: Dict[str, Any],
+        since: datetime,
+        shown_after: datetime,
+    ) -> bool:
+        """Does another thread of this conversation have a pending choice, or did
+        it get, lose or close one `since`? A closed thread (`!new`) counts too when
+        its run asked later: its card came into the chat after `shown_after`.
+
+        A DM is one conversation. In a shared place a thread belongs to it by the
+        `thread_fields` of its locator, not by its key (an agent with one session
+        for each message has other keys). There, the same place on the project's
+        other connections counts too, such as a second Slack app in the channel."""
         ...
 
     @abstractmethod
@@ -586,13 +621,19 @@ class ChannelsDAOInterface(ABC):
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
+        shown: bool = False,
     ) -> Optional[ChannelThread]:
         """Overwrite the thread's single pending-choice slot, in place.
+        `shown` stamps `shown_at` with the database clock; the same card
+        handled again keeps its first stamp.
 
         Same "update in place by id, never insert" shape as close_thread. A
         newer choice replaces this field wholesale — that wholesale
         replacement is the entire supersession mechanism: an older token
         stops resolving because it is simply no longer stored anywhere.
+
+        Clearing an expected interaction clears it on every thread of the space
+        that holds it, since `!use` copies an open choice.
         """
         ...
 
@@ -716,8 +757,9 @@ class ChannelsDAOInterface(ABC):
         #
         event_id: UUID,
     ) -> Optional[ChannelInboxEvent]:
-        """Set flags.is_consumed: the event answered a parked interaction and
-        is never composed into a turn as conversation. Idempotent."""
+        """Set flags.is_consumed: the event answered a parked interaction, or was
+        dropped as unclear, and is never composed into a turn as conversation.
+        Idempotent."""
         ...
 
     @abstractmethod

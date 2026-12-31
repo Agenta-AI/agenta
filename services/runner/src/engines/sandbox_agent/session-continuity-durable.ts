@@ -8,6 +8,7 @@
  * race. It replaces the old `syncHarnessSessionDurable`, which GET-then-PUT the whole
  * `session_states.data` blob.
  */
+import { fetchApi } from "../../tools/api-fetch.ts";
 import { fetchControlPlane } from "../../sessions/control-plane-fetch.ts";
 import { apiBase } from "../../apiBase.ts";
 import { runnerTokenHeader } from "../../sessions/auth.ts";
@@ -161,7 +162,7 @@ export async function readLatestSessionTurn(
   deps: DurableContinuityDeps,
 ): Promise<LatestSessionTurnRead> {
   const log = deps.log ?? defaultLog;
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const base = deps.apiBase ?? apiBase();
   try {
     const res = await fetchControlPlane(
@@ -271,7 +272,7 @@ function postLedgerWrite(
     init: { signal: AbortSignal; headers: Record<string, string> },
   ) => Promise<Response>,
 ): Promise<Response> {
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const base = deps.apiBase ?? apiBase();
   return fetchControlPlane(
     (signal) =>

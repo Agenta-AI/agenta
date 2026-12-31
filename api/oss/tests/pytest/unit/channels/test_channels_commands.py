@@ -5,6 +5,7 @@ broker, no HTTP: `ChannelsService` and `SessionCommandsService` are faked with
 sigil and command list are both varied under test.
 """
 
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -32,6 +33,8 @@ from oss.src.core.channels.dtos import (
     ChannelThreadFlags,
 )
 from oss.src.core.channels.types import ChannelThreadNotFound
+
+_ARRIVED = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
 def _capabilities(*, sigil="!", commands=None):
@@ -335,8 +338,7 @@ class TestDispatchNew:
 
 class TestDispatchStop:
     async def test_sends_the_durable_cancel_command(self):
-        """`!stop` goes through `SessionCommandsService.request_cancel()`, the
-        same entry point as `POST /sessions/{session_id}/cancel`, and not the
+        """`!stop` goes through the durable session commands, and not the
         deprecated stop mode of `POST /sessions/streams/`."""
 
         thread = _make_thread(session_id="sess-123")
@@ -346,17 +348,19 @@ class TestDispatchStop:
         user_id = uuid4()
 
         result = await dispatch_stop(
+            received_at=_ARRIVED,
             commands_service=commands_service,
             project_id=project_id,
             user_id=user_id,
             thread=thread,
         )
 
-        assert result is commands_service.request_cancel.return_value
-        commands_service.request_cancel.assert_awaited_once_with(
+        assert result is commands_service.cancel_current_turn.return_value
+        commands_service.cancel_current_turn.assert_awaited_once_with(
             project_id=project_id,
             user_id=user_id,
             session_id="sess-123",
+            received_at=_ARRIVED,
         )
 
 
@@ -422,7 +426,7 @@ def _make_channels_service(*, threads=None, closed_thread=None):
 
 def _make_commands_service():
     service = MagicMock()
-    service.request_cancel = AsyncMock(return_value=MagicMock())
+    service.cancel_current_turn = AsyncMock(return_value=MagicMock())
     return service
 
 
@@ -433,6 +437,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result = await dispatch_command(
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -443,7 +448,7 @@ class TestDispatchCommand:
         )
 
         assert result == [thread]
-        commands_service.request_cancel.assert_not_called()
+        commands_service.cancel_current_turn.assert_not_called()
 
     async def test_new_dispatches_to_close_thread(self):
         thread = _make_thread()
@@ -451,6 +456,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         await dispatch_command(
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -461,7 +467,7 @@ class TestDispatchCommand:
         )
 
         channels_service.close_thread.assert_awaited_once()
-        commands_service.request_cancel.assert_not_called()
+        commands_service.cancel_current_turn.assert_not_called()
 
     async def test_stop_dispatches_to_commands_service_only(self):
         thread = _make_thread()
@@ -469,6 +475,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         await dispatch_command(
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -478,7 +485,7 @@ class TestDispatchCommand:
             parsed=ParsedCommand(command=COMMAND_STOP, arg=None),
         )
 
-        commands_service.request_cancel.assert_awaited_once()
+        commands_service.cancel_current_turn.assert_awaited_once()
         channels_service.close_thread.assert_not_called()
         channels_service.query_threads.assert_not_called()
 
@@ -493,6 +500,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result = await dispatch_command(
+            received_at=_ARRIVED,
             channels_service=channels_service,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -516,6 +524,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandArgumentInvalid):
             await dispatch_command(
+                received_at=_ARRIVED,
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -532,6 +541,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandArgumentInvalid):
             await dispatch_command(
+                received_at=_ARRIVED,
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -554,6 +564,7 @@ class TestDispatchCommand:
 
         with pytest.raises(CommandNotOffered):
             await dispatch_command(
+                received_at=_ARRIVED,
                 channels_service=channels_service,
                 commands_service=commands_service,
                 project_id=uuid4(),
@@ -588,6 +599,7 @@ class TestDispatchCommand:
         commands_service = _make_commands_service()
 
         result_text = await dispatch_command(
+            received_at=_ARRIVED,
             channels_service=channels_service_a,
             commands_service=commands_service,
             project_id=uuid4(),
@@ -597,6 +609,7 @@ class TestDispatchCommand:
             parsed=from_text,
         )
         result_native = await dispatch_command(
+            received_at=_ARRIVED,
             channels_service=channels_service_b,
             commands_service=commands_service,
             project_id=uuid4(),

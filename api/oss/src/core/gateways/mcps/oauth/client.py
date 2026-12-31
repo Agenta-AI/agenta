@@ -432,7 +432,6 @@ class MCPOAuthClient:
                     "GET",
                     target.url,
                     headers=target.headers,
-                    extensions=target.extensions,
                 ),
                 stream=True,
             )
@@ -629,7 +628,6 @@ class MCPOAuthClient:
                     target.url,
                     json=body,
                     headers=target.headers,
-                    extensions=target.extensions,
                 )
             except httpx.RequestError as e:
                 failure = classify_transport_error(e)
@@ -765,7 +763,6 @@ class MCPOAuthClient:
                     target.url,
                     data=data,
                     headers=target.headers,
-                    extensions=target.extensions,
                 )
             except httpx.RequestError as e:
                 # This request carries the client secret and the authorization code

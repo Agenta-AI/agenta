@@ -200,6 +200,7 @@ async def test_a_channel_turn_signs_its_owners_private_drive(w):
         "shared_agent",
         "other_creator",
         "other_drive_owner",
+        "former_owner",
         "not_a_sign",
         "not_a_channel_turn",
         "drive_not_listed",
@@ -211,6 +212,8 @@ async def test_each_channel_condition_is_needed(w, case):
     if case != "drive_not_listed":
         w.lists(agent, drive)
     binding = PrincipalRef(kind=PrincipalKind.INSTALLATION, id=uuid4())
+    if case == "former_owner":
+        w.world.remove_member(w.alice)
     creator = w.bob if case == "other_creator" else w.alice
     run_agent_id = None if case == "no_claim" else agent
     action = Permission.VIEW_MOUNTS if case == "not_a_sign" else Permission.USE_MOUNTS

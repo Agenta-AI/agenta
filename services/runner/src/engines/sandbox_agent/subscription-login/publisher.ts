@@ -14,6 +14,7 @@
  *
  * NEVER LOG THE CREDENTIAL. The event fields are decision words, generations, and HTTP statuses.
  */
+import { fetchApi } from "../../../tools/api-fetch.ts";
 import { createHash } from "node:crypto";
 
 import {
@@ -335,7 +336,7 @@ async function pushLogin(
   deps: SubscriptionApiDeps,
 ): Promise<{ answered: boolean; version?: number }> {
   const log = deps.log ?? defaultLog;
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const url =
     `${deps.apiBase}/secrets/${encodeURIComponent(subscription.id)}/subscription-login` +
     ownerQuery(subscription);
@@ -438,7 +439,7 @@ export async function reportSubscriptionLoginFailure(
   deps: SubscriptionApiDeps,
 ): Promise<SubscriptionFailureReport> {
   const log = deps.log ?? defaultLog;
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const url =
     `${deps.apiBase}/secrets/${encodeURIComponent(subscription.id)}/subscription-login/failure` +
     ownerQuery(subscription);

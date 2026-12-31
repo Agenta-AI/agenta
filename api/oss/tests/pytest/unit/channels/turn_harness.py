@@ -104,8 +104,10 @@ class InMemoryChannels:
         dao.query_matching_grants = self._async(lambda **kw: [])
         dao.count_grants = self._async(lambda **kw: 0)
         dao.fetch_current_thread = self._async(self._current_thread)
+        dao.fetch_thread_by_interaction = self._async(lambda **_: None)
         dao.fetch_active_thread = self._async(self._current_thread)
-        dao.fetch_thread_awaiting_choice = self._async(self._awaiting_choice)
+        dao.fetch_threads_awaiting_choice = self._async(self._awaiting_choice)
+        dao.has_other_choice_since = self._async(lambda **kw: False)
         dao.create_thread = self._async(self._create_thread)
         dao.query_threads = self._async(lambda **kw: list(self.threads))
         dao.set_pending_choice = self._async(self._set_pending_choice)
@@ -149,10 +151,11 @@ class InMemoryChannels:
         return active[-1] if active else None
 
     def _awaiting_choice(self, **kw):
-        for thread in self.threads:
-            if thread.flags.is_active and thread.data.pending_choice is not None:
-                return thread
-        return None
+        return [
+            thread
+            for thread in self.threads
+            if thread.flags.is_active and thread.data.pending_choice is not None
+        ]
 
     def _create_thread(self, *, project_id, user_id, thread):
         row = ChannelThread(
@@ -169,8 +172,18 @@ class InMemoryChannels:
         return row
 
     def _set_pending_choice(
-        self, *, project_id, thread_id, pending_choice, expected_interaction_id=None
+        self,
+        *,
+        project_id,
+        thread_id,
+        pending_choice,
+        expected_interaction_id=None,
+        shown=False,
     ):
+        if shown:
+            pending_choice = pending_choice.model_copy(
+                update={"shown_at": datetime.now(timezone.utc)}
+            )
         for index, thread in enumerate(self.threads):
             if thread.id == thread_id:
                 data = thread.data.model_copy(update={"pending_choice": pending_choice})
@@ -270,8 +283,10 @@ class InMemoryChannels:
         context=None,
     ):
         """What the ingress does: log the arrival, in arrival order."""
+        arrived_at = created_at or datetime.now(timezone.utc)
         event = ChannelInboxEvent(
-            created_at=created_at or datetime.now(timezone.utc),
+            created_at=arrived_at,
+            sent_at=arrived_at,
             # arrival order, as uuid7 ids give the real inbox
             id=UUID(int=len(self.events) + 1),
             connection_id=self.connection.id,

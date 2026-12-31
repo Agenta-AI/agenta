@@ -523,7 +523,7 @@ async def test_a_webhook_test_of_a_stored_row_sends_the_stored_values(
     class _Stop(Exception):
         pass
 
-    def _prepare(**kwargs):
+    async def _prepare(**kwargs):
         sent.update(kwargs["headers"])
         raise _Stop()
 
@@ -565,7 +565,7 @@ async def test_a_signature_test_at_a_new_url_signs_with_the_stored_secret(
     class _Stop(Exception):
         pass
 
-    def _prepare(**kwargs):
+    async def _prepare(**kwargs):
         used.update(kwargs)
         raise _Stop()
 
@@ -847,7 +847,7 @@ def test_a_delivery_that_sends_a_stored_header_keeps_no_response_body():
 
     from oss.src.core.webhooks.delivery import format_webhook_response_body
 
-    response = NS(text="echo: X-Token=" + TOKEN)
+    response = NS(text="echo: X-Token=" + TOKEN, extensions={})
     signed = {
         "Content-Type": "application/json",
         "X-Agenta-Signature": "t=1,v1=abc",

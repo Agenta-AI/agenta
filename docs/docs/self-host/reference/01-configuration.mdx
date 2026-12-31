@@ -38,7 +38,7 @@ The Helm chart accepts a single Helm-only key, `secrets.existingSecret`, that
 points at a pre-created Kubernetes Secret. When set, the chart will not create
 or update the Secret object; it just wires `envFrom`/`secretKeyRef` references
 to the name you provide. Your Secret must contain the canonical env-var keys
-(`AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
+(`AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_SECRET_TOKEN_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
 keys such as `SUPERTOKENS_API_KEY`, `OPENAI_API_KEY`, OAuth client secrets,
 etc.). See [Deploy to Kubernetes Secrets](/self-host/deploy/deploy-to-kubernetes#secrets).
 This key has no env-var or `env.py` equivalent. `AGENTA_ADMIN_KEY` does not go into that Secret:
@@ -96,12 +96,12 @@ for each (for example with `openssl rand -hex 32`). The API and workers refuse t
 `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
 required too. See [the private port](#the-private-port).
 
-`AGENTA_SECRET_TOKEN_KEY` is the key for the short-lived internal tokens that agent runs use to
-call the API. It is optional in this version, and a later version requires it. Set it now: then runs
-in progress continue when you upgrade to that version. Create it with `openssl rand -hex 32`. Only
-the API and the two workers get it. They refuse to start when the value is `replace-me`, starts or
-ends with white space, has fewer than 32 characters, or is the value of another Agenta key. The key
-does not open the admin routes.
+`AGENTA_SECRET_TOKEN_KEY` is required too. It signs the short-lived internal tokens that agent runs
+use to call the API. Create it with `openssl rand -hex 32`. Only the API and the two workers get it,
+and all three need the same value. They refuse to start when the value is missing, is `replace-me`,
+starts or ends with white space, has fewer than 32 characters, or is the value of another Agenta key.
+The key does not open the admin routes. If you change it, runs in progress fail and you must start
+them again.
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing
@@ -147,10 +147,16 @@ formats:
 
 - **Old format:** `AGENTA_CRYPT_KEY` encrypts the secret directly.
 - **New format:** the data key of the organization encrypts the secret, and a master key encrypts the
-  data key. An organization gets its first data key from [the command](#secret-data-keys-command)
-  below. With KMS, an organization without a data key also gets one with the next secret that somebody
-  adds or changes. While `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`, this starts only after the
-  command has created the first data key that KMS protects.
+  data key. New secrets use this format, and an organization gets its data key with its first secret.
+
+The migration job moves the secrets that are still in the old format. With KMS, it does so only while
+`AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`. A secret that does not open with
+`AGENTA_CRYPT_KEY` stays as it is, and the job prints its id. See
+[the upgrade page](/self-host/upgrade-and-migrate/upgrading#upgrading-data-keys).
+
+While `AGENTA_SECRETS_LOCAL_KEY_ALLOWED` is `true`, new data keys use the master key from
+`AGENTA_CRYPT_KEY` until [the command](#secret-data-keys-command) has created the first data key that
+KMS protects. After that, new data keys use KMS.
 
 | Env var | Default | Description |
 |---|---|---|
@@ -173,11 +179,10 @@ Docker Compose and Kubernetes.
 |---|---|
 | `status` | Counts the stored secrets for each format and each master key, and how many secrets in the old format are readable. Changes nothing. |
 | `replace` | Gives each organization a new data key and encrypts its secrets with it, also when the organization has a data key already. |
-| `restore-old-format` | Encrypts the secrets with `AGENTA_CRYPT_KEY` again and deletes the data keys. It does not run while `AGENTA_SECRETS_KMS_KEY_NAME` is set. |
 
 | Option | Description |
 |---|---|
-| `--organization <id>` | For `replace` and `restore-old-format`. Only this organization. Default: all. |
+| `--organization <id>` | For `replace`. Only this organization. Default: all. |
 | `--master-key local` | For `replace`. Use the master key from `AGENTA_CRYPT_KEY` although KMS is set. Needs `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`. |
 
 - Each organization changes in one transaction. Before it is saved, the command opens every secret and
@@ -194,7 +199,7 @@ Docker Compose and Kubernetes.
   move of its organization. Run `status` first. It works without this setting as
   soon as KMS protects a data key. Find out where the secrets come from. Set it to `true` only to move
   secrets that you expect, and remove it after the move.
-- To read or write the old format, the command sends `AGENTA_CRYPT_KEY` to PostgreSQL. It first turns off
+- To read the old format, the command sends `AGENTA_CRYPT_KEY` to PostgreSQL. It first turns off
   the logging of statement parameters for its own transaction, which needs a database superuser. If the
   database user cannot do this and the server logs parameters, the command stops. The organizations
   before this point are saved. Turn off this logging on the server, for example
@@ -1520,6 +1525,9 @@ judged as the IPv4 address it carries. The guard applies to webhooks, workflow h
 check of a custom model provider URL when the API saves or tests it, organization single
 sign-on (OIDC) providers, and the MCP servers that an agent calls through the runner. Public HTTPS URLs are not affected.
 
+Agenta connects directly to these endpoints. It does not use `HTTP_PROXY`, `HTTPS_PROXY` or
+`ALL_PROXY` for them.
+
 The setting does not control the calls that the Agenta gateway makes to a custom model
 provider URL or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
 controls those calls. See [Agenta gateways](#agenta-gateways).
@@ -1838,6 +1846,12 @@ set, the check runs whatever the value of this setting.
 |---|---|---|
 | `COMPOSIO_API_KEY` | `composio.api_key` | `composio.apiKey` |
 | `COMPOSIO_API_URL` | `composio.api_url` | `composio.apiUrl` |
+| `COMPOSIO_ORG_API_KEY` | `composio.org_api_key` | `composio.orgApiKey` |
+| `COMPOSIO_PROJECT_KEY_ALLOWED_IPS` | `composio.project_key_allowed_ips` | `composio.projectKeyAllowedIps` |
+
+`COMPOSIO_ORG_API_KEY` is optional. When you set it, each organization gets its own Composio project, and people must connect their existing apps again. Give it to the API service only. The Docker Compose files and the Helm chart do this. When the chart reads its secrets from your own Secret (`secrets.existingSecret`), put the key there and also set `composio.orgApiKey` to any value. Without the key, or with an empty one, every organization that has no project of its own uses the project of `COMPOSIO_API_KEY`. The chart finds an empty key in your own Secret only when Helm can read the cluster, so check the value yourself when you render the chart without a cluster.
+
+`COMPOSIO_PROJECT_KEY_ALLOWED_IPS` is an optional comma-separated list of outbound addresses. New project keys work only from these addresses.
 
 ## crisp
 

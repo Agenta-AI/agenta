@@ -423,6 +423,7 @@ def _token_client(monkeypatch):
     """Same router harness, but the principal comes from a REAL `Secret` token run
     through the real `verify_secret_token` — nothing injects `token_grants` directly."""
     monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
     dao = _FakeSecretsDAO()
 
@@ -456,7 +457,7 @@ def _auth(token):
 @pytest.mark.asyncio
 async def test_real_tokens_grant_and_deny_plaintext(token_client):
     plain = await auth_module.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         organization_id=ORGANIZATION_ID,
@@ -465,7 +466,7 @@ async def test_real_tokens_grant_and_deny_plaintext(token_client):
         ),
     )
     granted = await auth_module.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         grants=[SECRET_RESOLVE_GRANT],

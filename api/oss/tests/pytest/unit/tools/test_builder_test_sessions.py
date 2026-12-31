@@ -30,6 +30,7 @@ from oss.tests.pytest.unit.tools.test_session_write_handlers import (
     _error,
     _lines,
 )
+from oss.tests.pytest.utils.principals import make_run_deadline
 
 CATALOG = StaticWorkflowCatalog()
 BUILDER = CATALOG.retrieve_revision(slug=BUILDER_AGENT_SLUG)
@@ -71,6 +72,7 @@ def _builder_caller(world):
         envelope=caller.envelope,
         run_session_id=caller.run_session_id,
         run_agent_id=BUILDER.artifact_id,
+        run_deadline=make_run_deadline(),
     )
     return caller, execution_id
 
@@ -177,11 +179,17 @@ def test_the_builder_reads_every_session_the_person_can_see():
     is bound to the sessions it created."""
     envelope = SimpleNamespace()
     builder = SessionCaller(
-        envelope=envelope, run_session_id="s-1", run_agent_id=BUILDER.artifact_id
+        envelope=envelope,
+        run_session_id="s-1",
+        run_agent_id=BUILDER.artifact_id,
+        run_deadline=make_run_deadline(),
     )
     other_id = uuid4()
     other = SessionCaller(
-        envelope=envelope, run_session_id="s-1", run_agent_id=other_id
+        envelope=envelope,
+        run_session_id="s-1",
+        run_agent_id=other_id,
+        run_deadline=make_run_deadline(),
     )
 
     assert session_scope_for(builder).calling_agent_ids is None

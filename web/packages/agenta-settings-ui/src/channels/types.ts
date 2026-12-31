@@ -279,8 +279,9 @@ export interface ChannelsActions {
     ) => Promise<ChannelConnection | null>
     /** Point an existing connection at the current agent ("connect here"). */
     connectHere: (platform: ChannelPlatform, connectionId: string) => Promise<void>
-    /** Disconnect (archive) a connection. */
-    disconnect: (platform: ChannelPlatform, connectionId: string) => Promise<void>
+    /** Disconnect (archive) a connection. Resolves to what is left to do on the platform, for
+     *  a platform that has such a step, else null. */
+    disconnect: (platform: ChannelPlatform, connectionId: string) => Promise<string | null>
     /** Turn the binding that answers on this connection back on. */
     turnOn: (platform: ChannelPlatform, connectionId: string) => Promise<void>
     /** The places this connection already answers in. */
@@ -314,8 +315,13 @@ export interface ChannelsActions {
     ) => Promise<ChannelPeopleResult>
     /** Reload the cached workspace people list. */
     refreshPeople: (connectionId: string) => Promise<ChannelPeopleDirectory>
-    /** Replace the secrets of a custom app/bot (a rotated Telegram token, a new Slack pair). */
-    updateCredentials: (connectionId: string, credentials: Record<string, string>) => Promise<void>
+    /** Replace the secrets of a custom app/bot (a rotated Telegram token, a new Slack pair).
+     *  `reactivate` brings back a connection that is off because the platform refused the old ones. */
+    updateCredentials: (
+        connectionId: string,
+        credentials: Record<string, string>,
+        options: {reactivate: boolean},
+    ) => Promise<void>
     /** Read the channel tool settings of the bot answering on this connection. */
     readToolSettings: (connectionId: string) => Promise<ChannelToolSettings>
     /** Replace the channel tool settings; nothing else on the bot changes. */

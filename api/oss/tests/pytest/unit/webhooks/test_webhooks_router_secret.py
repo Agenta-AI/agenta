@@ -1,4 +1,5 @@
-"""The webhook subscription routes never cache or read back a signing secret value."""
+"""The webhook subscription routes never cache a subscription, and never read back a signing
+secret value."""
 
 from uuid import uuid4
 
@@ -66,12 +67,6 @@ def _harness(monkeypatch):
     async def fake_set_cache(*, namespace, project_id, key, value, **_kwargs):
         cache[(namespace, project_id, key)] = value
 
-    async def fake_get_cache(*, namespace, project_id, key, **_kwargs):
-        return cache.get((namespace, project_id, key))
-
-    async def fake_invalidate_cache(**_kwargs):
-        return None
-
     async def fake_invalidate_cache_entries(entries):
         for entry in entries:
             cache.pop((entry["namespace"], entry["project_id"], entry["key"]), None)
@@ -79,9 +74,8 @@ def _harness(monkeypatch):
     async def allow(**_kwargs):
         return True
 
-    monkeypatch.setattr(router_module, "set_cache", fake_set_cache)
-    monkeypatch.setattr(router_module, "get_cache", fake_get_cache)
-    monkeypatch.setattr(router_module, "invalidate_cache", fake_invalidate_cache)
+    # The router has no cache write now. This records one that a later change adds.
+    monkeypatch.setattr(router_module, "set_cache", fake_set_cache, raising=False)
     monkeypatch.setattr(
         router_module, "invalidate_cache_entries", fake_invalidate_cache_entries
     )
@@ -123,23 +117,9 @@ def test_create_returns_the_secret_once_and_does_not_cache_it(harness):
 
     assert created.status_code == 200, created.text
     assert created.json()["subscription"]["secret"] == SECRET
-    assert all(value.secret is None for value in cache.values())
+    assert cache == {}
     assert fetched.status_code == 200, fetched.text
     assert SECRET not in fetched.text
-
-
-def test_a_cached_entry_with_a_secret_is_read_without_it(harness):
-    client, cache, subscription = harness
-    # An entry an older pod cached, with the encrypted value inside.
-    cache[("webhooks", str(PROJECT_ID), f"subscription:{subscription.id}")] = (
-        subscription.model_copy(update={"secret": "encrypted-value-from-an-old-pod"})
-    )
-
-    fetched = client.get(f"/subscriptions/{subscription.id}")
-
-    assert fetched.status_code == 200, fetched.text
-    assert "secret" not in fetched.json()["subscription"]
-    assert fetched.json()["subscription"]["secret_id"] == str(subscription.secret_id)
 
 
 def _edit_body(subscription, **fields):
@@ -161,7 +141,6 @@ def test_an_edit_returns_only_the_value_it_set_and_never_caches_it(harness):
         f"/subscriptions/{subscription.id}",
         json=_edit_body(subscription, secret=rotated),
     )
-    cached_after_rotation = list(cache.values())
     later_read = client.get(f"/subscriptions/{subscription.id}")
     without_value = client.put(
         f"/subscriptions/{subscription.id}", json=_edit_body(subscription)
@@ -169,11 +148,10 @@ def test_an_edit_returns_only_the_value_it_set_and_never_caches_it(harness):
 
     assert with_value.status_code == 200, with_value.text
     assert with_value.json()["subscription"]["secret"] == rotated
-    assert all(value.secret is None for value in cached_after_rotation)
     assert rotated not in later_read.text
     assert without_value.status_code == 200, without_value.text
     assert SECRET not in without_value.text
-    assert all(value.secret is None for value in cache.values())
+    assert cache == {}
 
 
 def test_reads_queries_and_toggles_never_return_the_value(harness):
@@ -189,7 +167,7 @@ def test_reads_queries_and_toggles_never_return_the_value(harness):
     for response in responses:
         assert response.status_code == 200, response.text
         assert SECRET not in response.text
-    assert all(value.secret is None for value in cache.values())
+    assert cache == {}
 
 
 def test_every_route_refuses_a_caller_without_the_permission(harness, monkeypatch):
@@ -276,14 +254,18 @@ def test_an_edit_echoes_only_the_request_value_even_when_it_is_empty(harness):
 
 
 @pytest.mark.parametrize("write", ["create", "edit", "delete", "start", "stop"])
-def test_each_write_clears_both_list_entries(harness, write):
-    """Pods of two releases read two different entries for the same list."""
+def test_each_write_clears_the_cache_entries_of_two_releases(harness, write):
     client, cache, subscription = harness
-    lists = [
-        ("webhooks", str(PROJECT_ID), key)
-        for key in ("subscriptions", "subscriptions_without_secrets")
-    ]
-    cache.update(dict.fromkeys(lists, subscription))
+    cache.update(
+        {
+            ("webhooks", str(PROJECT_ID), key): subscription
+            for key in (
+                "subscriptions",
+                "subscriptions_without_secrets",
+                f"subscription:{subscription.id}",
+            )
+        }
+    )
     url = f"/subscriptions/{subscription.id}"
     writes = {
         "create": lambda: client.post(
@@ -304,7 +286,7 @@ def test_each_write_clears_both_list_entries(harness, write):
     response = writes[write]()
 
     assert response.is_success, response.text
-    assert not set(lists) & set(cache)
+    assert cache == {}
 
 
 def test_a_test_delivery_whose_secret_does_not_open_answers_503(harness):

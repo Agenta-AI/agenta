@@ -177,3 +177,27 @@ async def test_an_approval_carries_the_choice_token_and_is_dismissed_once_answer
             "components": [],
         }
     ]
+
+
+async def test_a_failed_run_whose_end_is_reported_twice_shows_its_text_once(
+    service, dao, discord, records
+):
+    """The runner reports the end before its last records are stored, and the end
+    comes again after them. Only the second report knows that the run failed."""
+    worker = _worker(service, records)
+    _, _, thread = dao.seed_discord()
+    _answer(records, thread, "t1", "I checked two of three files.")
+    await _end(worker, thread, "t1")
+    for record_type, attributes in (
+        ("error", {"message": "the tool crashed"}),
+        ("done", {"stopReason": "error"}),
+    ):
+        records.seed(
+            session_id=thread.session_id,
+            turn_id="t1",
+            record_type=record_type,
+            attributes=attributes,
+        )
+    await _end(worker, thread, "t1")
+
+    assert discord.texts_in(p.MESSAGE_ID) == ["I checked two of three files."]

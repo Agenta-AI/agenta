@@ -343,6 +343,7 @@ async def test_dispatch_hands_the_handler_the_routers_mounts_service(fake_mounts
         workflows_service=None,
         tracing_service=None,
         mounts_service=fake_mounts,
+        run_deadline=None,
     )
     assert result.ok is True
     assert fake_mounts.session_calls == [
@@ -361,4 +362,5 @@ async def test_dispatch_without_a_mounts_service_is_unavailable():
             user_id=uuid4(),
             workflows_service=None,
             tracing_service=None,
+            run_deadline=None,
         )

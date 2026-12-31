@@ -56,7 +56,7 @@ _INITIALIZE_RESULT = {
 
 @pytest.fixture(autouse=True)
 def _secure_egress(monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
 
 @pytest.fixture(autouse=True)
@@ -429,7 +429,7 @@ async def test_the_request_is_pinned_to_the_checked_address(resolves_to):
     await _probe(_open_server(requests)).probe(server_url=_SERVER_URL)
 
     posted = [r for r in requests if r.method == "POST"][0]
-    assert posted.url.host == "93.184.216.34"
+    assert posted.url.host == "mcp.acme.io"
     assert posted.headers["Host"] == "mcp.acme.io"
 
 

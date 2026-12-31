@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from oss.tests.pytest.utils.composio import organization_scope, projects_for
 from oss.src.apis.fastapi.tools.models import CapabilitiesQuery
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.core.tools.discovery import (
@@ -61,10 +62,12 @@ async def test_adapter_search_capabilities_parses_recorded_response(monkeypatch)
     from oss.src.core.tools.providers.composio.adapter import ComposioToolsAdapter
 
     adapter = object.__new__(ComposioToolsAdapter)
+
+    adapter.projects = projects_for()
     captured: dict = {}
     fixture = _load_fixture()
 
-    async def _post(path, *, json=None):
+    async def _post(path, *, json=None, api_key=None):
         captured["path"] = path
         captured["json"] = json
         return fixture
@@ -72,13 +75,14 @@ async def test_adapter_search_capabilities_parses_recorded_response(monkeypatch)
     monkeypatch.setattr(adapter, "_post", _post)
 
     result = await adapter.search_capabilities(
+        scope=organization_scope(),
         use_cases=["create a github issue", "post a slack reply"],
-        user_id="proj-123",
+        user_id="00000000-0000-7000-8000-000000000123",
     )
 
     # Calls the search meta-tool through the execute endpoint with the right body.
     assert captured["path"] == "/tools/execute/COMPOSIO_SEARCH_TOOLS"
-    assert captured["json"]["user_id"] == "proj-123"
+    assert captured["json"]["user_id"] == "00000000-0000-7000-8000-000000000123"
     assert captured["json"]["arguments"]["queries"] == [
         {"use_case": "create a github issue"},
         {"use_case": "post a slack reply"},
@@ -122,14 +126,20 @@ async def test_adapter_search_capabilities_raises_on_bad_envelope(
 
     adapter = object.__new__(ComposioToolsAdapter)
 
-    async def _post(path, *, json=None):
+    adapter.projects = projects_for()
+
+    async def _post(path, *, json=None, api_key=None):
         return envelope
 
     monkeypatch.setattr(adapter, "_post", _post)
 
     # A failed/empty/malformed envelope is an adapter error, not a silent empty result.
     with pytest.raises(AdapterError):
-        await adapter.search_capabilities(use_cases=["x"], user_id="proj-123")
+        await adapter.search_capabilities(
+            scope=organization_scope(),
+            use_cases=["x"],
+            user_id="00000000-0000-7000-8000-000000000123",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -414,7 +424,7 @@ async def test_discover_capabilities_end_to_end(monkeypatch):
 
     calls = {"search": 0}
 
-    async def _search_capabilities(*, use_cases, user_id, toolkits=None):
+    async def _search_capabilities(*, use_cases, user_id, scope=None, toolkits=None):
         calls["search"] += 1
         return search
 
@@ -476,7 +486,7 @@ async def test_discover_caches_tool_schema_half_recomputes_state_fresh(monkeypat
 
     called = {"search": 0, "query": 0}
 
-    async def _search_capabilities(*, use_cases, user_id, toolkits=None):
+    async def _search_capabilities(*, use_cases, user_id, scope=None, toolkits=None):
         called["search"] += 1
         return _parsed_search()
 

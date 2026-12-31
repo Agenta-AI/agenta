@@ -15,11 +15,11 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
-## Upgrading past 0.133.9: set the secret token key {#upgrading-secret-token-key}
+## Upgrading past 0.133.10: the secret token key is required {#upgrading-secret-token-key}
 
-Agent runs call the API with short-lived internal tokens. Today `AGENTA_AUTH_KEY` signs them. A later version signs them with a key of their own, `AGENTA_SECRET_TOKEN_KEY`.
+Agent runs call the API with short-lived internal tokens. From this release, `AGENTA_SECRET_TOKEN_KEY` signs them. Before, `AGENTA_AUTH_KEY` signed them. The API and the two workers do not start without the new key.
 
-This release accepts tokens signed with the new key and still signs with `AGENTA_AUTH_KEY`. The new key is optional: an install without it keeps working. Set it now. The next release then finds the key on every container, and runs in progress continue during that upgrade.
+If you set the key with version 0.133.10, you do not need to do anything. If not, set it before you upgrade:
 
 1. Create a value:
 
@@ -28,10 +28,17 @@ This release accepts tokens signed with the new key and still signs with `AGENTA
    ```
 
    Do not use the value of another key. The API and the workers refuse to start with a reused value, or with fewer than 32 characters.
-2. Give it to the API and the two workers:
+2. Give the same value to the API and the two workers:
    - **Docker Compose:** add `AGENTA_SECRET_TOKEN_KEY` to your env file, use the Compose files of this release and recreate the containers.
-   - **Helm:** set `agenta.secretTokenKey` and upgrade the release. With `secrets.existingSecret`, add the key `AGENTA_SECRET_TOKEN_KEY` to that Secret and restart the API and the two workers. If you set `secretAccess.keys.api`, `secretAccess.keys.workerStreams` or `secretAccess.keys.workerQueues` yourself, add the name to each of these lists.
+   - **Helm:** set `agenta.secretTokenKey` and upgrade the release. With `secrets.existingSecret`, add the key `AGENTA_SECRET_TOKEN_KEY` to that Secret first. If you set `secretAccess.keys.api`, `secretAccess.keys.workerStreams` or `secretAccess.keys.workerQueues` yourself, add the name to each of these lists.
    - **Railway:** `configure.sh` creates the key and keeps it on later runs.
+
+What happens to agent runs that are in progress during the upgrade:
+
+- A run that started before the upgrade stays on `AGENTA_AUTH_KEY`. It works until its fixed deadline, 12 hours after its start by default.
+- If you upgrade from a version before 0.133.10, or did not set the key with 0.133.10, the old containers refuse the new tokens. While old and new containers run side by side, a run can fail. Start it again when all containers run the new version.
+
+If you must go back to an older version, go back to 0.133.10 only, and keep `AGENTA_SECRET_TOKEN_KEY` set. Version 0.133.10 accepts the tokens of both keys, so active agent runs continue. An older version refuses the new tokens. Every agent run that started after the upgrade then stops after about one minute, and you cannot continue its session.
 
 Keep `AGENTA_AUTH_KEY`. It is still required.
 
@@ -61,7 +68,7 @@ From this release, three kinds of calls connect directly and never use that prox
 - The calls from services to the API at `AGENTA_API_INTERNAL_URL`.
 - The calls from services, the API and the workers to the runner at `AGENTA_RUNNER_INTERNAL_URL`.
 
-You no longer need to list these three addresses in `NO_PROXY`. Calls to every other address, such as a model provider or Daytona, still use your proxy.
+You no longer need to list these three addresses in `NO_PROXY`. Calls to other fixed addresses, such as Daytona, still use your proxy. Calls to an address that a user enters do not. See [the next section](#upgrading-direct-user-addresses).
 
 :::warning Keep SuperTokens in `NO_PROXY`
 The calls from the API to SuperTokens still use your proxy. If the proxy cannot reach SuperTokens, nobody can sign in: the API answers sign-in requests with status `500`. Keep the host name of SuperTokens in `NO_PROXY` on the API: `supertokens` with Docker Compose, `<fullname>-supertokens` with Helm (`agenta-supertokens` for the release `agenta`).
@@ -72,6 +79,28 @@ If a container can reach one of the three addresses only through the proxy, the 
 - **The runner,** for example one outside the cluster that you set with `agentRunner.externalUrl`. Give the containers a direct route to it before you upgrade.
 - **The services container.** Give the API and the workers a direct route to it, or set `AGENTA_SERVICES_INTERNAL_URL` to the same value as `AGENTA_SERVICES_URL`. The API and the workers then call the public address and use your proxy.
 - **The API.** Give services a direct route to it, or set `AGENTA_API_INTERNAL_URL` to the same value as `AGENTA_API_URL` for the `services` container only: in Docker Compose, in the `environment` of `services` in an override file; in Helm, in `services.env`. Services then calls the public address and uses your proxy. Do not use the Compose env file or `agenta.apiInternalUrl` for this, because they also change the address for the runner and the web app.
+
+## Upgrading past 0.133.9: calls to user-entered addresses connect directly {#upgrading-direct-user-addresses}
+
+This applies to you if your deployment can reach the internet only through a proxy, or if its public address uses plain HTTP or is private. Otherwise, you don't need to do anything.
+
+From this release, these calls connect directly and do not use `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY`:
+
+- Webhook deliveries, and workflows and evaluators that call a URL you enter.
+- Model calls and MCP server calls through the Agenta gateway, and the test of a custom model provider.
+- Single sign-on (OIDC) providers of an organization.
+- Replies to Microsoft Teams and to a channel bridge.
+- Trace export from the runner to any address other than your own Agenta API.
+
+Before you upgrade, allow direct outbound HTTPS connections from the API, the workers, services and the runner to these addresses. If you cannot, stay on your current version.
+
+A host name is refused when one of its addresses is private, also when the others are public. To allow private addresses, see [Agenta egress](/self-host/reference/configuration#agenta-egress).
+
+Check this item if your public address uses plain HTTP or is private:
+
+- **Trace export from the runner.** Set `AGENTA_API_URL` on the runner to your public API address, or allow private addresses with `AGENTA_INSECURE_EGRESS_ALLOWED=true`. Without one of them, the runner does not send its traces. The Helm chart sets `AGENTA_API_URL` for you.
+
+Upgrade the API, the workers, services and the runner together.
 
 ## Upgrading past 0.133.9 with Helm: services and the web app call the API inside the cluster {#upgrading-helm-api-internal-url}
 
@@ -103,17 +132,62 @@ webMobile:
 
 Do not use `agenta.apiInternalUrl` for this, because it also moves the runner to the public address. A value in `envFrom` has no effect, because Kubernetes uses the chart's entry first.
 
-## Data keys for stored secrets {#upgrading-data-keys}
+## Upgrading past 0.133.10: stored secrets move to data keys {#upgrading-data-keys}
 
-Agenta can encrypt the stored secrets of each organization with a data key of its own. The upgrade to the first version with this feature needs no action and changes no stored secret. To use data keys, or to protect them with Google Cloud KMS, see [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
+Agenta stores secrets such as LLM provider keys in encrypted form. From this version on, each organization has a data key that encrypts its secrets, and a master key encrypts the data keys. The master key comes from `AGENTA_CRYPT_KEY`, or from Google Cloud KMS if you set it up. See [Encryption of stored secrets](/self-host/reference/configuration#stored-secrets).
 
-### Go back to a version without data keys {#downgrading-data-keys}
+The migration job moves the existing secrets. You enter no secret again. Before you upgrade:
 
-An older version cannot read the secrets that have a data key. Restore the old format before you install the older version:
+1. **Install 0.133.10 first, if you run an older version.** Wait until every container runs it, and then install this version. Containers of 0.133.10 read the moved secrets, so nothing fails during the upgrade. If you skip 0.133.10, stop the containers of the older version before the migration job runs. While they run next to the moved secrets, every request that needs one of these secrets fails, and an event for a webhook with a secret is not sent and leaves no delivery record. The older version changes no moved secret, so everything works again when the new containers run.
+2. **Back up the core database**, and keep the current value of `AGENTA_CRYPT_KEY` as long as you keep the backup.
+3. **Do not change `AGENTA_CRYPT_KEY` in the same upgrade.** To change it, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key) before or after the upgrade.
 
-1. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `status`. If it shows `Data keys: 0` and you do not use KMS, continue with step 4.
-2. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
-3. Run `restore-old-format`, and then `status` again. It must show `Data keys: 0`.
+With `ALEMBIC_AUTO_MIGRATIONS=false`, the job moves nothing. Agenta still reads the old format, and each secret moves when somebody changes it. To move all of them, [run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `replace`.
+
+### The migration job reports secrets that did not move {#data-keys-not-moved}
+
+The upgrade goes on in these cases, and the next upgrade tries again:
+
+- **`secrets in the old format do not open with AGENTA_CRYPT_KEY`:** these secrets were stored with another key, or they are damaged. Agenta could not read them before the upgrade either. Enter them again in Agenta, or delete them.
+- **`This database server can write the keys to its log`:** the job does not send `AGENTA_CRYPT_KEY` to a server that can write it to its log. Turn off this logging, and run the command `replace`.
+- **`NOT finished`:** the organization still has secrets that did not move, for example because KMS did not answer or because a secret is damaged. The line says why. For a damaged secret, see [the troubleshooting section](/self-host/upgrade-and-migrate/replace-crypt-key#troubleshooting).
+- **`The credential could not be read or stored` or `The database connection failed`:** the database gave an error or did not answer. The log of the job names the type of the error. Correct the cause, and run the command `replace`.
+
+With KMS and without `AGENTA_SECRETS_LOCAL_KEY_ALLOWED=true`, the job does not look for secrets in the old format and prints nothing about them. `status` counts them.
+
+### The migration job stops because of `AGENTA_CRYPT_KEY` {#data-keys-wrong-crypt-key}
+
+The message is `AGENTA_CRYPT_KEY opens no stored secret` or `AGENTA_CRYPT_KEY opens no stored data key`. So another value protects them. The job changed no secret.
+
+- If the value is wrong, set the right one and upgrade again.
+- If you changed the value earlier and still have the former one, follow [Replace the encryption key](/self-host/upgrade-and-migrate/replace-crypt-key), and then upgrade again.
+- If you no longer have the former value, nobody can read the secrets that it protects. Back up the core database, delete these secrets with the SQL for your message, and run the upgrade again. Then enter the secrets again. This also deletes the single sign-on providers of organizations (Enterprise edition), because they need their stored secret. Members who only use single sign-on cannot sign in until an administrator sets up the provider again.
+
+For `opens no stored secret`:
+
+```sql
+DELETE FROM secrets WHERE data_key_id IS NULL;
+```
+
+For `opens no stored data key`:
+
+```sql
+BEGIN;
+DELETE FROM secrets WHERE data_key_id IN
+  (SELECT id FROM secret_data_keys WHERE master_key_name LIKE 'local:%');
+DELETE FROM secret_data_keys WHERE master_key_name LIKE 'local:%';
+COMMIT;
+```
+
+### Go back to an older version {#downgrading-data-keys}
+
+**To 0.133.10:** install it. It reads the moved secrets. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file first (Helm: `alembic.autoMigrations: false`) if its migration job does not know the database schema and fails.
+
+**To a version before 0.133.10:** it cannot read secrets that have a data key. Restore the old format first, with the command of 0.133.10:
+
+1. If you use KMS, follow [Stop using KMS](/self-host/deploy/encrypt-secrets-with-kms#stop).
+2. Install 0.133.10. Wait until every container runs it.
+3. [Run the command](/self-host/deploy/encrypt-secrets-with-kms#run-the-command) `restore-old-format`, and then `status`. It must show `Data keys: 0`. Only 0.133.10 has `restore-old-format`.
 4. Set `ALEMBIC_AUTO_MIGRATIONS=false` in your env file (Helm: `alembic.autoMigrations: false`), and install the older version. Its migration job does not know the newer database schema and would fail. The schema can stay, because the older version ignores it.
 5. Remove the setting when you upgrade again.
 
@@ -307,8 +381,8 @@ services:
             - NO_PROXY
 ```
 
-Known limit: while `HTTPS_PROXY` is set on the `api` container, model calls to OpenAI fail with
-`upstream request failed`. Version 0.133.8 has the same limit.
+Model calls through the Agenta gateway and calls to an address that a user enters do not use this
+proxy. See [Upgrading past 0.133.9](#upgrading-direct-user-addresses).
 
 If you use the bundled file store, the API starts only when `AGENTA_STORE_ACCESS_KEY`,
 `AGENTA_STORE_SECRET_KEY`, `AGENTA_STORE_SIGNING_KEY`, and `AGENTA_STORE_JWT_PRIVATE_KEY` have your

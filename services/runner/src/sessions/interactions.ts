@@ -4,6 +4,7 @@
  * Posts a single interaction to /sessions/interactions authenticated AS the invoke caller.
  * Idempotent on the server (unique constraint on project+session+token), so retries are safe.
  */
+import { fetchApi } from "../tools/api-fetch.ts";
 import {
   CONTROL_PLANE_BUDGET_MS,
   fetchControlPlane,
@@ -155,7 +156,7 @@ export async function createInteraction(
   try {
     const res = await fetchControlPlane(
       (signal) =>
-        fetch(url, {
+        fetchApi(url, {
           method: "POST",
           // A stalled request fails and is asked again, as a record's does, instead of using
           // the whole budget in one attempt.
@@ -206,16 +207,19 @@ export async function resolveInteraction(
   resolution?: InteractionResolution,
 ): Promise<boolean> {
   try {
-    const res = await fetch(`${apiBase()}/sessions/interactions/transition`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: auth() },
-      body: JSON.stringify({
-        session_id: sessionId,
-        token,
-        status: "resolved",
-        ...(resolution ? { resolution } : {}),
-      }),
-    });
+    const res = await fetchApi(
+      `${apiBase()}/sessions/interactions/transition`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: auth() },
+        body: JSON.stringify({
+          session_id: sessionId,
+          token,
+          status: "resolved",
+          ...(resolution ? { resolution } : {}),
+        }),
+      },
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     log(`resolve OK session=${sessionId} token=${token}`);
     return true;
@@ -242,15 +246,18 @@ export async function cancelStaleInteractions(
   auth: () => string,
 ): Promise<void> {
   try {
-    const res = await fetch(`${apiBase()}/sessions/interactions/cancel-stale`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: auth() },
-      body: JSON.stringify({
-        session_id: sessionId,
-        turn_id: turnId,
-        ...(tokens?.length ? { tokens } : {}),
-      }),
-    });
+    const res = await fetchApi(
+      `${apiBase()}/sessions/interactions/cancel-stale`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: auth() },
+        body: JSON.stringify({
+          session_id: sessionId,
+          turn_id: turnId,
+          ...(tokens?.length ? { tokens } : {}),
+        }),
+      },
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     log(`cancel-stale OK session=${sessionId} turn=${turnId}`);
   } catch (err) {
@@ -332,7 +339,7 @@ export async function queryInteractions(
   try {
     const res = await fetchControlPlane(
       (signal) =>
-        fetch(`${apiBase()}/sessions/interactions/query`, {
+        fetchApi(`${apiBase()}/sessions/interactions/query`, {
           method: "POST",
           signal,
           headers: {

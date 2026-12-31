@@ -21,6 +21,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from oss.tests.pytest.utils.composio import TEST_ORGANIZATION_ID, projects_for
 from oss.src.apis.fastapi.gateways.utils import response_headers
 from oss.src.core.gateway.connections.dtos import Connection, ConnectionProviderKind
 from oss.src.core.gateways.dtos import CREDENTIAL_ECHO_CODE
@@ -176,7 +177,7 @@ def _composio_connection() -> Connection:
         provider_key=ConnectionProviderKind.COMPOSIO,
         integration_key="gmail",
         flags={"is_active": True, "is_valid": True},
-        data={"project_id": "project-composio-user", "no_auth": False},
+        data={"project_id": str(uuid4()), "no_auth": False},
     )
 
 
@@ -285,14 +286,16 @@ async def test_http_mcp_relay_drops_caller_cookie_and_authorization():
 async def test_builtin_composio_mcp_relay_drops_caller_cookie_and_authorization():
     requests: List[httpx.Request] = []
     adapter = ComposioMCPAdapter(
-        api_key="synthetic-platform-composio-key",
+        projects=projects_for(shared_api_key="synthetic-platform-composio-key"),
         api_url="https://backend.composio.test/api/v3.1",
         transport=httpx.MockTransport(_composio_session_handler(requests)),
     )
 
     await adapter.relay(
         route=MCPResolvedRoute(url="composio://composio/gmail/my-gmail"),
-        auth=MCPBrokeredAuth(connection=_composio_connection()),
+        auth=MCPBrokeredAuth(
+            connection=_composio_connection(), organization_id=TEST_ORGANIZATION_ID
+        ),
         context=_mcp_context(),
         body=b"{}",
         headers=_CALLER_HEADERS,

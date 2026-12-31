@@ -2,27 +2,53 @@
 
 import inspect
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
-from jwt import decode
+from jwt import decode, get_unverified_header
 
 import oss.src.core.workflows.service as workflows_service_module
-from oss.src.core.access.principals import envelope_from_claims
+from oss.src.core.access.context import get_request_memo
+from oss.src.core.access.dtos import RunDeadline
+from oss.src.core.access.principals import (
+    envelope_from_claims,
+    envelope_from_json,
+    envelope_to_json,
+)
+from oss.src.core.sessions.interactions.dtos import (
+    SessionInteraction,
+    SessionInteractionData,
+    SessionInteractionKind,
+    SessionInteractionStatus,
+)
+from oss.src.core.shared.dtos import Reference
+from oss.src.core.sharing.dtos import AccessPolicy, Visibility
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.types import ParentRunExpired
 from oss.src.middlewares import auth as auth_module
+from oss.src.tasks.asyncio.sessions.interactions_dispatcher import (
+    InteractionsDispatcher,
+)
 from oss.src.utils.env import env
-from oss.tests.pytest.utils.principals import make_envelope
+from oss.src.utils.exceptions import UnauthorizedException
+from oss.tests.pytest.utils.memberships import RecordingRbac
+from oss.tests.pytest.utils.principals import (
+    InMemoryPrincipalsDAO,
+    any_approval,
+    make_envelope,
+)
+from oss.tests.pytest.utils.sharing import NoopRunAdmission, SharingWorld
 
 SECRET_KEY = "unit-test-secret-key-with-32-bytes"
+TOKEN_KEY = "unit-test-token-key-with-32-bytes-0"  # gitleaks:allow
 
 
 @pytest.fixture
 def prelude(monkeypatch):
     project_id, organization_id = uuid4(), uuid4()
     monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(
         workflows_service_module,
         "get_project_by_id",
@@ -43,10 +69,10 @@ def prelude(monkeypatch):
     )
 
 
-def _claims(credentials: str) -> dict:
+def _claims(credentials: str, *, key: str = SECRET_KEY) -> dict:
     return decode(
         jwt=credentials.removeprefix("Secret "),
-        key=SECRET_KEY,
+        key=key,
         algorithms=["HS256"],
         options={"verify_aud": False},
     )
@@ -67,6 +93,7 @@ async def test_prepare_invoke_writes_claims_and_run_id(prelude):
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(session_id=None, meta={"run_id": "turn-7"}),
         envelope=envelope,
+        run_deadline=None,
     )
     signed = _envelope_of(credentials)
     assert signed.authority == envelope.authority
@@ -89,6 +116,7 @@ async def test_prepare_invoke_under_key_carries_api_key(prelude):
         user_id=uuid4(),
         request=SimpleNamespace(session_id=None, meta=None),
         envelope=envelope,
+        run_deadline=None,
     )
     signed = _envelope_of(credentials)
     assert signed.authority.principal.kind.value == "api_key"
@@ -102,6 +130,7 @@ async def test_an_envelope_of_another_project_is_refused_at_mint(prelude):
             user_id=uuid4(),
             request=SimpleNamespace(session_id=None, meta=None),
             envelope=make_envelope(),  # another project and organization
+            run_deadline=None,
         )
 
 
@@ -130,6 +159,7 @@ async def _prepare(prelude, *, envelope, user_id):
         user_id=user_id,
         request=SimpleNamespace(session_id=None, meta={}),
         envelope=envelope,
+        run_deadline=None,
     )
     return _claims(credentials)
 
@@ -174,8 +204,19 @@ async def test_inactive_principal_gets_no_token(prelude, monkeypatch):
             return None
 
     monkeypatch.setattr(access_module, "_access_service", _Inactive())
+    warning = Mock()
+    monkeypatch.setattr(workflows_service_module.log, "warning", warning)
+    envelope = _scoped(prelude)
     with pytest.raises(MissingPrincipal):
-        await _prepare(prelude, envelope=_scoped(prelude), user_id=uuid4())
+        await _prepare(prelude, envelope=envelope, user_id=uuid4())
+    warning.assert_called_once_with(
+        "[access] run credential denied",
+        project_id=str(prelude.project_id),
+        principal_kind="human",
+        principal_id=str(envelope.authority.principal.id),
+        action="issue_run_credential",
+        reason="principal_inactive",
+    )
 
 
 async def test_prepare_invoke_writes_the_resolved_agent_never_the_callers(prelude):
@@ -195,6 +236,7 @@ async def test_prepare_invoke_writes_the_resolved_agent_never_the_callers(prelud
             references={"workflow": {"id": str(uuid4())}},
         ),
         envelope=envelope,
+        run_deadline=None,
     )
     assert _claims(credentials)["run_agent_id"] == str(agent_id)
 
@@ -209,6 +251,7 @@ async def _claim_of(prelude, *, references, resolved):
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(session_id=None, meta=None, references=references),
         envelope=envelope,
+        run_deadline=None,
     )
     return _claims(credentials).get("run_agent_id")
 
@@ -280,6 +323,7 @@ async def test_prepare_invoke_binds_the_requests_session(
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(meta={}, session_id="sess-7"),
         envelope=envelope,
+        run_deadline=None,
     )
     assert _claims(credentials)["run_session_id"] == "sess-7"
     (decision,) = [
@@ -308,6 +352,7 @@ async def test_prepare_invoke_names_no_session_the_authority_may_not_run(
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(meta={}, session_id="sess-7"),
         envelope=envelope,
+        run_deadline=None,
     )
     assert "run_session_id" not in _claims(credentials)
 
@@ -319,6 +364,7 @@ async def test_prepare_invoke_without_a_session_names_none(prelude):
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(meta={}, session_id=None),
         envelope=envelope,
+        run_deadline=None,
     )
     assert "run_session_id" not in _claims(credentials)
 
@@ -523,6 +569,7 @@ async def _check_sandbox_policy(
             data=SimpleNamespace(revision=None, parameters=inline),
         ),
         envelope=envelope,
+        run_deadline=None,
     )
     if refused:
         with pytest.raises(workflows_service_module.WorkflowSandboxRefused) as error:
@@ -546,6 +593,7 @@ async def test_prepare_invoke_starts_a_run_credential_deadline(prelude):
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(session_id=None, meta={}),
         envelope=envelope,
+        run_deadline=None,
     )
     claims = _claims(credentials)
     assert (
@@ -553,7 +601,10 @@ async def test_prepare_invoke_starts_a_run_credential_deadline(prelude):
     )
 
 
-async def test_prepare_invoke_keeps_the_deadline_of_a_parent_run(prelude):
+@pytest.mark.parametrize("key_id", [None, "secret-token-1"])
+async def test_prepare_invoke_keeps_the_deadline_and_key_of_a_parent_run(
+    prelude, key_id
+):
     envelope = make_envelope(
         project_id=prelude.project_id, organization_id=prelude.organization_id
     )
@@ -562,9 +613,97 @@ async def test_prepare_invoke_keeps_the_deadline_of_a_parent_run(prelude):
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(session_id=None, meta={}),
         envelope=envelope,
-        run_deadline_at=2_000_000_000,
+        run_deadline=RunDeadline(at=2_000_000_000, signing_key_id=key_id),
     )
     assert _claims(credentials)["run_deadline_at"] == 2_000_000_000
+    header = get_unverified_header(credentials.removeprefix("Secret "))
+    assert header.get("kid") == key_id
+
+
+async def _resume_after_an_approval(prelude, **context) -> AsyncMock:
+    """Answer an approval on the worker path that has no `dispatch_fn`, up to the call to
+    the service. `context` is what the stored envelope holds."""
+    envelope = make_envelope(
+        project_id=prelude.project_id, organization_id=prelude.organization_id
+    )
+    envelope = envelope.model_copy(
+        update={"context": envelope.context.model_copy(update=context)}
+    )
+    interaction = SessionInteraction(
+        run_envelope=envelope_from_json(data=envelope_to_json(envelope=envelope)),
+        id=uuid4(),
+        project_id=prelude.project_id,
+        session_id="session-1",
+        token="token-1",
+        kind=SessionInteractionKind.user_input,
+        status=SessionInteractionStatus.pending,
+        data=SessionInteractionData(references={"workflow": Reference(slug="wf-1")}),
+    )
+    post = AsyncMock(return_value=(SimpleNamespace(status_code=200, headers={}), {}))
+    prelude.service._post_service_json = post
+    prelude.service._resume_pending_session_continuation = AsyncMock(return_value=False)
+    dispatcher = InteractionsDispatcher(
+        workflows_service=prelude.service,
+        interactions_service=SimpleNamespace(
+            fetch_interaction=AsyncMock(return_value=interaction)
+        ),
+        run_admission=NoopRunAdmission(),
+    )
+    await dispatcher.respond(
+        project_id=prelude.project_id,
+        user_id=envelope.authority.principal.id,
+        interaction_id=interaction.id,
+        answer={"reply": "yes"},
+        approved_by=any_approval(),
+    )
+    return post
+
+
+@pytest.mark.parametrize(
+    ("key_id", "key"), [(None, SECRET_KEY), ("secret-token-1", TOKEN_KEY)]
+)
+async def test_a_resume_on_the_worker_keeps_the_deadline_and_key_of_the_parent_run(
+    prelude, monkeypatch, key_id, key
+):
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", TOKEN_KEY)
+
+    post = await _resume_after_an_approval(
+        prelude,
+        parent_run_deadline_at=2_000_000_000,
+        parent_run_signing_key_id=key_id,
+    )
+
+    credentials = post.await_args.kwargs["credentials"]
+    assert _claims(credentials, key=key)["run_deadline_at"] == 2_000_000_000
+    header = get_unverified_header(credentials.removeprefix("Secret "))
+    assert header.get("kid") == key_id
+
+
+@pytest.mark.parametrize("key_id", [None, "secret-token-1"])
+async def test_a_resume_on_the_worker_is_refused_after_the_parent_deadline(
+    prelude, key_id
+):
+    with pytest.raises(UnauthorizedException):
+        await _resume_after_an_approval(
+            prelude, parent_run_deadline_at=1, parent_run_signing_key_id=key_id
+        )
+    prelude.service._post_service_json.assert_not_awaited()
+
+
+async def test_a_resume_on_the_worker_without_a_parent_run_is_a_first_mint(
+    prelude, monkeypatch
+):
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", TOKEN_KEY)
+
+    post = await _resume_after_an_approval(prelude)
+
+    credentials = post.await_args.kwargs["credentials"]
+    claims = _claims(credentials, key=TOKEN_KEY)
+    assert (
+        claims["run_deadline_at"] == claims["iat"] + env.run_credential.deadline_seconds
+    )
+    header = get_unverified_header(credentials.removeprefix("Secret "))
+    assert header["kid"] == "secret-token-1"
 
 
 async def test_expired_parent_refuses_detached_start_before_dispatch(prelude):
@@ -588,3 +727,87 @@ async def test_expired_parent_refuses_detached_start_before_dispatch(prelude):
             envelope=envelope,
         )
     prelude.service._stream_service_started.assert_not_awaited()
+
+
+@pytest.mark.parametrize("connection", ["owner", "other", "former_owner"])
+async def test_worker_binds_private_agent_and_session_only_for_owner_connection(
+    prelude, monkeypatch, connection
+):
+    import oss.src.core.access.service as access_module
+
+    world = SharingWorld()
+    owner = world.add_member(uuid4())
+    creator = world.add_member(uuid4()) if connection == "other" else owner
+    linked_user_id = None
+    if connection == "former_owner":
+        linked_user_id = world.add_member(uuid4())
+        world.remove_member(owner)
+    principals = InMemoryPrincipalsDAO()
+    binding = principals.installation(
+        project_id=world.project_id, created_by_id=creator
+    )
+    access = access_module.AccessService(
+        memberships=world.service._memberships,
+        rbac_entitlement=RecordingRbac(),
+        principals=principals,
+        resource_policy=world.service,
+    )
+    monkeypatch.setattr(access_module, "_access_service", access)
+    workflows_service_module.get_project_by_id.return_value.organization_id = (
+        world.organization_id
+    )
+    private = AccessPolicy(visibility=Visibility.PRIVATE, owner_user_id=owner)
+    agent = world.dao.add_agent(project_id=world.project_id, policy=private)
+    session = world.add_session(policy=private, channel_binding_id=binding.id)
+    envelope = make_envelope(
+        kind="installation",
+        principal_id=binding.id,
+        linked_user_id=linked_user_id,
+        origin="installation",
+        project_id=world.project_id,
+        organization_id=world.organization_id,
+    )
+
+    assert get_request_memo() is None
+    credentials, _ = await prelude.service._prepare_invoke(
+        project_id=world.project_id,
+        user_id=creator,
+        request=SimpleNamespace(meta={}, session_id=session.session_id),
+        envelope=envelope,
+        admitted_agent_id=agent,
+        run_deadline=None,
+    )
+    assert get_request_memo() is None
+    claims = _claims(credentials)
+    assert claims.get("run_agent_id") == (str(agent) if connection == "owner" else None)
+    assert claims.get("run_session_id") == (
+        session.session_id if connection == "owner" else None
+    )
+
+
+async def test_worker_discards_memo_after_failed_agent_check(
+    prelude, monkeypatch, _allowing_access_service
+):
+    decide = _allowing_access_service.decide
+    memos = []
+
+    async def fail_once(**kwargs):
+        memo = get_request_memo()
+        assert memo is not None
+        memos.append(memo)
+        if len(memos) == 1:
+            raise RuntimeError("agent check failed")
+        return await decide(**kwargs)
+
+    monkeypatch.setattr(_allowing_access_service, "decide", fail_once)
+    agent = uuid4()
+    resolved = AsyncMock(return_value=agent)
+    references = {"workflow": {"id": str(agent)}}
+    with pytest.raises(RuntimeError, match="agent check failed"):
+        await _claim_of(prelude, references=references, resolved=resolved)
+    assert get_request_memo() is None
+
+    claim = await _claim_of(prelude, references=references, resolved=resolved)
+    assert claim == str(agent)
+    assert memos[1] is not memos[0]
+    assert get_request_memo() is None

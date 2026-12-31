@@ -32,6 +32,8 @@ In the table, each page is under `https://agenta.ai/docs/self-host/`.
 | Error text or symptom | Page | Section |
 |---|---|---|
 | Behind a proxy, redirects go to `http://`, or sign-in loops | `deploy/deploy-remotely.md` | Redirects Come Back as HTTP Behind a Reverse Proxy |
+| After an upgrade past 0.133.9, webhooks, model calls or MCP servers fail or time out on a server that reaches the internet only through an outbound proxy | `upgrade-and-migrate/upgrading.md` | Upgrading past 0.133.9: calls to user-entered addresses connect directly |
+| After an upgrade past 0.133.9, traces of agent runs on the Pi harness show no agent steps, and the public address uses plain HTTP or is private | `upgrade-and-migrate/upgrading.md` | Upgrading past 0.133.9: calls to user-entered addresses connect directly, item "Trace export from the runner" |
 | `could not find runner CLI at /app/runner/src/cli.ts` | `reference/configuration.md` | Troubleshooting, under Agent runner |
 | A run fails with `401` from the runner | `reference/configuration.md` | The API cannot reach the runner, or the runner rejects its calls |
 | Stop does nothing, or `cancel: no runner internal_url/token configured` | `reference/configuration.md` | Stop does nothing, and minutes later the run is closed |

@@ -39,7 +39,11 @@ def steps(monkeypatch):
     async def check(*, workload):
         calls.append(f"check {workload}")
 
+    async def move(*, ring, engine):
+        calls.append("move secrets")
+
     monkeypatch.setattr(runner, "check_data_keys", check)
+    monkeypatch.setattr(runner, "move_old_format", move)
     monkeypatch.setattr(
         runner, "get_transactions_engine", lambda: SimpleNamespace(close=_async())
     )
@@ -82,6 +86,14 @@ def test_the_data_key_check_runs_after_the_core_schema(monkeypatch, steps, open_
     check = steps.index("check alembic")
     assert steps.index("migrate_core_oss") < check
     assert steps.index("migrate_core_ee") < check
+    # No secret moves before the settings are known to fit.
+    assert steps[check + 1] == "move secrets"
+
+
+def test_no_secret_moves_with_migrations_off(monkeypatch, steps):
+    _run(monkeypatch, open_source=False, auto_migrations=False)
+    assert "check alembic" in steps
+    assert "move secrets" not in steps
 
 
 def test_a_failed_data_key_check_stops_the_job(monkeypatch, steps):
@@ -91,4 +103,5 @@ def test_a_failed_data_key_check_stops_the_job(monkeypatch, steps):
     monkeypatch.setattr(runner, "check_data_keys", refuse)
     with pytest.raises(RuntimeError, match="alembic"):
         _run(monkeypatch, open_source=False, auto_migrations=True)
+    assert "move secrets" not in steps
     assert "migrate_tracing" not in steps

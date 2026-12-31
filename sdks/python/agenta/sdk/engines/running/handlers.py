@@ -79,16 +79,20 @@ from agenta.sdk.models.workflows import WorkflowInvokeRequestFlags
 log = get_module_logger(__name__)
 
 _WEBHOOK_RESPONSE_MAX_BYTES = 1 * 1024 * 1024.0  # 1 MB
-# AGENTA_SERVICES_HOOK_ALLOW_INSECURE / AGENTA_WEBHOOKS_ALLOW_INSECURE / AGENTA_WEBHOOK_ALLOW_INSECURE are deprecated aliases; prefer AGENTA_INSECURE_EGRESS_ALLOWED.
-_HOOK_ALLOW_INSECURE = (
-    os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
-    or os.getenv("AGENTA_SERVICES_HOOK_ALLOW_INSECURE")
-    or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
-    or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-    or "false"
-).lower() in TRUTHY
 
-if not _HOOK_ALLOW_INSECURE:
+
+# AGENTA_SERVICES_HOOK_ALLOW_INSECURE / AGENTA_WEBHOOKS_ALLOW_INSECURE / AGENTA_WEBHOOK_ALLOW_INSECURE are deprecated aliases; prefer AGENTA_INSECURE_EGRESS_ALLOWED.
+def _hook_policy(_url: httpx.URL | None = None) -> bool:
+    return (
+        os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
+        or os.getenv("AGENTA_SERVICES_HOOK_ALLOW_INSECURE")
+        or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
+        or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
+        or "false"
+    ).lower() in TRUTHY
+
+
+if not _hook_policy():
     log.info(
         "Webhook egress is in restricted mode: http and private/loopback/link-local/"
         "cloud-metadata targets are blocked. Set AGENTA_INSECURE_EGRESS_ALLOWED=true to "
@@ -97,20 +101,7 @@ if not _HOOK_ALLOW_INSECURE:
 
 
 def _validate_webhook_url(url: str) -> str:
-    """Validate `url` and resolve it to a single blocked-range-checked literal IP.
-
-    Resolves once here; callers must connect to the returned literal IP (not
-    re-resolve the hostname) so a DNS-rebind between validation and send cannot
-    reach an internal host. The guard logic lives once in `agenta.sdk.utils.net`;
-    this wrapper applies this handler's own insecure-flag precedent (see
-    `_HOOK_ALLOW_INSECURE` above).
-    """
-    return net.validate_endpoint_url(url, allow_insecure=_HOOK_ALLOW_INSECURE)
-
-
-def _pin_webhook_url(url: str, resolved_ip: str) -> Tuple[str, str]:
-    """Swap the URL's host for the literal validated IP; keep hostname for Host/SNI."""
-    return net.pin_url_to_ip(url, resolved_ip)
+    return net.validate_endpoint_url(url, allow_insecure=_hook_policy())
 
 
 async def _compute_embedding(openai: Any, model: str, input: str) -> List[float]:
@@ -621,7 +612,11 @@ async def auto_webhook_test_v0(
 
     webhook_url = str(parameters["webhook_url"])
     try:
-        resolved_ip = _validate_webhook_url(webhook_url)
+        await net.resolve_checked(lambda: _validate_webhook_url(webhook_url))
+    except net.ResolverTimeout as exc:
+        raise WebhookClientV0Error(
+            message="The address could not be resolved in time."
+        ) from exc
     except ValueError as exc:
         raise InvalidConfigurationParameterV0Error(
             path="webhook_url",
@@ -661,16 +656,12 @@ async def auto_webhook_test_v0(
         "output": outputs_str,
     }
 
-    pinned_url, original_hostname = _pin_webhook_url(webhook_url, resolved_ip)
-
-    async with httpx.AsyncClient() as client:
+    async with net.tenant_client(policy=_hook_policy) as client:
         try:
             response = await client.post(
-                url=pinned_url,
+                url=webhook_url,
                 json=json_payload,
-                headers={"Host": original_hostname},
-                timeout=httpx.Timeout(10.0, connect=5.0),
-                extensions={"sni_hostname": original_hostname},
+                timeout=10.0,
             )
         except Exception as e:
             raise WebhookClientV0Error(
@@ -2244,7 +2235,11 @@ async def remote_forward_v0(
 
     webhook_url = str(webhook_url)
     try:
-        resolved_ip = _validate_webhook_url(webhook_url)
+        await net.resolve_checked(lambda: _validate_webhook_url(webhook_url))
+    except net.ResolverTimeout as exc:
+        raise WebhookClientV0Error(
+            message="The address could not be resolved in time."
+        ) from exc
     except ValueError as exc:
         raise InvalidConfigurationParameterV0Error(
             path="url",
@@ -2255,7 +2250,6 @@ async def remote_forward_v0(
     # The stored url is the service base (pre-/invoke); the invoke surface lives
     # at /invoke and is always appended.
     target_url = f"{webhook_url.rstrip('/')}/invoke"
-    pinned_url, original_hostname = _pin_webhook_url(target_url, resolved_ip)
 
     log.info("remote_forward_v0 POST", url=target_url)
 
@@ -2279,16 +2273,15 @@ async def remote_forward_v0(
     # The caller may only run the workflow, so an answer never shows a stored credential.
     sends_stored_value = any(not is_public_header(name) for name in request_headers)
     hidden = credential_values(request_headers)
-    request_headers["Host"] = original_hostname
+    request_headers = {k: v for k, v in request_headers.items() if k.lower() != "host"}
 
-    async with httpx.AsyncClient() as client:
+    async with net.tenant_client(policy=_hook_policy) as client:
         try:
             response = await client.post(
-                url=pinned_url,
+                url=target_url,
                 json=json_payload,
                 headers=request_headers,
-                timeout=httpx.Timeout(30.0, connect=5.0),
-                extensions={"sni_hostname": original_hostname},
+                timeout=httpx.Timeout(30.0, connect=10.0),
             )
         except Exception as e:
             if sends_stored_value:

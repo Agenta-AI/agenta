@@ -142,6 +142,7 @@ from oss.src.tasks.asyncio.triggers.dispatcher import TriggersDispatcher
 from oss.src.tasks.taskiq.channels.inbox_worker import ChannelsInboxWorker
 from oss.src.tasks.taskiq.sessions.interactions_worker import InteractionsWorker
 from oss.src.tasks.taskiq.triggers.worker import TriggersWorker
+from oss.src.tasks.taskiq.webhooks.broker import WebhooksRedisStreamBroker
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
 from oss.src.utils.env import env
 from oss.src.utils.helpers import validate_required_env_vars, warn_deprecated_env_vars
@@ -313,7 +314,7 @@ def _build_session_starts_service(
 
 
 def _build_webhooks_broker() -> tuple[AsyncBroker, int]:
-    broker = TrimOnAckRedisStreamBroker(
+    broker = WebhooksRedisStreamBroker(
         url=env.redis.uri_durable,
         queue_name="queues:webhooks",
         consumer_group_name="worker-webhooks",
@@ -512,7 +513,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
     ):
         # Reuse the same atomic admission as the session approval endpoint.
         # The interaction is the stable key across provider retries and two answers.
-        await commands_service.respond_interaction(
+        admission = await commands_service.respond_interaction(
             project_id=project_id,
             user_id=user_id,
             interaction_id=interaction_id,
@@ -521,6 +522,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
             idempotency_key=f"channels:{interaction_id}",
             approved_by=approved_by,
         )
+        return admission.command is not None and not admission.replayed
 
     # A follow-up sent while the thread's turn runs joins the session queue,
     # as in the playground; the API promotes it when the running turn settles.

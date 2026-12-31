@@ -58,6 +58,7 @@ EXPECTED: dict[str, set[str]] = {
         "AGENTA_STORE_SIGNING_KEY",
         "CLOUDFLARE_TURNSTILE_SECRET_KEY",
         "COMPOSIO_API_KEY",
+        "COMPOSIO_ORG_API_KEY",
         "DAYTONA_API_KEY",
         "GITHUB_OAUTH_CLIENT_ID",
         "GITHUB_OAUTH_CLIENT_SECRET",
@@ -247,6 +248,7 @@ PROVIDER_KEYS = {
 BACKEND = [
     "AGENTA_AUTH_KEY",
     "AGENTA_CRYPT_KEY",
+    "AGENTA_SECRET_TOKEN_KEY",
     "POSTGRES_PASSWORD",
     "REDIS_VOLATILE_PASSWORD",
     "REDIS_DURABLE_PASSWORD",
@@ -261,6 +263,7 @@ REQUIRED_KEYS = {
         "AGENTA_MAINTENANCE_KEY",
         "SUPERTOKENS_API_KEY",
         "CLOUDFLARE_TURNSTILE_SECRET_KEY",
+        "COMPOSIO_ORG_API_KEY",
     ],
     "webMobile": ["CLOUDFLARE_TURNSTILE_SECRET_KEY"],
     "workerStreams": BACKEND,
@@ -547,12 +550,13 @@ def check_required_inputs(docs: list[dict]) -> None:
             for value in ("   ", " replace-me "):
                 check([f"agenta.{field}={value}"], key)
                 check([], key, existing=data | {key: value})
-        # The API does not start without the two keys of its private port.
-        maintenance = "AGENTA_MAINTENANCE_KEY"
-        without_key = {k: v for k, v in data.items() if k != maintenance}
-        check([], f"key {maintenance}", existing=without_key)
-        placeholder = data | {maintenance: "replace-me"}
-        check([], f"invalid {maintenance}", existing=placeholder)
+        # The API does not start without the two keys of its private port and the key of
+        # the secret tokens.
+        for key in ("AGENTA_MAINTENANCE_KEY", "AGENTA_SECRET_TOKEN_KEY"):
+            without_key = {k: v for k, v in data.items() if k != key}
+            check([], f"key {key}", existing=without_key)
+            placeholder = data | {key: "replace-me"}
+            check([], f"invalid {key}", existing=placeholder)
         check([], "admin-key key AGENTA_ADMIN_KEY", existing=data, admin={})
         placeholder = {"AGENTA_ADMIN_KEY": "replace-me"}
         check([], "invalid AGENTA_ADMIN_KEY", existing=data, admin=placeholder)
@@ -1103,6 +1107,21 @@ def collect_failures() -> list[str]:
     return failures
 
 
+def test_organization_composio_key_is_required_when_it_is_on() -> None:
+    """An existing Secret without the key must stop the api, not start it with the shared
+    project."""
+    entries = [
+        entry
+        for containers in workload_containers(render()).values()
+        for container in containers
+        for entry in container.get("env") or []
+        if entry["name"] == "COMPOSIO_ORG_API_KEY"
+    ]
+    assert entries
+    for entry in entries:
+        assert not entry["valueFrom"]["secretKeyRef"].get("optional")
+
+
 def failure_report(failures: list[str]) -> str:
     return "secret lists do not hold:\n" + "\n".join(f"  - {f}" for f in failures)
 
@@ -1114,6 +1133,7 @@ def test_secret_lists() -> None:
 
 
 if __name__ == "__main__":
+    test_organization_composio_key_is_required_when_it_is_on()
     _failures = collect_failures()
     if _failures:
         raise SystemExit(failure_report(_failures))
