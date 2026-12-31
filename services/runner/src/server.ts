@@ -76,7 +76,7 @@ import {
   resolveCancelSettleMs,
 } from "./engines/sandbox_agent/cancel-turn.ts";
 import {
-  isMounted,
+  isMountAnswering,
   type MountCredentials,
 } from "./engines/sandbox_agent/mount.ts";
 import type { TeardownReason } from "./engines/sandbox_agent/teardown.ts";
@@ -397,7 +397,7 @@ export const makeKeepaliveEngine = (engineDeps: () => SandboxAgentDeps | Promise
       ? env.drives.flatMap((drive) => drive.mountedPath ?? [])
       : [];
     const paths = [...(env.mountedCwd ? [env.mountedCwd] : []), ...drives];
-    const alive = await Promise.all(paths.map((path) => isMounted(path, klog)));
+    const alive = await Promise.all(paths.map((path) => isMountAnswering(path, klog)));
     return alive.every(Boolean);
   },
   signDrive: (drive, authorization, signal) =>

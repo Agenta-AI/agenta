@@ -295,12 +295,12 @@ function credEnv(creds: MountCredentials): Record<string, string> {
 const MOUNT_READY_TIMEOUT_MS = 15_000;
 
 /**
- * Run a probe command, rejecting after `timeoutMs`. It does not wait for the command to die: a
- * process blocked in a FUSE request ignores SIGKILL until geesefs answers or exits.
+ * `ls -A cwd`, rejecting after `timeoutMs`. It does not wait for `ls` to die: a process blocked in
+ * a FUSE request ignores SIGKILL until geesefs answers or exits.
  */
-function probeWithin(command: string, args: string[], timeoutMs: number): Promise<void> {
+function listWithin(cwd: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = execFile(command, args, (err) => {
+    const child = execFile("ls", ["-A", cwd], (err) => {
       clearTimeout(timer);
       if (err) reject(err);
       else resolve();
@@ -321,9 +321,8 @@ function probeWithin(command: string, args: string[], timeoutMs: number): Promis
  * check trusts it, so `mountStorage` short-circuits and the next session inherits a dead cwd.
  * Probe with a real access (`ls -A`) and treat ENOTCONN as NOT-mounted so the caller remounts.
  *
- * Both commands have a time limit. A hung geesefs answers neither, and geesefs retries an
- * unreachable store forever, so `ls` would never return. The run would stay in its first startup
- * phase with no error.
+ * The access has a time limit: geesefs retries an unreachable store forever, so `ls` would never
+ * return and the run would stay in its first startup phase with no error.
  */
 export async function isMounted(
   cwd: string,
@@ -331,13 +330,13 @@ export async function isMounted(
   timeoutMs = MOUNT_READY_TIMEOUT_MS,
 ): Promise<boolean> {
   try {
-    await probeWithin("mountpoint", ["-q", cwd], timeoutMs);
+    await pExecFile("mountpoint", ["-q", cwd]);
   } catch {
     return false;
   }
   // Mountpoint present — verify the backend is alive, not a stale ENOTCONN node.
   try {
-    await probeWithin("ls", ["-A", cwd], timeoutMs);
+    await listWithin(cwd, timeoutMs);
     log(`mount alive: ${cwd}`);
     return true;
   } catch (err) {
@@ -346,6 +345,33 @@ export async function isMounted(
       `STALE mountpoint (present but I/O fails) ${cwd}: ${msg.slice(0, 200)} — treating as unmounted`,
     );
     return false;
+  }
+}
+
+/** Longer than the listing limit in `isMounted`, so its more exact log line comes first. */
+const MOUNT_ANSWER_TIMEOUT_MS = 20_000;
+
+/**
+ * `isMounted` for the reuse of a session, where no answer counts as a dead mount: a hung geesefs
+ * blocks `mountpoint` too, and the next turn would wait without an error. Only for a caller that
+ * then tears the session down. One that goes on to use the path would block on it.
+ */
+export async function isMountAnswering(
+  cwd: string,
+  log: (m: string) => void,
+  timeoutMs = MOUNT_ANSWER_TIMEOUT_MS,
+): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const noAnswer = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      log(`mount gives no answer: ${cwd}`);
+      resolve(false);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([isMounted(cwd, log), noAnswer]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -25,6 +25,7 @@ import { join } from "node:path";
 
 import {
   signSessionMountCredentials,
+  isMountAnswering,
   isMounted,
   mountStorage,
   unmountStorage,
@@ -648,16 +649,14 @@ describe("mountStorage without FUSE", () => {
 });
 
 describe("isMounted", () => {
-  it.each(["mountpoint", "ls"])("gives up on a mountpoint when %s never returns", async (stuck) => {
+  it("gives up on a mountpoint whose listing never returns", async () => {
     const bin = mkdtempSync(join(tmpdir(), "mount-probe-"));
     const path = process.env.PATH;
     try {
-      // `ls` hangs on a geesefs mount whose store refuses connections, and both hang when geesefs
-      // itself does. This one dies on SIGKILL; a command that ignores it needs a real FUSE mount
-      // and is not covered here.
+      // `ls` hangs as it does on a geesefs mount whose store refuses connections. This one dies on
+      // SIGKILL; an `ls` that ignores it needs a real FUSE mount and is not covered here.
       writeFileSync(join(bin, "mountpoint"), "#!/bin/sh\nexit 0\n");
-      writeFileSync(join(bin, "ls"), "#!/bin/sh\nexit 0\n");
-      writeFileSync(join(bin, stuck), "#!/bin/sh\nexec sleep 30\n");
+      writeFileSync(join(bin, "ls"), "#!/bin/sh\nexec sleep 30\n");
       chmodSync(join(bin, "mountpoint"), 0o755);
       chmodSync(join(bin, "ls"), 0o755);
       process.env.PATH = `${bin}:${path}`;
@@ -665,7 +664,26 @@ describe("isMounted", () => {
       const startedAt = Date.now();
       assert.equal(await isMounted("/work/cwd", (m) => logs.push(m), 100), false);
       assert.ok(Date.now() - startedAt < 3_000, "the probe waited for the stuck listing");
-      if (stuck === "ls") assert.match(logs.join("\n"), /treating as unmounted/);
+      assert.match(logs.join("\n"), /treating as unmounted/);
+    } finally {
+      process.env.PATH = path;
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("isMountAnswering", () => {
+  it("counts a mount that gives no answer as dead", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "mount-probe-"));
+    const path = process.env.PATH;
+    try {
+      writeFileSync(join(bin, "mountpoint"), "#!/bin/sh\nexec sleep 5\n", { mode: 0o755 });
+      process.env.PATH = `${bin}:${path}`;
+      const logs: string[] = [];
+      const startedAt = Date.now();
+      assert.equal(await isMountAnswering("/work/cwd", (m) => logs.push(m), 100), false);
+      assert.ok(Date.now() - startedAt < 3_000);
+      assert.deepEqual(logs, ["mount gives no answer: /work/cwd"]);
     } finally {
       process.env.PATH = path;
       rmSync(bin, { recursive: true, force: true });
