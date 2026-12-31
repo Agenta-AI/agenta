@@ -87,6 +87,11 @@ Everyone in the workspace SHALL be able to message the agent by default. When th
 - **WHEN** the owner opens the people picker of a Linear connection
 - **THEN** it SHALL list the active members of the workspace, without app users
 
+#### Scenario: Owner of a private agent left the project
+
+- **WHEN** a private agent is connected to Linear and its owner is no longer an active member of the project
+- **THEN** a mention, a reply and an approval answer SHALL NOT start or continue a run, the session SHALL show the error text for a run that could not be started, and a stop SHALL still work
+
 #### Scenario: Place rules
 - **WHEN** the owner opens the settings of a Linear connection
 - **THEN** the screen SHALL NOT show rules for direct messages or channels

@@ -12,7 +12,13 @@ from entrypoints import worker_queues
 
 @pytest.mark.asyncio
 async def test_worker_answers_through_durable_admission(monkeypatch):
-    commands = SimpleNamespace(respond_interaction=AsyncMock())
+    commands = SimpleNamespace(
+        respond_interaction=AsyncMock(
+            return_value=SimpleNamespace(
+                command=object(), replayed=False, refused=False
+            )
+        )
+    )
     captured = {}
     for name in (
         "get_transactions_engine",

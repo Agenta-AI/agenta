@@ -88,7 +88,7 @@ class _Session:
     async def _waiting(self, **_):
         return self.waiting
 
-    async def connect(self):
+    async def connect(self, references=None):
         connection_id = self.scope["connection_id"]
         async with self.dao.engine.session() as session:
             await session.execute(
@@ -104,7 +104,8 @@ class _Session:
                 connection_id=connection_id,
                 slug="triage",
                 data=ChannelAgentData(
-                    references={"workflow_revision": {"id": str(uuid.uuid4())}}
+                    references=references
+                    or {"workflow_revision": {"id": str(uuid.uuid4())}}
                 ),
                 flags=ChannelAgentFlags(is_default=True),
             ),
@@ -164,8 +165,8 @@ class _Session:
             )
         await self._turn_event("turn_ended", turn_id)
 
-    async def ask(self, turn_id):
-        interaction_id = str(uuid.uuid4())
+    async def ask(self, turn_id, interaction_id=None):
+        interaction_id = interaction_id or str(uuid.uuid4())
         self.waiting = [
             SimpleNamespace(
                 id=interaction_id,

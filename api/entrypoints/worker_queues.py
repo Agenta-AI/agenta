@@ -30,8 +30,9 @@ import sys
 import signal
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import List
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from taskiq import AsyncBroker, TaskiqEvents
 from taskiq.receiver import Receiver
@@ -64,6 +65,7 @@ from oss.src.core.evaluations.runtime.locks import run_worker_heartbeat
 from oss.src.core.evaluations.service import EvaluationsService
 from oss.src.core.evaluators.service import EvaluatorsService, SimpleEvaluatorsService
 from oss.src.core.queries.service import QueriesService
+from oss.src.core.access.dtos import RunApproval
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.sessions.inputs.service import SessionInputsService
 from oss.src.core.sessions.starts.service import SessionStartsService
@@ -131,6 +133,7 @@ from entrypoints.session_attachments import build_session_attachments_service
 from oss.src.core.channels.identity import ChannelIdentityService
 from oss.src.core.channels.queue import ChannelSessionQueue
 from oss.src.core.channels.service import ChannelsService
+from oss.src.core.channels.types import ChannelAnswerRefused
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
 from oss.src.dbs.postgres.channels.identity_dao import ChannelIdentityDAO
 from oss.src.tasks.asyncio.channels.discord_socket import DiscordSocketLoop
@@ -420,6 +423,33 @@ def _build_channels_service() -> ChannelsService:
     )
 
 
+async def respond_to_interaction(
+    commands_service: SessionCommandsService,
+    *,
+    project_id: UUID,
+    user_id: UUID,
+    interaction_id: UUID,
+    answer: dict,
+    approved_by: RunApproval,
+) -> bool:
+    """A channel's answer to an approval, through the same atomic admission as the
+    session approval endpoint. The interaction is the stable key across provider
+    retries and two answers. True when the answer continues the run. Raises
+    `ChannelAnswerRefused` when the run may not continue."""
+    admission = await commands_service.respond_interaction(
+        project_id=project_id,
+        user_id=user_id,
+        interaction_id=interaction_id,
+        answer=answer,
+        expected_execution_id=None,
+        idempotency_key=f"channels:{interaction_id}",
+        approved_by=approved_by,
+    )
+    if admission.refused:
+        raise ChannelAnswerRefused(interaction_id=interaction_id)
+    return admission.command is not None and not admission.replayed
+
+
 def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
     broker = TrimOnAckRedisStreamBroker(
         url=env.redis.uri_durable,
@@ -508,22 +538,6 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
         ),
     )
 
-    async def _respond_interaction(
-        *, project_id, user_id, interaction_id, answer, approved_by
-    ):
-        # Reuse the same atomic admission as the session approval endpoint.
-        # The interaction is the stable key across provider retries and two answers.
-        admission = await commands_service.respond_interaction(
-            project_id=project_id,
-            user_id=user_id,
-            interaction_id=interaction_id,
-            answer=answer,
-            expected_execution_id=None,
-            idempotency_key=f"channels:{interaction_id}",
-            approved_by=approved_by,
-        )
-        return admission.command is not None and not admission.replayed
-
     # A follow-up sent while the thread's turn runs joins the session queue,
     # as in the playground; the API promotes it when the running turn settles.
     session_queue = ChannelSessionQueue(
@@ -543,7 +557,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
         identity_service=ChannelIdentityService(
             identity_dao=ChannelIdentityDAO(engine=transactions_engine),
         ),
-        respond_interaction_fn=_respond_interaction,
+        respond_interaction_fn=partial(respond_to_interaction, commands_service),
         # `!stop` sends the same durable cancel as the Stop button.
         commands_service=commands_service,
         session_queue=session_queue,

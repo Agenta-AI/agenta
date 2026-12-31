@@ -90,6 +90,7 @@ from oss.src.core.workflows.types import (
 from oss.src.core.channels.fill import run_backfill
 from oss.src.core.channels.service import ChannelsService
 from oss.src.core.channels.types import (
+    ChannelAnswerRefused,
     ChannelConnectionNotFound,
     ChannelsError,
     ChannelThreadNotFound,
@@ -127,7 +128,7 @@ _TURN_IN_USE_CODE = "session_turn_in_use"
 _REFUSAL_NOTE_NAMESPACE = UUID("6f1d2a7c-3b8e-5c41-9a0d-c2e7b5f48a13")
 
 # answers one parked session interaction: (project_id, user_id, interaction_id, answer).
-# True when this answer continues the run.
+# True when this answer continues the run; `ChannelAnswerRefused` when it may not.
 RespondInteractionFn = Callable[..., Awaitable[bool]]
 
 
@@ -223,7 +224,8 @@ class InboxDispatcher:
         event: ChannelInboxEvent,
         resolution: ChannelResolution,
     ) -> bool:
-        """True when this answer continues the run."""
+        """True when this answer continues the run. Raises `ChannelAnswerRefused` when
+        the run may not continue."""
         interaction_id = resolution.answered_interaction_id
         assert interaction_id is not None
         if self._respond_interaction_fn is None:
@@ -260,6 +262,7 @@ class InboxDispatcher:
             project_id=project_id, event_id=event.id
         )
         approved = (resolution.resolved_token or "").rsplit(":", 1)[-1] == "approve"
+        refused: Optional[ChannelAnswerRefused] = None
         # The decision only. An answer's `message` is replayed to the agent as
         # a user turn after the tool result, and here it could only ever be the
         # button label: the agent read the user saying "Approve" and replied to
@@ -272,6 +275,8 @@ class InboxDispatcher:
                 answer={"approved": approved},
                 approved_by=approved_by,
             )
+        except ChannelAnswerRefused as error:
+            continues, refused = False, error
         except InteractionResponseConflict as conflict:
             # Closed already: answered in Agenta, or its run was stopped. The
             # answer can never apply, so it is dropped, not retried.
@@ -315,6 +320,8 @@ class InboxDispatcher:
             interaction_id,
             approved,
         )
+        if refused is not None:
+            raise refused
         return continues
 
     async def _post_received(
@@ -779,12 +786,24 @@ class InboxDispatcher:
             async with conversation_lock(
                 capabilities=capabilities, thread_id=resolution.thread.id
             ) as held:
-                continues = await self._answer_interaction(
-                    project_id=project_id,
-                    connection_id=connection_id,
-                    event=event,
-                    resolution=resolution,
-                )
+                try:
+                    continues = await self._answer_interaction(
+                        project_id=project_id,
+                        connection_id=connection_id,
+                        event=event,
+                        resolution=resolution,
+                    )
+                except ChannelAnswerRefused:
+                    # No run follows, so nothing else tells the chat how this ended.
+                    await self._notify_not_started(
+                        project_id=project_id,
+                        resolution=resolution,
+                        turn_id=str(uuid5(event.id, "answer-refused")),
+                        connection=connection,
+                        capabilities=capabilities,
+                        render=render_failed_start,
+                    )
+                    return
                 if continues and held:
                     await self._post_received(
                         connection=connection, resolution=resolution
