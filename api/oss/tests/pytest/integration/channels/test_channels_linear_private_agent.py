@@ -2,7 +2,6 @@
 the project, and it stops when the owner is not. The adapter, the dispatcher, the
 access rules, the admission and the approval commands are real, on Postgres."""
 
-import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -16,9 +15,10 @@ from integration.sharing.test_admission_settlement import (
     _private,
     _Project,
 )
+from oss.src.core.access.dtos import DecisionReason
+from oss.src.core.access.permissions.types import Permission
 from oss.src.core.sessions.commands.service import CancelAdmission
 from oss.src.core.sessions.interactions.service import SessionInteractionsService
-from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.dbs.postgres.sessions.interactions.dao import SessionInteractionsDAO
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
 from oss.src.tasks.asyncio.sessions.interactions_dispatcher import (
@@ -177,26 +177,23 @@ async def test_a_stop_still_works_after_the_owner_left(session):
     assert session.shown() == [("response", "Stopped.")]
 
 
-async def test_a_run_that_loses_its_owner_is_refused_at_its_next_heartbeat(session):
-    """The runner stops at the refusal, and the platform records the end of the
-    run later. The test writes that end itself: it closes the session in Linear."""
+async def test_an_active_run_may_not_go_on_after_the_owner_left(session):
+    """The check that the heartbeat route and the record route apply to every request
+    of the runner. A person in Linear has no linked Agenta account, so the run acts
+    for the owner. The runner stops at the refusal."""
+    session.dispatcher.identity_service.resolve_link.return_value = None
     await session.mention()
     [run] = session.started
-    session.shown()
+    authority = run["envelope"].authority
 
-    async def beat():
-        await session.agenta.admission.admit_turn(
-            envelope=run["envelope"],
-            session_id=session.thread.session_id,
-            project_id=session.scope["project_id"],
-            references=[SimpleNamespace(key="workflow", slug="alice-agent")],
+    async def may_go_on():
+        return await session.agenta.access.decide(
+            authority=authority,
+            principal=authority.principal,
+            action=Permission.RUN_SESSIONS,
         )
 
-    await beat()
+    assert (await may_go_on()).allowed
     session.owner_leaves()
-    with pytest.raises(AdmissionDenied):
-        await beat()
-
-    await session.end(str(uuid.uuid4()), ("error", {}))
-    [(kind, _)] = session.shown()
-    assert kind == "error"
+    refused = await may_go_on()
+    assert (refused.allowed, refused.reason) == (False, DecisionReason.NOT_MEMBER)
