@@ -118,6 +118,17 @@ async def test_a_start_that_never_left_is_tried_again(monkeypatch):
     assert chat.notices == []
 
 
+async def test_the_message_that_it_arrived_is_posted_once(monkeypatch):
+    chat = _Chat(monkeypatch, start=[NOT_SENT, NOT_SENT, "turn"])
+    chat.dispatcher._post_received = AsyncMock()
+
+    await chat.send("hello")
+    await chat.finish()
+
+    assert chat.start.await_count == 3
+    chat.dispatcher._post_received.assert_awaited_once()
+
+
 async def test_the_person_hears_once_after_the_last_try(monkeypatch):
     chat = _Chat(monkeypatch, start=[NOT_SENT] * 10)
     waits = []

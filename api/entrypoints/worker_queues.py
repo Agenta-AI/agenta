@@ -513,7 +513,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
     ):
         # Reuse the same atomic admission as the session approval endpoint.
         # The interaction is the stable key across provider retries and two answers.
-        await commands_service.respond_interaction(
+        admission = await commands_service.respond_interaction(
             project_id=project_id,
             user_id=user_id,
             interaction_id=interaction_id,
@@ -522,6 +522,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
             idempotency_key=f"channels:{interaction_id}",
             approved_by=approved_by,
         )
+        return admission.command is not None and not admission.replayed
 
     # A follow-up sent while the thread's turn runs joins the session queue,
     # as in the playground; the API promotes it when the running turn settles.

@@ -31,6 +31,7 @@ for (const twin of [
   "api.md",
   "pricing.md",
   "contact.md",
+  "book-a-call.md",
   "imprint.md",
   "blog.md",
   "authors.md",

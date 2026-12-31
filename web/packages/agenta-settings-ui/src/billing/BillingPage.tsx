@@ -28,7 +28,7 @@ const OWN_SECTION_METRICS = new Set(["users", "applications"])
  */
 const HIDDEN_METRICS = new Set(["credits_consumed"])
 
-const CONTACT_URL = "https://cal.com/mahmoud-mabrouk-ogzgey/demo"
+const CONTACT_URL = "https://agenta.ai/book-a-call"
 
 /** The padded body of a section card that is not a list of setting rows. */
 const CardBody = ({children}: {children: ReactNode}) => (

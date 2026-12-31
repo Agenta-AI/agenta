@@ -2158,8 +2158,10 @@ class ChannelsService:
         thread_id: UUID,
         pending_choice: Optional[ChannelPendingChoice],
         expected_interaction_id: Optional[str] = None,
+        shown: bool = False,
     ) -> Optional[ChannelThread]:
         """Overwrite the thread's single pending-choice slot; None clears it.
+        `shown` stamps the card as shown in the chat since now.
 
         The one write path for the slot, so the dispatchers never reach the
         DAO directly: the outbox sets a card's choice here, the inbox clears
@@ -2173,6 +2175,7 @@ class ChannelsService:
                 if expected_interaction_id is not None
                 else {}
             ),
+            shown=shown,
         )
 
     # --- capability + policy: adapter reads, no persistence --------------- #
@@ -2400,12 +2403,28 @@ class ChannelsService:
                 ),
             )
 
-        agent = await self._agent_awaiting_answer(
-            project_id=project_id,
-            space=space,
-            event=event,
-            capabilities=capabilities,
+        # A click names its request, so it reaches the conversation that asked, also
+        # after `!new` closed it.
+        clicked = await self._thread_of_clicked_request(
+            project_id=project_id, space=space, event=event
         )
+        if clicked is not None:
+            agent = await self.channels_dao.fetch_agent(
+                project_id=project_id, agent_id=clicked.agent_id
+            )
+            if agent is None:
+                # Deleted: no other agent's people list may stand in for its own.
+                _log_refusal(
+                    "agent_deleted", project_id, event, space, clicked.agent_id
+                )
+                return ChannelRouting()
+        else:
+            agent = await self._agent_awaiting_answer(
+                project_id=project_id,
+                space=space,
+                event=event,
+                capabilities=capabilities,
+            )
         if agent is None:
             agent = await self._agent_holding_thread(
                 project_id=project_id,
@@ -2436,8 +2455,10 @@ class ChannelsService:
         # off (it would come back as context when the binding is turned on).
         if agent is not None and not agent.data.audience.admits(_sender_id(event)):
             if not answers_here:
+                _log_refusal("off", project_id, event, space, agent.id)
                 return ChannelRouting()
             return self._refusal(
+                project_id=project_id,
                 reason=ChannelRefusalReason.SENDER_NOT_LISTED,
                 event=event,
                 space=space,
@@ -2455,6 +2476,8 @@ class ChannelsService:
         )
 
         if not answers_here:
+            if agent is not None:
+                _log_refusal("off", project_id, event, space, agent.id)
             return ChannelRouting()
 
         matching_grants = await self.channels_dao.query_matching_grants(
@@ -2468,6 +2491,7 @@ class ChannelsService:
         grant = None
         if effect is ChannelGrantEffect.DENY:
             return self._refusal(
+                project_id=project_id,
                 reason=ChannelRefusalReason.SPACE_OFF,
                 event=event,
                 space=space,
@@ -2485,6 +2509,7 @@ class ChannelsService:
             if has_any_grant:
                 # "Only these channels": a place no rule names is off
                 return self._refusal(
+                    project_id=project_id,
                     reason=ChannelRefusalReason.SPACE_OFF,
                     event=event,
                     space=space,
@@ -2525,7 +2550,7 @@ class ChannelsService:
                     ChannelKeyGrain.THREAD,
                     event.data.external_locator,
                 )
-        thread = await self.channels_dao.fetch_current_thread(
+        thread = clicked or await self.channels_dao.fetch_current_thread(
             project_id=project_id,
             space_id=space.id,
             external_key=thread_key,
@@ -2538,7 +2563,7 @@ class ChannelsService:
         # continuity yet to fall back to as an ordinary message.
         pending_choice = (
             thread.data.pending_choice
-            if thread is not None and thread.flags.is_active
+            if thread is not None and (clicked or thread.flags.is_active)
             else None
         )
         resolved_token = resolve_pending_choice(
@@ -2546,6 +2571,40 @@ class ChannelsService:
             candidate=_first_text(event.data.processed.content),
             allow_text=event.kind is not ChannelEventKind.ACTION,
         )
+
+        # A second run of an event that was already handled as an answer, used or
+        # dropped, starts no turn.
+        if event.flags.is_consumed and resolved_token is None:
+            log.info("[CHANNELS] event=%s was already handled as an answer", event.id)
+            return ChannelRouting()
+
+        unclear = None
+        if (
+            resolved_token is not None
+            and pending_choice.interaction_id is not None
+            # a click carries its card's own token, typed text names no card
+            and _first_text(event.data.processed.content).strip() != resolved_token
+        ):
+            unclear = await self._why_unclear(
+                project_id=project_id,
+                event=event,
+                space=space,
+                thread=thread,
+                capabilities=capabilities,
+            )
+        if unclear is not None:
+            # Dropped: the approval stays open for a new answer.
+            log.info(
+                "[CHANNELS] typed answer ignored (%s): project=%s sender=%s "
+                "event=%s approval=%s",
+                unclear,
+                project_id,
+                _sender_id(event),
+                event.id,
+                pending_choice.interaction_id,
+            )
+            await self.mark_event_consumed(project_id=project_id, event_id=event.id)
+            return ChannelRouting()
 
         if event.kind is ChannelEventKind.ACTION and resolved_token is None:
             log.info(
@@ -2589,7 +2648,7 @@ class ChannelsService:
             )
             return ChannelRouting()
 
-        if thread is None or not thread.flags.is_active:
+        if thread is None or not (clicked or thread.flags.is_active):
             thread = await self.channels_dao.create_thread(
                 project_id=project_id,
                 user_id=None,
@@ -2629,6 +2688,7 @@ class ChannelsService:
     def _refusal(
         self,
         *,
+        project_id: UUID,
         reason: ChannelRefusalReason,
         event: ChannelInboxEvent,
         space: ChannelSpace,
@@ -2654,14 +2714,7 @@ class ChannelsService:
             resolved_token=None,
             capabilities=capabilities,
         )
-        log.info(
-            "[CHANNELS] event=%s refused (%s) in space=%s for agent=%s, addressed=%s",
-            event.id,
-            reason.value,
-            space.id,
-            agent.id,
-            addressed,
-        )
+        _log_refusal(reason.value, project_id, event, space, agent.id)
         if not addressed or sender_id is None:
             return ChannelRouting()
         return ChannelRouting(
@@ -2671,6 +2724,22 @@ class ChannelsService:
                 agent=agent,
                 sender_id=str(sender_id),
             )
+        )
+
+    async def _thread_of_clicked_request(
+        self, *, project_id: UUID, space: ChannelSpace, event: ChannelInboxEvent
+    ) -> Optional[ChannelThread]:
+        """The thread whose open approval this click names, or None: not a click, or
+        the approval was answered or replaced."""
+        if event.kind is not ChannelEventKind.ACTION:
+            return None
+        interaction_id, _, answer = (
+            _first_text(event.data.processed.content).strip().rpartition(":")
+        )
+        if not interaction_id or not answer:
+            return None
+        return await self.channels_dao.fetch_thread_by_interaction(
+            project_id=project_id, space_id=space.id, interaction_id=interaction_id
         )
 
     async def _agent_awaiting_answer(
@@ -2696,23 +2765,65 @@ class ChannelsService:
                 )
             except Exception:  # pylint: disable=broad-exception-caught
                 return None
-        waiting = await self.channels_dao.fetch_thread_awaiting_choice(
+        for waiting in await self.channels_dao.fetch_threads_awaiting_choice(
             project_id=project_id,
             space_id=space.id,
             external_key=thread_key,
-        )
-        if waiting is None:
-            return None
-        token = resolve_pending_choice(
-            pending_choice=waiting.data.pending_choice,
-            candidate=candidate,
-            allow_text=event.kind is not ChannelEventKind.ACTION,
-        )
-        if token is None:
-            return None
-        return await self.channels_dao.fetch_agent(
-            project_id=project_id, agent_id=waiting.agent_id
-        )
+        ):
+            token = resolve_pending_choice(
+                pending_choice=waiting.data.pending_choice,
+                candidate=candidate,
+                allow_text=event.kind is not ChannelEventKind.ACTION,
+            )
+            if token is not None:
+                return await self.channels_dao.fetch_agent(
+                    project_id=project_id, agent_id=waiting.agent_id
+                )
+        return None
+
+    async def _why_unclear(
+        self,
+        *,
+        project_id: UUID,
+        event: ChannelInboxEvent,
+        space: ChannelSpace,
+        thread: ChannelThread,
+        capabilities: ChannelCapabilities,
+    ) -> Optional[str]:
+        """None when typed text can only mean this thread's open approval: the card
+        was in the chat before the person wrote, the text is no reply to another
+        message, no other agent waited here since, and no other card came after
+        it. Else what is unclear, for the log."""
+        card = thread.data.pending_choice
+        written_at = event.written_at
+        if written_at is None or card.shown_at is None or written_at <= card.shown_at:
+            return "not written after the approval was shown"
+        quoted = event.data.processed.quoted_ref
+        if quoted is not None:
+            posted = (
+                card.outbox_event_id
+                and await self.channels_dao.fetch_outbox_event(
+                    project_id=project_id, event_id=card.outbox_event_id
+                )
+            )
+            receipt = (posted and posted.data.external_locator) or {}
+            if str(receipt.get("message_id") or receipt.get("ts")) != quoted:
+                return "a reply to another message"
+        locator = event.data.external_locator
+        if await self.channels_dao.has_other_choice_since(
+            project_id=project_id,
+            thread_id=thread.id,
+            space=space,
+            thread_fields={
+                field: locator[field]
+                for field in capabilities.identity.keys.get(ChannelKeyGrain.THREAD, [])
+                if field in locator
+            },
+            since=written_at,
+            shown_after=card.shown_at,
+        ):
+            return "another approval in this conversation"
+        return None
 
     async def _agent_holding_thread(
         self,
@@ -2955,8 +3066,8 @@ class ChannelsService:
         )
 
     async def mark_event_consumed(self, *, project_id: UUID, event_id: UUID) -> None:
-        """The event answered a parked interaction: keep it out of every
-        later turn's input."""
+        """The event answered a parked interaction, or was dropped as unclear: keep
+        it out of every later turn's input."""
         await self.channels_dao.mark_inbox_event_consumed(
             project_id=project_id, event_id=event_id
         )
@@ -3232,15 +3343,16 @@ def _fill_connection_name_and_slug(
 
     The setup form asks only for credentials, so most connections arrive
     with neither. The name comes from what verification discovered about
-    the installation (Slack's workspace name), else the channel. The slug is
-    the slugified name plus a short random suffix, so two installs with the
-    same name never collide and the user never has to type one.
+    the installation (Slack's or Linear's workspace name), else the channel.
+    The slug is the slugified name plus a short random suffix, so two installs
+    with the same name never collide and the user never has to type one.
     """
     if not connection.name:
         connection.name = (
             str(
                 discovered.get("team_name")
                 or discovered.get("verified_name")
+                or discovered.get("linear_organization_name")
                 or discovered.get("application_name")
                 or ""
             ).strip()
@@ -3362,6 +3474,24 @@ def _installation_senders(senders: Optional[List[str]]) -> Dict[str, Any]:
 
 def _present(*ids: Optional[UUID]) -> List[UUID]:
     return [artifact_id for artifact_id in ids if artifact_id is not None]
+
+
+def _log_refusal(
+    reason: str,
+    project_id: UUID,
+    event: ChannelInboxEvent,
+    space: ChannelSpace,
+    agent_id: UUID,
+) -> None:
+    log.info(
+        "[CHANNELS] event=%s refused (%s): project=%s sender=%s space=%s agent=%s",
+        event.id,
+        reason,
+        project_id,
+        _sender_id(event),
+        space.id,
+        agent_id,
+    )
 
 
 def _sender_id(event: ChannelInboxEvent) -> Optional[str]:

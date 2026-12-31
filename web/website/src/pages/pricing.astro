@@ -17,7 +17,6 @@ type Plan = (typeof plansByMode.cloud)[number];
 
 // Hero / CTA-band destinations (not plan CTAs, which come from the data file).
 const CLOUD = "https://cloud.agenta.ai/";
-const DEMO = "https://cal.com/mahmoud-mabrouk-ogzgey/demo";
 
 // Both comparison tables render server-side; the hosting toggle swaps them with the
 // same data-hosting CSS mechanism as the plan grids (correct pre-hydration / no JS).
@@ -42,8 +41,8 @@ const linkStyle =
     body: "Open-source and self-hostable forever. Sign up in seconds, no credit card required.",
     primaryLabel: "Get started",
     primaryHref: CLOUD,
-    secondaryLabel: "Book a demo",
-    secondaryHref: DEMO,
+    secondaryLabel: "Book a call",
+    secondaryHref: "/book-a-call",
   }}
 >
   <!-- #pricing-root carries data-hosting; the HostingToggle island flips it and

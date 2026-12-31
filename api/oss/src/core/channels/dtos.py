@@ -194,6 +194,10 @@ class ChannelControls(BaseModel):
     # "native" uses only the platform's own typing signal, for platforms that
     # cannot remove a message once sent (WhatsApp).
     indicator: Literal["message", "native"] = "message"
+    # Whether a running turn also shows the name of each tool it uses, through
+    # the adapter's `post_step`. Only without `update`: an edited message already
+    # shows progress.
+    steps: bool = False
 
 
 class ChannelButtons(BaseModel):
@@ -351,8 +355,8 @@ class ChannelThreadFlags(BaseModel):
 
 class ChannelInboxEventFlags(BaseModel):
     # consumed as a control answer (an approval's typed reply or its button
-    # click): it went to the parked interaction, so it is never sent to the
-    # agent again as conversation
+    # click): it went to the parked interaction, or was dropped as unclear, so it
+    # is never sent to the agent as conversation
     is_consumed: bool = False
 
 
@@ -550,7 +554,11 @@ class ChannelPendingChoice(BaseModel):
     expiry bookkeeping."""
 
     choices: List[ChannelPendingChoiceItem]
+    # before the send, so never a limit for answers: that is `shown_at`
     posted_at: datetime
+    # when the platform accepted the card, None until then: an answer that names
+    # no card (a typed "Approve" or "1") counts only if it was written later
+    shown_at: Optional[datetime] = None
     # the parked session interaction this choice answers, when it is an
     # approval card: the answer goes to the sessions respond path, and no
     # new turn opens
@@ -608,6 +616,8 @@ class ChannelInboxEventProcessed(BaseModel):
     # first and matches the bot's own posts by the second
     sent_at: Optional[datetime] = None
     message_ref: Optional[str] = None
+    # the message this one replies to, where the platform names it
+    quoted_ref: Optional[str] = None
     # facts the sender's side supplied about where the message came from (the
     # embed's host page); shown to the model as provided, never verified
     context: Optional[Dict[str, Any]] = None
@@ -984,6 +994,14 @@ class ChannelInboxEvent(Identifier, Lifecycle):
     status: Optional[Status] = None
     data: ChannelInboxEventData
     flags: ChannelInboxEventFlags = Field(default_factory=ChannelInboxEventFlags)
+
+    @property
+    def written_at(self) -> Optional[datetime]:
+        """When the person wrote it, at the latest: a message can reach us late,
+        and a platform's clock can be ahead. None when a time is missing."""
+        if self.sent_at is None or self.created_at is None:
+            return None
+        return min(self.sent_at, self.created_at)
 
 
 class ChannelInboxEventCreate(BaseModel):

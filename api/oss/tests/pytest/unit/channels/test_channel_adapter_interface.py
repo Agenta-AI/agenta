@@ -122,7 +122,11 @@ def test_every_method_parameter_after_self_is_keyword_only():
     # one answers False and sends nothing.
     # list_people, find_person_by_email: the people picker; a platform whose
     # bots cannot list people or emails (Telegram) says so by raising.
+    # post_received, post_step: the first message and one tool of a running
+    # turn (Linear); a platform that shows neither is a no-op.
     assert set(concrete_methods) == {
+        "post_received",
+        "post_step",
         "build_setup_document",
         "verify_connection",
         "hosted_setup_available",

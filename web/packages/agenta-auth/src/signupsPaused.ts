@@ -6,7 +6,7 @@
 export const SIGNUPS_PAUSED_MESSAGE =
     "We're experiencing heavy traffic and have paused new signups. Contact sales to get access."
 
-export const CONTACT_SALES_URL = "https://cal.com/mahmoud-mabrouk-ogzgey/demo?duration=30"
+export const CONTACT_SALES_URL = "https://agenta.ai/book-a-call"
 
 const LINK_TEXT = "Contact sales"
 

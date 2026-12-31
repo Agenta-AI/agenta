@@ -2,6 +2,7 @@
 // drives the HTML page — so the plans an agent reads are the plans on screen.
 import type { APIRoute } from "astro";
 import { markdownResponse, page } from "../lib/markdown";
+import { SITE_URL } from "../lib/siteSummary";
 import pricing from "../data/pricing.json";
 
 type Plan = {
@@ -26,7 +27,7 @@ ${plan.includesLabel}:
 
 ${plan.features.map((feature) => `- ${feature}`).join("\n")}
 
-[${plan.cta.label}](${plan.cta.href})`,
+[${plan.cta.label}](${new URL(plan.cta.href, SITE_URL)})`,
   )
   .join("\n\n")}`;
 

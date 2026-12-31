@@ -27,6 +27,7 @@ from oss.src.core.access.dtos import (
     RunEnvelope,
 )
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.access.prefetch import request_memo_scope
 from oss.src.core.access.service import get_access_service
 from oss.src.core.access.types import MissingPrincipal
 from oss.src.core.account_choices.claims import sign_run_accounts
@@ -5674,23 +5675,40 @@ class WorkflowsService:
                 }
             )
 
-        # The token's user is the run's acting user, derived from its authority, so it
-        # never pairs one principal with another user's identity (an approver, the
-        # creator of a stored row). `user_id` stays the audit user of this call.
-        acting_user_id = await get_access_service().acting_user_id(
-            authority=envelope.authority
-        )
-        if acting_user_id is None:
-            raise MissingPrincipal("The run's principal is not active")
+        # Workers have no request memo. Both sharing checks read the channel
+        # binding's creator from the principal record cached there.
+        with request_memo_scope():
+            # The token's user is the run's acting user, derived from its authority, so it
+            # never pairs one principal with another user's identity (an approver, the
+            # creator of a stored row). `user_id` stays the audit user of this call.
+            acting_user_id = await get_access_service().acting_user_id(
+                authority=envelope.authority
+            )
+            if acting_user_id is None:
+                principal = envelope.authority.principal
+                log.warning(
+                    "[access] run credential denied",
+                    project_id=str(project_id),
+                    principal_kind=principal.kind.value,
+                    principal_id=str(principal.id),
+                    action="issue_run_credential",
+                    reason="principal_inactive",
+                )
+                raise MissingPrincipal("The run's principal is not active")
 
-        run_agent_id = await self.resolve_run_agent_id(
-            project_id=project_id,
-            envelope=envelope,
-            references=getattr(request, "references", None),
-            resolved_revision=resolved_revision,
-            admitted_agent_id=admitted_agent_id,
-            session_id=request.session_id,
-        )
+            run_agent_id = await self.resolve_run_agent_id(
+                project_id=project_id,
+                envelope=envelope,
+                references=getattr(request, "references", None),
+                resolved_revision=resolved_revision,
+                admitted_agent_id=admitted_agent_id,
+                session_id=request.session_id,
+            )
+            run_session_id = await bind_run_session(
+                envelope=envelope,
+                session_id=request.session_id,
+            )
+
         if run_agent_id is not None:
             # Before the runner signs the run's drives.
             await self.ensure_static_agent_drive(
@@ -5732,11 +5750,7 @@ class WorkflowsService:
                 else None
             ),
             run_agent_id=run_agent_id,
-            # The session the run belongs to, when the run authority may run it.
-            run_session_id=await bind_run_session(
-                envelope=envelope,
-                session_id=request.session_id,
-            ),
+            run_session_id=run_session_id,
             run_deadline=run_deadline,
             run_configuration_digest=run_configuration_digest,
         )

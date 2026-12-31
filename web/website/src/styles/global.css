@@ -367,7 +367,7 @@ html,
   border: none;
   border-radius: 8px;
   /* No fill and no ring: the switcher is a utility, not a call to action, and
-     a boxed control here competed with "Book a demo" and "Get started". It
+     a boxed control here competed with "Book a call" and "Get started". It
      picks up a hover fill like the nav links do. */
   background: transparent;
   box-shadow: none;
