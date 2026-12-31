@@ -1,0 +1,255 @@
+---
+slug: run-ai-agents-on-chatgpt-or-claude-subscription
+title: "How to Run AI Agents on Your ChatGPT or Claude Subscription (vs. API Keys in 2026)"
+description: "Learn how to run AI coworkers and scheduled automations using your existing ChatGPT or Claude subscription, how subscription authentication compares to API keys across Claude Code, Codex, and Pi, and where rate limits and security boundaries require switching."
+category: "Article"
+date: 2026-04-22
+updated: 2026-04-22
+readingTime: "12 min read"
+heroImage: "/blog/run-ai-agents-on-chatgpt-or-claude-subscription/hero.webp"
+ogImage: "/blog/run-ai-agents-on-chatgpt-or-claude-subscription/hero.webp"
+author: "mahmoud-mabrouk"
+featured: false
+tags:
+  - "AI Agents"
+  - "AI Coworkers"
+  - "Claude Code"
+  - "OpenAI Codex"
+  - "Self-Hosting"
+faq:
+  - question: "Can I use my Claude Pro or Max subscription to run AI agents in the cloud?"
+    answer: "Yes. By running claude setup-token on your computer and pasting the resulting sk-ant-oat token into Settings > AI providers in Agenta, your agents on the Claude Code harness run on your Claude Pro, Max, or Ultra plan. This works on both Agenta Cloud and self-hosted deployments, and across both Local and Daytona sandboxes."
+  - question: "Can I use my ChatGPT Plus or Pro subscription to run AI agents?"
+    answer: "Yes. In Agenta, you can connect your ChatGPT subscription directly from the model picker using an OAuth device code (ChatGPT · Subscription), which runs agents on the Pi harness across both Agenta Cloud and self-hosted deployments (Local and Daytona sandboxes). If you self-host Agenta, you can also mount your local ~/.codex login directory into the runner container (CODEX_HOME) to run OpenAI's native Codex harness on a local sandbox."
+  - question: "Does using my own ChatGPT or Claude subscription make Agenta Cloud completely free?"
+    answer: "Connecting your own subscription or API key reduces model token costs to zero Agenta credits (0% platform orchestration markup). However, on Agenta Cloud, active container runtime still uses about 50 credits per hour (~3 credits for a 3-minute research task, down from ~16 credits with included models). Every Agenta Cloud plan includes 500 signup bonus credits and 75 daily free credits on up to 10 days a month, and self-hosting Agenta's open-source edition under the MIT License has zero credits or runtime fees."
+  - question: "Why do mounted self-hosted subscription logins only work on the Local sandbox?"
+    answer: "A mounted login (~/.claude, ~/.codex, or ~/.pi/agent) authenticates the harness by reading and refreshing an OAuth credential file inside the self-hosted runner container. To protect your personal account, Agenta never uploads mounted login files to external Daytona cloud sandboxes. Because all local runs share the runner container's filesystem, mounted logins should only be used on a single-operator or fully trusted self-hosted deployment."
+  - question: "What happens when an agent hits my ChatGPT or Claude subscription rate limit?"
+    answer: "Your subscription's standard provider usage limits still apply, such as Anthropic's 5-hour rolling window and weekly cap on Claude Pro and Max, or OpenAI's session and weekly limits on ChatGPT Plus. When a subscription reaches its window cap, new agent turns pause or return a rate-limit error until the provider window resets, or you can switch the agent's model picker to a Bring-Your-Own API key in two clicks to continue immediately."
+  - question: "When should I switch an AI agent from a subscription to a Bring-Your-Own API key?"
+    answer: "Use an existing subscription for personal productivity coworkers, interactive research, prototyping, and light daily schedules run by one operator or a small team. Switch to a Bring-Your-Own API key (or AWS Bedrock / Google Vertex AI) when deploying multi-user department coworkers in Slack, running high-frequency cron or webhook automations, or embedding a customer-facing agent on a website via Publish > Embed."
+---
+
+A single multi-step AI agent run reads files, searches the web, calls connected tools, and iterates across 10 to 30 turns. That loop routinely consumes 30,000 to 100,000 tokens per task. If you already pay $20 to $200 a month for a Claude or ChatGPT plan, paying a second time for metered API tokens or marked-up SaaS platform credits to run your daily agents feels redundant.
+
+Modern coding agent harnesses make it possible to power AI coworkers and automations with the subscription you already pay for. A **harness** is the coding agent program that drives a language model in a loop, executes the tool calls it asks for, manages files, and compacts long conversations, such as [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [Codex](https://github.com/openai/codex), or [Pi](https://agenta.ai/docs/concepts/harnesses-and-models). Instead of authenticating solely through a metered API key, these harnesses can authenticate through your existing Claude or ChatGPT subscription.
+
+At the same time, a personal $20 monthly plan is not an unlimited enterprise workforce. Subscription plans enforce rolling 5-hour and weekly usage caps, and local credential mounts carry strict single-operator security boundaries. Knowing how each authentication method works lets you run your personal and small-team agents on flat-rate subscriptions today while routing high-concurrency team workflows to Bring-Your-Own API keys (`BYOK`) without rebuilding a single agent.
+
+## Subscription authentication vs. API keys at a glance
+
+| Authentication Method      | Supported Harnesses                                                                                                                                                                              | Deployment & Sandbox                                         | Best-Fit Workload                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Claude Setup Token**     | [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)                                                                                                                           | Agenta Cloud & Self-Hosted (`Local` and `Daytona` sandboxes) | Individual builders and small teams running Claude Pro ($20/mo), Max ($100/mo), or Ultra ($200/mo) agents without mounting host files |
+| **ChatGPT Device Code**    | [Pi](https://agenta.ai/docs/concepts/harnesses-and-models) (`ChatGPT · Subscription`)                                                                                                            | Agenta Cloud & Self-Hosted (`Local` and `Daytona` sandboxes) | Builders connecting a ChatGPT Plus ($20/mo), Pro ($200/mo), or Business subscription directly from the model picker                   |
+| **Mounted Harness Login**  | [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [Codex](https://github.com/openai/codex), and [Pi](https://agenta.ai/docs/concepts/harnesses-and-models)                 | Self-Hosted only (`Local` runner sandbox only)               | A single trusted operator running local agents on their own server via Docker Compose volume mounts                                   |
+| **Bring-Your-Own API Key** | [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [Codex](https://github.com/openai/codex), and [Pi](https://agenta.ai/docs/concepts/harnesses-and-models) (15+ providers) | Agenta Cloud & Self-Hosted (`Local` and `Daytona` sandboxes) | Multi-user departments, high-frequency scheduled automations, customer web embeds, and enterprise cloud gateways                      |
+
+## How harnesses, models, and credentials work together
+
+Most chat workspaces and workflow builders hardwire the model, the execution loop, and the billing credential into one locked bundle. If you want to move an agent from a personal subscription to a team API key, or switch from an OpenAI model to an Anthropic model, you have to rebuild the workflow from scratch.
+
+In an [open-source AI coworker platform](https://agenta.ai) like Agenta, setting up an agent's runtime consists of three separate decisions ([Harnesses and models](https://agenta.ai/docs/concepts/harnesses-and-models)):
+
+1. **The harness:** The program that runs the agent loop, executes bash commands and integrations, loads your plain-language instructions and reusable skills, and summarizes context when a session grows long. Agenta includes three harnesses: [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [Codex](https://agenta.ai/docs/blog/codex-harness), and [Pi](https://agenta.ai/docs/concepts/harnesses-and-models).
+2. **The model:** The language model that answers turns and requests tool calls (such as Claude Sonnet or Opus on Claude Code; GPT-5.6 Sol, Terra, Luna, GPT-5.5, or GPT-5.2 on Codex; or models from OpenAI, Anthropic, Google Gemini, Mistral, Groq, MiniMax, Together AI, OpenRouter, and xAI on Pi).
+3. **The credential:** How that model call is authenticated and billed. You can choose an Agenta-included model, a Bring-Your-Own API key or cloud gateway (such as AWS Bedrock or Google Vertex AI), or a connected Claude or ChatGPT subscription.
+
+![How subscription authentication and API keys connect to Claude Code, Codex, and Pi harnesses across Cloud and Self-Hosted deployments](/blog/run-ai-agents-on-chatgpt-or-claude-subscription/subscription-vs-api-auth-paths.webp)
+
+Because the harness, the model, and the credential are decoupled, switching how you pay for an agent is a single configuration change rather than a migration. Everything else that defines your coworker stays in place:
+
+- **Plain-language instructions and reusable skills:** Teammates in marketing, operations, support, sales, product, and agencies define what the agent does in ordinary prose without writing Python orchestration code or wiring brittle node graphs.
+- **Two-tier file storage:** Each coworker uses **temporary session files** for one-off uploads and scratch work in the current chat, alongside **persistent shared agent files** stored in AI Drive so brand guidelines, playbooks, and past reports carry across every session and cost zero context tokens until the agent opens them ([Files and knowledge](https://agenta.ai/docs/concepts/files-and-knowledge)).
+- **Governed integrations and approvals:** Agents connect to 1,000+ integrations and remote [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) servers with per-tool `allow`, `ask`, and `deny` permission gates ([Control what an agent can do](https://agenta.ai/docs/guides/control-what-an-agent-can-do)).
+- **Multi-surface delivery:** The same coworker collaborates in **Slack** channels and threads ([Connect Slack](https://agenta.ai/docs/guides/connect-slack)), **Telegram**, **WhatsApp**, **Discord**, **Microsoft Teams**, and as an **embeddable web chat widget (`Publish > Embed`)** inside internal dashboards, client portals, and external websites ([Embed in a website](https://agenta.ai/docs/guides/embed-an-agent)).
+
+## 3 ways to connect a ChatGPT or Claude subscription in Agenta
+
+Depending on whether you use Agenta Cloud or self-host via [Docker Compose](https://docs.docker.com/compose/), and which harness your agent runs on, there are three supported ways to connect a subscription.
+
+### 1. Connect a Claude Pro or Max subscription with a setup token (Cloud and Self-Hosted)
+
+If you use a Claude Pro ($20/month), Claude Max ($100/month), or Claude Ultra ($200/month) plan and run agents on the **Claude Code** harness, you can generate an encrypted OAuth token on your machine and paste it directly into Agenta ([Connect a Claude subscription](https://agenta.ai/docs/guides/connect-a-claude-subscription)). This method requires no Docker volume mounts and works on both **Agenta Cloud** and **self-hosted deployments**, across both **Local** and **[Daytona](https://www.daytona.io/)** cloud sandboxes.
+
+1. **Generate the token on your computer:** Install [Claude Code](https://docs.anthropic.com/en/docs/claude-code/setup) and run the token setup command in your terminal:
+
+```bash
+claude setup-token
+```
+
+A browser window opens. Sign in with your Claude Pro, Max, or Ultra account and approve access. The terminal prints a token that begins with `sk-ant-oat`.
+
+2. **Save the token in Agenta:** Open `Settings > AI providers` in your Agenta project (or click `Manage model providers` at the bottom of any agent's model picker). In the `Claude` subscription row, click `Connect`, paste the `sk-ant-oat` token, and click `Connect`. Agenta verifies the token with Anthropic before saving it encrypted.
+3. **Select the subscription on your agent:** Open the `Model` section in your agent's `Configuration` column, click the `Claude` row tagged `Subscription` in the left column, and choose a Claude model under the `Claude Code` harness.
+
+**Security and lifecycle rules to know:**
+
+- The token works for **one year** and can be replaced anytime from `Settings > AI providers` without interrupting other project settings.
+- On Agenta Cloud and Daytona sandboxes, **the agent's sandbox never sees your real token**. The sandbox holds a placeholder, and the runner substitutes the real `sk-ant-oat` token only on outbound requests to `api.anthropic.com` ([Sandbox isolation and security](https://agenta.ai/docs/self-host/agent-execution/sandbox-isolation-and-security)).
+- Only the `Claude Code` harness uses this token. Agents running on `Pi` or `Codex` use their own connections.
+
+### 2. Connect a ChatGPT subscription via OAuth device code (Pi harness on Cloud and Self-Hosted)
+
+To run agents on your ChatGPT subscription without managing host files, you can authenticate through the browser device flow built into Agenta's model picker ([Connect your ChatGPT subscription in Agenta](https://agenta.ai/docs/blog/chatgpt-subscription-for-agents)).
+
+1. **Start the connection:** Open your agent's model selector, click `Configure models` (or `Manage model providers`), and choose `ChatGPT subscription`.
+2. **Approve with your device code:** Copy the device code shown in Agenta, follow the link to sign in to your ChatGPT account (`Plus`, `Pro`, `Business`, or `Enterprise`), and approve the connection.
+3. **Pick a model:** Once the connection shows `Connected`, select `ChatGPT · Subscription` in the left column of your agent's model picker and choose a model under the **Pi** harness.
+
+This connection runs on the `Pi` harness and works across both **Local** and **Daytona** sandboxes on Agenta Cloud and self-hosted deployments. If you want to run OpenAI's native `Codex` harness on a ChatGPT subscription instead of `Pi`, use the self-hosted mounted login below.
+
+### 3. Mount a local harness login on a self-hosted deployment (`Claude Code`, `Codex`, and `Pi`)
+
+When you self-host Agenta under the [MIT License](https://opensource.org/license/mit), you can authenticate any of the three harnesses (**Claude Code**, **Codex**, or **Pi**) by logging into the CLI on your host machine and mounting the login folder into the `runner` container ([Use your own subscription](https://agenta.ai/docs/self-host/use-your-own-subscription)).
+
+1. **Sign in to the harness on your host machine:**
+   - **Pi** (including ChatGPT/Codex sign-in via Pi): run `pi`, then `/login`. Credentials are saved to `~/.pi/agent/auth.json`.
+   - **Claude Code:** run `claude` and select the subscription login. Credentials are saved to `~/.claude/.credentials.json`.
+   - **Codex:** run `codex login` and select **Sign in with ChatGPT**. Credentials are saved to `~/.codex/auth.json`.
+2. **Check host user permissions:** The `runner` container runs as user ID `1000`, and CLI login files use mode `0600` (readable only by their owner). Run `id -u` on your host. If your UID is not `1000`, set `user: "<uid>:<gid>"` and `HOME: /tmp` on the `runner` service in Compose so the container can read and refresh the login file.
+3. **Mount the login directory read-write (`:rw`) in Docker Compose:** Edit the `runner` service in `hosting/docker-compose/oss/docker-compose.gh.yml` to mount the folder and set the matching environment variable:
+
+```yaml
+runner:
+  volumes:
+    - ~/.pi/agent:/agenta/harness/pi:rw
+    - ~/.claude:/agenta/harness/claude:rw
+    - ~/.codex:/agenta/harness/codex:rw
+  environment:
+    PI_CODING_AGENT_DIR: /agenta/harness/pi
+    CLAUDE_CONFIG_DIR: /agenta/harness/claude
+    CODEX_HOME: /agenta/harness/codex
+```
+
+**Why read-write mounts and local sandboxes matter here:**
+
+- **Automatic OAuth token refresh:** Subscription logins use rotating OAuth access tokens. Because the mount is `:rw`, when the harness refreshes an access token during a run, it writes the updated token back to your host file so future runs continue without manual re-authentication. For `Codex`, the runner links only `auth.json` into each run so refreshed tokens persist while your personal `config.toml` and plugins stay out of the run.
+- **Leave provider API keys unset on the runner:** Do not set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the `runner` container's environment variables. If a provider key is present in the environment, the CLI harness defaults to metered API key billing instead of your mounted subscription.
+- **Single-operator local boundary:** Mounted logins live inside the `runner` container (`Sandbox: Local`) and are never uploaded to Daytona. Because all local runs share the runner container's filesystem, use mounted logins only on a deployment you run for yourself or a fully trusted team ([Sandbox isolation and security](https://agenta.ai/docs/self-host/agent-execution/sandbox-isolation-and-security)).
+
+## Platforms and tools for running subscription and BYOK agents
+
+Here is how each piece of the stack handles subscription authentication, API keys, usage limits, and pricing in 2026.
+
+### 1. Agenta: Best open-source AI coworker platform for combining subscriptions and API keys
+
+[Agenta](https://agenta.ai) is an MIT-licensed [open-source AI coworker platform](https://agenta.ai) where teams build, run, and govern AI coworkers and automations across [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [Codex](https://agenta.ai/docs/blog/codex-harness), and [Pi](https://agenta.ai/docs/concepts/harnesses-and-models). Instead of locking you into proprietary platform credits or forcing Python-only development, Agenta lets non-technical and semi-technical teammates configure coworkers in plain language while engineering controls the credentials, sandboxes, and permissions.
+
+![Agenta workspace showing plain-language AI coworker configuration, reusable skills, integrations, and sandbox terminal](/blog/run-ai-agents-on-chatgpt-or-claude-subscription/agenta.webp)
+
+**How Agenta handles subscriptions, API keys, and credits:**
+
+- **Zero model credit markup on subscriptions and BYOK:** On Agenta Cloud ([Plans and credits](https://agenta.ai/docs/administration/billing/plans-and-credits)), credits pay for only two things: Agenta's included models and active container runtime (~50 credits per hour on a 2 vCPU, 4 GiB Linux container, billed by the second). When an agent runs on your own Claude or ChatGPT subscription or your own API key, **the model costs zero Agenta credits**. A 3-minute research report reading 35,000 tokens and writing 28,500 tokens drops from about **16 credits** (with included models) to about **3 credits** (runtime only).
+- **Unlimited seats on every paid Cloud tier:** **Hobby** is `$0 forever` (500 signup bonus credits plus 75 daily free credits on up to 10 days a month, 2 concurrent tasks, 30-minute max task length, 1 project, and 2 team members). **Starter** is `$29/month` (`2,900 monthly credits`, `$10 per 1,000` extra credits, 20 concurrent tasks, 4-hour max task length, and **unlimited projects and team members with no per-seat fee**). **Business** is `$299/month` (`32,000 monthly credits`, 50 concurrent tasks, 11-hour max task length, **unlimited team members**, SSO, RBAC, and SOC 2 Type II).
+- **Free forever self-hosting:** Deploying the open-source edition via [Docker Compose](https://docs.docker.com/compose/) or Kubernetes has no platform credits, no seat caps, and no usage limits, with built-in RBAC, SSO, versioned configuration, and OpenTelemetry tracing included.
+
+**Best for:** Founders, solo operators, automation agencies, and midmarket teams that want to build AI coworkers in plain language, deploy them to Slack, Telegram, WhatsApp, and embedded web widgets (`Publish > Embed`), and mix existing ChatGPT/Claude subscriptions with BYO API keys without per-seat taxes.
+
+### 2. Anthropic Claude Plans and Claude Code: Best subscription harness for deep multi-file reasoning
+
+Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview) is an agentic coding and execution harness that reads files, executes bash commands, connects to [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) servers, and compacts long conversations automatically. Through `claude setup-token` or a self-hosted `~/.claude` mount, you can drive Claude Code inside Agenta using an existing [Claude subscription](https://www.anthropic.com/pricing) or an Anthropic Console API key ([Claude Code authentication](https://docs.anthropic.com/en/docs/claude-code/iam)).
+
+![Claude workspace and Claude Code configuration showing subscription and project controls](/blog/run-ai-agents-on-chatgpt-or-claude-subscription/claude-code.webp)
+
+**Current Claude subscription tiers and usage limits:**
+
+- **Claude Pro (`$20/month` monthly or `$17/month` billed annually at `$200/year`):** Includes Claude Code access alongside web, desktop, and mobile chat. Usage is governed by a **rolling 5-hour window** plus a weekly cap. How quickly an agent consumes a 5-hour window depends on model choice (Claude Haiku vs. Sonnet vs. Opus), conversation length, and file sizes.
+- **Claude Max (`$100/month`):** Provides **5x Pro usage** every 5 hours and every week, priority access during high-traffic periods, and **$100/month in API credits** to build on the Claude Platform.
+- **Claude Ultra (`$200/month`):** Removes the 5-hour rolling cap for verified accounts, provides **10x Pro weekly usage**, and includes **$200/month in API credits**.
+- **Claude for Teams and Enterprise:** Adds centralized seat billing, SSO, admin controls, and organization-locked login policies (`forceLoginOrgUUID`).
+
+**Best for:** Deep research, editorial production, code analysis, and MCP-connected workflows where Claude Sonnet and Opus excel and where Max or Ultra plans cover both interactive subscription runs and monthly API credit allotments.
+
+### 3. OpenAI ChatGPT Plans and Codex: Best for OpenAI reasoning models and 1M-token context windows
+
+OpenAI's [Codex](https://github.com/openai/codex) (released under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)) and ChatGPT subscription auth let you run OpenAI's reasoning models inside your agent workflows ([OpenAI Codex authentication](https://developers.openai.com/codex/auth)). In Agenta, you can connect a ChatGPT account to the `Pi` harness via an OAuth device code on Cloud and Self-Hosted deployments, or mount `~/.codex` on a self-hosted runner to use the native [Codex harness](https://agenta.ai/docs/blog/codex-harness) across five models: `GPT-5.6 Sol` (strongest), `GPT-5.6 Terra` (balanced), `GPT-5.6 Luna` (fastest and cheapest), `GPT-5.5` (all four with a 1,050,000-token context window), and `GPT-5.2` (272,000-token context window).
+
+![OpenAI Codex CLI and ChatGPT authentication interface for agent workflows](/blog/run-ai-agents-on-chatgpt-or-claude-subscription/openai-codex.webp)
+
+**Current ChatGPT subscription tiers and automation boundaries:**
+
+- **ChatGPT Plus (`$20/month`):** Includes expanded Codex usage across CLI, IDE, and web, governed by rolling session and weekly limits ([ChatGPT pricing](https://openai.com/chatgpt/pricing/)).
+- **ChatGPT Pro (from `$200/month`):** Offers longer Codex sessions, top reasoning tiers, and monthly API credits, subject to abuse guardrails.
+- **ChatGPT Business and Enterprise:** Adds workspace role-based access control (RBAC), enterprise data retention and residency policies, and **Codex access tokens** (`CODEX_ACCESS_TOKEN` piped to `codex login` with the access-token flag) so administrators can authorize trusted, non-interactive enterprise scripts, schedulers, and private runners without browser sign-in.
+
+**Best for:** Operators and engineering teams already subscribed to ChatGPT Plus, Pro, Business, or Enterprise who want 1M-token context windows and native image reading on OpenAI's reasoning models.
+
+### 4. Bring-Your-Own API Keys and OpenRouter: Best for high-concurrency automations and multi-model routing
+
+When an agent moves from interactive personal tasks to high-frequency cron schedules, webhook triggers, or a customer-facing web widget, metered API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or a unified gateway like [OpenRouter](https://openrouter.ai/pricing), AWS Bedrock, or Google Vertex AI) remove rolling 5-hour subscription throttling.
+
+![OpenRouter model catalog and API key usage dashboard for multi-provider agent routing](/blog/run-ai-agents-on-chatgpt-or-claude-subscription/openrouter.webp)
+
+**Why teams pair BYOK with subscriptions:**
+
+- **No 5-hour rolling window pauses:** API keys use organization-level requests-per-minute (RPM) and tokens-per-minute (TPM) tiers rather than personal session caps, allowing 20 to 50 concurrent agent runs to execute simultaneously.
+- **Up to 90% savings on repeated context via prompt caching:** Both Anthropic and OpenAI discount cached input tokens by up to 90% on API calls, which drastically lowers the per-turn cost of multi-step tool loops.
+- **Task-specific model routing on the Pi harness:** Through the `Pi` harness, you can point routine background triage or daily summaries at fast, inexpensive models (such as Gemini Flash, Claude Haiku, MiniMax, or DeepSeek via OpenRouter) for fractions of a cent per run while reserving frontier models for complex synthesis.
+
+**Best for:** Scheduled team automations, webhook-driven pipelines, multi-department Slack bots, and external embedded chat widgets (`Publish > Embed`) that must never pause mid-day waiting for a 5-hour personal usage window to reset.
+
+## Subscription authentication vs. BYO API keys: where the boundaries sit
+
+Before putting a production workflow on a personal subscription, compare four operational boundaries: rate limits, concurrency, security isolation, and total monthly cost.
+
+| Operational Dimension          | Personal Subscription (`Pro` / `Plus` / `Max`)                                                        | Enterprise Subscription (`Teams` / `Business`)                    | Bring-Your-Own API Key (`BYOK` / Gateway)                                        |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Usage & Rate Limits**        | Rolling 5-hour and weekly caps (removed on Claude Ultra; 5x higher on Claude Max)                     | Per-seat workspace quotas plus optional enterprise access tokens  | High RPM/TPM rate tiers; scales directly with credit balance                     |
+| **Concurrency & Schedules**    | Best for 1 to 3 concurrent tasks and light daily schedules                                            | Suitable for interactive team use and moderate internal schedules | Built for 20 to 50+ concurrent tasks, webhooks, and customer embeds              |
+| **Sandbox Security**           | Encrypted placeholder on Cloud (`sk-ant-oat`); single-operator `Local` mount for `~/.codex` / `~/.pi` | Workspace RBAC, SSO, and isolated Daytona cloud sandboxes         | Key hidden from Daytona sandboxes; supports Bedrock, Vertex, and custom gateways |
+| **Agenta Cloud Model Credits** | **0 model credits** (~3 runtime credits for a 3-min task)                                             | **0 model credits** (~3 runtime credits for a 3-min task)         | **0 model credits** (~3 runtime credits for a 3-min task)                        |
+
+### Why there is no universal "$20/month unlimited AI workforce"
+
+It is tempting to assume that one $20/month ChatGPT Plus or Claude Pro plan can run 15 background agents around the clock for an entire company. In practice, three real constraints prevent that:
+
+1. **Multi-turn token multiplication hits 5-hour windows:** A single agent task that inspects five files and runs ten tool calls processes 40,000 to 80,000 input and output tokens. Running 15 or 20 heavy tasks back to back on a base $20 Pro or Plus plan will hit the provider's 5-hour rolling cap, pausing further turns until the window resets. Heavy individual builders usually step up to Claude Max ($100/month for 5x Pro usage plus $100 in API credits) or Claude Ultra ($200/month with no 5-hour cap), or offload background crons to API keys.
+2. **Account terms and multi-user governance:** Individual Pro and Plus plans are licensed to a single person. While Agenta lets a project share a connected provider credential, running a 30-person department or an external customer widget through one individual's personal login violates provider account-sharing policies and creates a single point of rate-limit failure. Multi-user teams should use Claude for Teams/Enterprise, ChatGPT Business/Enterprise, or shared organization API keys.
+3. **Container runtime vs. model inference:** Connecting a subscription eliminates model token charges on Agenta Cloud, but the Linux container and browser that execute your agent's tools still consume compute (~50 credits per hour of active runtime, or ~3 credits for a 3-minute task). If you want zero platform runtime fees as well, self-host Agenta on your own server or virtual machine under the [MIT License](https://opensource.org/license/mit).
+
+![Decision framework comparing when to use a personal subscription, an enterprise subscription, or BYO API keys across agent workloads](/blog/run-ai-agents-on-chatgpt-or-claude-subscription/subscription-vs-byok-decision-matrix.webp)
+
+## The hybrid pattern: how smart teams combine subscriptions and API keys
+
+Because Agenta lets you configure credentials per agent (and switch them in two clicks), you do not have to choose one billing model for your entire workspace. Most teams use a three-part hybrid setup:
+
+1. **Interactive building, prototyping, and founder workflows on a subscription:** Connect your Claude Pro/Max token (`claude setup-token`) or ChatGPT subscription (`ChatGPT · Subscription`) for the agents you use interactively to draft briefs, analyze spreadsheets, review pull requests, or run a personal morning digest. You get frontier reasoning models covered by the flat monthly subscription you already pay for.
+2. **Scheduled background automations on fast, cached API models:** Point recurring cron jobs and event-triggered agents (such as hourly inbox triage, CRM enrichment, or competitor page checks) at a Bring-Your-Own API key using fast models like Gemini Flash or Claude Haiku. Those runs cost pennies per week, never eat into your interactive 5-hour subscription quota, and never stall if you are in the middle of a heavy coding or research session.
+3. **Team-wide Slack coworkers and external web embeds on organization keys or enterprise plans:** When you publish an agent to a shared Slack channel (`#team-marketing`, `#support-triage`) or embed it on a client portal via `Publish > Embed`, back it with an organization API key (or AWS Bedrock / Google Vertex AI) and run it inside isolated **Daytona** sandboxes. Every teammate and visitor gets reliable concurrency, while your API keys remain hidden from the sandbox environment.
+
+For a deeper look at how platform seat fees, credits, model tokens, and sandboxes add up across vendors, read our [AI agent pricing and cost guide](/blog/ai-agent-pricing-and-cost-guide). You can also explore our guides on [how to self-host your company AI platform](/blog/how-to-self-host-company-ai-platform), [building a company brain for Claude and Claude Code](/blog/company-brain-for-claude), [AI agent sandboxes compared](/blog/ai-agent-sandboxes-compared), [ChatGPT Business alternatives](/blog/best-chatgpt-business-alternatives), and [how to build an AI agent](/blog/how-to-build-an-ai-agent).
+
+## Frequently asked questions
+
+### Can I use my Claude Pro or Max subscription to run AI agents in the cloud?
+
+Yes. By running `claude setup-token` on your computer and pasting the resulting `sk-ant-oat` token into `Settings > AI providers` in Agenta, your agents on the `Claude Code` harness run on your Claude Pro, Max, or Ultra plan. This works on both Agenta Cloud and self-hosted deployments, and across both Local and Daytona sandboxes.
+
+### Can I use my ChatGPT Plus or Pro subscription to run AI agents?
+
+Yes. In Agenta, you can connect your ChatGPT subscription directly from the model picker using an OAuth device code (`ChatGPT · Subscription`), which runs agents on the `Pi` harness across both Agenta Cloud and self-hosted deployments (Local and Daytona sandboxes). If you self-host Agenta, you can also mount your local `~/.codex` login directory into the runner container (`CODEX_HOME`) to run OpenAI's native `Codex` harness on a local sandbox.
+
+### Does using my own ChatGPT or Claude subscription make Agenta Cloud completely free?
+
+Connecting your own subscription or API key reduces **model token costs to zero Agenta credits** (0% platform orchestration markup). However, on Agenta Cloud, active container runtime still uses about 50 credits per hour (~3 credits for a 3-minute research task, down from ~16 credits with included models). Every Agenta Cloud plan includes 500 signup bonus credits and 75 daily free credits on up to 10 days a month, and self-hosting Agenta's open-source edition under the MIT License has zero credits or runtime fees.
+
+### Why do mounted self-hosted subscription logins only work on the Local sandbox?
+
+A mounted login (`~/.claude`, `~/.codex`, or `~/.pi/agent`) authenticates the harness by reading and refreshing an OAuth credential file inside the self-hosted `runner` container. To protect your personal account, Agenta never uploads mounted login files to external Daytona cloud sandboxes. Because all local runs share the runner container's filesystem, mounted logins should only be used on a single-operator or fully trusted self-hosted deployment.
+
+### What happens when an agent hits my ChatGPT or Claude subscription rate limit?
+
+Your subscription's standard provider usage limits still apply, such as Anthropic's 5-hour rolling window and weekly cap on Claude Pro and Max, or OpenAI's session and weekly limits on ChatGPT Plus. When a subscription reaches its window cap, new agent turns pause or return a rate-limit error until the provider window resets, or you can switch the agent's model picker to a Bring-Your-Own API key in two clicks to continue immediately.
+
+### When should I switch an AI agent from a subscription to a Bring-Your-Own API key?
+
+Use an existing subscription for personal productivity coworkers, interactive research, prototyping, and light daily schedules run by one operator or a small team. Switch to a Bring-Your-Own API key (or AWS Bedrock / Google Vertex AI) when deploying multi-user department coworkers in Slack, running high-frequency cron or webhook automations, or embedding a customer-facing agent on a website via `Publish > Embed`.
+
+## Build AI coworkers on the subscription or keys you already have
+
+You do not need to pay a per-seat SaaS tax or buy marked-up vendor credits to put AI coworkers to work. With [Agenta](https://agenta.ai), you can connect your existing Claude or ChatGPT subscription or bring your own API keys, build coworkers in plain language across [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [Codex](https://agenta.ai/docs/blog/codex-harness), and [Pi](https://agenta.ai/docs/concepts/harnesses-and-models), and deploy them to Slack, Telegram, WhatsApp, or an embedded web widget.
+
+- **Try it free in the cloud:** [Start on Agenta Cloud](https://cloud.agenta.ai) with 500 bonus credits, 75 daily free credits, and zero model credit fees when you connect your own subscription or API key.
+- **Run it on your own infrastructure:** [Self-host Agenta via Docker Compose on GitHub](https://github.com/Agenta-AI/agenta) under the MIT License with unlimited users, unlimited agents, and zero platform fees.
