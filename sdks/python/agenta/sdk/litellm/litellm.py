@@ -195,9 +195,6 @@ def litellm_handler():
             start_time,
             end_time,
         ):
-            if kwargs.get("stream"):
-                return
-
             litellm_call_id = kwargs.get("litellm_call_id")
 
             if not litellm_call_id:
