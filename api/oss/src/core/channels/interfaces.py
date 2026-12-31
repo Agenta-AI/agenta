@@ -551,6 +551,19 @@ class ChannelsDAOInterface(ABC):
         ...
 
     @abstractmethod
+    async def fetch_thread_by_interaction(
+        self,
+        *,
+        project_id: UUID,
+        #
+        space_id: UUID,
+        interaction_id: str,
+    ) -> Optional[ChannelThread]:
+        """The thread in this space whose pending choice is this interaction, closed
+        or not. The newest one, should two threads hold it."""
+        ...
+
+    @abstractmethod
     async def has_other_choice_since(
         self,
         *,
@@ -618,6 +631,9 @@ class ChannelsDAOInterface(ABC):
         newer choice replaces this field wholesale — that wholesale
         replacement is the entire supersession mechanism: an older token
         stops resolving because it is simply no longer stored anywhere.
+
+        Clearing an expected interaction clears it on every thread of the space
+        that holds it, since `!use` copies an open choice.
         """
         ...
 

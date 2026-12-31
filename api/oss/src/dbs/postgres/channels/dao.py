@@ -126,6 +126,10 @@ _INSTALLATION_SENDERS_OF_AGENT_SQL = text(
 )
 
 
+def _choice_interaction_id():
+    return ChannelThreadDBE.data["pending_choice"]["interaction_id"].astext
+
+
 def _awaits_choice():
     return and_(
         # a cleared choice is stored as JSON null, which passes a bare
@@ -1551,6 +1555,28 @@ class ChannelsDAO(ChannelsDAOInterface):
                 for thread_dbe in result.scalars().all()
             ]
 
+    async def fetch_thread_by_interaction(
+        self,
+        *,
+        project_id: UUID,
+        #
+        space_id: UUID,
+        interaction_id: str,
+    ) -> Optional[ChannelThread]:
+        async with self.engine.session() as session:
+            result = await session.execute(
+                select(ChannelThreadDBE)
+                .where(
+                    ChannelThreadDBE.project_id == project_id,
+                    ChannelThreadDBE.space_id == space_id,
+                    _choice_interaction_id() == interaction_id,
+                )
+                .order_by(ChannelThreadDBE.created_at.desc())
+                .limit(1)
+            )
+            thread_dbe = result.scalar_one_or_none()
+            return map_thread_dbe_to_dto(thread_dbe=thread_dbe) if thread_dbe else None
+
     async def has_other_choice_since(
         self,
         *,
@@ -1690,45 +1716,61 @@ class ChannelsDAO(ChannelsDAOInterface):
         shown: bool = False,
     ) -> Optional[ChannelThread]:
         async with self.engine.session() as session:
-            stmt = (
-                select(ChannelThreadDBE)
-                .where(
-                    ChannelThreadDBE.project_id == project_id,
-                    ChannelThreadDBE.id == thread_id,
+            table = ChannelThreadDBE
+            rows = table.id == thread_id
+            if pending_choice is None and expected_interaction_id is not None:
+                # `!use` copies an open choice to a new thread. It closes on all of
+                # them at once, so no copy is left to answer.
+                space_id = select(table.space_id).where(
+                    table.project_id == project_id, table.id == thread_id
                 )
+                rows = or_(
+                    rows,
+                    and_(
+                        table.space_id == space_id.scalar_subquery(),
+                        _choice_interaction_id() == expected_interaction_id,
+                    ),
+                )
+            result = await session.execute(
+                select(table)
+                .where(table.project_id == project_id, rows)
+                .order_by(table.id)
                 .with_for_update()
             )
-
-            result = await session.execute(stmt)
-            thread_dbe = result.scalar_one_or_none()
+            holders = result.scalars().all()
+            thread_dbe = next((row for row in holders if row.id == thread_id), None)
 
             if not thread_dbe:
                 return None
 
-            data = dict(thread_dbe.data or {})
-            stored = data.get("pending_choice") or {}
-            if (
-                expected_interaction_id is not None
-                and stored.get("interaction_id") != expected_interaction_id
-            ):
-                return map_thread_dbe_to_dto(thread_dbe=thread_dbe)
-
-            data["pending_choice"] = (
-                pending_choice.model_dump(mode="json") if pending_choice else None
-            )
             # The clock that stamps an inbox event's arrival, so the two compare.
             now = (await session.execute(select(func.clock_timestamp()))).scalar_one()
-            if (
-                pending_choice is not None
-                and stored.get("interaction_id") == pending_choice.interaction_id
-                and stored.get("shown_at")
-            ):
-                # the same card, handled again: it was in the chat since then
-                data["pending_choice"]["shown_at"] = stored["shown_at"]
-            elif pending_choice is not None and shown:
-                data["pending_choice"]["shown_at"] = now.isoformat()
-            thread_dbe.data = data
-            thread_dbe.updated_at = now
+            for row in holders:
+                stored = (row.data or {}).get("pending_choice") or {}
+                if (
+                    expected_interaction_id is not None
+                    and stored.get("interaction_id") != expected_interaction_id
+                ):
+                    continue  # a newer choice replaced it here
+                data = {
+                    **(row.data or {}),
+                    "pending_choice": (
+                        pending_choice.model_dump(mode="json")
+                        if pending_choice
+                        else None
+                    ),
+                }
+                if (
+                    pending_choice is not None
+                    and stored.get("interaction_id") == pending_choice.interaction_id
+                    and stored.get("shown_at")
+                ):
+                    # the same card, handled again: it was in the chat since then
+                    data["pending_choice"]["shown_at"] = stored["shown_at"]
+                elif pending_choice is not None and shown:
+                    data["pending_choice"]["shown_at"] = now.isoformat()
+                row.data = data
+                row.updated_at = now
 
             await session.commit()
 

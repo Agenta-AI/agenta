@@ -2401,12 +2401,28 @@ class ChannelsService:
                 ),
             )
 
-        agent = await self._agent_awaiting_answer(
-            project_id=project_id,
-            space=space,
-            event=event,
-            capabilities=capabilities,
+        # A click names its request, so it reaches the conversation that asked, also
+        # after `!new` closed it.
+        clicked = await self._thread_of_clicked_request(
+            project_id=project_id, space=space, event=event
         )
+        if clicked is not None:
+            agent = await self.channels_dao.fetch_agent(
+                project_id=project_id, agent_id=clicked.agent_id
+            )
+            if agent is None:
+                # Deleted: no other agent's people list may stand in for its own.
+                _log_refusal(
+                    "agent_deleted", project_id, event, space, clicked.agent_id
+                )
+                return ChannelRouting()
+        else:
+            agent = await self._agent_awaiting_answer(
+                project_id=project_id,
+                space=space,
+                event=event,
+                capabilities=capabilities,
+            )
         if agent is None:
             agent = await self._agent_holding_thread(
                 project_id=project_id,
@@ -2437,8 +2453,10 @@ class ChannelsService:
         # off (it would come back as context when the binding is turned on).
         if agent is not None and not agent.data.audience.admits(_sender_id(event)):
             if not answers_here:
+                _log_refusal("off", project_id, event, space, agent.id)
                 return ChannelRouting()
             return self._refusal(
+                project_id=project_id,
                 reason=ChannelRefusalReason.SENDER_NOT_LISTED,
                 event=event,
                 space=space,
@@ -2456,6 +2474,8 @@ class ChannelsService:
         )
 
         if not answers_here:
+            if agent is not None:
+                _log_refusal("off", project_id, event, space, agent.id)
             return ChannelRouting()
 
         matching_grants = await self.channels_dao.query_matching_grants(
@@ -2469,6 +2489,7 @@ class ChannelsService:
         grant = None
         if effect is ChannelGrantEffect.DENY:
             return self._refusal(
+                project_id=project_id,
                 reason=ChannelRefusalReason.SPACE_OFF,
                 event=event,
                 space=space,
@@ -2486,6 +2507,7 @@ class ChannelsService:
             if has_any_grant:
                 # "Only these channels": a place no rule names is off
                 return self._refusal(
+                    project_id=project_id,
                     reason=ChannelRefusalReason.SPACE_OFF,
                     event=event,
                     space=space,
@@ -2526,7 +2548,7 @@ class ChannelsService:
                     ChannelKeyGrain.THREAD,
                     event.data.external_locator,
                 )
-        thread = await self.channels_dao.fetch_current_thread(
+        thread = clicked or await self.channels_dao.fetch_current_thread(
             project_id=project_id,
             space_id=space.id,
             external_key=thread_key,
@@ -2539,7 +2561,7 @@ class ChannelsService:
         # continuity yet to fall back to as an ordinary message.
         pending_choice = (
             thread.data.pending_choice
-            if thread is not None and thread.flags.is_active
+            if thread is not None and (clicked or thread.flags.is_active)
             else None
         )
         resolved_token = resolve_pending_choice(
@@ -2624,7 +2646,7 @@ class ChannelsService:
             )
             return ChannelRouting()
 
-        if thread is None or not thread.flags.is_active:
+        if thread is None or not (clicked or thread.flags.is_active):
             thread = await self.channels_dao.create_thread(
                 project_id=project_id,
                 user_id=None,
@@ -2664,6 +2686,7 @@ class ChannelsService:
     def _refusal(
         self,
         *,
+        project_id: UUID,
         reason: ChannelRefusalReason,
         event: ChannelInboxEvent,
         space: ChannelSpace,
@@ -2689,14 +2712,7 @@ class ChannelsService:
             resolved_token=None,
             capabilities=capabilities,
         )
-        log.info(
-            "[CHANNELS] event=%s refused (%s) in space=%s for agent=%s, addressed=%s",
-            event.id,
-            reason.value,
-            space.id,
-            agent.id,
-            addressed,
-        )
+        _log_refusal(reason.value, project_id, event, space, agent.id)
         if not addressed or sender_id is None:
             return ChannelRouting()
         return ChannelRouting(
@@ -2706,6 +2722,22 @@ class ChannelsService:
                 agent=agent,
                 sender_id=str(sender_id),
             )
+        )
+
+    async def _thread_of_clicked_request(
+        self, *, project_id: UUID, space: ChannelSpace, event: ChannelInboxEvent
+    ) -> Optional[ChannelThread]:
+        """The thread whose open approval this click names, or None: not a click, or
+        the approval was answered or replaced."""
+        if event.kind is not ChannelEventKind.ACTION:
+            return None
+        interaction_id, _, answer = (
+            _first_text(event.data.processed.content).strip().rpartition(":")
+        )
+        if not interaction_id or not answer:
+            return None
+        return await self.channels_dao.fetch_thread_by_interaction(
+            project_id=project_id, space_id=space.id, interaction_id=interaction_id
         )
 
     async def _agent_awaiting_answer(
@@ -3378,6 +3410,24 @@ def _installation_senders(senders: Optional[List[str]]) -> Dict[str, Any]:
 
 def _present(*ids: Optional[UUID]) -> List[UUID]:
     return [artifact_id for artifact_id in ids if artifact_id is not None]
+
+
+def _log_refusal(
+    reason: str,
+    project_id: UUID,
+    event: ChannelInboxEvent,
+    space: ChannelSpace,
+    agent_id: UUID,
+) -> None:
+    log.info(
+        "[CHANNELS] event=%s refused (%s): project=%s sender=%s space=%s agent=%s",
+        event.id,
+        reason,
+        project_id,
+        _sender_id(event),
+        space.id,
+        agent_id,
+    )
 
 
 def _sender_id(event: ChannelInboxEvent) -> Optional[str]:
