@@ -59,7 +59,7 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                         "flex min-w-0 flex-1 basis-46 items-start gap-2",
                         // The first line is centred on the button beside it.
                         details && "py-0.5",
-                        actions && "py-0.5 in-data-[part-size=phone]:py-1",
+                        actions && "py-0.5 in-data-[part-size=narrow]:py-1",
                     )}
                 >
                     <span
@@ -78,7 +78,7 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                     </div>
                 </div>
                 {actions ? (
-                    <span className="-my-0.5 -mr-1 ml-auto flex shrink-0 items-center gap-1 in-data-[part-size=phone]:-my-2">
+                    <span className="-my-0.5 -mr-1 ml-auto flex shrink-0 items-center gap-1 in-data-[part-size=narrow]:-my-2">
                         {actions.map((action) => (
                             <LoadingButton
                                 key={action.label}

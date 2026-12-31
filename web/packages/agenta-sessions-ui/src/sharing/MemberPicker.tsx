@@ -165,7 +165,7 @@ export const MemberPicker = ({
                 <div
                     ref={fieldRef}
                     className={cn(
-                        "focus-ring-field box-border flex min-h-8 in-data-[part-size=phone]:min-h-11 flex-1 flex-wrap items-center gap-1 rounded-control border border-solid border-border bg-background px-0.75 py-0.75",
+                        "focus-ring-field box-border flex min-h-8 part-small:min-h-(--part-field) flex-1 flex-wrap items-center gap-1 rounded-control border border-solid border-border bg-background px-0.75 py-0.75",
                         invalidUserIds.some((id) => selectedIds.has(id)) && "border-error",
                         disabled && "opacity-50",
                         className,
@@ -196,7 +196,7 @@ export const MemberPicker = ({
                                         event.stopPropagation()
                                         onRemove(person.user_id)
                                     }}
-                                    className="relative flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground in-data-[part-size=phone]:after:absolute in-data-[part-size=phone]:after:-inset-3.5 in-data-[part-size=phone]:after:content-['']"
+                                    className="relative flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground part-small:after:absolute part-small:after:-inset-3.5 part-small:after:content-['']"
                                 >
                                     <XIcon size={12} aria-hidden />
                                 </button>
@@ -224,7 +224,7 @@ export const MemberPicker = ({
                             // A click, typing or the arrow key opens it.
                             onClick={() => setOpen(true)}
                             onKeyDown={onKeyDown}
-                            className="min-w-20 flex-1 border-0 bg-transparent px-1 py-0 text-field-md text-foreground in-data-[part-size=phone]:text-field-lg outline-none [font-family:inherit] placeholder:text-muted-foreground"
+                            className="min-w-20 flex-1 border-0 bg-transparent px-1 py-0 text-field-md text-foreground part-small:text-field-lg outline-none [font-family:inherit] placeholder:text-muted-foreground"
                         />
                     ) : null}
                     {end ? (

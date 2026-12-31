@@ -195,7 +195,7 @@ export function ListRow({
                 className={cn(
                     "block truncate",
                     oneLine && !mono && LIFT.body,
-                    phoneTwo && "in-data-[part-size=phone]:[translate:none]",
+                    phoneTwo && "part-small:[translate:none]",
                 )}
             >
                 {title}
@@ -248,7 +248,7 @@ export function ListRow({
                 "in-data-[variant=flat]:rounded-md",
                 preview ? PART.rowPadPreview : PART.rowPad,
                 PART.row[lines === 2 ? 2 : 1],
-                lines === "phone-2" && "in-data-[part-size=phone]:min-h-13",
+                lines === "phone-2" && "part-small:min-h-13",
                 (pressable || actions.length > 0 || hasMenu) && "ag-menu-row",
                 selected && "bg-selected",
                 dropOver && "bg-accent ring-2 ring-inset ring-ring",
@@ -268,6 +268,7 @@ export function ListRow({
             {mark ? (
                 <span
                     aria-hidden
+                    data-slot="row-mark"
                     className={cn(
                         "flex shrink-0",
                         // Centred on the first line.
@@ -311,10 +312,13 @@ export function ListRow({
                             className={cn(
                                 "min-w-0",
                                 PART.rowMeta,
-                                error ? "text-destructive" : "truncate text-muted-foreground",
+                                error
+                                    ? "text-destructive"
+                                    : // A phone has no tooltip: what does not fit goes on a second line.
+                                      "truncate text-muted-foreground in-data-[part-size=phone]:line-clamp-2 in-data-[part-size=phone]:whitespace-normal",
                                 !error &&
                                     lines === "phone-2" &&
-                                    "hidden in-data-[part-size=phone]:block",
+                                    "hidden part-small:block in-data-[part-size=phone]:[display:-webkit-box]",
                             )}
                         >
                             {second}
@@ -322,7 +326,19 @@ export function ListRow({
                     ) : null}
                 </div>
             </SimpleTooltip>
-            <RowTail end={end} swaps={swaps} valueLift={oneLine ? LIFT.body : LIFT.label}>
+            <RowTail
+                end={end}
+                swaps={swaps}
+                valueLift={
+                    // The value of a phone's row is 13px beside a 15px name.
+                    oneLine
+                        ? cn(
+                              LIFT.body,
+                              "in-data-[part-size=phone]:[translate:0_calc(-1*var(--lift-meta))]",
+                          )
+                        : LIFT.label
+                }
+            >
                 {actions.map((action) => (
                     <RowAction key={action.key} action={action} />
                 ))}
@@ -393,7 +409,7 @@ function RowTail({
                 end.kind === "badge"
                     ? "shrink-0"
                     : end.wideOnly
-                      ? "min-w-12 shrink-[999] in-data-[part-size=phone]:min-w-0 in-data-[part-size=phone]:shrink-0"
+                      ? "min-w-12 shrink-[999] part-small:min-w-0 part-small:shrink-0"
                       : cn("min-w-0", end.badge ? "max-w-[70%]" : "max-w-[50%]"),
             )}
         >
@@ -501,8 +517,8 @@ function EndBadge({badge}: {badge: RowBadge | undefined}) {
     ) : null
 }
 
-/** A 28px button in the row's line; its 44px on a phone does not make the row higher. */
-const ROW_BUTTON = "relative z-1 -mr-0.5 shrink-0 in-data-[part-size=phone]:-my-1"
+/** A 28px button in the row's line; its 44px in a narrow pane does not make the row higher. */
+const ROW_BUTTON = "relative z-1 -mr-0.5 shrink-0 in-data-[part-size=narrow]:-my-1"
 
 function RowEnd({end, valueLift}: {end: ListRowEnd | undefined; valueLift: string}) {
     if (!end) return null
@@ -516,7 +532,7 @@ function RowEnd({end, valueLift}: {end: ListRowEnd | undefined; valueLift: strin
                             "mr-1 min-w-0 truncate text-muted-foreground",
                             PART.rowValue,
                             end.mono ? "font-mono text-code-sm" : valueLift,
-                            end.wideOnly && "in-data-[part-size=phone]:hidden",
+                            end.wideOnly && "part-small:hidden",
                         )}
                     >
                         {end.text}

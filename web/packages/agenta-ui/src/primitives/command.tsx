@@ -108,7 +108,7 @@ function CommandInput({
         <div data-slot="command-input-wrapper" className={line ? undefined : "p-1 pb-0"}>
             <div
                 className={cn(
-                    "flex in-data-[part-size=phone]:h-11 items-center gap-2",
+                    "flex part-small:h-(--part-field) items-center gap-2",
                     line
                         ? "h-9 border-0 border-b border-solid border-border-muted px-3"
                         : "h-8 rounded-control bg-popover px-2.5 ring-1 ring-inset ring-border transition-[box-shadow] focus-ring-field",

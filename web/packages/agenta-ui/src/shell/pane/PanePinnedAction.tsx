@@ -1,7 +1,5 @@
 import type {ReactNode} from "react"
 
-import {PART} from "../../composed/layout/part-metrics"
-import {cn} from "../../foundation/utils/cn"
 import {Button} from "../../primitives/button"
 import {
     DropdownMenu,
@@ -34,11 +32,7 @@ export function PanePinnedAction({
     menu,
 }: PanePinnedActionProps) {
     const button = (
-        <Button
-            disabled={Boolean(disabledReason)}
-            onClick={onSelect}
-            className={cn("gap-2", PART.touch)}
-        >
+        <Button disabled={Boolean(disabledReason)} onClick={onSelect} className="gap-2">
             {icon}
             {label}
         </Button>

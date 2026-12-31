@@ -15,8 +15,8 @@ export const PANE = {
     stack: "gap-4",
     /** 52px with the line above it. */
     footer: "min-h-[calc(var(--spacing)*13-1px)] px-3 py-2",
-    /** 69px with the line above it: a 44px button, 16px from the screen's edges. */
-    footerPhone: "px-4 pt-2 pb-4",
+    /** 53px with the line above it, 16px from the screen's edges. */
+    footerPhone: "px-4 pt-2 pb-3",
     line: "border-0 border-t border-solid border-border-muted",
     /** An icon of the bar or of a header: 24px, 2px apart. */
     icon: "size-control-xs rounded-md",

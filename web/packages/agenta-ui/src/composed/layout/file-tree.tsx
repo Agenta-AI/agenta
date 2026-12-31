@@ -512,7 +512,7 @@ function NameField({
                     onEnd(sent ?? (edit.kind === "rename" ? edit.path : null))
                 }}
                 className={cn(
-                    "box-border h-8 w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-mono text-body-sm text-foreground placeholder:text-muted-foreground focus-ring-field in-data-[part-size=phone]:h-11",
+                    "box-border h-8 w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-mono text-body-sm text-foreground placeholder:text-muted-foreground focus-ring-field part-small:h-(--part-field)",
                     error ? "border-destructive" : "border-input",
                 )}
             />

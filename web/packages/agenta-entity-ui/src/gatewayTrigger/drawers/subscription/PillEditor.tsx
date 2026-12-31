@@ -244,7 +244,7 @@ export function PillEditor({
             {placeholder && !value ? (
                 <span
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-2.5 top-2 truncate text-body-sm leading-6 text-muted-foreground in-data-[part-size=phone]:text-field-lg"
+                    className="pointer-events-none absolute inset-x-2.5 top-2 truncate text-body-sm leading-6 text-muted-foreground part-small:text-field-lg"
                 >
                     {placeholder}
                 </span>
@@ -263,7 +263,7 @@ export function PillEditor({
                 onCut={onCut}
                 onKeyDown={onKeyDown}
                 onClick={onClick}
-                className="box-border max-h-70 min-h-21.5 w-full overflow-y-auto whitespace-pre-wrap break-words px-2.5 py-1.75 text-body-sm leading-6 text-foreground outline-none in-data-[part-size=phone]:text-field-lg"
+                className="box-border max-h-70 min-h-21.5 w-full overflow-y-auto whitespace-pre-wrap break-words px-2.5 py-1.75 text-body-sm leading-6 text-foreground outline-none part-small:text-field-lg"
             />
         </div>
     )

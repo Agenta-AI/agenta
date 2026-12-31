@@ -6,8 +6,8 @@ import {useT} from "@agenta/i18n"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import type {RowMenuItem} from "@agenta/ui/composed"
-import {TrashIcon} from "@agenta/ui/icons"
-import {ArrowClockwiseIcon, MinusCircleIcon, ProhibitIcon} from "@phosphor-icons/react"
+import {ArrowClockwiseIcon, TrashIcon} from "@agenta/ui/icons"
+import {MinusCircleIcon, ProhibitIcon} from "@phosphor-icons/react"
 
 import {
     ConnectionActionDialog,

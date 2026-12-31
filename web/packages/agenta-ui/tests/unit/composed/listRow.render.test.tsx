@@ -91,7 +91,7 @@ describe("ListRow", () => {
             const style = document.createElement("style")
             style.dataset.test = ""
             style.textContent = `.opacity-0 {opacity: 0}
-                [data-part-size=phone] .in-data-\\[part-size\\=phone\\]\\:opacity-100 {opacity: 1}`
+                [data-part-size=phone] .part-small\\:opacity-100 {opacity: 1}`
             document.head.append(style)
             renderInPane(
                 <ListRow

@@ -638,7 +638,7 @@ const ProviderConnectionCard = ({
                         aria-label={protocolText.label}
                         block
                         size="compact"
-                        className="shadow-none in-data-[part-size=phone]:h-11"
+                        className="shadow-none part-small:h-(--part-field)"
                         disabled={readOnly}
                         options={protocolText.options}
                         // An undeclared record shows the default without having declared it;

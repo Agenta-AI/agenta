@@ -165,10 +165,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                 error={gone && !legacy ? t("entityUi.mcpViews.connectionGoneFix") : null}
             >
                 {unread ? (
-                    <SkeletonBlock
-                        shape="soft"
-                        className="h-control in-data-[part-size=phone]:h-11"
-                    />
+                    <SkeletonBlock shape="soft" className="h-control part-small:h-(--part-field)" />
                 ) : (
                     <Select
                         value={selected?.slug ?? ""}

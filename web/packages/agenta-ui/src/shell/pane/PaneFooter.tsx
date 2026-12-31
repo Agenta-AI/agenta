@@ -56,8 +56,9 @@ export function PaneFooter({notice, hint, start, children, row, plain}: PaneFoot
                     data-slot="pane-footer-row"
                     className={cn(
                         "box-border flex min-w-0 items-center gap-2",
-                        // Full-width buttons at the phone size; in a sheet one over the other (`pane.css`).
-                        "in-data-[part-size=phone]:flex-wrap",
+                        // A narrow pane has full-width buttons, and a phone when there is only one. In a
+                        // sheet they are one over the other (`pane.css`).
+                        "in-data-[part-size=narrow]:flex-wrap",
                         PANE.column,
                         phone ? PANE.footerPhone : PANE.footer,
                     )}
@@ -65,7 +66,7 @@ export function PaneFooter({notice, hint, start, children, row, plain}: PaneFoot
                     {hint ? (
                         <span
                             role="status"
-                            className="min-w-0 flex-1 text-meta text-muted-foreground in-data-[part-size=phone]:basis-full"
+                            className="min-w-0 flex-1 text-meta text-muted-foreground in-data-[part-size=narrow]:basis-full"
                         >
                             {hint}
                         </span>
@@ -73,7 +74,7 @@ export function PaneFooter({notice, hint, start, children, row, plain}: PaneFoot
                     {start ? (
                         <span
                             data-slot="pane-footer-start"
-                            className="flex min-w-0 items-center gap-2 has-[[data-footer-start]:empty]:hidden in-data-[part-size=phone]:basis-full in-data-[part-size=phone]:[&>*]:flex-1"
+                            className="flex min-w-0 items-center gap-2 has-[[data-footer-start]:empty]:hidden in-data-[part-size=narrow]:basis-full in-data-[part-size=narrow]:[&>*]:flex-1"
                         >
                             {start}
                         </span>
@@ -81,7 +82,7 @@ export function PaneFooter({notice, hint, start, children, row, plain}: PaneFoot
                     {children ? (
                         <span
                             data-slot="pane-footer-buttons"
-                            className="ml-auto flex shrink-0 items-center gap-2 in-data-[part-size=phone]:basis-full in-data-[part-size=phone]:[&>*]:flex-1"
+                            className="ml-auto flex shrink-0 items-center gap-2 in-data-[part-size=narrow]:basis-full in-data-[part-size=narrow]:[&>*]:flex-1 in-data-[part-size=phone]:has-[>:only-child]:flex-1 in-data-[part-size=phone]:[&>:only-child]:flex-1"
                         >
                             {children}
                         </span>

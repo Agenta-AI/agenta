@@ -74,7 +74,9 @@
 }
 
 [data-pane-sheet] [data-slot="pane-footer-buttons"] {
+    flex: 1;
     flex-direction: column-reverse;
+    gap: 4px;
     align-items: stretch;
 }
 
@@ -83,8 +85,11 @@
     order: 1;
 }
 
-/* Field text at the phone size of the pane, and the placeholder that a rich field draws. */
-[data-part-size="phone"]
+/* A phone, or a pane under 360px (`partSizeOf`). */
+@custom-variant part-small (&:is([data-part-size="phone"] *, [data-part-size="narrow"] *));
+
+/* Field text at both of these sizes, and the placeholder that a rich field draws. */
+:is([data-part-size="phone"], [data-part-size="narrow"])
     :is(input, textarea, [contenteditable="true"], [contenteditable="true"] + [aria-hidden] > *) {
     font-size: 16px;
 }
@@ -265,6 +270,15 @@
 /* The "?" of a field comes down to its label. */
 :is([data-pane], [data-lift]) [data-slot="field-label-row"] [data-slot="field-help"] {
     translate: 0 var(--lift-label);
+}
+
+/* The check of the picked row: its long arm is up and right, and the words beside it end lower. */
+[data-lift]
+    :is(
+        [data-slot="select-item"] > svg:last-child,
+        [data-slot="dropdown-menu-radio-item"] > span:last-child svg
+    ) {
+    translate: 1.45px -6.6%;
 }
 
 /* 11px in a badge sits 0.5px low. The capitals of a Mark are already in its middle. */

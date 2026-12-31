@@ -48,7 +48,7 @@ export const CredentialsSection = ({
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="-mr-0.5 text-foreground in-data-[part-size=phone]:-my-1"
+                                    className="-mr-0.5 text-foreground in-data-[part-size=narrow]:-my-1"
                                     onClick={() => void credentials.start()}
                                     data-testid="channels-update-token"
                                 >

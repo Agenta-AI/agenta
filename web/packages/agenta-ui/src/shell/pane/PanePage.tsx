@@ -31,7 +31,7 @@ export function PanePage({phone, features, focusName, children}: PanePageProps) 
     return (
         <PaneFeaturesProvider features={features}>
             <PaneLayoutProvider layout={layout}>
-                <LiftScope>
+                <LiftScope size={partSizeOf(layout)}>
                     <div
                         ref={ref}
                         tabIndex={-1}

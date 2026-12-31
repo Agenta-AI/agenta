@@ -99,7 +99,7 @@ function ListGroupBox({
                     "min-w-0",
                     swapsIn && "ag-pane-swap",
                     variant === "flat"
-                        ? "-mx-2"
+                        ? "-mx-2 in-data-[part-size=phone]:-mx-3"
                         : cn(
                               PART.group,
                               // One line of help is a muted block, not a boxed row.
@@ -115,7 +115,9 @@ function ListGroupBox({
                     className={cn(
                         "flex min-w-0 flex-col",
                         capped && "ag-scroll-fade max-h-80 overflow-y-auto [&>*]:shrink-0",
-                        variant === "flat" ? "gap-0.5" : PART.rowLines,
+                        variant === "flat"
+                            ? "gap-0.5 in-data-[part-size=phone]:gap-1"
+                            : PART.rowLines,
                     )}
                 >
                     <MenusAtRestContext.Provider value={menusAtRest}>

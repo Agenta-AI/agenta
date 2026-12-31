@@ -13,7 +13,7 @@ export interface BottomSheetMenuItem {
     label: ReactNode
     /** One line under the label ("Run on a recurring schedule"). */
     description?: ReactNode
-    /** A 16 px icon before the label. */
+    /** An 18 px icon before the label. */
     icon?: ReactNode
     /** The sheet closes first, then this runs. */
     onSelect: () => void
@@ -39,7 +39,7 @@ export interface BottomSheetMenuProps {
 
 /**
  * A menu of two to five entries that start something, as a bottom sheet on a phone: a grab bar,
- * the heading and a 44px MENU_ITEM row for each entry, with a line before a destructive one.
+ * the heading and a 40px MENU_ITEM row for each entry, with a line before a destructive one.
  * No visible "Cancel": a tap on an entry acts; a tap on the dimmed page, Escape or the screen
  * reader's Close shuts it and changes nothing. A select stays a menu under its field; this is for
  * menus that start a form or an action.
@@ -77,7 +77,7 @@ export const BottomSheetMenu = ({
                             disabled={item.disabled}
                             className={cn(
                                 MENU_ITEM,
-                                "focus-ring-inset min-h-11 border-0 bg-transparent text-left font-[inherit] active:!bg-accent disabled:cursor-not-allowed disabled:opacity-50",
+                                "focus-ring-inset border-0 bg-transparent text-left font-[inherit] active:!bg-accent disabled:cursor-not-allowed disabled:opacity-50",
                                 Boolean(item.description) && "min-h-row-double",
                             )}
                             onClick={() => {
@@ -101,7 +101,6 @@ export const BottomSheetMenu = ({
                             <span className="flex min-w-0 flex-col">
                                 <span
                                     className={cn(
-                                        "text-label",
                                         item.destructive ? "text-destructive" : "text-foreground",
                                     )}
                                 >

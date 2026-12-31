@@ -53,7 +53,7 @@ export function SecretField({
 
     // The eye stands beside the text, not over it: a long value scrolls, and its padding with it.
     return (
-        <InputGroup className="ph-no-capture min-h-control in-data-[part-size=phone]:min-h-11">
+        <InputGroup className="ph-no-capture min-h-control part-small:min-h-(--part-field)">
             <Textarea
                 ref={fieldRef}
                 {...PASSWORD_MANAGER_OPT_OUT}
@@ -97,12 +97,12 @@ export function SecretField({
                 aria-pressed={shown}
                 disabled={disabled}
                 onClick={() => setShown((prev) => !prev)}
-                className="my-0.75 mr-1 shrink-0 self-start text-muted-foreground disabled:opacity-100 in-data-[part-size=phone]:my-2.25"
+                className="my-0.75 mr-1 shrink-0 self-start text-muted-foreground disabled:opacity-100 part-small:my-2.25"
             >
                 {shown ? <EyeSlash className="size-4" /> : <Eye className="size-4" />}
             </Button>
             {trailing ? (
-                <span className="mr-0.5 flex h-7.5 shrink-0 items-center self-start in-data-[part-size=phone]:h-11">
+                <span className="mr-0.5 flex h-7.5 shrink-0 items-center self-start part-small:h-(--part-field)">
                     {trailing}
                 </span>
             ) : null}

@@ -1,7 +1,7 @@
 import {useCallback, useContext, useRef, useState, type KeyboardEvent, type ReactNode} from "react"
 
 import {DialogScope, useDialogScope} from "../../primitives/dialog-scope"
-import {LiftScope} from "../../primitives/lift-scope"
+import {LiftScope, type PartSize} from "../../primitives/lift-scope"
 
 import {escapeInView, isFreeEscape} from "./escape"
 import {PaneFeaturesProvider, type PaneFeatures} from "./features"
@@ -12,9 +12,12 @@ import {isNarrowPane} from "./paneMode"
 import {PaneToastContext, PaneToaster, usePaneToastPlace} from "./PaneToaster"
 import type {PaneLayout} from "./types"
 
-/** The size attribute that the shared parts read by CSS (`in-data-[part-size=phone]:`). */
-export const partSizeOf = (layout: PaneLayout): "phone" | "regular" =>
-    layout.kind === "phone" || isNarrowPane(layout) ? "phone" : "regular"
+/**
+ * The size that the shared parts read by CSS. "phone" is the phone scale (`phone-scale.css`);
+ * "narrow", a pane under 360px, has the desktop's text with 44px controls. `part-small:` is both.
+ */
+export const partSizeOf = (layout: PaneLayout): PartSize =>
+    layout.kind === "phone" ? "phone" : isNarrowPane(layout) ? "narrow" : "regular"
 
 export interface PaneShellProps {
     /** Only for a page with no `PaneFrame`; else the frame gives it. */
@@ -51,7 +54,7 @@ export function PaneShell({layout: layoutProp, features, bar, children}: PaneShe
     return (
         <PaneFeaturesProvider features={features}>
             <PaneLayoutProvider layout={layout}>
-                <LiftScope>
+                <LiftScope size={partSizeOf(layout)}>
                     <PaneToastContext.Provider value={toasts}>
                         <div
                             ref={setRootNode}

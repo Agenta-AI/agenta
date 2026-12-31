@@ -58,7 +58,7 @@ export function PaneSegments<Id extends string>({
                 <TabsList
                     variant="track"
                     aria-label={label}
-                    className="w-full min-w-max justify-start gap-0.5 in-data-[part-size=phone]:h-11"
+                    className="w-full min-w-max justify-start gap-0.5 in-data-[part-size=narrow]:h-11 in-data-[part-size=phone]:h-9 in-data-[part-size=phone]:p-0.5"
                 >
                     {segments.map((segment) => (
                         <TabsTrigger
@@ -68,13 +68,17 @@ export function PaneSegments<Id extends string>({
                             aria-controls={panelId}
                             data-pane-segment={segment.id}
                             className={cn(
-                                "flex-[1_0_auto] in-data-[part-size=phone]:h-10 in-data-[part-size=phone]:px-1.5",
+                                "flex-[1_0_auto] part-small:px-1.5 in-data-[part-size=narrow]:h-10 in-data-[part-size=phone]:h-8",
                                 segment.id === value && "font-medium",
                             )}
                         >
                             <span
                                 data-label={segment.label}
-                                className={cn(PANE.tabLabel, LIFT.label)}
+                                className={cn(
+                                    PANE.tabLabel,
+                                    LIFT.label,
+                                    "in-data-[part-size=phone]:text-body in-data-[part-size=phone]:font-[inherit] in-data-[part-size=phone]:[translate:0_calc(-1*var(--lift-body))]",
+                                )}
                             >
                                 {segment.label}
                             </span>

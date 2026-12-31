@@ -37,7 +37,7 @@ export const EmbedSection = ({
                 aria-expanded={open}
                 aria-controls={panelId}
                 onClick={() => setOpen(!open)}
-                className="flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-left font-[inherit] text-label font-medium text-muted-foreground hover:text-foreground focus-ring in-data-[part-size=phone]:min-h-11"
+                className="flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-left font-[inherit] text-label font-medium text-muted-foreground hover:text-foreground focus-ring part-small:min-h-11"
                 data-testid={`${testId}-toggle`}
             >
                 <span className={cn("shrink-0", LIFT.label)}>{title}</span>

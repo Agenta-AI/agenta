@@ -207,7 +207,7 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                         aria-busy
                         aria-label={t("common.loading")}
                         shape="soft"
-                        className="h-control w-full in-data-[part-size=phone]:h-11"
+                        className="h-control w-full part-small:h-(--part-field)"
                     />
                 ) : (
                     <Select

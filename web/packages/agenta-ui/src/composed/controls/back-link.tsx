@@ -21,7 +21,7 @@ export const BackLink = ({
     ...props
 }: React.ComponentProps<"button"> & {
     asChild?: boolean
-    /** `bar`: the compact bar's Back, 40px and in the text colour, with a 16px arrow. */
+    /** `bar`: Back in the bar of a phone screen, 32px and in the text colour, with an 18px arrow. */
     size?: "default" | "bar"
 }) => {
     const Comp = asChild ? Slot : "button"
@@ -32,7 +32,7 @@ export const BackLink = ({
             className={cn(
                 "-ml-1.5 inline-flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent px-1.5 text-label no-underline transition-colors hover:bg-accent hover:text-foreground focus-ring",
                 size === "bar"
-                    ? "h-10 rounded-md text-foreground"
+                    ? "size-8 rounded-md text-foreground"
                     : "h-control-xs rounded-sm text-muted-foreground",
                 className,
             )}
@@ -40,7 +40,7 @@ export const BackLink = ({
         >
             <ArrowLeftIcon
                 aria-hidden
-                className={cn("shrink-0", size === "bar" ? "size-4" : "size-3.5")}
+                className={cn("shrink-0", size === "bar" ? "size-4.5" : "size-3.5")}
             />
             <Slottable>{children}</Slottable>
         </Comp>

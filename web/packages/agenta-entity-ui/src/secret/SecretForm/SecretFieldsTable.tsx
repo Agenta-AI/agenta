@@ -23,8 +23,7 @@ import {
 } from "./primitives"
 import type {SecretFormController} from "./useSecretForm"
 
-const COLUMNS =
-    "grid grid-cols-[1fr_1fr_6rem_2rem] in-data-[part-size=phone]:grid-cols-[1fr_1fr_5.5rem_2.75rem]"
+const COLUMNS = "grid grid-cols-[1fr_1fr_6rem_2rem] part-small:grid-cols-[1fr_1fr_5.5rem_2.75rem]"
 const CELL = "min-w-0 border-0 border-l border-solid border-border-muted first:border-l-0"
 // A cell is the field itself, so it has no box of its own; the focus and the error draw inside it.
 const FIELD =

@@ -39,7 +39,7 @@ export function AccountNameField({
     const t = useT(integrationViewsCatalog)
     return (
         // The error line has a reserved place, so the fields below do not move.
-        <div className="min-h-18 in-data-[part-size=phone]:min-h-21">
+        <div className="min-h-18 in-data-[part-size=narrow]:min-h-21 in-data-[part-size=phone]:min-h-20.5">
             <Field
                 label={t("entityUi.integrationViews.accountName")}
                 tooltip={help}

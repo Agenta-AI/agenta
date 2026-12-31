@@ -169,19 +169,24 @@ export const AgentConfigurationScreen = ({
                         viewsOpen ? undefined : (
                             <PageToolbar
                                 actions={
-                                    <Segmented
-                                        aria-label={configuration}
-                                        // The touch size of the pane's own switch.
-                                        className={phone ? "h-11" : undefined}
-                                        value={tab}
-                                        onChange={(next) => {
-                                            if (isConfigurationTab(next)) openTab(next)
-                                        }}
-                                        options={CONFIGURATION_TABS.map((key) => ({
-                                            value: key,
-                                            label: t(`agentLayout.panel.${key}`),
-                                        }))}
-                                    />
+                                    // The size of the pane's own tabs.
+                                    <div
+                                        className="flex"
+                                        data-lift=""
+                                        data-part-size={phone ? "phone" : undefined}
+                                    >
+                                        <Segmented
+                                            aria-label={configuration}
+                                            value={tab}
+                                            onChange={(next) => {
+                                                if (isConfigurationTab(next)) openTab(next)
+                                            }}
+                                            options={CONFIGURATION_TABS.map((key) => ({
+                                                value: key,
+                                                label: t(`agentLayout.panel.${key}`),
+                                            }))}
+                                        />
+                                    </div>
                                 }
                             />
                         )

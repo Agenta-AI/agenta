@@ -28,7 +28,7 @@ export const PickerAction = ({
         onClick={onSelect}
         className={cn(
             MENU_ITEM,
-            "focus-ring border-0 bg-transparent text-left font-[inherit] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50 in-data-[part-size=phone]:min-h-11",
+            "focus-ring border-0 bg-transparent text-left font-[inherit] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50",
         )}
     >
         {icon}

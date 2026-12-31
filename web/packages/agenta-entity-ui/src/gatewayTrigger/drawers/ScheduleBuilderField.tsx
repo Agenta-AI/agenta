@@ -233,7 +233,7 @@ export function ScheduleBuilderPanel({
     const t = useT(scheduleCatalog)
 
     return (
-        <div className="flex flex-col gap-3 in-data-[part-size=phone]:gap-4">
+        <div className="flex flex-col gap-3 part-small:gap-4">
             <ChipRow aria-label={t("entityUi.scheduleBuilder.cadence")} fill>
                 {CADENCES.map((c) => (
                     <PickerChip
@@ -442,13 +442,13 @@ function TimesField({
     }
 
     return (
-        <div className="flex flex-col items-start gap-3 in-data-[part-size=phone]:gap-4">
+        <div className="flex flex-col items-start gap-3 part-small:gap-4">
             <ChipRow label={t("entityUi.scheduleBuilder.timeUtc")}>
                 {/* Keyed by index: a value key would drop the focus on each accepted edit. */}
                 {times.map((time, i) => (
                     <span
                         key={i}
-                        className="flex items-center rounded-md bg-secondary in-data-[part-size=phone]:w-full in-data-[part-size=phone]:gap-1 in-data-[part-size=phone]:bg-transparent"
+                        className="flex items-center rounded-md bg-secondary part-small:w-full part-small:gap-1 part-small:bg-transparent"
                     >
                         <TimePicker
                             step={300}
@@ -460,7 +460,7 @@ function TimesField({
                             className={cn(
                                 // The clock comes first here.
                                 "h-control-xs flex-row-reverse justify-end gap-1.5 rounded-md border-0 bg-transparent px-2 text-meta font-medium [&>svg]:size-3! [&>svg]:text-foreground",
-                                "in-data-[part-size=phone]:h-11 in-data-[part-size=phone]:flex-1 in-data-[part-size=phone]:gap-2 in-data-[part-size=phone]:border in-data-[part-size=phone]:bg-background in-data-[part-size=phone]:px-2.5 in-data-[part-size=phone]:text-field-lg in-data-[part-size=phone]:font-normal in-data-[part-size=phone]:[&>svg]:size-4!",
+                                "part-small:h-(--part-field) part-small:flex-1 part-small:gap-2 part-small:border part-small:bg-background part-small:px-2.5 part-small:text-field-lg part-small:font-normal part-small:[&>svg]:size-4!",
                             )}
                         />
                         {times.length > 1 && (
@@ -470,7 +470,7 @@ function TimesField({
                                     time: fmtTime(time),
                                 })}
                                 onClick={() => onChange(times.filter((_, j) => j !== i))}
-                                className="focus-ring flex h-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent py-0 pl-0 pr-2 text-muted-foreground outline-none transition-colors hover:text-foreground in-data-[part-size=phone]:size-10 in-data-[part-size=phone]:p-0"
+                                className="focus-ring flex h-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent py-0 pl-0 pr-2 text-muted-foreground outline-none transition-colors hover:text-foreground part-small:size-10 part-small:p-0"
                             >
                                 <X aria-hidden className="size-3" />
                             </button>
@@ -495,7 +495,7 @@ function TimesField({
 // Bits
 // ---------------------------------------------------------------------------
 
-/** One choice of a chip row: 24px, or 36px in a phone's sheet. */
+/** One choice of a chip row: 24px, 32px in a phone's sheet, 36px in a narrow pane. */
 export function PickerChip({
     active,
     onClick,
@@ -512,7 +512,7 @@ export function PickerChip({
             onClick={onClick}
             className={cn(
                 "focus-ring flex h-control-xs shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 px-2 py-0 font-[inherit] text-meta font-medium tabular-nums text-foreground outline-none transition-colors",
-                "in-data-[part-size=phone]:h-9 in-data-[part-size=phone]:px-2.5 in-data-[part-size=phone]:text-btn-sm",
+                "in-data-[part-size=narrow]:h-9 in-data-[part-size=narrow]:px-2.5 in-data-[part-size=narrow]:text-btn-sm in-data-[part-size=phone]:h-8 in-data-[part-size=phone]:text-body in-data-[part-size=phone]:font-medium",
                 active ? "bg-selected" : "bg-secondary hover:bg-accent",
             )}
         >
@@ -534,19 +534,22 @@ export function ChipRow({label, "aria-label": ariaLabel, fill, children}: ChipRo
             role="group"
             aria-label={ariaLabel ?? label}
             className={cn(
-                "flex w-full flex-col in-data-[part-size=phone]:gap-1",
-                label && "gap-2.5 pt-0.5 in-data-[part-size=phone]:pt-0",
+                "flex w-full flex-col part-small:gap-1",
+                label && "gap-2.5 pt-0.5 part-small:pt-0",
             )}
         >
             {label ? (
-                <span aria-hidden className="text-label font-medium leading-5 text-foreground">
+                <span
+                    aria-hidden
+                    className="text-label font-medium leading-5 text-foreground in-data-[part-size=phone]:text-body in-data-[part-size=phone]:font-medium"
+                >
                     {label}
                 </span>
             ) : null}
             <div
                 className={cn(
-                    "flex flex-wrap gap-1 in-data-[part-size=phone]:gap-1.5",
-                    fill && "in-data-[part-size=phone]:[&>*]:grow",
+                    "flex flex-wrap gap-1 part-small:gap-1.5",
+                    fill && "part-small:[&>*]:grow",
                 )}
             >
                 {children}

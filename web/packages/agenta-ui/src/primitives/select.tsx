@@ -57,8 +57,8 @@ const selectTriggerVariants = cva(
                 // Focus glow (the neutral ring) on: Radix Select button (focus / data-open)
                 // AND the Combobox div-trigger (has a focused input inside).
                 default:
-                    "bg-background border-border focus-ring-field data-[state=open]:border-foreground disabled:bg-border/50 in-data-[part-size=phone]:text-field-lg",
-                filled: "bg-muted border-transparent hover:bg-accent focus:bg-background focus-ring-field data-[state=open]:border-foreground in-data-[part-size=phone]:text-field-lg",
+                    "bg-background border-border focus-ring-field data-[state=open]:border-foreground disabled:bg-border/50 part-small:text-field-lg",
+                filled: "bg-muted border-transparent hover:bg-accent focus:bg-background focus-ring-field data-[state=open]:border-foreground part-small:text-field-lg",
                 // Transparent, not `border-0`: antd keeps a 1px transparent border so the
                 // content box stays identical to the outlined variant.
                 ghost: "bg-transparent border-transparent",

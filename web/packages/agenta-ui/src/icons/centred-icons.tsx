@@ -1,6 +1,7 @@
 import {forwardRef, type CSSProperties} from "react"
 
 import {
+    ArrowClockwiseIcon as ArrowClockwise,
     BookOpenIcon as BookOpen,
     CaretDownIcon as CaretDown,
     CaretLeftIcon as CaretLeft,
@@ -57,6 +58,8 @@ const centred = (Glyph: Icon, translate: NonNullable<CSSProperties["translate"]>
  * 16px. They are physical on purpose: these glyphs do not mirror in a right-to-left language.
  */
 
+/** The arrow head stands out at the right, 0.45px at 14px. */
+export const ArrowClockwiseIcon = centred(ArrowClockwise, "-3.1% 0")
 /** Weight 0.5px high from the lid, body 0.25px low, at 16px: half way. */
 export const TrashIcon = centred(Trash, "0 1.6%")
 /** The head points up and right, 0.35 to 0.5px at 16px. */

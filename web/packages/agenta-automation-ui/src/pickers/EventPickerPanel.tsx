@@ -6,8 +6,9 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {ListRowSkeleton, SearchInput} from "@agenta/ui/composed"
+import {ArrowClockwiseIcon as ArrowClockwise} from "@agenta/ui/icons"
 import {cn, SkeletonBlock} from "@agenta/ui/ui"
-import {ArrowClockwise, Plus, X} from "@phosphor-icons/react"
+import {Plus, X} from "@phosphor-icons/react"
 
 import type {Automation} from "../automationModel"
 
@@ -105,7 +106,7 @@ export const EventPickerPanel = ({
                                 <SkeletonBlock key={width} className={cn("h-control-xs", width)} />
                             ))}
                         </div>
-                        <SkeletonBlock className="h-control in-data-[part-size=phone]:h-11" />
+                        <SkeletonBlock className="h-control part-small:h-(--part-field)" />
                         <div className={PICKER_ROWS}>
                             {[0, 1, 2, 3, 4].map((index) => (
                                 <ListRowSkeleton key={index} mark={false} index={index} />
@@ -119,7 +120,7 @@ export const EventPickerPanel = ({
                         <div
                             role="group"
                             aria-label={t("automations.editor.apps")}
-                            className="flex max-h-24 shrink-0 flex-wrap gap-1 overflow-y-auto in-data-[part-size=phone]:gap-1.5"
+                            className="flex max-h-24 shrink-0 flex-wrap gap-1 overflow-y-auto part-small:gap-1.5"
                         >
                             {apps.map((candidate) => (
                                 <PickerChip

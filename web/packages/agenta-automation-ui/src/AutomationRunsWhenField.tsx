@@ -147,7 +147,7 @@ export const AutomationRunsWhenField = ({
                         aria-invalid={fieldError ? true : undefined}
                         className={cn(
                             selectTriggerVariants({size: "compact"}),
-                            "group/trigger in-data-[part-size=phone]:h-11",
+                            "group/trigger part-small:h-(--part-field)",
                             // The border and the line under it say the error; the value stays readable.
                             "aria-[invalid=true]:text-foreground",
                             unset && "aria-[invalid=true]:text-muted-foreground",
@@ -181,7 +181,7 @@ export const AutomationRunsWhenField = ({
                 }
             >
                 {isSchedule ? (
-                    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 in-data-[part-size=phone]:gap-4">
+                    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 part-small:gap-4">
                         {kindChoice}
                         <ScheduleBuilderPanel value={automation.cron ?? ""} controls={schedule} />
                     </div>
