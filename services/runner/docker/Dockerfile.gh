@@ -183,13 +183,13 @@ RUN node_modules/.bin/tsx scripts/patch-codex-acp-approvals.ts
 # unlistable and `pki/` keeps its own 0700. Everything under `sandbox-agent/` is already 0755.
 RUN chmod a+x /home/node/.local/share
 
-# Run under tini so orphaned grandchildren get reaped. Without it `tsx` is PID 1, and a `pi` or
+# Run under tini so orphaned grandchildren get reaped. Without it the runner is PID 1, and a `pi` or
 # `pi-acp` whose parent exits is re-parented to it and stays a zombie for the life of the pod (seen
 # on Kubernetes, where nothing else adds an init). tini forwards SIGTERM to its child only, so the runner
 # still drains its turns before its own children stop. `-s` makes tini a subreaper, so it also works
 # under compose's `init: true`, where Docker's own init is PID 1.
 ENTRYPOINT ["tini", "-s", "--"]
 
-# Call the local tsx binary directly to avoid pnpm/corepack HOME writes when the
-# container runs as a non-root host uid.
-CMD ["node_modules/.bin/tsx", "src/server.ts"]
+# Start one Node process with the tsx loader. Not through pnpm/corepack, which write to HOME and
+# fail when the container runs as a non-root host uid.
+CMD ["node", "--disable-sigusr1", "--import", "tsx", "src/server.ts"]

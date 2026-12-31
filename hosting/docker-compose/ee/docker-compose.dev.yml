@@ -590,7 +590,7 @@ services:
         # src on start; fail loud if it cannot build rather than run a stale bundle.
         command: >
             sh -c "node scripts/build-extension.mjs &&
-            exec node_modules/.bin/tsx watch src/server.ts"
+            exec node --disable-sigusr1 node_modules/tsx/dist/cli.mjs watch --disable-sigusr1 src/server.ts"
         # === CONFIGURATION ======================================== #
         # Deliberately no env_file: the harness sandbox must not inherit the stack's
         # secrets (COMPOSIO_API_KEY, STRIPE/POSTHOG/GOOGLE keys, ...). Tools run

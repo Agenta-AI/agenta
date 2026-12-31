@@ -12,8 +12,8 @@
   },
   "scripts": {
     "run:cli": "tsx src/cli.ts",
-    "serve": "tsx src/server.ts",
-    "serve:watch": "tsx watch src/server.ts",
+    "serve": "node --disable-sigusr1 --import tsx src/server.ts",
+    "serve:watch": "node --disable-sigusr1 node_modules/tsx/dist/cli.mjs watch --disable-sigusr1 src/server.ts",
     "build:extension": "node scripts/build-extension.mjs",
     "login": "pi",
     "test": "pnpm run test:unit",
