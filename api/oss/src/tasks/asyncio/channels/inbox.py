@@ -112,6 +112,9 @@ from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
 
+# On the next try of a message: the chat already said that the message arrived.
+RECEIVED_LABEL = "received"
+
 # Bounds the retry-on-refusal loop. With the session queue wired, a refusal
 # re-admits the message, which queues it behind the turn that won the race;
 # without it, the refusal is retried with backoff and then answered once, so
@@ -194,6 +197,7 @@ class InboxDispatcher:
         external_id: str,
         next_try: Optional[NextTry] = None,
         is_retry: bool = False,
+        is_received: bool = False,
     ) -> None:
         """Entry point from the taskiq task: look up the already-recorded row
         by `(connection_id, external_id)`, then run the chain.
@@ -201,7 +205,8 @@ class InboxDispatcher:
         `next_try` stores the next try of this task, None on the last one. It is used
         when the agent provably did not start: a failure before the turn is claimed, or
         a start that never reached the workflow service. The claim stops any other
-        event from a second start."""
+        event from a second start. `is_received` says that an earlier try already posted
+        that the message arrived."""
 
         event: Optional[ChannelInboxEvent] = None
         try:
@@ -217,6 +222,7 @@ class InboxDispatcher:
                     event=event,
                     next_try=next_try,
                     is_retry=is_retry,
+                    is_received=is_received,
                 )
         except ChannelConnectionNotFound:
             raise
@@ -771,6 +777,7 @@ class InboxDispatcher:
         event: ChannelInboxEvent,
         next_try: Optional[NextTry] = None,
         is_retry: bool = False,
+        is_received: bool = False,
     ) -> None:
         """Resolve, dispatch-or-compose, open, and invoke for one event.
         Takes an already-fetched row so tests can drive it directly, without
@@ -972,7 +979,7 @@ class InboxDispatcher:
             request_locator=event.data.external_locator,
             envelope=envelope,
             next_try=next_try,
-            is_retry=is_retry,
+            is_received=is_received,
         )
 
     async def _send_refusal_note(
@@ -1306,7 +1313,7 @@ class InboxDispatcher:
         request_locator: Optional[Dict] = None,
         envelope: Optional[RunEnvelope] = None,
         next_try: Optional[NextTry] = None,
-        is_retry: bool = False,
+        is_received: bool = False,
     ) -> None:
         """Queue behind a running turn, else invoke once, retrying only on a
         refused overlapping turn — never the `force` path, never coalescing.
@@ -1316,8 +1323,8 @@ class InboxDispatcher:
         never started, and stops."""
 
         attempt = 0
-        # Sent once per message, and an earlier try got that far.
-        received = is_retry
+        # Sent once per message, so the next try has to know.
+        received = is_received
         while True:
             attempt += 1
             decision = await self._queue_behind_running_turn(
@@ -1361,6 +1368,8 @@ class InboxDispatcher:
                         return
                 if connection is not None and not received:
                     received = True
+                    if next_try is not None:
+                        next_try.labels[RECEIVED_LABEL] = "true"
                     await self._post_received(
                         connection=connection, resolution=resolution
                     )

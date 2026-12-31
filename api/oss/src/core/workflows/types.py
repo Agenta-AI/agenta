@@ -558,6 +558,12 @@ class WorkflowDetachedStartNeverSent(WorkflowDetachedStartFailed):
     """
 
 
+class WorkflowDetachedStartUnavailable(WorkflowDetachedStartNeverSent):
+    """A service outside this deployment answered with a 404 or a 503 that has no stamp. The
+    proxy in front of it, or the service, can answer so after the work began. A caller may
+    release its claim as before, but nothing starts the run again by itself."""
+
+
 class WorkflowSandboxRefused(WorkflowDetachedStartNeverSent):
     """The deployment sandbox policy blocked the invoke before dispatch."""
 
@@ -723,7 +729,7 @@ def start_can_be_retried(error: BaseException) -> bool:
     can go better. A refusal by policy stays a refusal."""
     if not isinstance(error, WorkflowDetachedStartNeverSent):
         return False
-    if isinstance(error, WorkflowSandboxRefused):
+    if isinstance(error, (WorkflowSandboxRefused, WorkflowDetachedStartUnavailable)):
         return False
     refusal = error.__cause__
     if isinstance(refusal, EgressRefusedError):

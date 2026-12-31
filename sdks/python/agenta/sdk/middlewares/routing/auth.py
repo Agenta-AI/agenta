@@ -872,10 +872,14 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 error_type=type(deny.__cause__ or deny).__name__,
             )
 
+            # Tells the caller that this service refused the request before any work. A
+            # 503 stays bare: the API reads that as "not accepted, try again".
+            stamp = {} if deny.status_code == 503 else {"x-ag-refused": "auth"}
+
             return DenyResponse(
                 status_code=deny.status_code,
                 detail=deny.content,
-                headers=deny.headers,
+                headers={**(deny.headers or {}), **stamp},
             )
 
         except Exception:  # pylint: disable=bare-except

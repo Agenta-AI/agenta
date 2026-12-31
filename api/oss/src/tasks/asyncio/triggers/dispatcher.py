@@ -142,9 +142,10 @@ class TriggersDispatcher:
     """Resolves and runs one inbound provider event against its bound workflow.
 
     `next_try` stores the next try of the fire, and is None when there is none. The
-    dispatcher awaits it only when the agent provably did not start. An exception that
-    leaves a dispatch means that no outcome was recorded; the caller may then try again,
-    because the delivery claim lets no fire that may have started an agent run twice."""
+    dispatcher awaits it only when the agent provably did not start. The caller may also
+    try again after an exception that leaves a dispatch, because the delivery claim lets
+    no fire that may have started an agent run twice. A fire into an existing session has
+    no `next_try`: its schedule is one-time, and the minute tick fires it again."""
 
     def __init__(
         self,
@@ -353,7 +354,6 @@ class TriggersDispatcher:
                 project_id=project_id,
                 schedule=schedule,
                 event_id=event_id,
-                next_try=next_try,
             )
             return
 
@@ -371,7 +371,6 @@ class TriggersDispatcher:
         project_id: UUID,
         schedule: TriggerSchedule,
         event_id: str,
-        next_try: Optional[NextTry] = None,
     ) -> None:
         """Send a schedule's `session_input` into its existing session.
 
@@ -510,27 +509,17 @@ class TriggersDispatcher:
                 else None
             )
             if skipped is None:
-                # Retryable whatever failed: the key lets the session take the input
-                # once. The next tick fires a one-time schedule again, and
-                # `next_try` a recurring one.
+                # Retryable: the schedule stays, and the next tick fires it again.
                 log.error("[TRIGGERS DISPATCHER] fire into session failed: %s", e)
                 await self._complete_delivery(
                     project_id=project_id,
                     delivery_id=delivery_id,
                     status=Status(
-                        code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
-                        message=(
-                            "failed"
-                            if next_try is None
-                            else TRIGGER_DELIVERY_RETRYING_MESSAGE
-                        ),
+                        code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE, message="failed"
                     ),
                     data=delivery_data.model_copy(update={"error": str(e)}),
                 )
-                if next_try is None:
-                    raise
-                await next_try()
-                return
+                raise
             status = Status(code=SKIPPED_STATUS_CODE, message=SKIPPED_STATUS_MESSAGE)
             update = {"error": skipped.message, "error_details": skipped}
 

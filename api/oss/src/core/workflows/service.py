@@ -276,6 +276,7 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    WorkflowDetachedStartUnavailable,
     before_start_is_sent,
     WorkflowSandboxRefused,
     service_failure_status,
@@ -2117,7 +2118,9 @@ class WorkflowsService:
                         # A status that only an intermediary, or the service's own front door, can
                         # produce. The run was not accepted, so a one-shot caller may start over.
                         if detached_start_never_sent(response):
-                            raise WorkflowDetachedStartNeverSent(message)
+                            if WorkflowsService._is_platform_service_url(url):
+                                raise WorkflowDetachedStartNeverSent(message)
+                            raise WorkflowDetachedStartUnavailable(message)
                         if answered_by_service(response):
                             status = service_failure_status(raw)
                             raise WorkflowDetachedStartRejected(

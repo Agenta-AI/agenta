@@ -73,20 +73,24 @@ class _Chat:
         await self.deliver(event.external_id)
         return event
 
-    async def deliver(self, external_id, retry_count=0):
+    async def deliver(self, external_id, retry_count=0, labels=None):
         await self.worker.dispatch_inbox_event(
             project_id=str(self.channels.project_id),
             connection_id=str(self.channels.connection.id),
             channel="agenta",
             external_id=external_id,
             context=SimpleNamespace(
-                message=SimpleNamespace(labels={RETRY_COUNT_LABEL: retry_count})
+                message=SimpleNamespace(
+                    labels={**(labels or {}), RETRY_COUNT_LABEL: retry_count}
+                )
             ),
         )
 
     async def next_try(self):
         entry = self.queue.pop(0)
-        await self.deliver(entry["kwargs"]["external_id"], entry["retry_count"])
+        await self.deliver(
+            entry["kwargs"]["external_id"], entry["retry_count"], entry["labels"]
+        )
 
     async def finish(self):
         while self.queue:
@@ -126,6 +130,21 @@ async def test_the_message_that_it_arrived_is_posted_once(monkeypatch):
     await chat.finish()
 
     assert chat.start.await_count == 3
+    chat.dispatcher._post_received.assert_awaited_once()
+
+
+async def test_that_it_arrived_is_posted_by_the_first_try_that_gets_there(monkeypatch):
+    chat = _Chat(monkeypatch, start=["turn"])
+    chat.dispatcher._post_received = AsyncMock()
+    record = chat.dao.record_inbox_trigger
+    chat.dao.record_inbox_trigger = AsyncMock(side_effect=DATABASE_DOWN)
+
+    await chat.send("hello")
+    chat.dispatcher._post_received.assert_not_awaited()
+    chat.dao.record_inbox_trigger = record
+    await chat.finish()
+
+    chat.start.assert_awaited_once()
     chat.dispatcher._post_received.assert_awaited_once()
 
 
