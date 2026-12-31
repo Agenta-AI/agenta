@@ -244,7 +244,7 @@ If Agenta is useful to you, star the repository and tell us what you build.
 ## Contributors ✨
 
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-115-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-118-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/docs/en/emoji-key)):
@@ -403,6 +403,8 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Athertasium"><img src="https://avatars.githubusercontent.com/u/176872010?v=4&size=100" width="100px" height="100px" alt="Abhishek Kumar"/><br /><sub><b>Abhishek Kumar</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Athertasium" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://litmiq.com"><img src="https://avatars.githubusercontent.com/u/358034755?v=4&size=100" width="100px" height="100px" alt="Litmiq"/><br /><sub><b>Litmiq</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=litmiq" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Chinthak123"><img src="https://avatars.githubusercontent.com/u/149614220?v=4&size=100" width="100px" height="100px" alt="Chinthak Divan K"/><br /><sub><b>Chinthak Divan K</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Chinthak123" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/prassu017"><img src="https://avatars.githubusercontent.com/u/72042793?v=4&size=100" width="100px" height="100px" alt="prassu017"/><br /><sub><b>prassu017</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=prassu017" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://silvanexum.com/"><img src="https://avatars.githubusercontent.com/u/113040207?v=4&size=100" width="100px" height="100px" alt="Rana Reebaal"/><br /><sub><b>Rana Reebaal</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=RanaReebaal" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
