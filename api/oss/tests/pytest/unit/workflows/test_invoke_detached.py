@@ -20,7 +20,9 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    start_can_be_retried,
 )
+from oss.src.utils.env import env
 from oss.tests.pytest.utils.principals import make_envelope
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
@@ -607,17 +609,42 @@ _PROXY_NO_BACKEND_503 = (
     [_NEXT_JS_CATCH_ALL_404, _PROXY_NO_BACKEND_503],
 )
 async def test_a_response_that_never_reached_the_service_is_marked_never_sent(
-    status_code, headers, body
+    status_code, headers, body, monkeypatch
 ):
+    monkeypatch.setattr(env.agenta, "services_url", "http://svc")
     response = _FakeStreamResponse(status_code=status_code, headers=headers, body=body)
     with patch("httpx.AsyncClient", return_value=_FakeAsyncClient(response)):
-        with pytest.raises(WorkflowDetachedStartNeverSent):
+        with pytest.raises(WorkflowDetachedStartNeverSent) as raised:
             await _service()._stream_service_started(
                 url="http://svc/invoke",
                 credentials="Secret tok",
                 payload={},
                 run_id="run-x",
             )
+
+    assert start_can_be_retried(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "headers", "body"),
+    [_NEXT_JS_CATCH_ALL_404, _PROXY_NO_BACKEND_503],
+)
+async def test_the_same_response_of_a_foreign_service_is_not_tried_again(
+    status_code, headers, body, monkeypatch
+):
+    """A mesh proxy also sends a 503 when the service dies in the middle of its work."""
+    monkeypatch.setattr(env.agenta, "services_url", "http://platform")
+    response = _FakeStreamResponse(status_code=status_code, headers=headers, body=body)
+    with patch("httpx.AsyncClient", return_value=_FakeAsyncClient(response)):
+        with pytest.raises(WorkflowDetachedStartNeverSent) as raised:
+            await _service()._stream_service_started(
+                url="http://svc/invoke",
+                credentials="Secret tok",
+                payload={},
+                run_id="run-x",
+            )
+
+    assert not start_can_be_retried(raised.value)
 
 
 @pytest.mark.parametrize(

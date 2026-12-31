@@ -6,10 +6,11 @@ never raise ``HTTPException`` directly.
 """
 
 import json
+from contextlib import contextmanager
 
 from agenta.sdk.utils.header_masking import MaskedHeaderValueError
 from math import isfinite
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import httpx
 
@@ -22,10 +23,13 @@ from agenta.sdk.engines.running.utils import (  # noqa: F401
     is_static_workflow_slug,
 )
 from agenta.sdk.agents import HarnessKind
+from agenta.sdk.utils.net import EgressRefused
 
 from oss.src.core.access.dtos import Decision, DecisionReason
 from oss.src.core.access.types import AccessDenied
+from oss.src.core.gateways.egress import EgressRefusedError
 from oss.src.core.sharing.types import HOME_DRIVE_NOT_ALLOWED
+from oss.src.utils.database_errors import is_transient_database_error
 
 
 class WorkflowError(Exception):
@@ -554,6 +558,14 @@ class WorkflowDetachedStartNeverSent(WorkflowDetachedStartFailed):
     """
 
 
+class WorkflowDetachedStartUnavailable(WorkflowDetachedStartNeverSent):
+    """A service outside this deployment answered with a 404 or a 503 that has no stamp. The
+    proxy in front of it, or the service, can answer so after the work began, so a task does
+    not store a next try. The older rules still read it as never sent: the claim is
+    released, the minute tick fires a one-time schedule again, and the next chat message
+    carries this one."""
+
+
 class WorkflowSandboxRefused(WorkflowDetachedStartNeverSent):
     """The deployment sandbox policy blocked the invoke before dispatch."""
 
@@ -698,3 +710,43 @@ def invoke_never_dispatched(error: BaseException) -> bool:
     those: a cancel can land with the request already on the wire.
     """
     return isinstance(error, _NEVER_DISPATCHED)
+
+
+@contextmanager
+def before_start_is_sent() -> Iterator[None]:
+    """Wrap the work that comes before the start request. A lost database connection
+    there proves that no request left, so the error says so."""
+    try:
+        yield
+    except Exception as error:
+        if is_transient_database_error(error):
+            raise WorkflowDetachedStartNeverSent(
+                "The server could not prepare the start. Nothing was sent."
+            ) from error
+        raise
+
+
+def start_can_be_retried(error: BaseException) -> bool:
+    """True when the start provably never reached the workflow service, and a later try
+    can go better. A refusal by policy stays a refusal."""
+    if not isinstance(error, WorkflowDetachedStartNeverSent):
+        return False
+    if isinstance(error, (WorkflowSandboxRefused, WorkflowDetachedStartUnavailable)):
+        return False
+    refusal = error.__cause__
+    if isinstance(refusal, EgressRefusedError):
+        return refusal.unresolvable or refusal.saturated
+    if isinstance(refusal, EgressRefused):
+        return refusal.temporary
+    return True
+
+
+def start_may_have_run(error: BaseException) -> bool:
+    """True when the start request may have left and its answer was lost, so the run may be
+    at work."""
+    if isinstance(error, WorkflowDetachedStartFailed):
+        return not isinstance(
+            error, (WorkflowDetachedStartNeverSent, WorkflowDetachedStartRejected)
+        )
+    # A lost connection or a timeout that reached the caller unclassified.
+    return isinstance(error, (httpx.HTTPError, httpx.StreamError, OSError))

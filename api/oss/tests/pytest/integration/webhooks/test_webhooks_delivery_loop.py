@@ -55,7 +55,8 @@ from oss.src.tasks.asyncio.webhooks.dispatcher import WebhooksDispatcher
 from oss.src.tasks.taskiq.shared.broker import (
     ProducerOnlyRedisStreamBroker,
 )
-from oss.src.tasks.taskiq.webhooks import retries, tasks
+from oss.src.tasks.taskiq.shared import retries
+from oss.src.tasks.taskiq.webhooks import tasks
 from oss.src.tasks.taskiq.webhooks import worker as worker_module
 from oss.src.tasks.taskiq.webhooks.broker import WebhooksRedisStreamBroker
 from oss.src.tasks.taskiq.webhooks.worker import WebhooksWorker
@@ -949,14 +950,14 @@ async def test_a_delivery_is_sent_again_until_the_receiver_accepts_it(
 async def test_the_last_try_records_one_failure(
     pipeline, recorded, monkeypatch, answer, code
 ):
-    add = retries.WebhookRetries.add
+    add = retries.TaskRetries.add
     delays = []
 
     async def _add(self, *, delay, **kwargs):
         delays.append(delay)
         await add(self, delay=delay, **kwargs)
 
-    monkeypatch.setattr(retries.WebhookRetries, "add", _add)
+    monkeypatch.setattr(retries.TaskRetries, "add", _add)
     subscription = await pipeline.subscribe(secret="stored-secret")
     pipeline.answers = [answer] * 20
 

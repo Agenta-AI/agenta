@@ -10,6 +10,7 @@ const TONE: Record<ReturnType<typeof deliveryOutcome>, BadgeVariant> = {
     bad: "destructive",
     skipped: "warning",
     pending: "info",
+    retrying: "warning",
 }
 
 /** A run's outcome as a word with its icon (COLOR-03), never a bare dot. */

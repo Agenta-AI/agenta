@@ -23,10 +23,13 @@
     "outcomeSucceeded": "Réussie",
     "outcomeFailed": "Échouée",
     "outcomeRunning": "En cours",
+    "outcomeRetrying": "Nouvel essai",
+    "outcomeUnconfirmed": "Peut-être exécuté",
     "skippedNeedsSetup": "Ignorée : l’agent doit être configuré",
     "failureConnection": "La connexion à l’app n’est plus valide. Reconnectez-la, puis réactivez l’automatisation.",
     "failurePrepare": "L’exécution n’a pas pu être préparée à partir des données de cet événement.",
     "failureStart": "L’agent n’a pas pu être démarré.",
+    "failureUnconfirmed": "Nous avons perdu le contact pendant le démarrage de l’agent, il a donc peut-être été exécuté. Vérifiez son travail avant de le relancer.",
     "failureStopped": "L’agent s’est arrêté avant d’avoir terminé.",
     "failureWithDetail": "{{lead}} {{detail}}"
 }

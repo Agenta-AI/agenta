@@ -292,3 +292,28 @@ async def test_dispatch_logs_only_status_and_error_type_for_invalid_url(
         "Auth request denied",
         {"status_code": 400, "error_type": "InvalidURL"},
     )
+
+
+@pytest.mark.parametrize(
+    "outcome, status_code, is_stamped",
+    [
+        (_FakeResponse(403, {}), 403, True),
+        (_FakeResponse(429, {}), 429, True),
+        (_FakeResponse(500, {}), 500, True),
+        (httpx.ReadTimeout("slow"), 504, True),
+        # The API tries a bare 503 again.
+        (httpx.ConnectError("down"), 503, False),
+    ],
+)
+async def test_a_refusal_says_that_this_service_made_it(
+    api, monkeypatch, outcome, status_code, is_stamped
+):
+    api.outcome = outcome
+    monkeypatch.setattr(auth_module, "_SERVES_REQUESTS", False)
+    middleware = auth_module.AuthMiddleware(app=None)
+    middleware.host = _HOST
+
+    response = await middleware.dispatch(_FakeRequest(), None)
+
+    assert response.status_code == status_code
+    assert ("x-ag-refused" in response.headers) is is_stamped

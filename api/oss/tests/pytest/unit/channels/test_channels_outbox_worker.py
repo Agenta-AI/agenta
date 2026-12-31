@@ -419,6 +419,9 @@ class FakeChannelsDAO(ChannelsDAOInterface):
     async def query_inbox_triggers(self, **kwargs):
         raise NotImplementedError
 
+    async def close_waiting_triggers(self, **kwargs):
+        raise NotImplementedError
+
     async def count_unstarted_triggers(self, **kwargs):
         raise NotImplementedError
 
