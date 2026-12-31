@@ -169,7 +169,7 @@ async def _counted(fn):
 
 async def _flush(user_id, project_id):
     client = caching.get_cache_engine()._client()
-    for pattern in (f"cache:p:*:u:{str(user_id)[-12:]}:*", f"cache:p:{str(project_id)[-12:]}:*"):
+    for pattern in (f"cache:p:*:u:{user_id}:*", f"cache:p:{project_id}:*"):
         async for name in client.scan_iter(match=pattern):
             await client.delete(name)
 

@@ -167,9 +167,11 @@ async def test_equal_suffix_projects_never_share_an_entry(
     names = {k for k in engine.store if ":effective_secrets:" in k}
     assert len(names) == 2
 
-    # Project-wide invalidation of one clears both (harmless over-invalidation).
+    # Project-wide invalidation of one leaves the other's entry alone.
     await caching.invalidate_cache(project_id=str(first))
-    assert not any(":effective_secrets:" in k for k in engine.store)
+    left = [k for k in engine.store if ":effective_secrets:" in k]
+    assert len(left) == 1
+    assert str(second) in left[0]
 
 
 async def test_project_wide_invalidation_still_clears_the_entry(world):

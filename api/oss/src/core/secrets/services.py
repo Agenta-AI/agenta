@@ -91,9 +91,8 @@ from oss.src.core.secrets.managed import (
 log = get_module_logger(__name__)
 
 # One cache entry per project: its rows, its row's organization, and the shareable
-# organization rows available to it. Keyed on the FULL project id (`_pack` keeps only 12
-# characters of the project slot), in the project slot so project-wide invalidation clears
-# it, from old pods too.
+# organization rows available to it. In the project slot, so project-wide invalidation
+# clears it.
 _EFFECTIVE_NAMESPACE = "effective_secrets"
 
 # Printable ASCII without the characters JSON encoders escape (quote, backslash, and the
