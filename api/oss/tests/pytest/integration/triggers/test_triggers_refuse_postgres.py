@@ -319,3 +319,27 @@ async def test_pause_triggers_for_artifact_pauses_only_its_direct_targets(scope)
         )
         == 0
     )
+
+
+async def test_a_refusal_ends_a_run_that_waits_for_its_next_try(scope):
+    dao = TriggersDAO(engine=get_transactions_engine())
+    schedule = await _schedule(dao, scope)
+    waiting = _refused(schedule_id=schedule.id).model_copy(
+        update={"status": Status(code="500", message="retrying")}
+    )
+    await dao.write_delivery(
+        project_id=scope["project"], user_id=scope["user"], delivery=waiting
+    )
+
+    refused = await dao.refuse_delivery(
+        project_id=scope["project"],
+        user_id=scope["user"],
+        delivery=_refused(schedule_id=schedule.id),
+        reason="access_denied",
+    )
+
+    assert refused.status.code == "403"
+    [row] = await _deliveries(scope)
+    assert row["status"]["code"] == "403"
+    paused = await _row("trigger_schedules", schedule.id)
+    assert paused["flags"]["is_active"] is False

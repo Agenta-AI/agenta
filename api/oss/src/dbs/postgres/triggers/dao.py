@@ -13,6 +13,7 @@ from oss.src.core.triggers.dtos import (
     SCHEDULE_INPUT_KEY_PREFIX,
     TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
     TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+    TRIGGER_DELIVERY_RETRYING_MESSAGE,
     TriggerDelivery,
     TriggerDeliveryCreate,
     TriggerDeliveryData,
@@ -737,8 +738,9 @@ class TriggersDAO(TriggersDAOInterface):
     ) -> Optional[TriggerDelivery]:
         """Record a refused delivery and pause its trigger, in one transaction.
 
-        The delivery is inserted with the existing dedup key `ON CONFLICT DO NOTHING`, so a
-        repeated event writes nothing (no delivery, no trigger update). The schedule or subscription (tenant-scoped by
+        The delivery takes the existing dedup key only when it is free or its row is
+        retryable (a new try of the same event), so a repeated event writes nothing (no
+        delivery, no trigger update). The schedule or subscription (tenant-scoped by
         `project_id`) gets `flags.is_active = false` and `meta.paused_reason = reason`.
         No session is created and no provider is synced. `write_subscription_delivery_if_live`
         cannot do this: it needs `is_active = true` and refuses schedules.
@@ -755,15 +757,18 @@ class TriggersDAO(TriggersDAOInterface):
         )
         values = build_trigger_delivery_values(delivery_dbe)
         index_elements, index_where = build_trigger_delivery_conflict(by_schedule)
-        insert_stmt = (
-            insert(TriggerDeliveryDBE)
-            .values(**values)
-            .on_conflict_do_nothing(
-                index_elements=index_elements,
-                index_where=index_where,
-            )
-            .returning(TriggerDeliveryDBE)
-        )
+        insert_stmt = insert(TriggerDeliveryDBE).values(**values)
+        insert_stmt = insert_stmt.on_conflict_do_update(
+            index_elements=index_elements,
+            index_where=index_where,
+            where=TriggerDeliveryDBE.status["code"].astext
+            == TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+            set_={
+                "status": insert_stmt.excluded.status,
+                "data": insert_stmt.excluded.data,
+                "updated_at": datetime.now(timezone.utc),
+            },
+        ).returning(TriggerDeliveryDBE)
 
         TriggerDBE = TriggerScheduleDBE if by_schedule else TriggerSubscriptionDBE
         trigger_id = delivery.schedule_id if by_schedule else delivery.subscription_id
@@ -1069,6 +1074,49 @@ class TriggersDAO(TriggersDAOInterface):
             )
             return False
         return True
+
+    async def close_waiting_delivery(
+        self,
+        *,
+        project_id: UUID,
+        event_id: str,
+        subscription_id: Optional[UUID] = None,
+        schedule_id: Optional[UUID] = None,
+        #
+        error: str,
+    ) -> None:
+        if (schedule_id is None) == (subscription_id is None):
+            raise ValueError("A delivery names exactly one schedule or subscription.")
+        parent = (
+            TriggerDeliveryDBE.schedule_id == schedule_id
+            if schedule_id
+            else TriggerDeliveryDBE.subscription_id == subscription_id
+        )
+        async with self.engine.session() as session:
+            await session.execute(
+                update(TriggerDeliveryDBE)
+                .where(
+                    TriggerDeliveryDBE.project_id == project_id,
+                    parent,
+                    TriggerDeliveryDBE.event_id == event_id,
+                    TriggerDeliveryDBE.status["message"].astext
+                    == TRIGGER_DELIVERY_RETRYING_MESSAGE,
+                )
+                .values(
+                    status=Status(
+                        code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+                        message="failed",
+                    ).model_dump(mode="json", exclude_none=True),
+                    data=cast(
+                        func.coalesce(
+                            cast(TriggerDeliveryDBE.data, JSONB), cast({}, JSONB)
+                        ).op("||")(cast({"error": error}, JSONB)),
+                        JSON,
+                    ),
+                    updated_at=datetime.now(timezone.utc),
+                )
+            )
+            await session.commit()
 
     # --- SCHEDULES ---------------------------------------------------------- #
 

@@ -545,7 +545,9 @@ def _dispatch_task(monkeypatch, *, connection_data, project_id=PROJECT_B):
     monkeypatch.setattr(
         "oss.src.core.access.service.get_access_service", lambda: _Access()
     )
-    subscription = SimpleNamespace(connection_id=uuid4(), provider_account_id="ca_b")
+    subscription = SimpleNamespace(
+        id=uuid4(), connection_id=uuid4(), provider_account_id="ca_b"
+    )
     dao = SimpleNamespace(
         get_project_and_subscription_by_trigger_id=AsyncMock(
             return_value=(project_id, subscription)

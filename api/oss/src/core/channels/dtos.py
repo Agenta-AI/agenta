@@ -97,6 +97,10 @@ CHANNEL_TRIGGER_NEVER_SENT = "never_sent"
 # The status code of a FAILED trigger whose start the workflow service itself
 # answered with a failure. The turn never ran; the offset rule stays the default.
 CHANNEL_TRIGGER_START_REJECTED = "start_rejected"
+# The status code of a STARTED trigger whose start never reached the workflow service and
+# whose next try waits. It counts for the offset, so a newer message does not carry this
+# one along; only this trigger can be claimed again.
+CHANNEL_TRIGGER_RETRYING = "retrying"
 
 
 class ChannelDeliveryState(str, Enum):

@@ -395,6 +395,20 @@ class TriggersDAOInterface(ABC):
         """True if a delivery for this (schedule, event_id) already exists."""
         ...
 
+    @abstractmethod
+    async def close_waiting_delivery(
+        self,
+        *,
+        project_id: UUID,
+        event_id: str,
+        subscription_id: Optional[UUID] = None,
+        schedule_id: Optional[UUID] = None,
+        #
+        error: str,
+    ) -> None:
+        """Fail the event's delivery if it still waits for a next try."""
+        ...
+
     # --- schedules ---------------------------------------------------------- #
 
     @abstractmethod
