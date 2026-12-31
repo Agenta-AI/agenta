@@ -1,8 +1,6 @@
 import {describe, expect, it} from "vitest"
 
 import {
-    canGoBack,
-    canGoForward,
     currentDriveHistoryPath,
     DRIVE_HISTORY_MAX,
     EMPTY_DRIVE_HISTORY,
@@ -16,11 +14,8 @@ describe("driveHistory", () => {
         let h = pushDriveHistory(EMPTY_DRIVE_HISTORY, "")
         h = pushDriveHistory(h, "docs")
         h = pushDriveHistory(h, "docs/a.md")
-        expect(canGoBack(h)).toBe(true)
-        expect(canGoForward(h)).toBe(false)
         h = stepDriveHistory(h, -1)
         expect(currentDriveHistoryPath(h)).toBe("docs")
-        expect(canGoForward(h)).toBe(true)
         h = stepDriveHistory(h, 1)
         expect(currentDriveHistoryPath(h)).toBe("docs/a.md")
     })
@@ -38,7 +33,7 @@ describe("driveHistory", () => {
         h = stepDriveHistory(h, -1)
         h = pushDriveHistory(h, "c")
         expect(h.entries).toEqual(["", "a", "c"])
-        expect(canGoForward(h)).toBe(false)
+        expect(stepDriveHistory(h, 1)).toBe(h)
     })
 
     it("stepping never leaves the stack", () => {

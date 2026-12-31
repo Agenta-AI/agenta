@@ -15,16 +15,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 vi.mock("@agenta/entity-ui/drive", async () => {
     const {atom} = await import("jotai")
     const quickLook = atom<{path: string} | null>(null)
-    return {
-        driveQuickLookAtomFamily: () => quickLook,
-        useCopyText: () => () => undefined,
-    }
+    return {driveQuickLookAtomFamily: () => quickLook}
 })
-
-// The hook reads the project from the route for "Open in new tab".
-vi.mock("next/router", () => ({
-    useRouter: () => ({query: {workspace_id: "ws", project_id: "pr"}, basePath: ""}),
-}))
 
 const {driveQuickLookAtomFamily} = await import("@agenta/entity-ui/drive")
 // The source module: its test reset is not part of the package entry.
@@ -51,9 +43,9 @@ const Explorer = ({onSelectionChange}: {onSelectionChange?: (item: DriveLinkItem
 const FilesPane = ({store}: {store: ReturnType<typeof createStore>}) => {
     const [closed, setClosed] = useState(false)
     const open = !closed && store.get(driveQuickLookAtomFamily("s1")) !== null
-    const link = useDriveUrlSync({sessionId: "s1", open, enabled: true})
+    const onSelectionChange = useDriveUrlSync({sessionId: "s1", open, enabled: true})
     useSystemBack(open ? 1 : 0, "panel", () => setClosed(true))
-    return open ? <Explorer onSelectionChange={link.onSelectionChange} /> : null
+    return open ? <Explorer onSelectionChange={onSelectionChange} /> : null
 }
 
 const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 20)))

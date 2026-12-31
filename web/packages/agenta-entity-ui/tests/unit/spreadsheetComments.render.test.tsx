@@ -5,9 +5,8 @@ import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it} from "vitest"
 
 import {DriveSessionProvider} from "../../src/drive/driveSessionContext"
-import {DriveToolbar} from "../../src/drive/DriveToolbar"
-import {PreviewCommentModeProvider} from "../../src/drive/previewCommentMode"
-import {SpreadsheetView} from "../../src/drive/renderers"
+import {PreviewCommentModeProvider, usePreviewCommentMode} from "../../src/drive/previewCommentMode"
+import {SpreadsheetView} from "../../src/drive/previews/SpreadsheetView"
 import type {Workbook} from "../../src/drive/workbook"
 
 class StubResizeObserver {
@@ -26,7 +25,7 @@ const book = (north = "North"): Workbook => ({
         {
             name: "Q3",
             origin: {r: 2, c: 1},
-            truncated: {rows: false, totalColumns: null},
+            size: {rows: 4, columns: 3},
             rows: [
                 [{value: "Region"}, {value: "Q1"}, {value: "Q2"}],
                 [{value: north}, {value: "120"}, {value: "140"}],
@@ -52,12 +51,22 @@ afterEach(() => {
     clearSessionQuotes(sessionId)
 })
 
+/** The header's Comment button. */
+const CommentButton = () => {
+    const {enabled, setEnabled} = usePreviewCommentMode()
+    return (
+        <button type="button" onClick={() => setEnabled(!enabled)}>
+            Comment
+        </button>
+    )
+}
+
 const show = (workbook: Workbook) =>
     act(() =>
         root.render(
             <DriveSessionProvider sessionId={sessionId}>
-                <PreviewCommentModeProvider fileKey="q3">
-                    <DriveToolbar variant="other" path={target.path} previewKind="spreadsheet" />
+                <PreviewCommentModeProvider>
+                    <CommentButton />
                     <SpreadsheetView workbook={workbook} target={target} />
                 </PreviewCommentModeProvider>
             </DriveSessionProvider>,
@@ -66,7 +75,7 @@ const show = (workbook: Workbook) =>
 
 const startCommenting = (workbook: Workbook) => {
     show(workbook)
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Comment"]')?.click())
+    act(() => container.querySelector("button")?.click())
 }
 
 const cell = (row: number, col: number) => {
@@ -183,7 +192,7 @@ describe("spreadsheet comments", () => {
                 {
                     name: "",
                     origin: {r: 0, c: 0},
-                    truncated: {rows: false, totalColumns: null},
+                    size: {rows: 2, columns: 3},
                     rows: [
                         [{value: "a"}, {value: "b"}],
                         [{value: "1"}, {value: "2"}, {value: "3"}],

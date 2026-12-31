@@ -936,6 +936,9 @@ importers:
       prismjs:
         specifier: ^1.30.0
         version: 1.30.0
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.2.6(react@19.2.6)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

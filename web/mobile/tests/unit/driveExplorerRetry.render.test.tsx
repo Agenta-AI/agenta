@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Try again on a drive whose file store failed must bring the files back. The explorer's folder
+ * Retry on a drive whose file store failed must bring the files back. The explorer's folder
  * listings are separate queries from the drive's own counts, so a retry that reran only the counts
  * left the pane in its loading state until a page reload.
  */
@@ -9,7 +9,7 @@ import {useMountDrive, useSessionDriveSummary} from "@agenta/entities/drive"
 import type {Mount} from "@agenta/entities/session"
 import {projectIdAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
-import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -36,11 +36,9 @@ const MOUNT = {id: "mount-1", slug: "cwd", name: "cwd"} as Mount
 const refused = Object.assign(new Error("Status code: 500"), {statusCode: 500})
 const listing = {count: 1, total: 1, total_capped: false, files: [{path: "notes.md", size: 12}]}
 
-const SessionPane = () => <DriveExplorer drive={useSessionDriveSummary("session-1")} chrome />
-const DrivePage = () => <DriveExplorer drive={useMountDrive(MOUNT)} chrome />
-const AgentPane = () => (
-    <DriveExplorer drive={useSessionDriveSummary("session-1", "agent-1")} chrome />
-)
+const SessionPane = () => <DriveExplorer drive={useSessionDriveSummary("session-1")} />
+const DrivePage = () => <DriveExplorer drive={useMountDrive(MOUNT)} />
+const AgentPane = () => <DriveExplorer drive={useSessionDriveSummary("session-1", "agent-1")} />
 
 const renderPane = (Pane: () => React.ReactNode) => {
     // Retries off: the test wants the state after the client gave up, not the backoff.
@@ -83,25 +81,27 @@ describe("DriveExplorer when the file store fails", () => {
     it.each([
         ["a session's Files pane", SessionPane],
         ["a drive's own page", DrivePage],
-    ])("shows the files of %s on Try again", async (_, Pane) => {
+    ])("shows the files of %s on Retry", async (_, Pane) => {
         fern.querySessionMounts.mockResolvedValue({count: 1, mounts: [MOUNT]})
         fern.getMountFiles.mockRejectedValue(refused)
         renderPane(Pane)
-        const button = await screen.findByRole("button", {name: "Try again"})
+        const button = await screen.findByRole("button", {name: "Retry"})
 
         fern.getMountFiles.mockResolvedValue(listing)
         await act(async () => fireEvent.click(button))
-        expect((await screen.findAllByText("notes.md")).length).toBeGreaterThan(0)
+        await waitFor(() =>
+            expect(document.querySelector('[data-drive-entry="notes.md"]')).toBeTruthy(),
+        )
     })
 
     it("does not call a session without files empty while the agent's drive lookup fails", async () => {
         fern.queryAgentMount.mockRejectedValue(refused)
         renderPane(AgentPane)
-        const button = await screen.findByRole("button", {name: "Try again"})
-        expect(screen.queryByText(/is empty/i)).toBeNull()
+        const button = await screen.findByRole("button", {name: "Retry"})
+        expect(screen.queryByText(/No files yet/i)).toBeNull()
 
         fern.queryAgentMount.mockResolvedValue({count: 0, mounts: []})
         await act(async () => fireEvent.click(button))
-        expect(await screen.findByText(/is empty/i)).toBeTruthy()
+        expect(await screen.findByText(/No files yet/i)).toBeTruthy()
     })
 })

@@ -8,7 +8,7 @@
  */
 import {describe, expect, it} from "vitest"
 
-import {resolveQuickLookPath} from "../../src/drive/SessionFilesDrawer"
+import {resolveQuickLookPath} from "../../src/drive/useSessionDriveRequest"
 
 const recents = [{path: "notes/a.md"}, {path: "agent-files/SKILL.md"}]
 

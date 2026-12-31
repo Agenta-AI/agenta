@@ -1,4 +1,4 @@
-/** Declared `access` asks once for both; a read-only app that needs write gets the chip. */
+/** Declared `access` asks once for both; a read-only app that needs write says so in the header. */
 
 import {act} from "react"
 
@@ -10,8 +10,9 @@ import {
     type HtmlAppHostOptions,
     type ParentToIframe,
 } from "@agenta/entities/drive"
+import {PaneLayoutProvider, type PaneLayout} from "@agenta/ui/pane"
 import {createRoot, type Root} from "react-dom/client"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeEach, describe, expect, it} from "vitest"
 
 import {type AssembleIo} from "../../src/drive/htmlApp/assemble"
 import {HtmlAppBody} from "../../src/drive/htmlApp/HtmlAppBody"
@@ -20,6 +21,8 @@ import {
     HtmlAppEnvContext,
     type GrantStore,
 } from "../../src/drive/htmlApp/htmlAppEnv"
+
+import {UnderHeader} from "./driveBodyHeader"
 
 const MOUNT = {id: "m1"} as never
 const DIR = "apps/board"
@@ -54,10 +57,15 @@ const click = async (element: Element | null | undefined) => {
 const button = (label: string) =>
     [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === label)
 
-const dialogTitle = () =>
-    document.querySelector("[role=dialog] [data-slot=dialog-title]")?.textContent ??
-    document.querySelector("[role=dialog] h2")?.textContent ??
-    null
+const dialogText = () => document.querySelector("[role=alertdialog]")?.textContent ?? null
+
+const level = (label: string) =>
+    [...document.querySelectorAll("[role=alertdialog] [role=radio]")].find(
+        (el) => el.textContent === label,
+    )
+
+/** The header's icon for an app that needs to write and may only read. */
+const readOnlyHint = () => button("Read only · click to allow editing")
 
 /** The drive: one data file; writes are recorded by mount-relative path. */
 const fakeClient = () => {
@@ -77,7 +85,7 @@ const open = async (opts: {
     manifest: Record<string, unknown>
     grants?: GrantStore
     canEditMounts?: boolean
-    openAccessSetting?: () => void
+    layout?: PaneLayout
 }) => {
     const grants = opts.grants ?? createGrantStore()
     const drive = fakeClient()
@@ -107,10 +115,17 @@ const open = async (opts: {
                     kitCss: "",
                     bridgeStub: "",
                     resolveTokens: () => ({}),
-                    openAccessSetting: opts.openAccessSetting,
                 }}
             >
-                <HtmlAppBody mount={MOUNT} path={`${DIR}/index.html`} content="<html></html>" />
+                <PaneLayoutProvider layout={opts.layout ?? {kind: "page"}}>
+                    <UnderHeader>
+                        <HtmlAppBody
+                            mount={MOUNT}
+                            path={`${DIR}/index.html`}
+                            content="<html></html>"
+                        />
+                    </UnderHeader>
+                </PaneLayoutProvider>
             </HtmlAppEnvContext.Provider>,
         ),
     )
@@ -153,44 +168,55 @@ const runApp = (host: HtmlAppBridgeHost) => {
 }
 
 describe("a manifest that declares read-write", () => {
-    it("asks once for both; Allow read and write lets the app's save reach the drive", async () => {
+    it("asks once for both; Allow lets the app's save reach the drive", async () => {
         const {grants, drive, host} = await open({manifest: {access: "read-write"}})
         const run = runApp(host())
         await wait()
-        expect(dialogTitle()).toContain("Let Board read and change files in")
-        expect(document.body.textContent).toContain("This app needs to save your edits.")
+        expect(dialogText()).toContain("Let Board change files in board?")
 
-        await click(button("Allow read and write"))
+        await click(button("Allow"))
         await run.done
         await wait()
 
         expect(drive.writes).toEqual([`${DIR}/${DATA}`])
         expect(grants.get("m1", DIR)).toEqual({level: "read-write", writeRefused: false})
-        expect(button("Read only · Allow editing")).toBeUndefined()
+        expect(dialogText()).toBeNull()
+        expect(readOnlyHint()).toBeUndefined()
         run.close()
     })
 
-    it("Read only stores read, refuses write, and shows the chip that opens File access", async () => {
-        const openAccessSetting = vi.fn()
-        const {grants, drive, host} = await open({
-            manifest: {access: "read-write"},
-            openAccessSetting,
-        })
+    it("Read alone stores read, refuses write, and the header's hint opens File access", async () => {
+        const {grants, drive, host} = await open({manifest: {access: "read-write"}})
         const run = runApp(host())
         await wait()
 
-        await click(button("Read only"))
+        await click(level("Read"))
+        await click(button("Allow"))
         await run.done
         await wait()
 
         expect(drive.writes).toEqual([])
         expect(grants.get("m1", DIR)).toEqual({level: "read", writeRefused: true})
-        await click(button("Read only · Allow editing"))
-        expect(openAccessSetting).toHaveBeenCalledOnce()
+        await click(readOnlyHint())
+        expect(dialogText()).toContain("File access for Board")
         run.close()
     })
 
-    it("a stored read that never refused write: the chip asks for write and the app can write", async () => {
+    it("Don't allow leaves no access, and the next call does not ask", async () => {
+        const {grants, host} = await open({manifest: {access: "read-write"}})
+        const run = runApp(host())
+        await wait()
+        await click(button("Don't allow"))
+        await run.done
+
+        expect(grants.get("m1", DIR)).toEqual({level: "none", writeRefused: true})
+        const res = await host().handle({v: 1, id: 9, method: "readJSON", path: DATA})
+        expect(res.ok).toBe(false)
+        expect(dialogText()).toBeNull()
+        run.close()
+    })
+
+    it("Edit chosen from the hint reaches the running app, and the hint goes", async () => {
         const grants = createGrantStore()
         grants.set("m1", DIR, {level: "read", writeRefused: false})
         const {host} = await open({manifest: {access: "read-write"}, grants})
@@ -198,59 +224,57 @@ describe("a manifest that declares read-write", () => {
         await run.done
         expect(run.app.canWrite).toBe(false)
 
-        await click(button("Read only · Allow editing"))
-        expect(dialogTitle()).toContain("Let Board change files in")
-        expect(button("Read only")).toBeUndefined()
-        await click(button("Allow"))
+        await click(readOnlyHint())
+        await click(level("Edit"))
+        await click(button("Save"))
         await wait()
 
         expect(run.app.canWrite).toBe(true)
-        expect(button("Read only · Allow editing")).toBeUndefined()
+        expect(readOnlyHint()).toBeUndefined()
         run.close()
     })
 
-    it("Don't allow from the chip keeps read and refuses write", async () => {
+    it("a narrow pane says it on a line over the app instead", async () => {
         const grants = createGrantStore()
-        grants.set("m1", DIR, {level: "read", writeRefused: false})
-        const {host} = await open({manifest: {access: "read-write"}, grants})
-        const run = runApp(host())
-        await run.done
-
-        await click(button("Read only · Allow editing"))
-        await click(button("Don't allow"))
-        await wait()
-
-        expect(grants.get("m1", DIR)).toEqual({level: "read", writeRefused: true})
-        run.close()
+        grants.set("m1", DIR, {level: "read", writeRefused: true})
+        await open({
+            manifest: {access: "read-write"},
+            grants,
+            layout: {kind: "docked", size: "narrow"},
+        })
+        expect(readOnlyHint()).toBeUndefined()
+        expect(container.textContent).toContain("Read only.")
+        await click(button("Allow editing"))
+        expect(dialogText()).toContain("File access for Board")
     })
 
-    it("where edits are off: the read question says the app needs write, and no chip", async () => {
+    it("where edits are off: the read question says the folder is read only, and no hint", async () => {
         const {host} = await open({manifest: {access: "read-write"}, canEditMounts: false})
         const run = runApp(host())
         await wait()
-        expect(dialogTitle()).toContain("Let Board read files in")
-        expect(document.body.textContent).toContain(
-            "This app needs write access, but you can only read here.",
+        expect(dialogText()).toContain("Let Board read files in board?")
+        expect(dialogText()).toContain(
+            "It also asks to change files, but this folder is read only.",
         )
         await click(button("Allow"))
         await run.done
         await wait()
-        expect(button("Read only · Allow editing")).toBeUndefined()
+        expect(readOnlyHint()).toBeUndefined()
         run.close()
     })
 })
 
 describe("a manifest without access", () => {
-    it("a write refused for read-only access shows the chip", async () => {
+    it("a write refused for read-only access shows the hint", async () => {
         const grants = createGrantStore()
         grants.set("m1", DIR, {level: "read", writeRefused: true})
         const {host} = await open({manifest: {}, grants})
-        expect(button("Read only · Allow editing")).toBeUndefined()
+        expect(readOnlyHint()).toBeUndefined()
 
         const res = await host().handle({v: 1, id: 9, method: "writeJSON", path: DATA, body: "[]"})
         await wait()
 
         expect(res).toMatchObject({ok: false, error: {code: "read_only"}})
-        expect(button("Read only · Allow editing")).toBeTruthy()
+        expect(readOnlyHint()).toBeTruthy()
     })
 })

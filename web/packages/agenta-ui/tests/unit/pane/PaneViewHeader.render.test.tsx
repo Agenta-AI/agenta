@@ -17,6 +17,7 @@ import {crumb, here, renderInPane} from "./paneTestUtils"
 afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
 })
 
 const crumbs = (...names: string[]): PaneCrumb[] =>

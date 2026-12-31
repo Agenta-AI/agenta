@@ -73,6 +73,28 @@ describe("isOverlayOpen", () => {
         wrap.setAttribute("style", "display: none")
         expect(isOverlayOpen()).toBe(false)
     })
+
+    it("a non-modal question owns the keys only while the focus is in it", () => {
+        const question = layer("alertdialog")
+        question.setAttribute("data-live-alert", "")
+        const answer = document.createElement("button")
+        question.append(answer)
+        expect(isOverlayOpen()).toBe(false)
+        answer.focus()
+        expect(isOverlayOpen()).toBe(true)
+        answer.blur()
+        layer("menu")
+        expect(isOverlayOpen()).toBe(true)
+    })
+
+    it("does not count the layer that holds the asker", () => {
+        const dialog = layer("dialog")
+        const field = document.createElement("input")
+        dialog.append(field)
+        expect(isOverlayOpen(field)).toBe(false)
+        layer("menu")
+        expect(isOverlayOpen(field)).toBe(true)
+    })
 })
 
 describe("isOnScreen", () => {

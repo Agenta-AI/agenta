@@ -4,7 +4,9 @@ import {
     applyDriveDraftChange,
     commitDriveDraft,
     driveDraftTextToSave,
+    isDriveDraftConflict,
     isDriveDraftDirty,
+    receiveDriveText,
     seedDriveDraft,
 } from "../../src/drive/driveDraft"
 
@@ -82,5 +84,33 @@ describe("driveDraft", () => {
     it("editor output during an unsaved edit keeps the draft dirty", () => {
         const edited = applyDriveDraftChange(seedDriveDraft("a"), "ab")
         expect(isDriveDraftDirty(applyDriveDraftChange(edited, "ab\n", false))).toBe(true)
+    })
+})
+
+describe("new text for an open file", () => {
+    it("starts a draft, and a draft with no edits takes the new text", () => {
+        expect(receiveDriveText(null, "v1").value).toBe("v1")
+        const received = receiveDriveText(seedDriveDraft("v1"), "v2")
+        expect(received.value).toBe("v2")
+        expect(isDriveDraftDirty(received)).toBe(false)
+    })
+
+    it("never replaces unsaved edits", () => {
+        const edited = applyDriveDraftChange(seedDriveDraft("v1"), "mine")
+        expect(receiveDriveText(edited, "theirs")).toBe(edited)
+    })
+
+    it("the text it was opened with changes nothing", () => {
+        const opened = applyDriveDraftChange(seedDriveDraft("a\n"), "a")
+        expect(receiveDriveText(opened, "a\n")).toBe(opened)
+    })
+
+    it("is a conflict only under unsaved edits that differ from it", () => {
+        const edited = applyDriveDraftChange(seedDriveDraft("v1"), "mine")
+        expect(isDriveDraftConflict(edited, "theirs")).toBe(true)
+        expect(isDriveDraftConflict(edited, "v1")).toBe(false)
+        expect(isDriveDraftConflict(edited, "mine")).toBe(false)
+        expect(isDriveDraftConflict(seedDriveDraft("v1"), "theirs")).toBe(false)
+        expect(isDriveDraftConflict(null, "theirs")).toBe(false)
     })
 })

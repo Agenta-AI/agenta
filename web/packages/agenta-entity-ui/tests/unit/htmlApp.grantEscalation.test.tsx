@@ -3,7 +3,7 @@
  *
  * An app opens running with the stored answer, or none. A call that needs more asks about what it
  * tried: a read asks "read files?", a write asks "change files?". Refusals are remembered, so an app
- * that keeps writing is not asked again; a cancel holds for the run only. The host calls
+ * that keeps writing is not asked again; an app that goes away leaves no answer. The host calls
  * `requestAccess(need)`; these tests play the host and answer through the dialog.
  */
 
@@ -64,7 +64,7 @@ const settle = () =>
         await Promise.resolve()
     })
 
-const dialogText = () => document.querySelector("[role=dialog]")?.textContent ?? null
+const dialogText = () => document.querySelector("[role=alertdialog]")?.textContent ?? null
 
 const click = async (element: Element | null | undefined) => {
     expect(element).toBeTruthy()
@@ -74,7 +74,7 @@ const click = async (element: Element | null | undefined) => {
 }
 
 const dialogButton = (label: string) =>
-    [...document.querySelectorAll("[role=dialog] button")].find(
+    [...document.querySelectorAll("[role=alertdialog] button")].find(
         (el) => el.textContent?.trim() === label,
     )
 
@@ -179,16 +179,17 @@ describe("a read asks about reading", () => {
         await expect(again.answer).resolves.toBe("none")
     })
 
-    it("Cancel leaves no access for this run and stores nothing", async () => {
+    it("Escape answers as Don't allow", async () => {
         const {grants, built} = await open()
-        const first = await call(built(), "read")
-        await click(document.querySelector('[role=dialog] [data-slot="dialog-close-x"]'))
-        await expect(first.answer).resolves.toBe("none")
-        expect(grants.get("m1", DIR)).toBeNull()
-
-        const again = await call(built(), "read")
-        expect(dialogText(), "not asked again in this run").toBeNull()
-        await expect(again.answer).resolves.toBe("none")
+        const {answer} = await call(built(), "read")
+        await act(async () => {
+            document
+                .querySelector("[role=alertdialog]")
+                ?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
+        })
+        await expect(answer).resolves.toBe("none")
+        expect(grants.get("m1", DIR)).toEqual({level: "none", writeRefused: false})
+        expect(dialogText()).toBeNull()
     })
 })
 

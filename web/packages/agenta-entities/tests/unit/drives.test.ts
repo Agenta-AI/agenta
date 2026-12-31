@@ -25,9 +25,7 @@ import {
     resolveDrivePath,
     type AgentDrivesState,
 } from "../../src/drive/drives"
-import {message} from "@agenta/ui/app-message"
-
-import {canWriteAt, DRIVE_NOT_WRITABLE, ensureWritable} from "../../src/drive/useDriveUploads"
+import {canWriteAt} from "../../src/drive/useDriveUploads"
 import {
     driveHasMixedOrigins,
     fileOrigin,
@@ -38,8 +36,8 @@ import {
     summarizeDrives,
 } from "../../src/drive/useSessionDrive"
 import {queryMountsBySlugs} from "../../src/session/api/api"
-import {prepareCommitParameters} from "../../src/workflow/state/createPayload"
 import type {Workflow} from "../../src/workflow/core"
+import {prepareCommitParameters} from "../../src/workflow/state/createPayload"
 
 beforeEach(() => {
     fern.queryMounts.mockReset()
@@ -324,20 +322,6 @@ describe("prepareCommitParameters", () => {
         }
         const entity = {id: "r1", data: {parameters: {agent}}} as unknown as Workflow
         expect(prepareCommitParameters(entity, null)).toEqual({agent})
-    })
-})
-
-describe("ensureWritable", () => {
-    const drive = {
-        resolveMount: (path: string) =>
-            path.startsWith("drives/prices") ? {mount: {id: "m"}, path: "", readOnly: true} : null,
-    }
-
-    it("refuses a drop onto a read drive with the pane's one refusal message", () => {
-        vi.mocked(message.error).mockClear()
-        expect(ensureWritable(drive, "drives/prices")).toBe(false)
-        expect(message.error).toHaveBeenCalledWith(DRIVE_NOT_WRITABLE)
-        expect(DRIVE_NOT_WRITABLE).toBe("This location can't be written to")
     })
 })
 

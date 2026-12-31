@@ -87,13 +87,11 @@ vi.mock("@/features/chat/useStartBlankSession", () => ({
 vi.mock("@/features/chat/useTriggerTestRun", () => ({useTriggerTestRun: () => undefined}))
 vi.mock("@agenta/entity-ui/drive", async () => {
     const {atom} = await import("jotai")
-    const {createContext} = await import("react")
     return {
-        DriveLinkContext: createContext(null),
         DriveSessionProvider: ({children}: {children: React.ReactNode}) => children,
         SessionFilesPane: () => null,
+        withExplicitRelativeLinks: (plugins: object) => Object.values(plugins),
         driveQuickLookAtomFamily: () => atom(null, () => undefined),
-        useCopyText: () => () => undefined,
         useSessionFilesPane: () => ({open: false, close: () => undefined, toggle: () => undefined}),
     }
 })

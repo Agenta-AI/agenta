@@ -5,8 +5,6 @@
  * on a failed request (so the query client retries a blip); once the retries are spent the page
  * must read that error as "could not load", not as "no such drive".
  */
-import {createContext} from "react"
-
 import {projectIdAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
@@ -31,9 +29,7 @@ vi.mock("@agenta/sdk/resources", async (importOriginal) => ({
 vi.mock("next/router", () => ({useRouter: () => ({query: route.query, push: vi.fn()})}))
 vi.mock("next/dynamic", () => ({default: () => () => <p>explorer</p>}))
 vi.mock("@agenta/entity-ui/drive", () => ({
-    DriveExplorerSkeleton: () => <p>loading</p>,
-    DriveLinkContext: createContext(null),
-    useCopyText: () => () => undefined,
+    DriveExplorerFallback: () => <p>loading</p>,
 }))
 vi.mock("@/lib/context", () => ({drivesUrl: () => "/drives"}))
 vi.mock("../../src/features/context/useBindProjectContext", () => ({

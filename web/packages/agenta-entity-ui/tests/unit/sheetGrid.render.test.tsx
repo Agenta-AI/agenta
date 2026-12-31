@@ -10,7 +10,7 @@ import type {Sheet} from "../../src/drive/workbook"
 const sheet: Sheet = {
     name: "Q3",
     origin: {r: 2, c: 1},
-    truncated: {rows: false, totalColumns: null},
+    size: {rows: 4, columns: 2},
     rows: [
         [{value: "Region"}, {value: "Total"}],
         [{value: "North"}, {value: "260", formula: "=B4+C4", numeric: true}],
@@ -47,17 +47,17 @@ describe("SheetGrid", () => {
 
     it("shows the clicked cell's address and formula in the formula bar", () => {
         act(() => cell(1, 1).click())
-        expect(formulaBar()).toBe("C4fx=B4+C4")
+        expect(formulaBar()).toBe("C4=B4+C4")
         act(() => cell(2, 0).click())
-        expect(formulaBar()).toBe("B5fxWest")
+        expect(formulaBar()).toBe("B5West")
         act(() => cell(3, 1).click())
-        expect(formulaBar()).toBe("C6fx0.256")
+        expect(formulaBar()).toBe("C60.256")
     })
 
-    it("clears the selection when the file's rows change", () => {
+    it("goes back to the first cell when the file's rows change", () => {
         act(() => cell(1, 1).click())
         act(() => root.render(<SheetGrid rows={[...sheet.rows]} origin={sheet.origin} />))
-        expect(formulaBar()).toBe("fx")
+        expect(formulaBar()).toBe("B3Region")
     })
 
     it("shows a row that runs wider than the first row", () => {
@@ -65,21 +65,17 @@ describe("SheetGrid", () => {
         act(() => root.render(<SheetGrid rows={[sheet.rows[0], wide]} origin={{r: 0, c: 0}} />))
         expect(cell(1, 9).textContent).toBe("v9")
         act(() => cell(1, 9).click())
-        expect(formulaBar()).toBe("J2fxv9")
+        expect(formulaBar()).toBe("J2v9")
     })
 })
 
 describe("SheetFooter", () => {
-    it("names the sheet's size, or what the caps cut", () => {
+    it("names the sheet's size, and what the caps cut", () => {
         act(() => root.render(<SheetFooter sheet={sheet} />))
         expect(container.textContent).toBe("4 rows · 2 columns")
-        act(() =>
-            root.render(
-                <SheetFooter sheet={{...sheet, truncated: {rows: true, totalColumns: 90}}} />,
-            ),
-        )
+        act(() => root.render(<SheetFooter sheet={{...sheet, size: {rows: 1200, columns: 90}}} />))
         expect(container.textContent).toBe(
-            "Showing the first 4 rows and 2 of 90 columns; download for the full file.",
+            "1,200 rows · 90 columns · showing the first 4 rows and 2 columns",
         )
     })
 })
