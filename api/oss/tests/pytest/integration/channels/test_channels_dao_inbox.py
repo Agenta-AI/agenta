@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 
 from oss.src.core.channels.dtos import (
@@ -187,6 +189,24 @@ async def test_query_events_since_stops_at_the_addressing_event(channels_scope):
     )
 
     assert [row.external_id for row in bounded] == ["before", "mention"]
+
+
+async def test_query_events_since_reads_nothing_for_another_project(channels_scope):
+    dao = ChannelsDAO(engine=channels_scope["engine"])
+    project_id = channels_scope["project_id"]
+
+    event = await dao.record_inbox_event(
+        project_id=project_id,
+        event=_event(connection_id=channels_scope["connection_id"], external_id="own"),
+    )
+    space_id = event.id
+    await dao.attach_space(project_id=project_id, event_id=event.id, space_id=space_id)
+
+    rows = await dao.query_events_since(
+        project_id=uuid4(), space_id=space_id, after_event_id=None
+    )
+
+    assert rows == []
 
 
 async def test_mark_inbox_event_consumed_sets_the_flag_once(channels_scope):
