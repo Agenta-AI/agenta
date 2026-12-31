@@ -132,6 +132,7 @@ class CancelAdmission:
         command: SessionCommand,
         execution_id: Optional[str],
         accepted: bool,
+        was_parked: Optional[bool] = None,
     ) -> None:
         self.command = command
         # What the caller should render: the execution being stopped, or nothing.
@@ -139,6 +140,9 @@ class CancelAdmission:
         # True when an execution was running or parked and the command is on its way. The route
         # answers 202 for it and 200 otherwise.
         self.accepted = accepted
+        # True when `cancel_current_turn` stopped a parked execution, so no run is left
+        # to report its end. None in every other case.
+        self.was_parked = was_parked
 
 
 class InteractionContinuationAdmission:
@@ -152,6 +156,7 @@ class InteractionContinuationAdmission:
         interactions: Optional[List[SessionInteraction]] = None,
         waiting_for_interactions: bool = False,
         replayed: bool = False,
+        refused: bool = False,
     ) -> None:
         self.interaction = interaction
         self.interactions = interactions or [interaction]
@@ -162,6 +167,8 @@ class InteractionContinuationAdmission:
         # True when an earlier call with the same key already admitted `command`. An
         # answer another caller already gave has no `command` instead.
         self.replayed = replayed
+        # True when the run may not continue any more (`_settle_refused_continuation`).
+        self.refused = refused
 
 
 class InputContinuationAdmission:
@@ -674,13 +681,15 @@ class SessionCommandsService:
             if stream.turn_started_at and stream.turn_started_at > received_at:
                 return None
             try:
-                return await self.request_cancel(
+                admission = await self.request_cancel(
                     project_id=project_id,
                     user_id=user_id,
                     session_id=session_id,
                     expected_execution_id=turn_id,
                     received_at=received_at,
                 )
+                admission.was_parked = True
+                return admission
             except ExecutionExpectationFailed:
                 # The watchdog released an idle wait, so no lock names this turn, or a
                 # person answered it just now and its continuation runs.
@@ -1131,6 +1140,7 @@ class SessionCommandsService:
                     error,
                 )
                 receipt = None
+            admission.refused = receipt is not None and receipt.status == "refused"
             if receipt is None or receipt.status != "accepted":
                 if await self._mark_continuation_recoverable(admission, receipt):
                     admission.execution_state = SessionExecutionState.recoverable

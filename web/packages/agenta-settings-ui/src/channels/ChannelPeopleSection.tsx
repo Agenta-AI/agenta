@@ -19,7 +19,7 @@ import {
 } from "@agenta/ui/ui"
 import {UsersThree, X} from "@phosphor-icons/react"
 
-import {errorMessage, ROW_BUTTON, splitIdList} from "./helpers"
+import {errorMessage, isWorkspacePlatform, ROW_BUTTON, splitIdList} from "./helpers"
 import type {
     ChannelAudiencePerson,
     ChannelPeopleDirectory,
@@ -38,10 +38,10 @@ const tNow = createT(
 
 /**
  * "Who can message it": Everyone, or Specific people. The list lives on the agent binding, so
- * it limits only this agent. Slack people are found by name or email; Telegram people by their
- * numeric id, or from the people who wrote to the bot. "Specific people" with nobody on the
- * list is never saved (an empty list means everyone), and removing the last person returns
- * the setting to Everyone.
+ * it limits only this agent. Slack and Linear people are found by name or email; Telegram
+ * people by their numeric id, or from the people who wrote to the bot. "Specific people" with
+ * nobody on the list is never saved (an empty list means everyone), and removing the last
+ * person returns the setting to Everyone.
  */
 
 export interface ChannelPeopleSectionProps {
@@ -50,7 +50,7 @@ export interface ChannelPeopleSectionProps {
     actions: ChannelsActions
     /** The bot's handle, for "Wrote to @bot". */
     handle: string
-    /** The Slack workspace name, when known. */
+    /** The Slack or Linear workspace name, when known. */
     workspaceName?: string | null
 }
 
@@ -96,7 +96,9 @@ export const ChannelPeopleSection = ({
         channelsPeopleCatalog,
         commonCatalog,
     )
-    const isSlack = platform === "slack"
+    const isLinear = platform === "linear"
+    // Slack and Linear list the people of the workspace; Telegram takes numeric ids.
+    const hasDirectory = isWorkspacePlatform(platform)
     const workspace = workspaceName || t("channels.people.theWorkspace")
 
     const [people, setPeople] = useState<ChannelAudiencePerson[] | null>(null)
@@ -157,16 +159,16 @@ export const ChannelPeopleSection = ({
         [actions, connectionId, listedKey],
     )
 
-    // Search as the owner types (Slack), and once on open for "wrote to the bot".
+    // Search as the owner types (Slack and Linear), and once on open for "wrote to the bot".
     useEffect(() => {
         if (!restricted) return
-        if (!isSlack) {
+        if (!hasDirectory) {
             void search("")
             return
         }
         const timer = setTimeout(() => void search(draft), SEARCH_DELAY_MS)
         return () => clearTimeout(timer)
-    }, [restricted, isSlack, draft, search])
+    }, [restricted, hasDirectory, draft, search])
 
     // While the workspace list loads in the background, ask again until it is there. Each
     // answer, a failed one included, sets `found`, which schedules the next ask.
@@ -179,10 +181,10 @@ export const ChannelPeopleSection = ({
         const wait = polls.current < LOADING_POLLS ? LOADING_POLL_MS : LOADING_POLL_MS * 5
         const timer = setTimeout(() => {
             polls.current += 1
-            void search(isSlack ? draft : "")
+            void search(hasDirectory ? draft : "")
         }, wait)
         return () => clearTimeout(timer)
-    }, [restricted, directory, found, draft, isSlack, search])
+    }, [restricted, directory, found, draft, hasDirectory, search])
 
     const write = async (next: ChannelAudiencePerson[]) => {
         setSaving(true)
@@ -252,7 +254,8 @@ export const ChannelPeopleSection = ({
     const wrote = candidates.filter((person) => person.source === "recent_senders")
     const inWorkspace = candidates.filter((person) => person.source === "directory")
     const byEmail = candidates.filter((person) => person.source === "email_lookup")
-    const typedEmail = EMAIL.test(draft.trim())
+    // Linear has no lookup of one person by email.
+    const typedEmail = !isLinear && EMAIL.test(draft.trim())
     // A search that found someone in another section hides the empty "Wrote to" section, so
     // "No match." never sits above a match.
     const otherMatch = found !== null && !wrote.length && (inWorkspace.length || byEmail.length) > 0
@@ -260,15 +263,19 @@ export const ChannelPeopleSection = ({
     const whoLine = (() => {
         if (people === null) return error ? t("common.unavailable") : t("channels.labels.loading")
         if (!restricted)
-            return isSlack
-                ? t("channels.people.anySlackMember")
-                : t("channels.people.anyTelegramAccount")
+            return isLinear
+                ? t("channels.people.anyLinearMember")
+                : hasDirectory
+                  ? t("channels.people.anySlackMember")
+                  : t("channels.people.anyTelegramAccount")
         if (!people.length)
-            return isSlack
+            return hasDirectory
                 ? t("channels.people.addAtLeastOnePerson")
                 : t("channels.people.addAtLeastOneAccount")
         return t(
-            isSlack ? "channels.people.onlyPeopleIgnored" : "channels.people.onlyAccountsIgnored",
+            hasDirectory
+                ? "channels.people.onlyPeopleIgnored"
+                : "channels.people.onlyAccountsIgnored",
             {count: people.length},
         )
     })()
@@ -301,7 +308,7 @@ export const ChannelPeopleSection = ({
         </Button>
     )
 
-    const slackResults = (
+    const directoryResults = (
         <div
             className="flex flex-col rounded-lg bg-muted p-1.5"
             data-testid="channels-people-results"
@@ -355,11 +362,21 @@ export const ChannelPeopleSection = ({
                             className="px-1.5 py-1 text-meta text-muted-foreground"
                             data-testid="channels-people-failed"
                         >
-                            {t("channels.people.loadFailed", {workspace})}
+                            {t(
+                                isLinear
+                                    ? "channels.people.loadFailedLinear"
+                                    : "channels.people.loadFailed",
+                                {workspace},
+                            )}
                         </span>
                     ) : directory.state === "loading" ? (
                         <span className="flex items-center gap-2 px-1.5 py-1 text-meta text-muted-foreground">
-                            <Spinner size="small" /> {t("channels.people.loadingFromSlack")}
+                            <Spinner size="small" />{" "}
+                            {t(
+                                isLinear
+                                    ? "channels.people.loadingFromLinear"
+                                    : "channels.people.loadingFromSlack",
+                            )}
                         </span>
                     ) : !draft.trim() ? (
                         <span className="px-1.5 py-1 text-meta text-muted-foreground">
@@ -444,19 +461,28 @@ export const ChannelPeopleSection = ({
             {restricted && people !== null ? (
                 <>
                     <div className={`flex flex-col gap-1.5 ${ROW}`}>
-                        {isSlack ? (
+                        {hasDirectory ? (
                             <>
                                 <Input
                                     value={draft}
                                     onChange={(e) => setDraft(e.target.value)}
-                                    placeholder={t("channels.people.searchPlaceholder")}
+                                    placeholder={t(
+                                        isLinear
+                                            ? "channels.people.searchPlaceholderLinear"
+                                            : "channels.people.searchPlaceholder",
+                                    )}
                                     className="min-w-0 text-label"
                                     data-testid="channels-allowed-input"
                                 />
                                 <span className="text-meta text-muted-foreground">
-                                    {t("channels.people.searchHelp", {workspace})}
+                                    {t(
+                                        isLinear
+                                            ? "channels.people.searchHelpLinear"
+                                            : "channels.people.searchHelp",
+                                        {workspace},
+                                    )}
                                 </span>
-                                {slackResults}
+                                {directoryResults}
                             </>
                         ) : (
                             <>
@@ -499,7 +525,7 @@ export const ChannelPeopleSection = ({
                             </>
                         )}
                     </div>
-                    {!isSlack && wrote.length ? (
+                    {!hasDirectory && wrote.length ? (
                         <div className="flex flex-col" data-testid="channels-people-wrote">
                             <span className="pt-2.5 pb-0.5 text-label text-muted-foreground">
                                 {t("channels.people.wroteToBot")}
@@ -546,21 +572,25 @@ export const ChannelPeopleSection = ({
                             data-testid="channels-allowed-user"
                         >
                             <span className="box-border flex size-6 flex-none items-center justify-center rounded-md bg-secondary text-caption font-medium text-muted-foreground">
-                                {isSlack ? (
+                                {hasDirectory ? (
                                     initials(person.name, person.id)
                                 ) : (
                                     <UsersThree size={12} />
                                 )}
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
-                                {isSlack ? (
+                                {hasDirectory ? (
                                     <>
                                         <span className="truncate text-label text-foreground">
                                             {person.name ?? person.id}
                                         </span>
                                         <span className="truncate text-meta text-muted-foreground">
                                             {leftIds.includes(person.id)
-                                                ? t("channels.people.leftSlack")
+                                                ? t(
+                                                      isLinear
+                                                          ? "channels.people.leftLinear"
+                                                          : "channels.people.leftSlack",
+                                                  )
                                                 : (person.email ?? person.id)}
                                         </span>
                                     </>

@@ -14,12 +14,14 @@ from oss.src.core.channels.dtos import (
     ChannelThreadData,
 )
 from oss.src.core.channels.queue import ChannelQueueDecision
+from oss.src.core.sessions.commands.service import CancelAdmission
 from oss.src.core.sessions.commands.types import (
     IdempotencyKeyReused,
     InteractionResponseConflict,
 )
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher, TurnRefused
 
+from oss.tests.pytest.unit.channels.discord.socket_fakes import FakeLocks
 from oss.tests.pytest.unit.channels.test_channels_inbox_dispatcher import (
     _make_channels_service,
     _make_event,
@@ -107,10 +109,17 @@ def _queue(*decisions):
     return MagicMock(admit=AsyncMock(side_effect=decisions))
 
 
-def _stops():
+def _controls(**controls):
+    return ChannelCapabilities.model_validate(
+        {"channel": "mock", "rendering": {"controls": controls}}
+    )
+
+
+def _stops(**controls):
     return ChannelCapabilities.model_validate(
         {
             "channel": "mock",
+            "rendering": {"controls": controls},
             "addressing": {"sigils": {"command": "!"}},
             "commands": ["stop"],
         }
@@ -158,6 +167,37 @@ async def test_an_approval_answer_posts_it_only_when_the_run_continues(continues
     log = await _Dispatch(answered=True).run(respond=AsyncMock(return_value=continues))
 
     assert log == ["consume", "forget"] + (["received"] if continues else [])
+
+
+async def test_the_continued_run_cannot_post_before_the_first_message(monkeypatch):
+    locks = FakeLocks().install(monkeypatch)
+    dispatch = _Dispatch(answered=True, capabilities=_controls(progress_reopens=True))
+    held = []
+
+    async def continues(**_):
+        held.append(len(locks.owners))
+        return True
+
+    async def received(**_):
+        held.append(len(locks.owners))
+
+    dispatch.adapter.post_received.side_effect = received
+    await dispatch.run(respond=continues)
+
+    assert held == [1, 1]
+    assert locks.owners == {}
+
+
+async def test_an_answer_counts_when_another_post_holds_the_conversation(monkeypatch):
+    locks = FakeLocks().install(monkeypatch)
+    dispatch = _Dispatch(answered=True, capabilities=_controls(progress_reopens=True))
+    locks.owners[f"channels:conversation:{dispatch.resolution.thread.id}"] = "other"
+    respond = AsyncMock(return_value=True)
+
+    log = await dispatch.run(respond=respond)
+
+    respond.assert_awaited_once()
+    assert log == ["consume", "forget"]
 
 
 # --- an answer to a closed approval --------------------------------------------
@@ -235,3 +275,38 @@ async def test_a_stop_that_failed_is_retried():
         await dispatch.run()
 
     assert dispatch.log == []
+
+
+def _admission(*, accepted=True, was_parked=None):
+    return CancelAdmission(
+        command=MagicMock(),
+        execution_id="run",
+        accepted=accepted,
+        was_parked=was_parked,
+    )
+
+
+@pytest.mark.parametrize(
+    "result, texts",
+    [
+        # The end of the stopped run posts its text, or "Stopped."
+        (_admission(), []),
+        (_admission(was_parked=True), ["Stopped."]),
+        (_admission(accepted=False), ["Stopped."]),
+        (None, ["Stopped."]),
+    ],
+)
+async def test_a_platform_that_shows_the_stop_gets_exactly_one_last_message(
+    result, texts
+):
+    dispatch = _Dispatch(text="!stop", capabilities=_stops(stop_shown=True))
+    dispatch.commands.cancel_current_turn = AsyncMock(return_value=result)
+
+    await dispatch.run()
+
+    assert [
+        part["text"]
+        for call in dispatch.adapter.post_message.await_args_list
+        for part in call.kwargs["content"]
+    ] == texts
+    dispatch.service.mark_event_consumed.assert_awaited_once()

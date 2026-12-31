@@ -868,6 +868,7 @@ class TestCommandAcknowledgment:
             resolution=resolution,
             command=inbox_module.COMMAND_SESSIONS,
             result=rows,
+            capabilities=ChannelCapabilities(channel="slack"),
         )
 
         assert text == "This conversation has 2 sessions."

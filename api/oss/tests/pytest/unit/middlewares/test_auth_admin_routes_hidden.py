@@ -89,6 +89,7 @@ _UNDOCUMENTED_OPERATIONS = [
     ("GET", "/channels/whatsapp/events/"),
     ("POST", "/channels/whatsapp/events/"),
     ("POST", "/channels/teams/events/"),
+    ("POST", "/channels/linear/events/"),
     ("GET", "/channels/catalog/channels/slack/callback/"),
     ("GET", "/tools/connections/callback"),
     ("GET", "/auth/sso/callback/{organization_slug}/{provider_slug}"),

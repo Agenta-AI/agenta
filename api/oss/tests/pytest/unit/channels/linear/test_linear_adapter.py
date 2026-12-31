@@ -1,9 +1,4 @@
-"""The Linear declaration, the access token cache and the disconnect notice.
-Setup, inbound events and delivery are not written yet, so these tests open the
-abstract class instead of a registered adapter."""
-
-from urllib.parse import parse_qsl
-from uuid import uuid4
+"""The Linear declaration, the access token cache and the disconnect notice."""
 
 import httpx
 import pytest
@@ -16,66 +11,21 @@ from oss.src.core.channels.adapters.linear.capabilities import (
     fetch_linear_capabilities,
 )
 from oss.src.core.channels.adapters.slack.capabilities import fetch_slack_capabilities
-from oss.src.core.channels.dtos import (
-    ChannelConnection,
-    ChannelConnectionCreate,
-    ChannelKeyGrain,
-)
+from oss.src.core.channels.dtos import ChannelConnectionCreate, ChannelKeyGrain
 from oss.src.core.channels.service import _fill_connection_name_and_slug
 from oss.src.core.channels.types import (
     ChannelConnectionIncomplete,
     ChannelCredentialRevoked,
+    ChannelsError,
 )
-from oss.src.core.channels.utils import compose_external_key
+from oss.src.core.channels.utils import (
+    compose_external_key,
+    delivery_outcome_unknown,
+    delivery_refused,
+)
 
-
-class _FakeLinear:
-    """Issues numbered tokens and accepts only the ones in `valid`."""
-
-    def __init__(self):
-        self.token_requests = []
-        self.calls = []
-        self.valid = {"token-1", "token-2"}
-        self.expires_in = 2592000
-        self.token_error = None
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/oauth/token":
-            self.token_requests.append(dict(parse_qsl(request.content.decode())))
-            if self.token_error:
-                return httpx.Response(400, json=self.token_error)
-            token = f"token-{len(self.token_requests)}"
-            return httpx.Response(
-                200, json={"access_token": token, "expires_in": self.expires_in}
-            )
-        token = request.headers["Authorization"].removeprefix("Bearer ")
-        self.calls.append(token)
-        if token not in self.valid:
-            return httpx.Response(401)
-        return httpx.Response(200, json={"data": {}})
-
-
-@pytest.fixture
-def linear():
-    return _FakeLinear()
-
-
-@pytest.fixture
-def adapter(linear, monkeypatch):
-    monkeypatch.setattr(LinearAdapter, "__abstractmethods__", frozenset())
-    return LinearAdapter(
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(linear))
-    )
-
-
-def _connection(**data):
-    return ChannelConnection(
-        id=uuid4(),
-        slug="acme",
-        channel="linear",
-        external_key=uuid4(),
-        data={"client_id": "client", "client_secret": "secret", **data},
-    )
+from .fake_linear import adapter_for
+from .fake_linear import connection as _connection
 
 
 async def _call(adapter, connection):
@@ -88,6 +38,7 @@ def test_the_declaration():
 
     assert (controls.update, controls.ephemeral) == (False, False)
     assert (controls.indicator, controls.steps) == ("message", True)
+    assert (controls.progress_reopens, controls.stop_shown) == (True, True)
     assert capabilities.rendering.buttons.max == 2
     assert capabilities.rendering.text.model_dump() == {
         "format": "markdown",
@@ -108,7 +59,8 @@ def test_the_declaration():
         ("client_secret", "Client secret", True, True),
         ("signing_secret", "Webhook signing secret", True, True),
     ]
-    assert fetch_slack_capabilities().rendering.controls.steps is False
+    others = fetch_slack_capabilities().rendering.controls
+    assert (others.steps, others.progress_reopens, others.stop_shown) == (False,) * 3
 
 
 def test_each_agent_session_is_its_own_space():
@@ -147,7 +99,7 @@ async def test_calls_share_one_token(adapter, linear):
         {
             "grant_type": "client_credentials",
             "client_id": "client",
-            "client_secret": "secret",
+            "client_secret": "secret-value",
             "scope": "read,write,app:assignable,app:mentionable",
         }
     ]
@@ -173,9 +125,8 @@ async def test_a_token_near_its_expiry_is_replaced(adapter, linear):
 async def test_a_refused_token_is_replaced_and_the_call_repeated_once(adapter, linear):
     linear.valid = {"token-2"}
 
-    response = await _call(adapter, _connection())
+    await _call(adapter, _connection())
 
-    assert response.status_code == 200
     assert linear.calls == ["token-1", "token-2"]
 
 
@@ -188,14 +139,66 @@ async def test_a_refused_new_token_means_the_credential_is_revoked(adapter, line
     assert linear.calls == ["token-1", "token-2"]
 
 
-async def test_a_refused_token_request_names_the_error_and_no_secret(adapter, linear):
-    linear.token_error = {"error": "invalid_client"}
+@pytest.mark.parametrize(
+    "error", ["invalid_secret", "invalid_client", "unauthorized_client"]
+)
+async def test_refused_credentials_mean_the_credential_is_revoked(
+    adapter, linear, error
+):
+    linear.token_error = {"error": error}
+
+    with pytest.raises(ChannelCredentialRevoked) as revoked:
+        await _call(adapter, _connection())
+
+    assert "secret-value" not in str(revoked.value)
+
+
+async def test_another_token_error_does_not_revoke_the_credential(adapter, linear):
+    linear.token_status, linear.token_error = 503, {"error": "unavailable"}
 
     with pytest.raises(LinearTokenRefused) as refused:
         await _call(adapter, _connection())
 
-    assert refused.value.error == "invalid_client"
-    assert "secret" not in str(refused.value)
+    # Nothing was posted, so the outbox may try again.
+    assert not delivery_refused(refused.value)
+    assert not delivery_outcome_unknown(refused.value)
+
+
+async def test_a_token_request_with_no_answer_can_be_tried_again():
+    def no_answer(request):
+        raise httpx.ReadTimeout("no answer", request=request)
+
+    with pytest.raises(ChannelsError) as failed:
+        await _call(adapter_for(no_answer), _connection())
+
+    assert not isinstance(failed.value, ChannelCredentialRevoked)
+    assert not delivery_outcome_unknown(failed.value)
+
+
+async def test_a_redirect_never_carries_the_credentials_to_another_address():
+    hosts = []
+
+    def redirect(request):
+        hosts.append(request.url.host)
+        return httpx.Response(307, headers={"location": "https://other.example/"})
+
+    adapter = LinearAdapter()
+    adapter._client._transport = httpx.MockTransport(redirect)
+
+    with pytest.raises(LinearTokenRefused):
+        await _call(adapter, _connection())
+
+    assert hosts == ["api.linear.app"]
+
+
+async def test_new_credentials_never_use_the_token_of_the_old_ones(adapter, linear):
+    connection = _connection()
+    await _call(adapter, connection)
+    connection.data["client_secret"] = "secret-value-2"
+
+    await _call(adapter, connection)
+
+    assert linear.calls == ["token-1", "token-2"]
 
 
 async def test_a_connection_without_its_secret_makes_no_call(adapter, linear):

@@ -27,6 +27,8 @@ EXPECTED = {
             "ephemeral": True,
             "indicator": "message",
             "steps": False,
+            "progress_reopens": False,
+            "stop_shown": False,
         },
         "buttons": {"supported": True, "max": 5},
         "text": {"format": "markdown", "max_chars": 3000},

@@ -78,7 +78,15 @@ describe("the privacy control's channel state", () => {
         whatsapp: null,
         discord: null,
         teams: null,
-        agentConnections: {slack: rows, telegram: [], whatsapp: [], discord: [], teams: []},
+        linear: null,
+        agentConnections: {
+            slack: rows,
+            telegram: [],
+            whatsapp: [],
+            discord: [],
+            teams: [],
+            linear: [],
+        },
         allConnections: rows,
     })
     const render = (rows: ChannelConnection[]) =>

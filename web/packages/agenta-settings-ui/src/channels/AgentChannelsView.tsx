@@ -140,7 +140,8 @@ export const AgentChannelsView = (props: AgentChannelsViewProps) => {
                 logo: platformLogo(platform, 18),
                 name: platformLabel(platform),
                 description:
-                    mine.length > 1
+                    // The status names Linear's problem, so the line keeps the connection's name.
+                    mine.length > 1 || (problem && platform === "linear")
                         ? mine.map((c) => connectionLabel(c, hostedHandle)).join(", ")
                         : summary.sub,
                 status: problem ? "attention" : "connected",

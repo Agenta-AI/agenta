@@ -70,6 +70,10 @@ The Linear capability declaration SHALL declare three required fields in this or
 - **WHEN** a user enters a new client secret for an existing connection, and Linear answers with `invalid_client`
 - **THEN** the error SHALL be "This app no longer exists in Linear. Connect a new app.", and Agenta SHALL store nothing
 
+#### Scenario: New secret of another app
+- **WHEN** new credentials for an existing connection work, but Linear names another workspace or another app user
+- **THEN** the error SHALL be "This client secret belongs to another Linear app. Connect that app as a new connection.", and Agenta SHALL store nothing
+
 #### Scenario: Client credentials turned off
 - **WHEN** Linear answers the token request with `unauthorized_client`
 - **THEN** the error SHALL be "Turn on client credentials for this app in Linear, then try again."

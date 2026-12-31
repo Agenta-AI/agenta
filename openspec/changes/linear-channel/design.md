@@ -182,6 +182,7 @@ The test showed that the token alone is enough: no admin must approve an install
 | Client credentials are off for the app | "Turn on client credentials for this app in Linear, then try again." |
 | Linear refuses the agent scopes | "Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again." |
 | Linear does not answer, or any other error | "Could not check these values with Linear. Try again." |
+| New credentials that belong to another Linear app or workspace than the stored connection | "This client secret belongs to another Linear app. Connect that app as a new connection." |
 | The app is already connected to another project | The existing conflict message |
 
 Linear shows both secrets again on the app's page, so "Copy both again" is correct. The adapter reads the `error` field of the token answer:
@@ -387,6 +388,7 @@ The route answers 200 with the shared body. The other routes keep 202. Linear's 
 | `progress_reopens` | `rendering.controls` | A progress post changes the state of a finished or waiting session. |
 | `stop_shown` | `rendering.controls` | The platform itself shows that a stop was requested. |
 | `post_received`, `post_step` | adapter interface | The first activity and one tool step. Both are optional. |
+| `display_content` | `ChannelInboxEventProcessed` | What the chat in Agenta shows for a message, where the platform wrote the text for the agent. The field of the turn with the same role. |
 | `error` | `RenderPart` | The part tells the person that the run failed. |
 | `shown_at` | `ChannelPendingChoice` | When the platform accepted the approval message. `posted_at` is earlier. |
 | `written_at` | `ChannelInboxEvent`, computed | When the person wrote the message, at the latest. |
@@ -464,7 +466,7 @@ A typed answer can also be lost. The person sees no message, the approval stays 
 - **The 10 second limit depends on the queue.** The first activity needs the queue, the routing and at most one token request. If the inbox queue is slow, Linear shows the agent as unresponsive, and the first activity recovers the session. Task 3.4 measures the time.
 - **A wrong signing secret is silent.** Linear has no check for it. The "nothing received yet" state names the cause.
 - **Steps show tool names to everyone who can see the issue.** D9 lists the choice. Inputs and results never go out.
-- **Agenta shows the full `promptContext` as the person's message.** The chat in Agenta is long for a delegated issue. It is what the agent received. Linear repeats the comment of a mention inside this text, and Agenta does not change Linear's text.
+- **The chat in Agenta shows less than the agent received.** For a `created` event it shows the issue's title and the person's words, and the session takes its name from them. The agent gets the full `promptContext`, which Linear writes with markup. This changed after the live check: the session list showed that markup as the name.
 - **Text in an issue can try to instruct the agent.** This is the same as in every channel. The approval rules and the agent's own tool list are the limits.
 - **A cancelled turn says "Stopped." on every channel.** This replaces a wrong failure text.
 - **An open approval stays in Linear when someone answers it in Agenta.** Linear activities cannot be edited. A later answer in Linear is dropped (D8, D16).

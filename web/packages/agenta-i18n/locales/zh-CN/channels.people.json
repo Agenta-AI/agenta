@@ -32,5 +32,11 @@
     "updated": "更新于{{ago}}",
     "whoCanMessage": "谁可以发消息",
     "wroteTo": "给 {{handle}} 发过消息",
-    "wroteToBot": "给机器人发过消息的人"
+    "wroteToBot": "给机器人发过消息的人",
+    "anyLinearMember": "Linear 工作区的任何成员都可以使用该智能体。",
+    "leftLinear": "已不在 Linear 中",
+    "loadFailedLinear": "无法从 {{workspace}} 加载人员。",
+    "loadingFromLinear": "正在从 Linear 加载人员…",
+    "searchHelpLinear": "搜索 {{workspace}} 中的人员。",
+    "searchPlaceholderLinear": "Linear 中的姓名或邮箱"
 }

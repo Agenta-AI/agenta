@@ -56,6 +56,7 @@ from oss.src.core.sessions.inputs.interfaces import SessionInputsDAOInterface
 from oss.src.core.sessions.records.service import RecordsService
 from oss.src.core.sessions.interactions.service import SessionInteractionsService
 from oss.src.core.sessions.turns.service import SessionTurnsService
+from oss.src.tasks.asyncio.channels.conversation_lock import conversation_lock
 from oss.src.tasks.asyncio.sessions.streaming import deserialize_turn_event
 from oss.src.tasks.asyncio.shared.consumer import StreamConsumer
 from oss.src.core.channels.types import (
@@ -108,6 +109,8 @@ _LATEST_INBOUND_SCAN = 20
 _CLAIM_TTL_SECONDS = 60.0
 _CLAIM_WAIT_SECONDS = 15.0
 _CLAIM_POLL_SECONDS = 0.25
+# Shorter than an answer waits for the step before it.
+_STEP_TIMEOUT_SECONDS = 10.0
 
 
 # A reclaimed stream entry older than this is dropped, not retried: the normal
@@ -309,6 +312,7 @@ class ChannelsOutboxWorker:
                     turn_id=turn_id,
                     session_id=session_id,
                     connection=connection,
+                    capabilities=capabilities,
                 ),
             )
 
@@ -673,11 +677,11 @@ class ChannelsOutboxWorker:
         turn_id: str,
         session_id: str,
         connection: ChannelConnection,
+        capabilities: ChannelCapabilities,
     ) -> None:
         """Post the name of each tool the turn uses, once per call. The list is
         a help, not a record: a step that fails to post is not tried again."""
 
-        adapter = self.channels_service.adapter_registry.get(connection.channel)
         loop = asyncio.get_running_loop()
         started = loop.time()
         posted = set()
@@ -699,9 +703,12 @@ class ChannelsOutboxWorker:
                         # stop_progress waits for a step that is on its way, so
                         # the answer never overtakes it.
                         await _finish_even_if_cancelled(
-                            adapter.post_step(
+                            self._post_step(
+                                project_id=project_id,
+                                thread=thread,
+                                turn_id=turn_id,
                                 connection=connection,
-                                locator=thread.data.external_locator or {},
+                                capabilities=capabilities,
                                 label=step_label(tool),
                             )
                         )
@@ -715,6 +722,39 @@ class ChannelsOutboxWorker:
                     )
         finally:
             self._progress_tasks.pop(turn_id, None)
+
+    async def _post_step(
+        self,
+        *,
+        project_id: UUID,
+        thread: ChannelThread,
+        turn_id: str,
+        connection: ChannelConnection,
+        capabilities: ChannelCapabilities,
+        label: str,
+    ) -> None:
+        async with conversation_lock(
+            capabilities=capabilities, thread_id=thread.id
+        ) as held:
+            if not held:
+                return
+            # Another worker may have posted the end of this run.
+            first = await self.channels_service.channels_dao.fetch_outbox_event_by_key(
+                project_id=project_id,
+                key=compose_outbox_key(thread_id=thread.id, turn_id=turn_id, item=0),
+            )
+            if first is not None and _holds_final(first):
+                return
+            await asyncio.wait_for(
+                self.channels_service.adapter_registry.get(
+                    connection.channel
+                ).post_step(
+                    connection=connection,
+                    locator=thread.data.external_locator or {},
+                    label=label,
+                ),
+                timeout=_STEP_TIMEOUT_SECONDS,
+            )
 
     async def _fold_turn(
         self, *, project_id: UUID, session_id: str, turn_id: str
@@ -1150,28 +1190,35 @@ class ChannelsOutboxWorker:
         delivery_key = _delivery_key(event.key, content)
 
         async def claim_then_deliver() -> bool:
-            claimed, already_delivered = await self._claim_delivery(
-                project_id=project_id,
-                event=event,
-                content=content,
-                overwrite_final=overwrite_final,
-                delivery_key=delivery_key,
-                wait=wait_for_claim,
-                include_held=include_held,
-            )
-            if claimed is None:
-                return already_delivered
-            return await self._deliver(
-                project_id=project_id,
-                event=claimed,
-                connection=connection,
+            async with conversation_lock(
                 capabilities=capabilities,
-                sent=sent,
-                content=content,
-                thread=thread,
-                final=final,
-                delivery_key=delivery_key,
-            )
+                thread_id=thread.id,
+                wait_seconds=_CLAIM_WAIT_SECONDS if final else 0,
+            ) as held:
+                if not (held or final):
+                    return False
+                claimed, already_delivered = await self._claim_delivery(
+                    project_id=project_id,
+                    event=event,
+                    content=content,
+                    overwrite_final=overwrite_final,
+                    delivery_key=delivery_key,
+                    wait=wait_for_claim,
+                    include_held=include_held,
+                )
+                if claimed is None:
+                    return already_delivered
+                return await self._deliver(
+                    project_id=project_id,
+                    event=claimed,
+                    connection=connection,
+                    capabilities=capabilities,
+                    sent=sent,
+                    content=content,
+                    thread=thread,
+                    final=final,
+                    delivery_key=delivery_key,
+                )
 
         # The claim, the post and its receipt write run to the end even if
         # this task is cancelled (SIGTERM, stop_progress). A cancel between

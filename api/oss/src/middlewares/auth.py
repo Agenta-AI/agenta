@@ -189,6 +189,12 @@ _PUBLIC_ENDPOINTS = (
     "/api/channels/teams/events/",
     "/preview/channels/teams/events/",
     "/api/preview/channels/teams/events/",
+    # Linear: the Linear-Signature header, checked in the adapter, authorises
+    # each event.
+    "/channels/linear/events/",
+    "/api/channels/linear/events/",
+    "/preview/channels/linear/events/",
+    "/api/preview/channels/linear/events/",
     "/channels/bridge/events/",
     "/api/channels/bridge/events/",
     "/preview/channels/bridge/events/",

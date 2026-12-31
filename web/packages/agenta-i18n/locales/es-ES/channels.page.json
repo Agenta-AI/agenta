@@ -19,5 +19,6 @@
     "unknownAgent": "Agente desconocido",
     "whatsappDescription": "Deja que tus clientes escriban a un agente por WhatsApp",
     "yourAgent": "tu agente",
-    "yourWorkspace": "tu espacio de trabajo"
+    "yourWorkspace": "tu espacio de trabajo",
+    "linearDescription": "Menciona a un agente o delégale issues"
 }

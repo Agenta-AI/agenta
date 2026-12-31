@@ -20,6 +20,15 @@ class ChannelNotSupported(ChannelsError):
         super().__init__(f"Channel not supported: {channel}")
 
 
+class ChannelAnswerRefused(ChannelsError):
+    """Raised when an approval was answered but its run may not continue, for example
+    because the owner of a private agent left the project."""
+
+    def __init__(self, *, interaction_id: UUID):
+        self.interaction_id = interaction_id
+        super().__init__(f"The run of interaction {interaction_id} may not continue")
+
+
 class ChannelSpaceNotFound(ChannelsError):
     def __init__(
         self,

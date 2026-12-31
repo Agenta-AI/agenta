@@ -242,6 +242,8 @@ class ChannelsService:
                 "webhook_secret": token_secrets.token_urlsafe(32),
             }
 
+        # The caller cannot claim a stored connection: the key is composed below.
+        connection.external_key = None
         discovered = await adapter.verify_connection(
             connection=connection,
             credentials=connection.credentials or {},
@@ -678,8 +680,8 @@ class ChannelsService:
         stored row only references, hence the hydration; the hydrated copy
         stays local and never reaches the response."""
 
-        adapter = self.adapter_registry.get(connection.channel)
         try:
+            adapter = self.adapter_registry.get(connection.channel)
             hydrated = await self._hydrate_connection(
                 project_id=project_id, connection=connection
             )
@@ -3046,11 +3048,14 @@ class ChannelsService:
             else:
                 own = processed.content
             content.extend(own)
-            words.extend(
-                part["text"]
-                for part in own
-                if part.get("type") == "text" and isinstance(part.get("text"), str)
-            )
+            if processed.display_content is not None:
+                words.append(processed.display_content)
+            else:
+                words.extend(
+                    part["text"]
+                    for part in own
+                    if part.get("type") == "text" and isinstance(part.get("text"), str)
+                )
             sender = processed.sender if isinstance(processed.sender, dict) else {}
             senders.add(str(sender.get("id")))
 
@@ -3106,9 +3111,17 @@ class ChannelsService:
         capabilities: ChannelCapabilities,
     ) -> bool:
         """Whether a new try of this event may open its turn: no earlier try started one,
-        and no newer message gave the event to the agent as context. The conversation can
-        have been restarted since, so this reads its earlier threads too. ``event`` is the
-        row as read before `resolve`."""
+        no newer message gave the event to the agent as context, and nobody stopped the
+        conversation since. The conversation can have been restarted since, so this reads
+        its earlier threads too. ``event`` is the row as read before `resolve`."""
+
+        if await self._was_stopped_since(
+            project_id=project_id,
+            resolution=resolution,
+            event=event,
+            capabilities=capabilities,
+        ):
+            return False
 
         own = await self.channels_dao.query_inbox_triggers(
             project_id=project_id,
@@ -3150,6 +3163,37 @@ class ChannelsService:
             ):
                 return False
         return True
+
+    async def _was_stopped_since(
+        self,
+        *,
+        project_id: UUID,
+        resolution: ChannelResolution,
+        event: ChannelInboxEvent,
+        capabilities: ChannelCapabilities,
+    ) -> bool:
+        """Whether a stop came into this thread after the event. Only a stop that was
+        carried out is marked consumed, so one that was refused does not count."""
+        # Imported here, as in `_is_trigger`: `commands` imports this module.
+        from oss.src.core.channels.commands import COMMAND_STOP, parse_command
+
+        later = await self.channels_dao.query_events_since(
+            project_id=project_id,
+            space_id=resolution.space.id,
+            after_event_id=event.id,
+        )
+        for stored in _filter_thread_events(
+            [stored for stored in later if stored.flags.is_consumed],
+            event_id=event.id,
+            resolution=resolution,
+            capabilities=capabilities,
+        ):
+            parsed = parse_command(
+                content=stored.data.processed.content, capabilities=capabilities
+            )
+            if parsed is not None and parsed.command == COMMAND_STOP:
+                return True
+        return False
 
     async def close_waiting_turns(self, *, project_id: UUID, event_id: UUID) -> None:
         """No try follows: the event's turns that wait for one never ran."""
@@ -3421,6 +3465,8 @@ def _platform_label(channel: str) -> str:
         return "Telegram"
     if channel.startswith("slack"):
         return "Slack"
+    if channel == "linear":
+        return "Linear"
     return channel
 
 

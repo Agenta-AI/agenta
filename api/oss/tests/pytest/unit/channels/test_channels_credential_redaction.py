@@ -60,3 +60,9 @@ def test_redaction_is_case_insensitive_on_the_field_name():
     )
 
     assert processed.content[0]["Bot_Token"] == "[REDACTED]"
+
+
+def test_the_client_secret_of_an_app_is_redacted():
+    data = ChannelOutboxEventData(processed={"client_secret": "leak"})
+
+    assert data.processed == {"client_secret": "[REDACTED]"}

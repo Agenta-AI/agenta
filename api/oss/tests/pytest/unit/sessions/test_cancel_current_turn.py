@@ -153,6 +153,7 @@ async def test_a_stop_cancels_the_turn_that_waits_for_an_approval(
     admission = await session.stop()
 
     assert admission.accepted and admission.execution_id == "turn-A"
+    assert admission.was_parked
     assert await session.status(approval) == SessionInteractionStatus.cancelled
     with pytest.raises(InteractionResponseConflict):
         await session.approve(approval)
@@ -200,7 +201,7 @@ async def test_a_stop_after_the_answer_cancels_the_continued_run(
 
     admission = await session.stop()
 
-    assert admission.accepted
+    assert admission.accepted and not admission.was_parked
     assert admission.execution_id == continued.execution_id
     assert await session.status(approval) == SessionInteractionStatus.responded
 

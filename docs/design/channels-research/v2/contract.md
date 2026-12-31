@@ -249,6 +249,8 @@ the form its platform has:
 - `error: true` marks a message that tells the person the run failed: a run that
   could not start, a run that ended with no answer, or the last text of a run that
   failed after it wrote text. A bridge whose platform has no error form ignores it.
+  In a rare case the end of a run is reported before its error is stored. The
+  message then has no mark.
 
 **Following Linear's example**, a bridge that can cheaply supply prior context
 should include it on the event that creates a thread, and never afterwards.
