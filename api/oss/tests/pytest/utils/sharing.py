@@ -115,6 +115,7 @@ class InMemorySharingDAO(SharingDAOInterface):
         stream_id: Optional[UUID] = None,
         is_channel: bool = False,
         channel_binding_id: Optional[UUID] = None,
+        schedule_binding_id: Optional[UUID] = None,
         references_agent: bool = True,
         legacy: bool = False,
     ) -> SessionPolicyState:
@@ -123,6 +124,7 @@ class InMemorySharingDAO(SharingDAOInterface):
             session_id=session_id or f"s-{uuid4().hex}",
             policy=policy,
             channel_binding_id=channel_binding_id or (uuid4() if is_channel else None),
+            schedule_binding_id=schedule_binding_id,
             references_agent=references_agent,
         )
         target = self.legacy_sessions if legacy else self.sessions

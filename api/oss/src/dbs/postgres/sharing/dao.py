@@ -239,6 +239,7 @@ _SESSION_STATE_COLUMNS = """
         ORDER BY c.created_at DESC
         LIMIT 1
     ) AS channel_binding_id,
+    s.tags ->> 'ag.trigger.channel_binding_id' AS schedule_binding_id,
     EXISTS (
         SELECT 1
         FROM jsonb_array_elements(

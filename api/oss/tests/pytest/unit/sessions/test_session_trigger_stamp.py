@@ -64,6 +64,7 @@ def test_trigger_attribution_contains_only_durable_identifiers():
         "configuration_id": configuration_id,
         "kind": SessionTriggerKind.schedule,
         "delivery_id": delivery_id,
+        "channel_binding_id": None,
     }
     assert "name" not in SessionTriggerAttribution.model_fields
     assert "meta" not in SessionTriggerAttribution.model_fields

@@ -61,7 +61,7 @@ In production an agent run gets two drives by fixed rules. The session drive com
 ### The visibility rules today (Measured)
 
 - An agent is `private` or `project`. Table `agent_access`, key `(project_id, artifact_id)`, columns `visibility` and `owner_user_id`; no row means project-visible with no owner (`api/oss/src/dbs/postgres/sharing/dbes.py:17-52`).
-- Rule A1: no row, or `project`: only the role decides. Rule A2: `private`: only the human owner, or the owner's channel binding when the action is `RUN_WORKFLOWS` on its own channel turn (`api/oss/src/core/sharing/service.py:173-206`).
+- Rule A1: no row, or `project`: only the role decides. Rule A2: `private`: only the human owner, or the owner's channel binding when the action is `RUN_WORKFLOWS` on its own channel turn (`api/oss/src/core/sharing/service.py:173-206`). A run of the binding's own schedule is checked as its channel turn since AGE-4817 (see "The channel exception").
 - `allow_mount` checks a drive by its scope: a session drive follows its session, a drive with `agent_id` follows its agent (A1, A2), and a project drive is open to every member with the permission (`api/oss/src/apis/fastapi/sharing/utils.py:468-499`).
 - `POST /mounts/agents/sign` checks `USE_MOUNTS` on the agent (`router.py:492-497`). `POST /mounts/projects/sign` (open pull request) checks only the role (`router.py:523`). `POST /mounts/` takes a caller-supplied `agent_id` (`router.py:424-436`).
 - **A channel turn of a private agent gets no agent drive.** The A2 exception covers only `RUN_WORKFLOWS` (`service.py:196-205`), and the sign route asks for `USE_MOUNTS` (`router.py:492-497`). So the sign answers not found and the runner logs `mount degraded kind=agent_mount` and runs without the drive (`services/runner/src/engines/sandbox_agent/environment-setup.ts:151-155`). This comes from reading the code; no test covers it.
@@ -320,10 +320,12 @@ The design adds one claim, `run_agent_id`, beside `run_accounts`. Two places min
 
 **The channel exception** (Proposed). Today a channel turn of a private agent is refused its agent drive (Measured above; not verified live). D2 lets a channel turn sign a private drive only when all of these hold:
 
-1. the principal is a channel installation on its own channel turn;
+1. the principal is a channel installation on its own channel turn, or in a `schedule` run in its own session (below);
 2. the run's agent (`run_agent_id_of_request`) is private;
 3. that agent's owner, the binding's creator and the drive's owner are the same person;
 4. the action is `USE_MOUNTS`.
+
+**A schedule that the agent created from a channel** (AGE-4817). A2 and D2 check a `schedule` run of a binding as the binding's own channel turn in two cases: the run's session is the binding's own channel session (a wake-up), or the binding's own schedule started the session. For the second case the first fire has no session yet, so the trigger dispatcher checks the stored schedule: its principal is the binding, and it runs the agent that the binding serves. A2 then checks, as for a message, that the agent's owner created the binding and is an active member. The new session is private to the owner. The server records the binding on the session row (the reserved tag `ag.trigger.channel_binding_id`), and every later check reads that record. Only a `schedule` run of the same binding may read, run or edit the session. A message in the channel, a child run and another binding are refused, so the chat stays the owner's. A schedule for another private agent of the same owner is refused, because a message in the channel cannot run that agent either. An event subscription created from a channel is still refused.
 
 A child run of a channel turn does not get it (its own credential is not a channel turn), and the save check never applies it: an installation that edits an agent is not a saver who may use the owner's private drives. Consequence, stated in the channel binding docs: a private agent on a channel can read its listed drives, so anyone in that channel can ask it about their files. This is the same exposure that the A2 exception already gives for the agent's instructions and tools.
 
@@ -361,6 +363,7 @@ The run's principal is checked at sign time. So a wrong configuration cannot lea
 | (e1) A schedule or subscription run of a personal agent, created by the owner | allowed by A2 | Uses shared drives and the owner's private drives | sign route, D2 |
 | (e2) A run by an API key | an API key never passes A2 | Uses shared drives only. An API key cannot run a personal agent. | sign route, D2 |
 | (e3) A channel turn of a personal agent, by the owner's binding | allowed to run; agent drive refused (Measured above) | Allowed to sign the owner's private drives under the conditions above; a child run is not | sign route, D2 exception |
+| (e4) A run of a schedule that a personal agent created from a channel, by the owner's binding | refused, and the schedule paused | Same as (e3). The chat it starts is private to the owner | trigger dispatcher, sign route, D2 exception |
 | (f) Two owners want one drive for their personal agents | not possible; a project drive is open to all | They use a shared drive, as a non-home entry. Sharing with named people does not exist. | none |
 | (g) The owner leaves the project | the private agent and its drive lock (`api/oss/src/dbs/postgres/sharing/dbes.py:18-23`) | The private drive locks with the personal agent. Shared drives are not affected. Signed credentials work until they expire. | D2: a departed owner fails the member check |
 | (h) An agent is archived | signing its drive fails (`service.py:577-602`) | The drive is independent. Other agents that list it keep using it. The legacy route keeps today's refusal. | sign routes |

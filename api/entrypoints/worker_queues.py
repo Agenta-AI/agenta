@@ -405,6 +405,7 @@ def _build_triggers_broker() -> tuple[AsyncBroker, int]:
         ),
         session_streams_dao=session_streams_dao,
         session_inputs_dao=SessionInputsDAO(engine=transactions_engine),
+        channels_dao=ChannelsDAO(engine=transactions_engine),
     )
     TriggersWorker(
         broker=broker, dispatcher=triggers_dispatcher, triggers_dao=triggers_dao

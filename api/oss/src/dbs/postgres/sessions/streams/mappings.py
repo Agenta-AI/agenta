@@ -33,6 +33,9 @@ SESSION_ORIGIN_TAG_KEY = "ag.origin"
 SESSION_TRIGGER_ID_TAG_KEY = "ag.trigger.id"
 SESSION_TRIGGER_KIND_TAG_KEY = "ag.trigger.kind"
 SESSION_TRIGGER_DELIVERY_ID_TAG_KEY = "ag.trigger.delivery_id"
+# The channel binding whose own schedule started the session. The access rules read it
+# (`_SESSION_STATE_COLUMNS` in the sharing DAO).
+SESSION_TRIGGER_CHANNEL_BINDING_ID_TAG_KEY = "ag.trigger.channel_binding_id"
 # Legacy: no current writer, but rows stamped before this diff may still carry it.
 SESSION_TRIGGER_NAME_TAG_KEY = "ag.trigger.name"
 # The calling session record of a session that an agent in another session created.
@@ -62,6 +65,7 @@ SESSION_RESERVED_TAG_KEYS = frozenset(
         SESSION_TRIGGER_ID_TAG_KEY,
         SESSION_TRIGGER_KIND_TAG_KEY,
         SESSION_TRIGGER_DELIVERY_ID_TAG_KEY,
+        SESSION_TRIGGER_CHANNEL_BINDING_ID_TAG_KEY,
         SESSION_TRIGGER_NAME_TAG_KEY,
         SESSION_CALLING_SESSION_ID_TAG_KEY,
         SESSION_CALLING_SESSION_TURN_ID_TAG_KEY,
@@ -138,11 +142,16 @@ def session_origin_tags(
 def _trigger_attribution_tags(
     attribution: SessionTriggerAttribution,
 ) -> Dict[str, str]:
-    return {
+    tags = {
         SESSION_TRIGGER_ID_TAG_KEY: str(attribution.configuration_id),
         SESSION_TRIGGER_KIND_TAG_KEY: attribution.kind.value,
         SESSION_TRIGGER_DELIVERY_ID_TAG_KEY: str(attribution.delivery_id),
     }
+    if attribution.channel_binding_id is not None:
+        tags[SESSION_TRIGGER_CHANNEL_BINDING_ID_TAG_KEY] = str(
+            attribution.channel_binding_id
+        )
+    return tags
 
 
 def _calling_session_tags(

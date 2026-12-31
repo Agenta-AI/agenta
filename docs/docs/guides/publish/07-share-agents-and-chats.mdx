@@ -17,6 +17,7 @@ New agents and chats that you create in Agenta are private. Only you can see the
 | An agent or chat created with a service account key | Shared with the project | None |
 | A chat that comes from Slack or Telegram, with an agent that is shared with the project | Shared with the project | None |
 | A chat that comes from Slack or Telegram, with a private agent | Private | The agent's owner |
+| A chat started by a schedule that a private agent created in Slack or Telegram | Private | The agent's owner |
 | Agents and chats that existed before sharing was released | Shared with the project | The person who created them or started the chat, when Agenta recorded who that was. Otherwise none. |
 
 - A private agent or chat is hidden from everyone except its owner and, for a chat, the people the owner added. It does not appear in lists. A link to it opens the same page as a link to a chat that does not exist: "This chat does not exist, or you do not have access to it."
@@ -114,6 +115,7 @@ Before you share an agent with the project, Agenta shows a similar notice: every
 - **Service account keys and channels.** Agents and chats created with a service account key are always shared with the project and have no owner. Chats from Slack or Telegram with a shared agent are too. Everyone in the project can send to these chats in Agenta.
 - **Channel event logs.** Project members who can view channels can read the message logs of a channel connection through the channel API, also for a private agent.
 - **Private agents and subagents in channels.** In a Slack or Telegram chat, a private agent cannot call another private agent as a subagent.
+- **Private agents and schedules in channels.** A private agent can create a schedule for itself in a Slack or Telegram chat. The schedule runs only while the agent's owner is an active member of the project and is the person who connected the agent to the channel. Each run starts a new private chat in Agenta. The agent can post the result to a Slack channel or a Telegram group, but not to a direct message.
 - **Private agents and volumes in channels.** In a Slack or Telegram chat, a private agent can read the volumes it lists, also its owner's private volumes. Anyone in the chat can ask it about the files in those volumes.
 - **Service account keys and owned chats.** A service account key cannot continue a private chat that a person owns; an SDK client starts a new chat. A personal API key can continue your own private chats and the chats shared with you.
 
