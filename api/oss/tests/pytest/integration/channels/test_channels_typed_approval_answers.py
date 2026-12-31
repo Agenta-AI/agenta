@@ -7,8 +7,6 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import text
-
 from oss.src.core.channels.adapters.agenta.capabilities import (
     fetch_agenta_capabilities,
 )
@@ -37,24 +35,30 @@ from oss.src.core.channels.adapters.whatsapp.capabilities import (
     fetch_whatsapp_capabilities,
 )
 from oss.src.core.channels.dtos import (
+    ChannelAgentAudience,
     ChannelAgentCreate,
     ChannelAgentData,
+    ChannelAgentEdit,
     ChannelAgentFlags,
+    ChannelDeliveryState,
     ChannelEventKind,
     ChannelEventOrigin,
+    ChannelGrantCreate,
+    ChannelGrantData,
+    ChannelGrantEffect,
     ChannelInboxEventCreate,
     ChannelInboxEventData,
     ChannelInboxEventProcessed,
     ChannelInboxEventQuery,
-    ChannelPendingChoice,
-    ChannelPendingChoiceItem,
-    ChannelDeliveryState,
     ChannelOutboxEventCreate,
     ChannelOutboxEventData,
+    ChannelPendingChoice,
+    ChannelPendingChoiceItem,
     ChannelSpaceCreate,
     ChannelSpaceKind,
     ChannelThreadCreate,
 )
+from oss.src.core.channels import service as channels_service
 from oss.src.core.channels.service import ChannelsService
 from oss.src.core.channels.utils import ChannelKeyGrain
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
@@ -65,6 +69,7 @@ from oss.src.dbs.postgres.channels.dbes import (
 from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
 from oss.tests.pytest.unit.channels.contract.fakes import WellBehavedFakeAdapter
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
+from sqlalchemy import text
 
 pytestmark = pytest.mark.integration
 
@@ -98,6 +103,19 @@ CAPABILITIES = {
         }
     ),
 }
+
+
+@pytest.fixture
+def refusals(monkeypatch):
+    """The log lines of refused messages."""
+    lines = []
+
+    def info(message, *args, **_):
+        if "refused (" in message:
+            lines.append(message % args)
+
+    monkeypatch.setattr(channels_service.log, "info", info)
+    return lines
 
 
 class _Adapter(WellBehavedFakeAdapter):
@@ -318,6 +336,20 @@ class Chat:
                 pending_choice=pending_choice,
                 shown=in_chat,
             )
+        return interaction_id
+
+    async def other_request_elsewhere(self):
+        """An open request in another chat of the same connection."""
+        here, there = self.locator, {key: f"{key}-9" for key in self.locator}
+        self.locator, current = there, self.thread_id
+        resolution = await self.service.resolve(
+            **self.project,
+            connection_id=self.scope["connection_id"],
+            event=await self.receive("hello", addressed=True),
+        )
+        self.thread_id = resolution.thread.id
+        interaction_id = await self.ask()
+        self.locator, self.thread_id = here, current
         return interaction_id
 
     async def pending(self):
@@ -906,3 +938,324 @@ async def test_a_click_on_an_old_card_does_not_count(channels_scope):
     await chat.ask()
     await chat.process(late)
     assert chat.answers == []
+
+
+@pytest.mark.parametrize("asked_after_new", [False, True])
+@pytest.mark.parametrize("channel", ["slack", "telegram", "whatsapp"])
+async def test_a_click_answers_its_request_after_new(
+    channels_scope, channel, asked_after_new
+):
+    """`!new` closes the conversation and leaves its run waiting."""
+    chat = await Chat(channels_scope, channel).start()
+    closed = chat.thread_id
+    chat.service.dismiss_approval_choices = AsyncMock()
+    if not asked_after_new:
+        old = await chat.ask()
+    await chat.start_new_conversation()
+    current = chat.thread_id
+    request = await chat.ask()
+    if asked_after_new:
+        chat.thread_id = closed
+        old = await chat.ask()
+
+    click = await chat.receive(f"{old}:approve", kind=ChannelEventKind.ACTION)
+    await chat.process(click)
+
+    # only its own request, on its own card, and no new conversation
+    assert (chat.answers, chat.turns) == ([(old, True)], [])
+    dismissed = chat.service.dismiss_approval_choices.await_args.kwargs
+    assert (dismissed["thread"].id, dismissed["interaction_id"]) == (closed, old)
+    assert len(await chat.dao.query_threads(**chat.project)) == 2
+    chat.thread_id = current
+    assert await chat.open_request() == request
+    chat.thread_id = closed
+    assert await chat.open_request() is None
+
+    await chat.process(click)  # delivered again
+    await chat.process(await chat.receive(f"{old}:deny", kind=ChannelEventKind.ACTION))
+    assert (chat.answers, chat.turns) == ([(old, True)], [])
+
+
+async def test_a_click_reaches_the_agent_that_asked_in_a_closed_conversation(
+    channels_scope,
+):
+    chat = await Chat(channels_scope, kind=ChannelSpaceKind.GROUP).start()
+    first_agents = chat.thread_id
+    request = await chat.ask()
+    chat.thread_id = await chat.second_agent_thread()
+    other = await chat.ask()
+    await chat.service.close_thread(
+        **chat.project, user_id=None, thread_id=chat.thread_id
+    )
+
+    await chat.process(
+        await chat.receive(f"{other}:deny", kind=ChannelEventKind.ACTION)
+    )
+
+    assert chat.answers == [(other, False)]
+    chat.thread_id = first_agents
+    assert await chat.open_request() == request
+
+
+async def test_a_person_who_may_not_answer_cannot_click_in_a_closed_conversation(
+    channels_scope,
+):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    await chat.start_new_conversation()
+    [agent] = await chat.dao.query_agents(**chat.project)
+    await chat.dao.edit_agent(
+        **chat.project,
+        user_id=chat.scope["user_id"],
+        agent=ChannelAgentEdit(
+            id=agent.id,
+            slug=agent.slug,
+            data=agent.data.model_copy(
+                update={"audience": ChannelAgentAudience(senders=["U1"])}
+            ),
+            flags=agent.flags,
+        ),
+    )
+
+    for sender, answers in (("U2", []), ("U1", [(request, True)])):
+        await chat.process(
+            await chat.receive(
+                f"{request}:approve", kind=ChannelEventKind.ACTION, sender=sender
+            )
+        )
+        assert chat.answers == answers
+
+
+async def test_a_click_for_a_deleted_agent_reaches_no_other_agent(
+    channels_scope, refusals
+):
+    chat = await Chat(channels_scope, kind=ChannelSpaceKind.GROUP).start()
+    chat.thread_id = await chat.second_agent_thread()
+    request = await chat.ask()
+    [thread] = [
+        thread
+        for thread in await chat.dao.query_threads(**chat.project)
+        if thread.id == chat.thread_id
+    ]
+    async with chat.dao.engine.session() as session:
+        await session.execute(
+            text("DELETE FROM channel_agents WHERE id = :id"), {"id": thread.agent_id}
+        )
+        await session.commit()
+
+    await chat.process(
+        await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+    )
+
+    assert (chat.answers, chat.turns) == ([], [])
+    [line] = refusals
+    assert "agent_deleted" in line
+    for value in (chat.project["project_id"], "U1", thread.agent_id):
+        assert str(value) in line
+
+
+@pytest.mark.parametrize("typed", [False, True])
+async def test_one_answer_closes_a_request_that_use_brought_back(channels_scope, typed):
+    """`!use` copies the request, each time it goes back to that conversation."""
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    first = chat.thread_id
+    for _ in range(2):
+        await chat.start_new_conversation()
+        await chat.process(await chat.receive(f"!use:{first}"))
+        chat.thread_id = max(
+            await chat.dao.query_threads(**chat.project), key=lambda row: row.created_at
+        ).id
+        assert await chat.open_request() == request
+    other = await chat.other_request_elsewhere()
+
+    click = f"{request}:approve"
+    await chat.process(
+        await chat.receive("Approve")
+        if typed
+        else await chat.receive(click, kind=ChannelEventKind.ACTION)
+    )
+    assert chat.answers == [(request, True)]
+
+    held = [
+        row.data.pending_choice.interaction_id
+        for row in await chat.dao.query_threads(**chat.project)
+        if row.data.pending_choice
+    ]
+    assert held == [other]
+
+    # a second click, also by another person, finds nothing to answer
+    await chat.process(
+        await chat.receive(click, kind=ChannelEventKind.ACTION, sender="U2")
+    )
+    assert (chat.answers, chat.turns) == ([(request, True)], [])
+
+
+async def test_a_click_does_nothing_while_the_agent_is_off(channels_scope, refusals):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    await chat.start_new_conversation()
+    [agent] = await chat.dao.query_agents(**chat.project)
+
+    for is_active, answers in ((False, []), (True, [(request, True)])):
+        await chat.dao.edit_agent(
+            **chat.project,
+            user_id=chat.scope["user_id"],
+            agent=ChannelAgentEdit(
+                id=agent.id,
+                slug=agent.slug,
+                data=agent.data,
+                flags=agent.flags.model_copy(update={"is_active": is_active}),
+            ),
+        )
+        await chat.process(
+            await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+        )
+        assert chat.answers == answers
+
+    [line] = refusals
+    assert "(off)" in line
+    for value in (chat.project["project_id"], "U1", chat.space_id, agent.id):
+        assert str(value) in line
+
+
+async def test_a_click_follows_the_place_rules_of_the_agent_that_asked(
+    channels_scope, refusals
+):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    [thread] = await chat.dao.query_threads(**chat.project)
+    await chat.start_new_conversation()
+    await chat.dao.create_grant(
+        **chat.project,
+        user_id=chat.scope["user_id"],
+        grant=ChannelGrantCreate(
+            agent_id=thread.agent_id,
+            effect=ChannelGrantEffect.DENY,
+            space_id=chat.space_id,
+            data=ChannelGrantData(),
+        ),
+    )
+
+    await chat.process(
+        await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+    )
+
+    assert (chat.answers, chat.turns) == ([], [])
+    [line] = refusals
+    assert "space_off" in line
+    for value in (chat.project["project_id"], "U1", chat.space_id, thread.agent_id):
+        assert str(value) in line
+
+
+@pytest.mark.parametrize("value", ["", ":", "approve", ":approve", "unknown:approve"])
+async def test_a_click_without_a_known_request_does_nothing(channels_scope, value):
+    chat = await Chat(channels_scope).start()
+    await chat.ask()
+    await chat.start_new_conversation()
+    await chat.process(await chat.receive(value, kind=ChannelEventKind.ACTION))
+    assert (chat.answers, chat.turns) == ([], [])
+
+
+async def test_a_click_reaches_no_request_of_another_chat(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    chat.locator = {key: f"{key}-2" for key in chat.locator}
+    await chat.process(
+        await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+    )
+    assert (chat.answers, chat.turns) == ([], [])
+
+
+async def test_a_request_is_found_only_in_its_own_project_and_chat(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    here = {
+        **chat.project,
+        "space_id": chat.space_id,
+        "interaction_id": request,
+    }
+
+    assert (await chat.dao.fetch_thread_by_interaction(**here)).id == chat.thread_id
+    for other in ("project_id", "space_id"):
+        assert not await chat.dao.fetch_thread_by_interaction(
+            **{**here, other: uuid.uuid4()}
+        )
+
+    # `!use` copies an open request to a new thread
+    copied = await chat.pending()
+    await chat.start_new_conversation()
+    await chat.service.set_pending_choice(
+        **chat.project, thread_id=chat.thread_id, pending_choice=copied
+    )
+    assert (await chat.dao.fetch_thread_by_interaction(**here)).id == chat.thread_id
+
+
+async def test_a_newer_request_does_not_keep_old_copies_open(channels_scope):
+    """The continued run can ask again before the answered request is cleared."""
+    chat = await Chat(channels_scope).start()
+    answered = await chat.ask()
+    copied = await chat.pending()
+    first = chat.thread_id
+    await chat.start_new_conversation()
+    await chat.service.set_pending_choice(
+        **chat.project, thread_id=chat.thread_id, pending_choice=copied
+    )
+    newer = await chat.ask()
+
+    await chat.service.set_pending_choice(
+        **chat.project,
+        thread_id=chat.thread_id,
+        pending_choice=None,
+        expected_interaction_id=answered,
+    )
+
+    assert await chat.open_request() == newer
+    chat.thread_id = first
+    assert await chat.open_request() is None
+
+
+async def test_an_answer_clears_nothing_in_another_chat_or_project(channels_scope):
+    chat = await Chat(channels_scope).start()
+    request = await chat.ask()
+    copied = await chat.pending()
+    async with chat.dao.engine.session() as session:
+        await session.execute(
+            text(
+                "INSERT INTO projects (id, project_name, workspace_id, organization_id) "
+                "SELECT :new, 'other', workspace_id, organization_id "
+                "FROM projects WHERE id = :id"
+            ),
+            {"new": (other_project := uuid.uuid4()), "id": chat.project["project_id"]},
+        )
+        await session.commit()
+    [thread] = await chat.dao.query_threads(**chat.project)
+    elsewhere = {}
+    for project_id, space_id in (
+        (chat.project["project_id"], uuid.uuid4()),
+        (other_project, chat.space_id),
+    ):
+        elsewhere[project_id] = await chat.dao.create_thread(
+            project_id=project_id,
+            user_id=None,
+            thread=ChannelThreadCreate(
+                space_id=space_id,
+                agent_id=thread.agent_id,
+                external_key=uuid.uuid4(),
+                session_id=str(uuid.uuid4()),
+                data=thread.data.model_copy(update={"pending_choice": copied}),
+            ),
+        )
+
+    await chat.process(
+        await chat.receive(f"{request}:approve", kind=ChannelEventKind.ACTION)
+    )
+
+    assert chat.answers == [(request, True)]
+    for project_id, other in elsewhere.items():
+        [row] = [
+            row
+            for row in await chat.dao.query_threads(project_id=project_id)
+            if row.id == other.id
+        ]
+        assert row.data.pending_choice.interaction_id == request

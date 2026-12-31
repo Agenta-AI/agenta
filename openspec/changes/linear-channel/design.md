@@ -438,7 +438,7 @@ The rule covers only approvals, and only answers that name none: a label or a nu
 
 **In Linear,** `sent_at` is `agentActivity.createdAt`, which the test confirmed on the `prompted` events. An agent session belongs to one agent and Linear names no quoted message, so points 2 to 4 never apply there. The open approval that Agenta stored decides, never `agentSession.status`, which was `pending` while a question was open.
 
-**The limit of typed answers (decided by Mahmoud on 2026-12-30).** A typed answer does not name its approval. Agenta takes it for the one open approval that it finds. If the person means something else, for example a colleague, another agent's question or an earlier approval, the open approval is answered. A button always names its approval, so this limit does not apply to it. The buttons of a conversation that was closed with `!new` do not work, as before.
+**The limit of typed answers (decided by Mahmoud on 2026-12-30).** A typed answer does not name its approval. Agenta takes it for the one open approval that it finds. If the person means something else, for example a colleague, another agent's question or an earlier approval, the open approval is answered. A button always names its approval, so this limit does not apply to it. A button also answers its own approval when its conversation was closed with `!new`, because Agenta finds the conversation by the approval that the button names.
 
 Known examples of the limit. "Reproduced in a test" means a one-time test during the review, which is not in the repository.
 
@@ -455,7 +455,6 @@ A typed answer can also be lost. The person sees no message, the approval stays 
 
 - **A very quick answer.** Some platforms give the time in whole seconds, so an answer in the first moments can look older than the approval. In a calculation for platform calls of up to 1 second, an answer that was sent 2 seconds or more after the request always counted. Linear gives milliseconds.
 - **Another agent that no longer waits.** Its approval was answered in Agenta, its session was deleted, or its app was removed or switched off. Agenta still stores the approval, so it blocks typed answers until that agent asks again or its conversation is closed. This cannot happen in Linear.
-- **After `!use`.** An approval that was answered in the chat can still block typed answers in the other conversation of the same agent. This cannot happen in Linear.
 - **An approval with no stored time.** It was open during the update, or the platform call timed out.
 - **A WhatsApp approval that is held** because the reply window is closed. The customer never saw it, and Agenta sends it only when a turn starts or ends. It needs an answer in Agenta.
 - **A clock that is behind.** This is the clock of a bridge, or our own server's clock on a channel that gives no time.

@@ -96,6 +96,7 @@ def _make_fake_dao():
     dao.count_grants = AsyncMock(return_value=0)
     dao.fetch_current_thread = AsyncMock(return_value=None)
     dao.fetch_threads_awaiting_choice = AsyncMock(return_value=[])
+    dao.fetch_thread_by_interaction = AsyncMock(return_value=None)
     dao.has_other_choice_since = AsyncMock(return_value=False)
     dao.fetch_active_thread = AsyncMock(return_value=None)
     dao.create_thread = AsyncMock()

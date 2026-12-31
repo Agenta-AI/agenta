@@ -404,6 +404,45 @@ _st_elapsed = time.perf_counter() - _startup_t0
 _startup(f"[STARTUP] init_supertokens completed (+{_st_elapsed:.3f}s)")
 
 
+_STORE_BUCKET_RETRY_SECONDS = 5
+
+
+async def _prepare_store_bucket() -> None:
+    reason = None
+    while True:
+        try:
+            await store.ensure_bucket(bucket=env.store.bucket)
+            if reason:
+                log.info("Store bucket is ready.")
+            break
+        except Exception as e:  # noqa: BLE001
+            previous, reason = reason, getattr(e, "code", None) or type(e).__name__
+            # The operator's key may not manage buckets, and asking again cannot change that.
+            if reason == "AccessDenied":
+                log.warning("Store bucket ensure failed: %s: %s", reason, e)
+                break
+            if reason != previous:
+                log.warning(
+                    "Store bucket ensure failed, trying again: %s: %s", reason, e
+                )
+        await asyncio.sleep(_STORE_BUCKET_RETRY_SECONDS)
+
+    # Separate from the bucket ensure above: a store that cannot do versioning must
+    # still serve mounts, so a failure here degrades recoverability, nothing else.
+    try:
+        applied = await store.ensure_version_retention(
+            bucket=env.store.bucket,
+            retention_days=env.store.version_retention_days,
+        )
+        if applied:
+            log.info(
+                "Store bucket versioning on; noncurrent versions kept %s days.",
+                env.store.version_retention_days,
+            )
+    except Exception as e:  # noqa: BLE001
+        log.warning("Store bucket version retention ensure failed: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(*args, **kwargs):
     """
@@ -436,28 +475,11 @@ async def lifespan(*args, **kwargs):
     await _triggers_broker.startup()
     await _channels_inbox_broker.startup()
 
-    # The store bucket is not lazily created; signed mounts need it to exist. Best-effort
-    # so a store outage doesn't block API startup (mounts degrade, the rest runs).
-    if env.store.bucket:
-        try:
-            await store.ensure_bucket(bucket=env.store.bucket)
-        except Exception as e:  # noqa: BLE001
-            log.warning("Store bucket ensure failed at startup: %s", e)
-
-        # Separate from the bucket ensure above: a store that cannot do versioning must
-        # still serve mounts, so a failure here degrades recoverability, nothing else.
-        try:
-            applied = await store.ensure_version_retention(
-                bucket=env.store.bucket,
-                retention_days=env.store.version_retention_days,
-            )
-            if applied:
-                log.info(
-                    "Store bucket versioning on; noncurrent versions kept %s days.",
-                    env.store.version_retention_days,
-                )
-        except Exception as e:  # noqa: BLE001
-            log.warning("Store bucket version retention ensure failed: %s", e)
+    # The store bucket is not lazily created; signed mounts need it to exist. A store that
+    # is down does not block the API start: the task tries again until the store answers.
+    _store_bucket_task = None
+    if env.store.bucket and store.enabled:
+        _store_bucket_task = asyncio.create_task(_prepare_store_bucket())
 
     # The execution watchdog. It needs the records plane to write the terminal outcome a
     # dead runner owed, and the watch publisher so an open browser sees the turn close.
@@ -502,6 +524,8 @@ async def lifespan(*args, **kwargs):
     await drain_code_emails(timeout=10)
 
     background_tasks = [_orphan_sweep_task, _attachment_sweep_task]
+    if _store_bucket_task is not None:
+        background_tasks.append(_store_bucket_task)
     if _mark_connections_task is not None:
         background_tasks.append(_mark_connections_task)
     for task in background_tasks:

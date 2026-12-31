@@ -52,6 +52,21 @@ Another agent SHALL count as waiting when it has an open question in the same pl
 - **WHEN** two agents waited, a person typed "approve", and then one of the approvals was answered with a button
 - **THEN** the typed text SHALL NOT answer the other approval, also not when the event is processed again
 
+### Requirement: Buttons name their approval
+A click SHALL answer only the approval that its button names, also when `!new` closed the conversation that asked. The person SHALL see the result in the chat. The people list and the place rules of the agent that asked SHALL apply.
+
+#### Scenario: Click after a new conversation
+- **WHEN** approval A is open, a person sends `!new`, and then selects Approve on A
+- **THEN** A SHALL be approved, its run SHALL continue and answer in the chat, and an open approval of the new conversation SHALL stay open
+
+#### Scenario: Request that came after the new conversation started
+- **WHEN** the run of a closed conversation shows approval B, and a person selects Approve on B
+- **THEN** B SHALL be approved
+
+#### Scenario: Second click
+- **WHEN** a person selects a button of an approval that was already answered
+- **THEN** nothing SHALL happen
+
 ### Requirement: Later approval in the same place
 On every channel, a label or a number SHALL answer nothing when another conversation in the same place showed an approval after the open one, and Agenta still stores that later approval.
 

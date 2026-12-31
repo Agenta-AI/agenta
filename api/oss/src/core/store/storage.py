@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from io import BytesIO
 from json import dumps
-from typing import List, Optional, Tuple
+from typing import AsyncIterator, List, Optional, Tuple
 from urllib.parse import urlencode, urlparse, urlsplit
 from xml.etree import ElementTree
 
@@ -498,6 +498,18 @@ class ObjectStore:
 
         return _parse_sts_credentials(text)
 
+    async def _list_objects(self, bucket: str, **options) -> AsyncIterator:
+        """Iterate a listing, with a missing bucket reported as unavailable storage."""
+        try:
+            async for obj in self._client().list_objects(bucket, **options):
+                yield obj
+        except S3Error as e:
+            if e.code == "NoSuchBucket":
+                raise MountStorageUnavailable(
+                    "File storage is not ready yet. Try again in a moment."
+                ) from e
+            raise
+
     async def list_objects_v2(
         self,
         *,
@@ -506,12 +518,11 @@ class ObjectStore:
     ) -> List[StoreObject]:
         """Return a StoreObject (key, size, mtime) for every object under `prefix`. `mtime` is the
         object store's LastModified as epoch milliseconds, or None when the store omits it."""
-        client = self._client()
         results: List[StoreObject] = []
         # list_objects returns an async iterator directly (not a coroutine) and manages its
         # own http session; iterate it, do not `await` or `async with` the client. It can yield
         # a trailing None on an empty/last page, so skip falsy entries.
-        async for obj in client.list_objects(bucket, prefix=prefix, recursive=True):
+        async for obj in self._list_objects(bucket, prefix=prefix, recursive=True):
             if obj is None:
                 continue
             results.append(_store_object(obj))
@@ -530,9 +541,8 @@ class ObjectStore:
         `max_keys` — so it NEVER enumerates a huge subtree; this is the basis for bounded counting
         (the caller carries the last key forward as `start_after`). One extra element is pulled to
         detect `has_more`, then dropped."""
-        client = self._client()
         results: List[StoreObject] = []
-        async for obj in client.list_objects(
+        async for obj in self._list_objects(
             bucket, prefix=prefix, recursive=True, start_after=start_after or None
         ):
             if obj is None:
@@ -559,12 +569,11 @@ class ObjectStore:
         With `max_keys`, the listing stops pulling from the store once it holds that many entries,
         so a level with 50,000 objects costs at most `max_keys` of them. The prefix's own
         empty-folder marker is skipped then, so it never spends the budget."""
-        client = self._client()
         files: List[StoreObject] = []
         subdirs: List[str] = []
         if max_keys is not None and max_keys <= 0:
             return files, subdirs
-        async for obj in client.list_objects(bucket, prefix=prefix, recursive=False):
+        async for obj in self._list_objects(bucket, prefix=prefix, recursive=False):
             if obj is None:
                 continue
             name = obj.object_name
