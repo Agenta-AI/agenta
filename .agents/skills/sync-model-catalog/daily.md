@@ -17,6 +17,7 @@ owner approves and the release merge queue merges. The session never merges.
   in step 4), and for the tier of a model family that `audit_provider_models.py` reports as
   unplaced. Each is a draft in the pull request's drafts table.
 - The session never edits a model list by hand. `audit_provider_models.py --apply` writes them.
+  The one exception is `retired_llm_models` (SKILL.md job 6).
 - Every price change, shown or billed, is listed for the owner's approval. A billed price change
   is its own pull request.
 - A harness update that a model in the catalog needs is done and tested in the catalog pull
@@ -354,11 +355,12 @@ model that left a recommended list, so the pull request lists every removed id u
 your approval", and the owner approves them with the rest. This is the review that SKILL.md
 job 6 asks for.
 
-Then run the tests a list change can break:
+Update `retired_llm_models` as SKILL.md job 6 says. Then run the tests a list change can break:
 
 ```bash
 (cd sdks/python && uv sync --locked && uv run --no-sync python -m pytest \
-  oss/tests/pytest/unit/test_supported_llm_models.py oss/tests/pytest/unit/agents -q)
+  oss/tests/pytest/unit/test_supported_llm_models.py \
+  oss/tests/pytest/unit/test_retired_llm_models.py oss/tests/pytest/unit/agents -q)
 (cd api && uv sync --locked && uv run --no-sync python -m pytest \
   oss/tests/pytest/unit/gateways oss/tests/pytest/unit/secrets oss/tests/pytest/unit/tracing \
   oss/tests/pytest/unit/providers -q)

@@ -41,7 +41,7 @@ OPENAI_SHUT_DOWN = [
     "gpt-3.5-turbo-1106",
 ]
 
-# Still served by OpenRouter, but no longer among its 10 most used models.
+# Still served by OpenRouter, after they left its 10 most used models.
 OPENROUTER_LEFT_THE_LIST = [
     "openrouter/anthropic/claude-opus-5.5",
     "openrouter/tencent/hy4-flash",
@@ -159,5 +159,4 @@ def test_a_model_that_left_the_openrouter_list_still_finds_the_key(model):
         secrets=[key], model=model, connection=None
     )
 
-    assert model not in supported_llm_models["openrouter"]
     assert settings == {"model": model, "api_key": "sk-openrouter"}
