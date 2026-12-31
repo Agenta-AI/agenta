@@ -127,9 +127,21 @@ export const useSessionActions = ({
     const pinnedIds = useAtomValue(pinnedSessionIdsAtom)
     const togglePin = useSetAtom(toggleSessionPinAtom)
     const unpin = useSetAtom(unpinSessionAtom)
-    // The rail retires a local copy only once the server lists the session, and it never lists a
-    // removed one, so the verb that removes it drops the copy.
     const forgetLocal = useSetAtom(forgetLocalSessionsAtom)
+
+    // The rail retires a local copy only once the server lists the session, and it never lists a
+    // removed one, so the verb that removes it drops the copy. After `onRemoved`: the chat on
+    // screen reads its agent from the copy until the host leaves it.
+    const leaveRemoved = useCallback(
+        async (target: SessionActionTarget) => {
+            try {
+                await onRemoved?.(target)
+            } finally {
+                forgetLocal([target.sessionId])
+            }
+        },
+        [forgetLocal, onRemoved],
+    )
 
     const revalidate = useCallback(() => {
         void queryClient.invalidateQueries({queryKey: ["sessions-page"]})
@@ -208,12 +220,11 @@ export const useSessionActions = ({
             // what archiving asks for, and the menu will not pin it back until it is unarchived.
             if (!target.archived) {
                 unpin(target.sessionId)
-                await onRemoved?.(target)
-                forgetLocal([target.sessionId])
+                await leaveRemoved(target)
             }
             revalidate()
         },
-        [forgetLocal, isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [isCached, leaveRemoved, localCache, projectId, revalidate, unpin],
     )
 
     const remove = useCallback(
@@ -245,13 +256,12 @@ export const useSessionActions = ({
                         }
                     }
                     unpin(target.sessionId)
-                    await onRemoved?.(target)
-                    forgetLocal([target.sessionId])
+                    await leaveRemoved(target)
                     revalidate()
                 },
             })
         },
-        [forgetLocal, isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [isCached, leaveRemoved, localCache, projectId, revalidate, unpin],
     )
 
     const copyShareLink = useCallback(

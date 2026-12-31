@@ -1,7 +1,7 @@
 /**
  * Deleting or archiving a session drops the copy this browser keeps of a session it created
- * (`localSessionsAtom`). Only the mounted rail retired that copy, so on a phone, where the rail
- * is closed, a deleted chat came back as a row the user could not remove.
+ * (`localSessionsAtom`). The rail retires a copy once the server lists the session, so a session
+ * removed before the next list refresh stayed as a row the user could not remove.
  */
 import {act, createElement} from "react"
 
@@ -63,10 +63,10 @@ afterEach(() => {
     container.remove()
 })
 
-const readActions = () => {
+const readActions = (options: Parameters<typeof useSessionActions>[0] = {}) => {
     let actions: ReturnType<typeof useSessionActions> | null = null
     const Probe = () => {
-        actions = useSessionActions()
+        actions = useSessionActions(options)
         return null
     }
     act(() => root.render(createElement(Provider, {store}, createElement(Probe))))
@@ -86,6 +86,15 @@ describe("removing a session this browser created", () => {
     it("forgets the local copy after an archive", async () => {
         const {setArchived} = readActions()
         await act(() => setArchived(TARGET))
+        expect(localIds()).toEqual(["other"])
+    })
+
+    it("forgets the local copy when leaving the removed chat fails", async () => {
+        const onRemoved = vi.fn().mockRejectedValue(new Error("navigation failed"))
+        const {setArchived} = readActions({onRemoved})
+        await act(async () => {
+            await expect(setArchived(TARGET)).rejects.toThrow("navigation failed")
+        })
         expect(localIds()).toEqual(["other"])
     })
 
