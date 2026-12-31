@@ -8,6 +8,7 @@ import {
     DRIVES_DIR,
     fileOrigin,
     joinPath,
+    mountFolderNames,
     moveMountFile,
     nameOf,
     parentOf,
@@ -52,6 +53,8 @@ export interface DriveWrites {
     refuse: (folder: string) => void
 }
 
+class NameTaken extends Error {}
+
 const renameFailed = (path: string) =>
     tNow("entityUi.driveBrowser.couldNotRename", {name: nameOf(path)})
 
@@ -85,8 +88,12 @@ export function useDriveWrites(drive: SessionDriveData): DriveWrites {
             let done = true
             try {
                 await write({mount: resolved.mount, path: resolved.path})
-            } catch {
-                show({kind: "error", text: failText})
+            } catch (error) {
+                const taken = error instanceof NameTaken
+                show({
+                    kind: "error",
+                    text: taken ? tNow("entityUi.driveBrowser.nameTaken") : failText,
+                })
                 done = false
             }
             // Also after a failure: half of a rename can have run.
@@ -96,30 +103,46 @@ export function useDriveWrites(drive: SessionDriveData): DriveWrites {
         [projectId, queryClient, show, refuse],
     )
 
+    // The filters can hide an entry of that name, and a write replaces it.
+    const checkFree = useCallback(
+        async (mount: Mount, path: string) => {
+            const names = await mountFolderNames({mount, path: parentOf(path), projectId})
+            if (names.includes(nameOf(path))) throw new NameTaken()
+        },
+        [projectId],
+    )
+
     return useMemo<DriveWrites>(
         () => ({
             create: (item, at) =>
                 run(
                     at,
                     tNow("entityUi.driveBrowser.couldNotCreate", {name: nameOf(at)}),
-                    ({mount, path}) =>
-                        item === "folder"
+                    async ({mount, path}) => {
+                        await checkFree(mount, path)
+                        await (item === "folder"
                             ? createMountFolder({mount, path, projectId})
-                            : saveMountText({mount, path, projectId, text: ""}),
+                            : saveMountText({mount, path, projectId, text: ""}))
+                    },
                 ),
             renameFile: (at, name) => {
                 const sibling = joinPath(parentOf(at), name)
                 const toPath = driveRef.current.resolveMount(sibling)?.path ?? sibling
-                return run(at, renameFailed(at), ({mount, path}) =>
-                    moveMountFile({mount, path, projectId, toPath}),
-                )
+                return run(at, renameFailed(at), async ({mount, path}) => {
+                    await checkFree(mount, toPath)
+                    await moveMountFile({mount, path, projectId, toPath})
+                })
             },
             renameEmptyFolder: (at, name) =>
                 run(joinPath(parentOf(at), name), renameFailed(at), async ({mount, path}) => {
-                    await createMountFolder({mount, path, projectId})
                     const old = driveRef.current.resolveMount(at)
-                    if (old?.mount)
-                        await deleteMountPath({mount: old.mount, path: old.path, projectId})
+                    if (!old?.mount) throw new Error("The folder has no mount")
+                    const from = {mount: old.mount, path: old.path, projectId}
+                    // The delete takes what is inside with it.
+                    if ((await mountFolderNames(from)).length) throw new Error("The folder has files")
+                    await checkFree(mount, path)
+                    await createMountFolder({mount, path, projectId})
+                    await deleteMountPath(from)
                 }),
             remove: (at) =>
                 run(
@@ -130,6 +153,6 @@ export function useDriveWrites(drive: SessionDriveData): DriveWrites {
             canChange: (at) => canMoveOrDelete(drive, at),
             refuse,
         }),
-        [run, projectId, drive, refuse],
+        [run, checkFree, projectId, drive, refuse],
     )
 }

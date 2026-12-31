@@ -3,9 +3,10 @@ import {getMountsClient} from "@agenta/sdk/resources"
 import {SINGLE_ATTEMPT} from "@agenta/shared/utils"
 import {type QueryClient} from "@tanstack/react-query"
 
-import {type Mount, projectScopedRequest} from "@agenta/entities/session"
+import {listMountFolder, type Mount, projectScopedRequest} from "@agenta/entities/session"
 
 import {fetchMountFileBlob, uploadMountFile} from "./driveMedia"
+import {cleanPath} from "./driveTree"
 import {nameOf, parentOf} from "./driveTreeView"
 
 /** Refetches the project's listings, and the file texts unless `contents` is off. */
@@ -26,6 +27,16 @@ interface DriveWriteTarget {
     /** Mount-relative path. */
     path: string
     projectId: string
+}
+
+/** The names in a folder as the server has them, hidden and git-ignored ones too. */
+export async function mountFolderNames({mount, path, projectId}: DriveWriteTarget): Promise<string[]> {
+    const entries = await listMountFolder({mountId: mount.id, projectId, path})
+    if (!entries) throw new Error("The folder did not load")
+    return entries
+        .map((entry) => cleanPath(entry.path))
+        .filter((at) => at !== path)
+        .map(nameOf)
 }
 
 export async function createMountFolder({mount, path, projectId}: DriveWriteTarget) {

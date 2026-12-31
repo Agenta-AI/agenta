@@ -250,11 +250,15 @@ function Explorer({
     )
     const rows = useMemo(
         () =>
-            searching || !page
+            searching || !page || view === "grid"
                 ? nodes.map((node) => ({kind: "entry" as const, node, depth: 0, open: false}))
                 : listDriveRows(folderNodes, {expanded, levelOf, sort: sortNodes}),
-        [searching, page, nodes, folderNodes, expanded, levelOf, sortNodes],
+        [searching, page, view, nodes, folderNodes, expanded, levelOf, sortNodes],
     )
+    // Only while it shows: a search or a closed folder can hide it.
+    const selectedNode = rows
+        .flatMap((row) => (row.kind === "entry" ? [row.node] : []))
+        .find((node) => node.path === selected)
 
     // --- Writes -----------------------------------------------------------------------------
     const canAdd = uploads.canUpload && canWriteAt(drive, folder)
@@ -351,12 +355,15 @@ function Explorer({
         const at = shown.indexOf(gone)
         const next = shown[at + 1] ?? shown[at - 1] ?? null
         const holdsOpen = path === gone || path.startsWith(`${gone}/`)
-        if (holdsOpen) draft?.discard()
+        // Saved first, so a delete that fails loses no text and no autosave runs after it.
+        if (holdsOpen) await draft?.flush()
         const removed = await writes.remove(gone)
         // The toast said why; the dialog has nothing to add.
         if (!removed) return true
-        if (holdsOpen) replace(parentOf(gone))
-        else {
+        if (holdsOpen) {
+            draft?.discard()
+            replace(parentOf(gone))
+        } else {
             setSelected(next)
             focusEntry(next)
         }
@@ -384,6 +391,9 @@ function Explorer({
         ),
     })
 
+    const canRenameFolder = (node: DriveTreeNode) =>
+        madeFolders.current.has(node.path) && !node.children.length && !node.itemCount
+
     // --- Verbs ------------------------------------------------------------------------------
     const download = useDriveItemDownload(drive)
     const copyPath = useCopyDrivePath()
@@ -393,7 +403,7 @@ function Explorer({
         download,
         copyPath,
         canChange,
-        canRenameFolder: (node) => madeFolders.current.has(node.path) && !node.children.length,
+        canRenameFolder,
         rename: startRename,
         remove: askDelete,
         retryUpload: uploads.retryUpload,
@@ -486,7 +496,7 @@ function Explorer({
         })
         if (!action) return
         const target = isFolder
-            ? (focusedEntry(root.current)?.dataset.driveEntry ?? selected)
+            ? (focusedEntry(root.current)?.dataset.driveEntry ?? selectedNode?.path ?? null)
             : path
         // An upload has no file to rename or delete yet.
         const changeable =
@@ -513,12 +523,13 @@ function Explorer({
                     if (page) searchField.current?.focus()
                     else setSearchOpen(true)
                     return true
-                case "rename":
+                case "rename": {
                     if (!target || !changeable) return false
-                    if (nodeByPath.get(target)?.isFolder && !madeFolders.current.has(target))
-                        return false
-                    startRename(target, nodeByPath.get(target)?.isFolder ?? false)
+                    const node = nodeByPath.get(target)
+                    if (node?.isFolder && !canRenameFolder(node)) return false
+                    startRename(target, node?.isFolder ?? false)
                     return true
+                }
                 case "delete":
                     if (!target || !changeable) return false
                     askDelete(target)
@@ -628,17 +639,11 @@ function Explorer({
             mount: target?.mount ?? null,
             path: target?.path ?? at,
             displayPath: at,
-            size: node?.size ?? recent?.size,
+            size: node?.size ?? recent?.size ?? undefined,
             modifiedAt: node?.modifiedAt ?? recent?.touchedAt,
         }
     }
-    // Only for an entry that shows: a search or a closed folder can hide the selected one.
-    const looked =
-        page && isFolder
-            ? rows
-                  .flatMap((row) => (row.kind === "entry" ? [row.node] : []))
-                  .find((node) => node.path === selected)
-            : undefined
+    const looked = page && isFolder ? selectedNode : undefined
     const quickLook = looked && !looked.isFolder && !uploadByPath.has(looked.path) ? looked : null
 
     const deletedCount = deleting?.isFolder ? (deleting.itemCount ?? deleting.children.length) : 0

@@ -1,4 +1,4 @@
-import {useMemo} from "react"
+import {useMemo, useState} from "react"
 
 import {
     DRIVE_CODE_EDIT_CAP,
@@ -52,8 +52,12 @@ const isProse = (path: string) =>
 /** An open markdown, code or plain text file: its editor, or its read view. */
 export function DriveTextFile(props: DriveTextFileProps) {
     const {file, access} = props
-    const size = file.size ?? 0
     const fileKey = `${file.mount?.id ?? ""}:${file.path}`
+    // The first known size decides: text that grows past a limit keeps its editor.
+    const [opened, setOpened] = useState({fileKey, size: file.size})
+    if (opened.fileKey !== fileKey || (opened.size === undefined && file.size !== undefined))
+        setOpened({fileKey, size: file.size})
+    const size = opened.size ?? 0
     if (isOverCap(resolveDriveFileKind(file.path), size))
         return <TooLargeText {...props} />
     if (access === "read" || !file.mount) return <ReadText {...props} />

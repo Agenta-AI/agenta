@@ -39,6 +39,7 @@ export {
     querySessionMounts,
     queryAgentMounts,
     queryMountsBySlugs,
+    listMountFolder,
     queryMountFiles,
     queryLatestMountFiles,
     readMountFile,

@@ -95,6 +95,16 @@ export function useDriveFileDraft(mount: Mount | null, path: string) {
     }
 }
 
+/** Reads a file's unsaved text at the time of the call; null when all of it is saved. */
+export function useReadUnsavedText(mount: Mount | null, path: string): () => string | null {
+    const store = useStore()
+    const key = draftKey(mount?.id ?? "", path)
+    return useCallback(() => {
+        const draft = store.get(driveDraftAtomFamily(key))
+        return draft && isDriveDraftDirty(draft) ? driveDraftTextToSave(draft) : null
+    }, [store, key])
+}
+
 /** The file body's side: seeding, autosave and the save state (never subscribes to the text). */
 export function useDriveFileEditor(mount: Mount | null, path: string): DriveFileEditor {
     const mountId = mount?.id ?? ""

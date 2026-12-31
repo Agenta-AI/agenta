@@ -44,18 +44,19 @@ export function DriveNameField({
         done.current = true
         onCancel()
     }
-    const commit = async () => {
+    const commit = async (from: "enter" | "blur") => {
         if (done.current || saving) return
         const name = value.trim()
         if (!name) return cancel()
         // Also for the first name: the folder can have one like it by now.
-        if (problemOf(name)) return input.current?.focus()
+        if (problemOf(name)) return
         setSaving(true)
         const landed = await onCommit(name)
         if (landed) done.current = true
         else {
             setSaving(false)
-            requestAnimationFrame(() => input.current?.focus())
+            // A click away has given the focus to something else.
+            if (from === "enter") requestAnimationFrame(() => input.current?.focus())
         }
     }
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -63,7 +64,7 @@ export function DriveNameField({
         event.stopPropagation()
         if (event.key === "Enter") {
             event.preventDefault()
-            void commit()
+            void commit("enter")
         } else if (event.key === "Escape") {
             event.preventDefault()
             cancel()
@@ -86,7 +87,7 @@ export function DriveNameField({
                 onChange={(event) => setValue(event.target.value)}
                 onKeyDown={onKeyDown}
                 // Once the click has its focus: a field that goes away during a blur takes it back.
-                onBlur={() => setTimeout(() => void commit())}
+                onBlur={() => setTimeout(() => void commit("blur"))}
                 className={cn(
                     "h-control-xs rounded-md bg-background px-2 py-0 text-label font-normal",
                     tile && "min-w-full max-w-45 text-center [field-sizing:content]",
