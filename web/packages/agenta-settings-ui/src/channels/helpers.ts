@@ -28,14 +28,14 @@ export const SECTION_LABEL = "text-label font-medium text-muted-foreground"
 /** A block or step title inside a channel view, the same as a kit Field label. */
 export const BLOCK_TITLE = "text-label font-medium text-foreground"
 
-/** Every platform the product shows, in the order the Channels card lists them.
- *  "linear" is ready but hidden: add it after "teams" to turn it on everywhere. */
+/** Every platform the product shows, in the order the Channels card lists them. */
 export const CHANNEL_PLATFORMS: ChannelPlatform[] = [
     "slack",
     "telegram",
     "whatsapp",
     "discord",
     "teams",
+    "linear",
 ]
 
 /** The platforms whose check accepts any one new secret. The others need the first one. */

@@ -2,7 +2,7 @@
 import {useEffect, useMemo, useState} from "react"
 
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {buildAgentChannelsActions, type ChannelsClientLike} from "../../src/channels/actions"
 import {AgentChannelsView} from "../../src/channels/AgentChannelsView"
@@ -152,24 +152,16 @@ const isDisabled = (name: string) =>
 
 const PRIVATE_SPACE = {id: "space-1", kind: "private"}
 
-beforeEach(() => {
-    CHANNEL_PLATFORMS.push("linear")
-})
-afterEach(() => {
-    cleanup()
-    CHANNEL_PLATFORMS.splice(5)
-})
+afterEach(cleanup)
 
-describe("Linear before the product shows it", () => {
-    it("offers no Linear row on the agent page", async () => {
-        CHANNEL_PLATFORMS.splice(5)
+describe("Linear in the lists of channels", () => {
+    it("is the last platform on the agent page", async () => {
         show(fakeClient())
-        await screen.findByText("Microsoft Teams")
-        expect(screen.queryByText("Linear")).toBeNull()
+        await screen.findByText("Linear")
+        expect(CHANNEL_PLATFORMS.at(-1)).toBe("linear")
     })
 
-    it("leaves a stored connection out of Settings > Channels", async () => {
-        CHANNEL_PLATFORMS.splice(5)
+    it("shows its connection in Settings > Channels", async () => {
         const connections = await actionsOf(fakeClient([LINEAR_ROW]), "Support agent").reload()
         render(
             <ChannelsSettingsPage
@@ -181,9 +173,8 @@ describe("Linear before the product shows it", () => {
                 renderPanel={() => null}
             />,
         )
-        expect(screen.getByText("Microsoft Teams")).toBeTruthy()
-        expect(screen.queryByText("Linear")).toBeNull()
-        expect(screen.queryByText("Support agent · Acme")).toBeNull()
+        expect(screen.getByText("Linear")).toBeTruthy()
+        expect(screen.getByText("Support agent · Acme")).toBeTruthy()
     })
 })
 
