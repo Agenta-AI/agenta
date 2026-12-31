@@ -96,7 +96,8 @@ const withOfferedScopes = (state: McpJourneyState, offered: string[]) => ({
 })
 
 /**
- * The address two rows are compared by: no trailing slash, no case, no surrounding space.
+ * The address two rows are compared by: no trailing slash, no surrounding space, and
+ * no case in the scheme and host. The path keeps its case, because servers may tell it apart.
  *
  * Deliberately not a URL parse. What is being asked is "did this journey already write this
  * row", and an answer that depends on how a parser normalizes a port or a path would say yes
@@ -104,7 +105,10 @@ const withOfferedScopes = (state: McpJourneyState, offered: string[]) => ({
  */
 const sameAddress = (a: string | null | undefined, b: string | null | undefined): boolean => {
     const clean = (value: string | null | undefined) =>
-        (value ?? "").trim().replace(/\/+$/, "").toLowerCase()
+        (value ?? "")
+            .trim()
+            .replace(/\/+$/, "")
+            .replace(/^[^/]+:\/\/[^/?#]+/, (origin) => origin.toLowerCase())
     const left = clean(a)
     return !!left && left === clean(b)
 }

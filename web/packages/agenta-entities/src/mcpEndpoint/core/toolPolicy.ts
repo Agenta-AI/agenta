@@ -111,7 +111,9 @@ export function isPerTool(policy: McpServerPolicy): boolean {
 /** Whether the filter hides this tool, in which case it may not carry a permission. */
 export function isToolHidden(policy: McpServerPolicy, toolName: string): boolean {
     if (policy.tools?.mode !== "include") return false
-    return !(policy.tools.names ?? []).includes(toolName)
+    // Saved JSON, so this can be anything. Names that are not a list admit nothing.
+    const {names} = policy.tools
+    return !(Array.isArray(names) && names.includes(toolName))
 }
 
 /**
