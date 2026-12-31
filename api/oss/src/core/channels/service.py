@@ -678,8 +678,8 @@ class ChannelsService:
         stored row only references, hence the hydration; the hydrated copy
         stays local and never reaches the response."""
 
-        adapter = self.adapter_registry.get(connection.channel)
         try:
+            adapter = self.adapter_registry.get(connection.channel)
             hydrated = await self._hydrate_connection(
                 project_id=project_id, connection=connection
             )
