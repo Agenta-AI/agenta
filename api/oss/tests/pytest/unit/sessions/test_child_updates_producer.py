@@ -270,15 +270,24 @@ class _Turns:
         turn_index=0,
         workflow_id=WORKFLOW_ID,
         revision_id=REVISION_ID,
+        references=None,
+        parameters=None,
     ):
         self.rows[(PROJECT_ID, session_id, UUID(turn_id))] = SimpleNamespace(
             turn_id=UUID(turn_id),
             turn_index=turn_index,
             context=RunContext(origin=origin, origin_id=origin_id),
-            references=[
-                SessionReference(key="workflow", id=workflow_id),
-                SessionReference(key="workflow_revision", id=revision_id, version="7"),
-            ],
+            references=(
+                references
+                if references is not None
+                else [
+                    SessionReference(key="workflow", id=workflow_id),
+                    SessionReference(
+                        key="workflow_revision", id=revision_id, version="7"
+                    ),
+                ]
+            ),
+            parameters=parameters,
             start_time=datetime(2026, 11, 20, 10, 2, 11, tzinfo=timezone.utc),
             end_time=datetime(2026, 11, 20, 10, 3, 40, tzinfo=timezone.utc),
             usage=None,
@@ -368,7 +377,14 @@ class _Files:
 
 
 class _Harness:
-    def __init__(self, *, file_fails=False, starts_raises=None, cancel_cause=None):
+    def __init__(
+        self,
+        *,
+        file_fails=False,
+        starts_raises=None,
+        cancel_cause=None,
+        access_service=None,
+    ):
         self.inputs = _Inputs()
         self.streams = _Streams()
         self.executions = _Executions()
@@ -398,6 +414,7 @@ class _Harness:
             agent_lookup=agent,
             delete_still_running_schedule=delete,
             cancel_cause=AsyncMock(return_value=cancel_cause),
+            access_service=access_service,
             sleep=AsyncMock(),
         )
 
@@ -1337,3 +1354,117 @@ async def test_an_update_into_a_trigger_turn_is_admitted_only_for_the_revision_i
         await admit(None)
     ran = ResolvedTarget(artifact_id=WORKFLOW_ID, revision_id=REVISION_ID)
     assert await admit(ran) == WORKFLOW_ID
+
+
+# --- parent turn parameters replay (#8902) ------------------------------------------
+
+
+class _DenyingAccessService:
+    async def require(self, *, envelope, action):
+        from oss.src.core.access.types import AccessDenied
+
+        raise AccessDenied(
+            decision=Decision(allowed=False, reason=DecisionReason.MISSING_CAPABILITY)
+        )
+
+
+@pytest.mark.asyncio
+async def test_child_update_replays_calling_turn_parameters_when_allowed():
+    from oss.tests.pytest.utils.principals import AllowingAccessService
+
+    parent_params = {
+        "agent": {
+            "instructions": {"agents_md": "Inline draft config."},
+            "llm": {"model": "openai/gpt-5"},
+        }
+    }
+    harness = _Harness(access_service=AllowingAccessService())
+    harness.turns.add(
+        CALLING,
+        CALLING_TURN,
+        origin=RunOrigin.WEB,
+        workflow_id=CALLING_WORKFLOW_ID,
+        revision_id=CALLING_REVISION_ID,
+        parameters=parent_params,
+    )
+    harness.inputs.add_child_input()
+    _completed(harness)
+
+    await harness.ended()
+
+    [call] = harness.starts.calls
+    assert call["content"]["data"]["parameters"] == parent_params
+    assert call["content"]["data"]["parameters"] is not parent_params
+    assert call["content"]["references"] == {
+        "workflow": {"id": str(CALLING_WORKFLOW_ID)},
+        "workflow_revision": {"id": str(CALLING_REVISION_ID), "version": "7"},
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parameters", [None, {}])
+async def test_child_update_omits_parameters_when_calling_turn_has_none(parameters):
+    harness = _Harness()
+    harness.turns.add(
+        CALLING,
+        CALLING_TURN,
+        origin=RunOrigin.WEB,
+        workflow_id=CALLING_WORKFLOW_ID,
+        revision_id=CALLING_REVISION_ID,
+        parameters=parameters,
+    )
+    harness.inputs.add_child_input()
+    _completed(harness)
+
+    await harness.ended()
+
+    [call] = harness.starts.calls
+    assert "parameters" not in call["content"]["data"]
+
+
+@pytest.mark.asyncio
+async def test_child_update_falls_back_to_pinned_ref_when_edit_workflows_denied():
+    parent_params = {"agent": {"instructions": {"agents_md": "Saved config."}}}
+    harness = _Harness(access_service=_DenyingAccessService())
+    harness.turns.add(
+        CALLING,
+        CALLING_TURN,
+        origin=RunOrigin.WEB,
+        workflow_id=CALLING_WORKFLOW_ID,
+        revision_id=CALLING_REVISION_ID,
+        parameters=parent_params,
+    )
+    harness.inputs.add_child_input()
+    _completed(harness)
+
+    await harness.ended()
+
+    [call] = harness.starts.calls
+    assert "parameters" not in call["content"]["data"]
+    assert call["content"]["references"] == {
+        "workflow": {"id": str(CALLING_WORKFLOW_ID)},
+        "workflow_revision": {"id": str(CALLING_REVISION_ID), "version": "7"},
+    }
+
+
+@pytest.mark.asyncio
+async def test_child_update_refuses_when_edit_workflows_denied_and_unpinned():
+    parent_params = {"agent": {"instructions": {"agents_md": "Unpinned draft."}}}
+    harness = _Harness(access_service=_DenyingAccessService())
+    harness.turns.add(
+        CALLING,
+        CALLING_TURN,
+        origin=RunOrigin.WEB,
+        references=[SessionReference(key="workflow", id=CALLING_WORKFLOW_ID)],
+        parameters=parent_params,
+    )
+    harness.streams.rows[(PROJECT_ID, CALLING)].references = [
+        SessionReference(key="workflow", id=CALLING_WORKFLOW_ID)
+    ]
+    harness.inputs.add_child_input()
+    _completed(harness)
+
+    result = await harness.ended()
+
+    assert result is None
+    assert harness.starts.calls == []

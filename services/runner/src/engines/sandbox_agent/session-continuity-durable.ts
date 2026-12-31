@@ -61,6 +61,8 @@ export interface SessionTurnAppend {
   agentSessionId?: string;
   sandboxId?: string;
   references?: TurnReference[];
+  /** Effective turn config (opaque, redacted by SDK) for child update replay. */
+  parameters?: Record<string, unknown>;
   traceId?: string;
   spanId?: string;
   startTime?: string;
@@ -355,6 +357,9 @@ export const appendSessionTurn: AppendSessionTurnFn = async function appendSessi
             : {}),
           ...(turn.sandboxId ? { sandbox_id: turn.sandboxId } : {}),
           ...(turn.references?.length ? { references: turn.references } : {}),
+          ...(turn.parameters && Object.keys(turn.parameters).length
+            ? { parameters: turn.parameters }
+            : {}),
           ...(turn.traceId ? { trace_id: turn.traceId } : {}),
           ...(turn.spanId ? { span_id: turn.spanId } : {}),
           ...(turn.startTime ? { start_time: turn.startTime } : {}),

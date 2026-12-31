@@ -847,6 +847,10 @@ export async function runTurn(
           agentSessionId: env.session?.agentSessionId,
           sandboxId: env.sandbox?.sandboxId,
           references: workflowRefs,
+          ...(request.effectiveParameters &&
+          Object.keys(request.effectiveParameters).length
+            ? { parameters: request.effectiveParameters }
+            : {}),
           traceId: resultTraceId ?? request.runContext?.trace?.trace_id,
           spanId: request.runContext?.trace?.span_id,
           startTime: turnStartedAt,

@@ -39,6 +39,8 @@ from fastapi import UploadFile as FastAPIUploadFile
 from starlette.datastructures import UploadFile
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple, Union
 
+from agenta.sdk.agents.utils.effective_config import stamp_effective_parameters
+
 from oss.src.core.access.context import fresh_request_memo, get_request_access
 from oss.src.core.sessions.streams.types import (
     SessionCreationRequiresCallingSessionRecord,
@@ -2916,6 +2918,11 @@ class SessionTurnsRouter:
                     agent_session_id=body.agent_session_id if runner_verified else None,
                     sandbox_id=body.sandbox_id if runner_verified else None,
                     references=body.references,
+                    parameters=(
+                        stamp_effective_parameters(body.parameters)
+                        if runner_verified
+                        else None
+                    ),
                     trace_id=body.trace_id,
                     span_id=body.span_id,
                     start_time=body.start_time,

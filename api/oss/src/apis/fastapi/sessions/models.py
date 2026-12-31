@@ -463,6 +463,8 @@ class SessionTurnAppendRequest(BaseModel):
     agent_session_id: Optional[str] = None
     sandbox_id: Optional[str] = None
     references: Optional[List[SessionReference]] = None
+    # Runner-only effective config for child update replay; ignored for other callers.
+    parameters: Optional[Dict[str, Any]] = None
     trace_id: Optional[UUID] = None
     span_id: Optional[OTelSpanId] = None
     start_time: Optional[datetime] = None
