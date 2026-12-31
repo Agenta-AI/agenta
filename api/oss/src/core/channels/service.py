@@ -3156,11 +3156,14 @@ class ChannelsService:
                 return False
         return True
 
-    async def close_waiting_turns(self, *, project_id: UUID, event_id: UUID) -> None:
-        """No try follows: the event's turns that wait for one never ran."""
+    async def close_waiting_turns(
+        self, *, project_id: UUID, event_id: UUID, thread_id: Optional[UUID] = None
+    ) -> None:
+        """No try follows: the event's turns that wait for one never ran. With
+        `thread_id`: the turns of that thread that waited when this event arrived."""
 
         await self.channels_dao.close_waiting_triggers(
-            project_id=project_id, event_id=event_id
+            project_id=project_id, event_id=event_id, thread_id=thread_id
         )
 
     async def count_unstarted_turns(

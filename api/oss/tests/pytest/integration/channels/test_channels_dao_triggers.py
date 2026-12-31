@@ -391,3 +391,48 @@ async def test_close_waiting_triggers_leaves_every_other_trigger(channels_scope)
     assert rows[waiting.id].state is ChannelTriggerState.FAILED
     assert rows[waiting.id].status.code == CHANNEL_TRIGGER_NEVER_SENT
     assert rows[running.id].state is ChannelTriggerState.STARTED
+
+
+async def test_a_stop_closes_only_what_waited_in_its_thread_before_it(channels_scope):
+    dao = ChannelsDAO(engine=channels_scope["engine"])
+    project_id = channels_scope["project_id"]
+    stopped_thread, other_thread = uuid.uuid4(), uuid.uuid4()
+    before, stop, after = [
+        await _make_event(
+            dao,
+            project_id=project_id,
+            connection_id=channels_scope["connection_id"],
+            external_id=external_id,
+        )
+        for external_id in ("EvBefore", "EvStop", "EvAfter")
+    ]
+    waiting = {}
+    for name, thread_id, event in (
+        ("before", stopped_thread, before),
+        ("after", stopped_thread, after),
+        ("other thread", other_thread, before),
+    ):
+        trigger = await dao.record_inbox_trigger(
+            project_id=project_id,
+            trigger=ChannelInboxTriggerCreate(
+                thread_id=thread_id, event_id=event.id, turn_id=name
+            ),
+        )
+        await dao.transition_inbox_trigger(
+            project_id=project_id,
+            trigger_id=trigger.id,
+            state=ChannelTriggerState.STARTED,
+            status=Status(code=CHANNEL_TRIGGER_RETRYING),
+        )
+        waiting[trigger.id] = name
+
+    await dao.close_waiting_triggers(
+        project_id=project_id, event_id=stop.id, thread_id=stopped_thread
+    )
+
+    closed = [
+        waiting[row.id]
+        for row in await dao.query_inbox_triggers(project_id=project_id)
+        if row.id in waiting and row.state is ChannelTriggerState.FAILED
+    ]
+    assert closed == ["before"]

@@ -820,8 +820,10 @@ class ChannelsDAOInterface(ABC):
         project_id: UUID,
         #
         event_id: UUID,
+        thread_id: Optional[UUID] = None,
     ) -> None:
-        """Fail the event's triggers that still wait for a next try, as never sent."""
+        """Fail the event's triggers that still wait for a next try, as never sent. With
+        `thread_id`: the waiting triggers of that thread, up to and with this event."""
         ...
 
     @abstractmethod
