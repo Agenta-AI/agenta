@@ -4,7 +4,7 @@ import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {AgentChannelsView} from "./AgentChannelsView"
 import {ChannelsSettingsPage} from "./ChannelsSettingsPage"
-import {CHANNEL_PLATFORMS, EMPTY_CONNECTIONS} from "./helpers"
+import {EMPTY_CONNECTIONS} from "./helpers"
 import {
     AGENT_ID,
     AGENT_NAME,
@@ -21,21 +21,12 @@ import {
 import type {ChannelConnection, ChannelsActions} from "./types"
 
 /**
- * **Linear on an agent's Channels page.** The product does not show Linear yet, so these stories
- * add it to the list of platforms while they are open. Each story opens the real view from the
- * list, over fake actions.
+ * **Linear on an agent's Channels page.** Each story opens the real view from
+ * the list, over fake actions.
  */
 const meta = {
     title: "@agenta/settings-ui/Channels/Linear",
     parameters: {layout: "fullscreen"},
-    // The list of platforms is shared, so the stories must not share one docs page with others.
-    tags: ["!autodocs"],
-    beforeEach: () => {
-        CHANNEL_PLATFORMS.push("linear")
-        return () => {
-            CHANNEL_PLATFORMS.splice(CHANNEL_PLATFORMS.indexOf("linear"), 1)
-        }
-    },
 } satisfies Meta
 
 export default meta

@@ -113,9 +113,7 @@ def _required_value(values: Dict[str, Any], field: str) -> str:
 class LinearAdapter(ChannelAdapterInterface):
     """An agent the user registers as their own Linear app: the client ID, the
     client secret and the webhook signing secret. Agenta acts as the app with
-    client credentials tokens, which it keeps in memory only.
-
-    Not registered yet, so no route or screen reaches it."""
+    client credentials tokens, which it keeps in memory only."""
 
     channel = "linear"
 

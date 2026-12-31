@@ -11,7 +11,7 @@ The table below gives the order. Section 3 needs section 2. Section 4 needs the 
 | After the separate pull request for approval answers | 3.5 | It uses the shared rule of D16. Approvals in 3.1 are complete only with it. |
 | After the tasks above | 1.6 and 1.9 after 1.5, 3.4 after 3.3, 3.5 and 3.6, section 5 last | They need the finished adapter. |
 
-Do not show Linear in the product before section 5 passes. The registry entry of 1.6 and the platform list of 4.1 make it visible.
+The registry entry of 1.6 and the platform list of 4.1 show Linear in the product. They are one separate pull request, so that a revert hides Linear again. Section 5 runs on the staging stage before the release.
 
 ## 0. Test with a real Linear install
 
@@ -47,7 +47,7 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 - [x] 1.3 Write `verify_connection` with the token request, the workspace query and the error messages.
 - [x] 1.4 Write the token cache with one new token after a 401.
 - [x] 1.5 Write the signature check, the locator and the event mapping, with the payloads of task 0.4 as test data.
-- [ ] 1.6 Add the route with status 200, the registry entry and the four public endpoint entries. Done except the registry entry, which waits for section 5.
+- [x] 1.6 Add the route with status 200, the registry entry and the four public endpoint entries.
 - [x] 1.7 List the workspace's active human members for the people picker.
 - [x] 1.8 Return the disconnect notice from `revoke_installation`.
 - [x] 1.9 Unit tests for each scenario of `linear-connection` and `linear-conversation`.
@@ -77,7 +77,7 @@ These tests need a Linear test workspace with an admin, and a public HTTPS addre
 
 ## 4. Setup and settings screens (frontend) and docs
 
-- [ ] 4.1 Add Linear to the platform list, labels, icon and texts in `@agenta/settings-ui`, in every language. Done except the entry in `CHANNEL_PLATFORMS`, which waits for section 5.
+- [x] 4.1 Add Linear to the platform list, labels, icon and texts in `@agenta/settings-ui`, in every language.
 - [x] 4.2 Build the setup flow and the states of D5 from the approved design. Read `document.link`, `oauth.client_name` and `webhook.url` from `document.content`, `linear_organization_name`, `linear_url_key` and `application_name`. Use the variant without an approval, with the button "Connect Linear".
 - [x] 4.3 Build the manage view without place rules, with the people list, the new secrets form and disconnect.
 - [x] 4.4 Change the shared form for new secrets to the rules of D5: `flags.is_active` for every channel, and any one secret for Linear only. Check that Slack and WhatsApp still require the first secret, and show the notice of the archive response for Linear.
