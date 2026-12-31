@@ -11,6 +11,7 @@ from sqlalchemy import (
     func,
     literal,
     not_,
+    null,
     literal_column,
     or_,
     select,
@@ -24,6 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, insert
 
 from oss.src.core.channels.dtos import (
     CHANNEL_TRIGGER_NEVER_SENT,
+    CHANNEL_TRIGGER_RETRYING,
     CHANNEL_TRIGGER_START_REJECTED,
     ChannelEventKind,
     ChannelEventOrigin,
@@ -123,6 +125,12 @@ _INSTALLATION_SENDERS_OF_AGENT_SQL = text(
     "WHERE project_id = :project_id AND id = ("
     "SELECT connection_id FROM channel_agents "
     "WHERE project_id = :project_id AND id = :agent_id)"
+)
+
+
+_WAITS_FOR_NEXT_TRY = and_(
+    ChannelInboxTriggerDBE.state == ChannelTriggerState.STARTED,
+    ChannelInboxTriggerDBE.status["code"].astext == CHANNEL_TRIGGER_RETRYING,
 )
 
 
@@ -2179,8 +2187,14 @@ class ChannelsDAO(ChannelsDAOInterface):
             stmt = (
                 insert(ChannelInboxTriggerDBE)
                 .values(**values)
-                .on_conflict_do_nothing(
+                .on_conflict_do_update(
                     index_elements=["project_id", "thread_id", "event_id"],
+                    where=_WAITS_FOR_NEXT_TRY,
+                    set_={
+                        "turn_id": trigger.turn_id,
+                        "status": null(),
+                        "updated_at": datetime.now(timezone.utc),
+                    },
                 )
                 .returning(ChannelInboxTriggerDBE)
             )
@@ -2231,6 +2245,31 @@ class ChannelsDAO(ChannelsDAOInterface):
                 return None
 
             return map_inbox_trigger_dbe_to_dto(trigger_dbe=trigger_dbe)
+
+    async def close_waiting_triggers(
+        self,
+        *,
+        project_id: UUID,
+        #
+        event_id: UUID,
+    ) -> None:
+        async with self.engine.session() as session:
+            await session.execute(
+                update(ChannelInboxTriggerDBE)
+                .where(
+                    ChannelInboxTriggerDBE.project_id == project_id,
+                    ChannelInboxTriggerDBE.event_id == event_id,
+                    _WAITS_FOR_NEXT_TRY,
+                )
+                .values(
+                    state=ChannelTriggerState.FAILED,
+                    status=Status(code=CHANNEL_TRIGGER_NEVER_SENT).model_dump(
+                        mode="json", exclude_none=True
+                    ),
+                    updated_at=datetime.now(timezone.utc),
+                )
+            )
+            await session.commit()
 
     async def count_unstarted_triggers(
         self,

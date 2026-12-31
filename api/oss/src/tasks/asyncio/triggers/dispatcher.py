@@ -27,6 +27,9 @@ from oss.src.core.shared.dtos import Status
 from oss.src.core.triggers.dtos import (
     SCHEDULE_INPUT_KEY_PREFIX,
     TRIGGER_CONTEXT_FIELDS,
+    TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+    TRIGGER_DELIVERY_RETRYING_MESSAGE,
+    TRIGGER_DELIVERY_UNCONFIRMED_STATUS_CODE,
     SUBSCRIPTION_CONTEXT_FIELDS,
     TriggerDeliveryCreate,
     TriggerDeliveryData,
@@ -61,7 +64,13 @@ from oss.src.core.sharing.dtos import SharedItemKind
 from oss.src.core.sharing.service import SharingService, get_sharing_service
 from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.core.workflows.service import WorkflowsService
-from oss.src.core.workflows.types import WorkflowDetachedStartRejected
+from oss.src.core.workflows.types import (
+    WorkflowDetachedStartRejected,
+    start_can_be_retried,
+    start_may_have_run,
+)
+from oss.src.tasks.taskiq.shared.retries import NextTry
+from oss.src.utils.database_errors import is_transient_database_error
 from oss.src.utils.logging import get_module_logger
 
 from agenta.sdk.agents.requirements import (
@@ -82,6 +91,17 @@ log = get_module_logger(__name__)
 # the trigger stays on. Not the retryable "500", so the claim and the dedup treat it as seen.
 SKIPPED_STATUS_CODE = "422"
 SKIPPED_STATUS_MESSAGE = "skipped"
+
+
+def _failed_start_status(error: Exception, *, is_retried: bool) -> Status:
+    if is_retried:
+        return Status(
+            code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+            message=TRIGGER_DELIVERY_RETRYING_MESSAGE,
+        )
+    if start_may_have_run(error):
+        return Status(code=TRIGGER_DELIVERY_UNCONFIRMED_STATUS_CODE, message="failed")
+    return Status(code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE, message="failed")
 
 
 def _needs_setup_details(failure_code: Any, details: Any) -> Optional[AgentError]:
@@ -119,7 +139,13 @@ def _unconfirmed_change_error() -> AgentError:
 
 
 class TriggersDispatcher:
-    """Resolves and runs one inbound provider event against its bound workflow."""
+    """Resolves and runs one inbound provider event against its bound workflow.
+
+    `next_try` stores the next try of the fire, and is None when there is none. The
+    dispatcher awaits it only when the agent provably did not start. The caller may also
+    try again after an exception that leaves a dispatch, because the delivery claim lets
+    no fire that may have started an agent run twice. A fire into an existing session has
+    no `next_try`: its schedule is one-time, and the minute tick fires it again."""
 
     def __init__(
         self,
@@ -190,6 +216,7 @@ class TriggersDispatcher:
         subscription: TriggerSubscription,
         event_id: str,
         event: Dict[str, Any],
+        next_try: Optional[NextTry] = None,
     ) -> None:
         """Dispatch an inbound provider event for one subscription.
 
@@ -284,6 +311,7 @@ class TriggersDispatcher:
             entity=subscription,
             event_id=event_id,
             event=event,
+            next_try=next_try,
         )
 
     async def dispatch_schedule(
@@ -293,12 +321,13 @@ class TriggersDispatcher:
         schedule: TriggerSchedule,
         event_id: str,
         event: Dict[str, Any],
+        next_try: Optional[NextTry] = None,
     ) -> None:
         """Dispatch a cron tick for one schedule (no provider/validity gates).
 
-        Dedups on the (schedule, tick) event_id like ``dispatch_subscription``: the task
-        is retried on error, so without this a failure after the workflow's side effects
-        landed would re-invoke it.
+        Dedups on the (schedule, tick) event_id like ``dispatch_subscription``: a fire can
+        be tried again, so without this a failure after the workflow's side effects landed
+        would re-invoke it.
         """
         if not schedule.flags.is_active:
             log.info(
@@ -333,6 +362,7 @@ class TriggersDispatcher:
             entity=schedule,
             event_id=event_id,
             event=event,
+            next_try=next_try,
         )
 
     async def _fire_into_session(
@@ -484,7 +514,9 @@ class TriggersDispatcher:
                 await self._complete_delivery(
                     project_id=project_id,
                     delivery_id=delivery_id,
-                    status=Status(code="500", message="failed"),
+                    status=Status(
+                        code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE, message="failed"
+                    ),
                     data=delivery_data.model_copy(update={"error": str(e)}),
                 )
                 raise
@@ -568,6 +600,7 @@ class TriggersDispatcher:
         entity: Union[TriggerSubscription, TriggerSchedule],
         event_id: str,
         event: Dict[str, Any],
+        next_try: Optional[NextTry] = None,
     ) -> None:
         """Shared path once a subscription/schedule is cleared to fire: claim the
         delivery row, resolve inputs + references, invoke the bound workflow, and
@@ -672,6 +705,8 @@ class TriggersDispatcher:
             if target is None:
                 raise ValueError("The bound workflow reference resolves to no revision")
         except Exception as e:
+            if is_transient_database_error(e):
+                raise
             failure = str(e)
 
         if failure is None and target is not None and target.archived:
@@ -807,17 +842,27 @@ class TriggersDispatcher:
                         event_id,
                     )
                     return
-                log.error("[TRIGGERS DISPATCHER] detached invoke failed: %s", e)
+                is_retried = next_try is not None and start_can_be_retried(e)
+                log.error(
+                    "[TRIGGERS DISPATCHER] detached invoke failed: %s",
+                    e,
+                    is_retried=is_retried,
+                    exc_info=True,
+                )
                 await self._complete_delivery(
                     project_id=project_id,
                     delivery_id=delivery_id,
-                    status=Status(code="500", message="failed"),
+                    status=_failed_start_status(e, is_retried=is_retried),
                     data=delivery_data.model_copy(update={"error": str(e)}),
                 )
-                await self._abandon_claimed_session(
-                    project_id=project_id, session_id=session_id
-                )
-                raise
+                # An agent that may be at work keeps its session, so its work shows.
+                if not start_may_have_run(e):
+                    await self._abandon_claimed_session(
+                        project_id=project_id, session_id=session_id
+                    )
+                if is_retried:
+                    await next_try()
+                return
             await self._complete_delivery(
                 project_id=project_id,
                 delivery_id=delivery_id,
@@ -845,10 +890,10 @@ class TriggersDispatcher:
             await self._complete_delivery(
                 project_id=project_id,
                 delivery_id=delivery_id,
-                status=Status(code="500", message="failed"),
+                status=_failed_start_status(e, is_retried=False),
                 data=delivery_data.model_copy(update={"error": str(e)}),
             )
-            raise
+            return
 
         status_obj = getattr(response, "status", None)
         status_code = getattr(status_obj, "code", None)

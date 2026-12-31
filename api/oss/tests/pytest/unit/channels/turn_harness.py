@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 from oss.src.core.channels.adapters.registry import ChannelAdapterRegistry
 from oss.src.core.channels.dtos import (
     CHANNEL_TRIGGER_NEVER_SENT,
+    CHANNEL_TRIGGER_RETRYING,
     ChannelAgent,
     ChannelAgentData,
     ChannelAgentFlags,
@@ -39,6 +40,7 @@ from oss.src.core.channels.dtos import (
     ChannelTriggerState,
 )
 from oss.src.core.channels.service import ChannelsService
+from oss.src.core.shared.dtos import Status
 
 from .contract.fakes import WellBehavedFakeAdapter
 
@@ -61,6 +63,14 @@ def never_admitted(trigger: ChannelInboxTrigger) -> bool:
         trigger.state is ChannelTriggerState.FAILED
         and trigger.status is not None
         and trigger.status.code == CHANNEL_TRIGGER_NEVER_SENT
+    )
+
+
+def waits_for_next_try(trigger: ChannelInboxTrigger) -> bool:
+    return (
+        trigger.state is ChannelTriggerState.STARTED
+        and trigger.status is not None
+        and trigger.status.code == CHANNEL_TRIGGER_RETRYING
     )
 
 
@@ -117,6 +127,8 @@ class InMemoryChannels:
         dao.query_events_since = self._async(self._events_since)
         dao.record_inbox_trigger = self._async(self._record_trigger)
         dao.transition_inbox_trigger = self._async(self._transition)
+        dao.query_inbox_triggers = self._async(self._query_triggers)
+        dao.close_waiting_triggers = self._async(self._close_waiting)
         dao.mark_inbox_event_consumed = self._async(self._mark_consumed)
         self.dao = dao
         self.service = ChannelsService(
@@ -236,11 +248,14 @@ class InMemoryChannels:
         ]
 
     def _record_trigger(self, *, project_id, trigger):
-        if any(
-            row.thread_id == trigger.thread_id and row.event_id == trigger.event_id
-            for row in self.triggers
-        ):
-            return None
+        for index, row in enumerate(self.triggers):
+            if row.thread_id == trigger.thread_id and row.event_id == trigger.event_id:
+                if not waits_for_next_try(row):
+                    return None
+                self.triggers[index] = row.model_copy(
+                    update={"turn_id": trigger.turn_id, "status": None}
+                )
+                return self.triggers[index]
         row = ChannelInboxTrigger(
             id=uuid4(),
             thread_id=trigger.thread_id,
@@ -260,6 +275,24 @@ class InMemoryChannels:
                 self.triggers[index] = trigger.model_copy(update=update)
                 return self.triggers[index]
         return None
+
+    def _query_triggers(self, *, project_id, trigger):
+        return [
+            row
+            for row in self.triggers
+            if trigger.thread_id in (None, row.thread_id)
+            and row.event_id == trigger.event_id
+        ]
+
+    def _close_waiting(self, *, project_id, event_id):
+        for row in list(self.triggers):
+            if row.event_id == event_id and waits_for_next_try(row):
+                self._transition(
+                    project_id=project_id,
+                    trigger_id=row.id,
+                    state=ChannelTriggerState.FAILED,
+                    status=Status(code=CHANNEL_TRIGGER_NEVER_SENT),
+                )
 
     def _mark_consumed(self, *, project_id, event_id):
         for index, event in enumerate(self.events):
@@ -314,6 +347,17 @@ class InMemoryChannels:
         event = self.store(text, addressed=addressed)
         await self.resolve(event)
         return event
+
+    def restart(self):
+        """What `!new` does: close the conversation and open a fresh one."""
+        old = self.threads[-1]
+        self.threads[-1] = old.model_copy(
+            update={"flags": ChannelThreadFlags(is_active=False)}
+        )
+        self._create_thread(project_id=self.project_id, user_id=None, thread=old)
+        self.threads[-1] = self.threads[-1].model_copy(
+            update={"session_id": str(uuid4())}
+        )
 
     def fetch(self, event_id):
         """The stored row as the worker would read it back."""

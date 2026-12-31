@@ -11,8 +11,15 @@ from oss.src.tasks.taskiq.triggers.worker import TriggersWorker
 
 
 class _Broker:
+    def add_event_handler(self, *_args):
+        pass
+
     def task(self, **_kwargs):
         return lambda function: function
+
+
+def _context():
+    return SimpleNamespace(message=SimpleNamespace(labels={}))
 
 
 def _schedule(*, is_active=True):
@@ -48,6 +55,7 @@ async def test_schedule_task_reresolves_new_id_payload_before_dispatch():
         schedule_id=str(current.id),
         event_id="event-1",
         event={},
+        context=_context(),
     )
 
     dao.fetch_schedule_to_fire.assert_awaited_once_with(
@@ -69,6 +77,7 @@ async def test_schedule_task_supports_v0112_serialized_payload_but_uses_live_row
         schedule=stale.model_dump(mode="json"),
         event_id="event-1",
         event={},
+        context=_context(),
     )
 
     assert dispatcher.dispatch_schedule.await_args.kwargs["schedule"] is current
@@ -83,6 +92,7 @@ async def test_schedule_task_skips_deleted_or_missing_schedule():
         schedule=stale.model_dump(mode="json"),
         event_id="event-1",
         event={},
+        context=_context(),
     )
 
     dispatcher.dispatch_schedule.assert_not_awaited()
@@ -97,6 +107,7 @@ async def test_schedule_task_skips_schedule_disabled_after_enqueue():
         schedule_id=str(disabled.id),
         event_id="event-1",
         event={},
+        context=_context(),
     )
 
     dispatcher.dispatch_schedule.assert_not_awaited()
@@ -109,6 +120,7 @@ async def test_schedule_task_skips_when_no_schedule_or_schedule_id_provided():
         project_id=str(uuid4()),
         event_id="event-1",
         event={},
+        context=_context(),
     )
 
     dao.fetch_schedule_to_fire.assert_not_awaited()
@@ -124,6 +136,7 @@ async def test_schedule_task_skips_malformed_project_id():
         schedule_id=str(schedule.id),
         event_id="event-1",
         event={},
+        context=_context(),
     )
 
     dao.fetch_schedule_to_fire.assert_not_awaited()
@@ -138,6 +151,7 @@ async def test_schedule_task_skips_malformed_schedule_id():
         schedule_id="not-a-uuid",
         event_id="event-1",
         event={},
+        context=_context(),
     )
 
     dao.fetch_schedule_to_fire.assert_not_awaited()
@@ -152,7 +166,7 @@ async def test_subscription_task_skips_deleted_subscription_lookup():
         trigger_id="ti_deleted",
         event_id="event-1",
         event={},
-        context=SimpleNamespace(message=SimpleNamespace(labels={})),
+        context=_context(),
     )
 
     dispatcher.dispatch_subscription.assert_not_awaited()

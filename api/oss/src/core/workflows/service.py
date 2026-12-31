@@ -276,6 +276,8 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    WorkflowDetachedStartUnavailable,
+    before_start_is_sent,
     WorkflowSandboxRefused,
     service_failure_status,
     answered_by_service,
@@ -2116,7 +2118,9 @@ class WorkflowsService:
                         # A status that only an intermediary, or the service's own front door, can
                         # produce. The run was not accepted, so a one-shot caller may start over.
                         if detached_start_never_sent(response):
-                            raise WorkflowDetachedStartNeverSent(message)
+                            if WorkflowsService._is_platform_service_url(url):
+                                raise WorkflowDetachedStartNeverSent(message)
+                            raise WorkflowDetachedStartUnavailable(message)
                         if answered_by_service(response):
                             status = service_failure_status(raw)
                             raise WorkflowDetachedStartRejected(
@@ -6115,14 +6119,15 @@ class WorkflowsService:
         request.meta = meta
 
         try:
-            credentials, service_url = await self._prepare_invoke(
-                project_id=project_id,
-                user_id=user_id,
-                request=request,
-                envelope=envelope,
-                run_deadline=envelope.context.parent_run_deadline,
-                admitted_agent_id=admitted_agent_id,
-            )
+            with before_start_is_sent():
+                credentials, service_url = await self._prepare_invoke(
+                    project_id=project_id,
+                    user_id=user_id,
+                    request=request,
+                    envelope=envelope,
+                    run_deadline=envelope.context.parent_run_deadline,
+                    admitted_agent_id=admitted_agent_id,
+                )
         except RunCredentialDeadlineReached as error:
             if envelope.context.parent_run_deadline is None:
                 raise

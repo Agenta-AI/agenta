@@ -8,19 +8,12 @@ from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
 from oss.src.tasks.taskiq.webhooks.tasks import deliver_event as deliver_event_impl
 from oss.src.tasks.taskiq.webhooks.tasks import deliver_webhook as deliver_webhook_impl
 from oss.src.tasks.taskiq.webhooks.tasks import ScheduleRetry
-from oss.src.tasks.taskiq.webhooks.retries import RETRY_COUNT_LABEL, WebhookRetries
+from oss.src.tasks.taskiq.shared.retries import TaskRetries, retry_count_of
 from oss.src.core.webhooks.delivery import make_delivery_id
 from oss.src.core.webhooks.types import WEBHOOK_RETRY_DELAYS
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
-
-
-def _retry_count(context: Context) -> int:
-    try:
-        return int(context.message.labels.get(RETRY_COUNT_LABEL, 0) or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 class WebhooksWorker:
@@ -42,7 +35,7 @@ class WebhooksWorker:
     ):
         self.broker = broker
         self.webhooks_dao = webhooks_dao
-        self.retries = WebhookRetries(broker=broker)
+        self.retries = TaskRetries(broker=broker)
 
         self._register_tasks()
 
@@ -145,7 +138,7 @@ class WebhooksWorker:
             #
             context: Context = TaskiqDepends(),
         ) -> None:
-            retry_count = _retry_count(context)
+            retry_count = retry_count_of(context)
 
             log.info(
                 f"[TASK] webhooks.deliver_event "
