@@ -103,7 +103,7 @@ docker run -d \
   -v "$REPO/services/agent/skills":/app/skills:ro \
   -v "$HOME/.claude":/home/agent/.claude:ro \
   "$IMAGE" \
-  node_modules/.bin/tsx src/server.ts
+  node --disable-sigusr1 --import tsx src/server.ts
 ```
 
 Why each piece:
@@ -121,7 +121,7 @@ Why each piece:
   reads the OAuth login from here; it cannot modify the host's credentials.
 - **`-v …/src:ro` and `-v …/skills:ro`** — mirror how the real sidecar serves source and the
   Agenta forced skills. Read-only since this container only serves the runner.
-- **CMD `node_modules/.bin/tsx src/server.ts`** — run the server directly. Skip the dev image's
+- **CMD `node --disable-sigusr1 --import tsx src/server.ts`** — run the server directly. Skip the dev image's
   `build-extension` step: the image already baked the extension at build time, and a non-root user
   cannot rewrite `/app/dist`. The baked extension is fine for a Claude run.
   **For Pi runs with mounted source, the container must run `node scripts/build-extension.mjs` at

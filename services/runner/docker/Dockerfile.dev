@@ -148,6 +148,7 @@ RUN node_modules/.bin/tsx scripts/patch-codex-acp-approvals.ts
 ENTRYPOINT ["tini", "-s", "--"]
 
 # Rebuild the Pi extension from the mounted src on start (cheap, ~120ms) so a restart picks
-# up extension edits, then run the watcher. Call node + the local tsx binary directly to
-# avoid pnpm/corepack HOME writes when the container runs as a non-root host uid.
-CMD ["sh", "-c", "node scripts/build-extension.mjs && exec node_modules/.bin/tsx watch src/server.ts"]
+# up extension edits, then run the watcher. Call node directly to avoid pnpm/corepack
+# HOME writes when the container runs as a non-root host uid. The watcher and the server it starts
+# are two Node processes, so the Node option is given to both.
+CMD ["sh", "-c", "node scripts/build-extension.mjs && exec node --disable-sigusr1 node_modules/tsx/dist/cli.mjs watch --disable-sigusr1 src/server.ts"]
