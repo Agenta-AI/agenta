@@ -14,6 +14,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 vi.mock("@agenta/entities/session", () => ({
     archiveSessionRemote: vi.fn(async () => true),
     deleteSessionRemote: vi.fn(async () => true),
+    forgetLocalSessionsAtom: atom(null, () => undefined),
     setSessionHeader: vi.fn(async () => true),
     unarchiveSessionRemote: vi.fn(async () => true),
 }))

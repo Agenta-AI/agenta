@@ -3,6 +3,7 @@ import {useCallback, useMemo} from "react"
 import {
     archiveSessionRemote,
     deleteSessionRemote,
+    forgetLocalSessionsAtom,
     setSessionHeader,
     unarchiveSessionRemote,
 } from "@agenta/entities/session"
@@ -126,6 +127,9 @@ export const useSessionActions = ({
     const pinnedIds = useAtomValue(pinnedSessionIdsAtom)
     const togglePin = useSetAtom(toggleSessionPinAtom)
     const unpin = useSetAtom(unpinSessionAtom)
+    // The rail retires a local copy only once the server lists the session, and it never lists a
+    // removed one, so the verb that removes it drops the copy.
+    const forgetLocal = useSetAtom(forgetLocalSessionsAtom)
 
     const revalidate = useCallback(() => {
         void queryClient.invalidateQueries({queryKey: ["sessions-page"]})
@@ -205,10 +209,11 @@ export const useSessionActions = ({
             if (!target.archived) {
                 unpin(target.sessionId)
                 await onRemoved?.(target)
+                forgetLocal([target.sessionId])
             }
             revalidate()
         },
-        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [forgetLocal, isCached, localCache, onRemoved, projectId, revalidate, unpin],
     )
 
     const remove = useCallback(
@@ -241,11 +246,12 @@ export const useSessionActions = ({
                     }
                     unpin(target.sessionId)
                     await onRemoved?.(target)
+                    forgetLocal([target.sessionId])
                     revalidate()
                 },
             })
         },
-        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
+        [forgetLocal, isCached, localCache, onRemoved, projectId, revalidate, unpin],
     )
 
     const copyShareLink = useCallback(
