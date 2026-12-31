@@ -473,15 +473,15 @@ class SharingService(ResourcePolicyInterface):
         owner = policy.owner_user_id
         if (
             policy.visibility == Visibility.PRIVATE
-            and principal.kind == PrincipalKind.INSTALLATION
-            and access.channel_binding_id == principal.id
+            and _is_own_session_of_binding(principal, context, access)
             and _binding_creator(principal) == owner
             and await self._is_active(user_id=owner, project_id=project_id)
         ):
             # S3: the channel session of a private agent belongs to the agent's owner;
             # the session's own channel binding, created by that owner, reads, runs and
-            # edits it. (A project-visible channel session is ownerless: S1, S2 and S4
-            # let any binding act there.)
+            # edits it. A session that the binding's own schedule started is the same,
+            # for the binding's `schedule` runs. (A project-visible channel session is
+            # ownerless: S1, S2 and S4 let any binding act there.)
             return None
         is_owner = _is_human(principal, owner)
         grant_role = next(
@@ -747,22 +747,20 @@ class SharingService(ResourcePolicyInterface):
         project_id: UUID,
         session_id: Optional[str],
     ) -> bool:
-        """A `schedule` run of a channel binding in that binding's own channel session
-        (a wake-up, or a "still running" schedule, set from that channel). Rules A2 and
-        D2 check it as the binding's own channel turn. Reads the session through the
-        same cache as every access decision."""
+        """A `schedule` run of a channel binding in that binding's own session: its
+        channel session (a wake-up, or a "still running" schedule, set from that
+        channel), or a session that its own schedule started. Rules A2 and D2 check it
+        as the binding's own channel turn. Reads the session through the same cache as
+        every access decision."""
 
-        if (
-            not session_id
-            or context is None
-            or context.origin != RunOrigin.SCHEDULE
-            or principal.kind != PrincipalKind.INSTALLATION
-        ):
+        if not session_id or not _is_schedule_run_of_binding(principal, context):
             return False
         access = await self._session_access(
             project_id=project_id, session_id=str(session_id)
         )
-        return access is not None and access.channel_binding_id == principal.id
+        return access is not None and _is_own_session_of_binding(
+            principal, context, access
+        )
 
     async def session_grants(
         self,
@@ -811,6 +809,7 @@ class SharingService(ResourcePolicyInterface):
             policy=state.policy,
             is_channel=state.is_channel,
             channel_binding_id=state.channel_binding_id,
+            schedule_binding_id=state.schedule_binding_id,
             grants=await self._dao.list_session_grants(
                 project_id=project_id, stream_id=state.stream_id
             ),
@@ -1519,6 +1518,34 @@ def _is_channel_turn(principal: PrincipalRef, context: Optional[RunContext]) -> 
         principal.kind == PrincipalKind.INSTALLATION
         and context is not None
         and context.origin == RunOrigin.INSTALLATION
+    )
+
+
+def _is_schedule_run_of_binding(
+    principal: PrincipalRef, context: Optional[RunContext]
+) -> bool:
+    return (
+        principal.kind == PrincipalKind.INSTALLATION
+        and context is not None
+        and context.origin == RunOrigin.SCHEDULE
+    )
+
+
+def _is_own_session_of_binding(
+    principal: PrincipalRef,
+    context: Optional[RunContext],
+    access: CachedSessionAccess,
+) -> bool:
+    """The session belongs to this channel binding: a thread of the binding names it, or
+    the binding's own schedule started it. The second kind is open only to the binding's
+    `schedule` runs, never to a channel turn, so a chat in the channel cannot read it.
+    Both facts are stored by server code, and no caller can write them."""
+
+    if principal.kind != PrincipalKind.INSTALLATION:
+        return False
+    return access.channel_binding_id == principal.id or (
+        access.schedule_binding_id == principal.id
+        and _is_schedule_run_of_binding(principal, context)
     )
 
 

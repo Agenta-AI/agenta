@@ -15,13 +15,15 @@ from uuid import UUID, uuid4
 
 import uuid_utils.compat as uuid_compat
 
-from oss.src.core.access.dtos import RunOrigin
+from oss.src.core.access.dtos import PrincipalKind, RunOrigin
 from oss.src.core.access.principals import (
     access_denied_error,
     missing_principal_error,
     stored_work_envelope,
 )
 from oss.src.core.access.service import AccessService, get_access_service
+from oss.src.core.channels.dtos import channel_agent_references
+from oss.src.core.channels.interfaces import ChannelsDAOInterface
 from oss.src.core.tools.dtos import AgentError
 from oss.src.core.shared.dtos import Status
 from oss.src.core.triggers.dtos import (
@@ -60,11 +62,16 @@ from oss.src.core.sessions.streams.interfaces import (
     TriggerSessionClaimsDAOInterface,
 )
 from oss.src.core.sharing.admission import TRIGGER_DISPATCH_BOUNDARY, RunAdmission
-from oss.src.core.sharing.dtos import SharedItemKind
-from oss.src.core.sharing.service import SharingService, get_sharing_service
-from oss.src.core.sharing.types import AdmissionDenied
+from oss.src.core.sharing.dtos import AccessPolicy, SharedItemKind, Visibility
+from oss.src.core.sharing.service import (
+    SharingService,
+    channel_session_policy,
+    get_sharing_service,
+)
+from oss.src.core.sharing.types import AdmissionDenied, SharedItemNotFound
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.types import (
+    AgentReferenceUnresolved,
     WorkflowDetachedStartRejected,
     start_can_be_retried,
     start_may_have_run,
@@ -160,6 +167,7 @@ class TriggersDispatcher:
         session_starts_service: Optional["SessionStartsService"] = None,
         session_streams_dao: Optional[SessionStreamsDAOInterface] = None,
         session_inputs_dao: Optional[SessionInputsDAOInterface] = None,
+        channels_dao: Optional[ChannelsDAOInterface] = None,
     ):
         self.triggers_dao = triggers_dao
         # A schedule with `data.session_id` sends its input into that existing session
@@ -168,6 +176,9 @@ class TriggersDispatcher:
         # A wake-up reads its target session row and its stored input at fire time.
         self.session_streams_dao = session_streams_dao
         self.session_inputs_dao = session_inputs_dao
+        # Reads which agent a channel binding serves. None: a channel binding's schedule
+        # of a private agent is refused.
+        self.channels_dao = channels_dao
         # Admits every fire (the principal and the resolved agent) before the claim.
         self.run_admission = run_admission
         self.session_claims_dao = session_claims_dao
@@ -721,6 +732,7 @@ class TriggersDispatcher:
             return
 
         envelope = None
+        own_schedule_policy: Optional[AccessPolicy] = None
         if failure is None:
             envelope = stored_work_envelope(
                 principal=entity.principal,
@@ -735,12 +747,16 @@ class TriggersDispatcher:
             # The target resolved above is the one checked and the one that runs
             # (the stored `artifact_id` is a pause index, never read here). The
             # admission logs a refusal with the run context (origin, trigger id).
+            own_schedule_policy = await self._own_schedule_policy(
+                project_id=project_id, entity=entity, artifact_id=target.artifact_id
+            )
             try:
                 await self.run_admission.admit(
                     envelope=envelope,
                     session_id=None,
                     agent_artifact_id=target.artifact_id,
                     boundary=TRIGGER_DISPATCH_BOUNDARY,
+                    starts_own_schedule=own_schedule_policy is not None,
                 )
             except AdmissionDenied as denied:
                 decision = denied.decision
@@ -780,9 +796,13 @@ class TriggersDispatcher:
                 configuration_id=entity.id,
                 kind=kind,
                 delivery_id=delivery_id,
+                channel_binding_id=(
+                    entity.principal.id if own_schedule_policy is not None else None
+                ),
             ),
             envelope=envelope,
-            access=self.sharing_service.initial_policy(
+            access=own_schedule_policy
+            or self.sharing_service.initial_policy(
                 principal=entity.principal,
                 origin=(
                     RunOrigin.SUBSCRIPTION if is_subscription else RunOrigin.SCHEDULE
@@ -952,6 +972,43 @@ class TriggersDispatcher:
             entity.id,
             event_id,
         )
+
+    async def _own_schedule_policy(
+        self,
+        *,
+        project_id: UUID,
+        entity: Union[TriggerSubscription, TriggerSchedule],
+        artifact_id: UUID,
+    ) -> Optional[AccessPolicy]:
+        """The policy of the session that a channel binding's own schedule of a private
+        agent starts: private to the agent's owner. None for every other trigger, and
+        when the schedule runs another agent than the one the binding serves. The
+        admission still checks that the agent's owner created the binding and is an
+        active member."""
+        if (
+            not isinstance(entity, TriggerSchedule)
+            or entity.principal.kind != PrincipalKind.INSTALLATION
+            or self.channels_dao is None
+        ):
+            return None
+        policy = await channel_session_policy(
+            project_id=project_id, agent_artifact_id=artifact_id
+        )
+        if policy.visibility != Visibility.PRIVATE:
+            return None
+        binding = await self.channels_dao.fetch_agent(
+            project_id=project_id, agent_id=entity.principal.id
+        )
+        if binding is None:
+            return None
+        try:
+            served_artifact_id = await self.workflows_service.resolve_agent_artifact_id(
+                project_id=project_id,
+                references=channel_agent_references(binding.data.references),
+            )
+        except (AgentReferenceUnresolved, SharedItemNotFound):
+            return None
+        return policy if served_artifact_id == artifact_id else None
 
     async def _waits_for_owner(
         self,

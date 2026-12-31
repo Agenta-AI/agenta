@@ -151,6 +151,19 @@ def test_a_fire_writes_trigger_and_its_objects(run_origin, kind):
     assert stream.calling_session is None
 
 
+def test_the_binding_of_a_schedule_is_stored_and_never_read_back():
+    """The access rules read the stored binding. No client read returns it."""
+    attribution = _trigger(SessionTriggerKind.schedule).model_copy(
+        update={"channel_binding_id": uuid4()}
+    )
+    tags = session_origin_tags(make_envelope(origin="schedule"), attribution)
+
+    assert tags["ag.trigger.channel_binding_id"] == str(attribution.channel_binding_id)
+    assert set(tags) <= SESSION_RESERVED_TAG_KEYS
+    stream = map_stream_dbe_to_dto(stream_dbe=_row(tags))
+    assert str(attribution.channel_binding_id) not in stream.model_dump_json()
+
+
 def test_the_calling_session_record_round_trips():
     calling_session = _calling_session()
     dbe = _created(

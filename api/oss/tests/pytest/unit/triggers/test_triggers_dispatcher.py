@@ -340,7 +340,9 @@ async def test_happy_path_invokes_workflow_and_writes_success():
         "configuration_id",
         "kind",
         "delivery_id",
+        "channel_binding_id",
     }
+    assert attribution.channel_binding_id is None
 
     dao.update_delivery.assert_awaited_once()
     update_kwargs = dao.update_delivery.await_args.kwargs

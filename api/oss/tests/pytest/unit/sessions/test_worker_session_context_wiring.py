@@ -54,3 +54,17 @@ async def test_the_installed_resolver_reads_the_stream_header_and_the_latest_tur
         )
 
     assert resolved == ("Q3 notes", False)
+
+
+def test_the_trigger_worker_can_read_the_agent_of_a_channel_binding(monkeypatch):
+    """Without this DAO the dispatcher refuses every schedule that a private agent
+    created from a channel."""
+    register_sharing_service_for_tests(monkeypatch)
+    with (
+        patch.object(worker_queues, "TriggersWorker") as worker,
+        patch.object(worker_queues, "TrimOnAckRedisStreamBroker"),
+    ):
+        worker_queues._build_triggers_broker()
+
+    dispatcher = worker.call_args.kwargs["dispatcher"]
+    assert isinstance(dispatcher.channels_dao, worker_queues.ChannelsDAO)
