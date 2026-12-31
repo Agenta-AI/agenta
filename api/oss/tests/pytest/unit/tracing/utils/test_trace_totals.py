@@ -257,3 +257,23 @@ def test_recompute_carries_cache_counts_to_the_root():
         "cache_creation": 82116,
         "total": 83111,
     }
+
+
+@pytest.mark.parametrize("parent_first", [True, False])
+def test_provider_sdk_span_from_another_request_is_not_counted_twice(parent_first):
+    usage = {"prompt": 40, "completion": 60, "total": 100}
+    parent = _span(CHAT_A_ID, None, SpanType.CHAT, 0, tokens=usage, cost=0.01)
+    child = _span(CHAT_B_ID, CHAT_A_ID, SpanType.CHAT, 1, tokens=usage, cost=0.01)
+    child.attributes["ag"]["flags"] = {"provider_call": True}
+
+    batches = [[parent], [child]] if parent_first else [[child], [parent]]
+    stored = [
+        span
+        for batch in batches
+        for span in calculate_and_propagate_metrics_by_trace(batch)
+    ]
+    recompute_cumulative_metrics(stored)
+
+    metrics = parent.attributes["ag"]["metrics"]
+    assert metrics["tokens"]["cumulative"] == usage
+    assert metrics["costs"]["cumulative"] == {"total": 0.01}
