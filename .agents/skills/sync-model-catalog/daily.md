@@ -368,7 +368,8 @@ Update `retired_llm_models` as SKILL.md job 6 says. Then run the tests a list ch
 
 A failure on an added `supported_llm_models` id means LiteLLM lacks it: remove that id from the
 list (text edit) and list it as "not added to the prompt apps". The tests check rules, not ids:
-never edit a test to make a list change pass. Any other failure: stop with outcome `error`.
+never edit a test to make a list change pass. For a failure that SKILL.md job 6 names, do what it
+says. Any other failure: stop with outcome `error`.
 
 ### 5. Billed prices
 
