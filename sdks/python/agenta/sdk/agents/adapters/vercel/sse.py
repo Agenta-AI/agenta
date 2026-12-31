@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from contextlib import aclosing, suppress
 from contextvars import copy_context
 from json import dumps
 from typing import Any, AsyncGenerator
@@ -45,8 +46,9 @@ def vercel_sse_stream(aiter: AsyncGenerator[Any, None]):
 
     async def gen():
         if interval <= 0:
-            async for chunk in aiter:
-                yield "data: " + dumps(chunk, ensure_ascii=False) + "\n\n"
+            async with aclosing(aiter):
+                async for chunk in aiter:
+                    yield "data: " + dumps(chunk, ensure_ascii=False) + "\n\n"
             yield "data: [DONE]\n\n"
             return
 
@@ -84,6 +86,11 @@ def vercel_sse_stream(aiter: AsyncGenerator[Any, None]):
         finally:
             if pending is not None:
                 pending.cancel()
+                with suppress(asyncio.CancelledError, StopAsyncIteration):
+                    await pending
+            aclose = getattr(iterator, "aclose", None)
+            if aclose is not None:
+                await aclose()
         yield "data: [DONE]\n\n"
 
     return gen()
