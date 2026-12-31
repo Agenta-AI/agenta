@@ -1,5 +1,5 @@
 /**
- * A harness on the runner (`inprocess` or `local`) reaches the model gateway over the in-network
+ * A harness on the runner (`inprocess` or `local`) reaches the model and MCP gateways over the in-network
  * api hop (`gateway-in-network.ts`), not through the public load balancer.
  *
  * Run: pnpm exec vitest run tests/unit/gateway-in-network.test.ts
@@ -11,8 +11,9 @@ import type { AddressInfo } from "node:net";
 import { inNetworkApiRoute } from "../../src/apiBase.ts";
 import { resetRunnerConfigCache } from "../../src/config/runner-config.ts";
 import { routeGatewayInNetwork } from "../../src/engines/sandbox_agent/gateway-in-network.ts";
+import { probeMcpServerHandshake } from "../../src/engines/sandbox_agent/mcp-handshake.ts";
 import { materializeModelEnvironment } from "../../src/engines/sandbox_agent/run-plan.ts";
-import type { AgentRunRequest, ModelConnection } from "../../src/protocol.ts";
+import type { AgentRunRequest, McpServerConfig, ModelConnection } from "../../src/protocol.ts";
 import { createAgentServer, type RunAgent } from "../../src/server.ts";
 
 const PUBLIC = "https://eu.example.com/api";
@@ -140,6 +141,90 @@ describe("routeGatewayInNetwork", () => {
     const request = piRun({ sandbox: "inprocess", modelConnection: direct });
     routeGatewayInNetwork(request);
     assert.equal(request.modelConnection?.endpoint?.baseUrl, `${PUBLIC}${ROUTE}`);
+  });
+});
+
+describe("routeGatewayInNetwork for MCP servers", () => {
+  const MCP_ROUTE = "/gateways/mcps/custom/tavily-1f84?account_source=user";
+
+  function mcpServer(url: string): McpServerConfig {
+    return {
+      name: "Tavily",
+      connection: {
+        type: "http",
+        url,
+        credentials: [
+          {
+            binding: { kind: "header", name: "X-AG-Credentials" },
+            value: "Secret run",
+            usage: "opaque_http",
+          },
+        ],
+      },
+      policy: { tools: { mode: "all" } },
+    } as McpServerConfig;
+  }
+
+  function routedUrl(url: string, fields: Partial<AgentRunRequest>): string | undefined {
+    const request = piRun({ ...fields, mcpServers: [mcpServer(url)] });
+    routeGatewayInNetwork(request);
+    return request.mcpServers?.[0].connection.url;
+  }
+
+  it("moves the route for a harness on the runner and keeps its query", () => {
+    for (const sandbox of ["inprocess", "local"] as const) {
+      assert.equal(routedUrl(`${PUBLIC}${MCP_ROUTE}`, { sandbox }), `${INTERNAL}${MCP_ROUTE}`);
+    }
+  });
+
+  it("moves the route when the run has no model gateway", () => {
+    assert.equal(
+      routedUrl(`${PUBLIC}${MCP_ROUTE}`, { sandbox: "local", modelConnection: undefined }),
+      `${INTERNAL}${MCP_ROUTE}`,
+    );
+  });
+
+  it("drops the client address headers of a moved route and keeps the others", () => {
+    const headersAfter = (sandbox: "local" | "daytona") => {
+      const server = mcpServer(`${PUBLIC}${MCP_ROUTE}`);
+      server.connection.headers = {
+        "X-Forwarded-For": "203.0.113.7",
+        "x-real-ip": "203.0.113.7",
+        "CF-Connecting-IP": "203.0.113.7",
+        "X-Team": "docs",
+      };
+      const request = piRun({ sandbox, harness: "claude_code", mcpServers: [server] });
+      routeGatewayInNetwork(request);
+      return Object.keys(request.mcpServers![0].connection.headers ?? {});
+    };
+    assert.deepEqual(headersAfter("local"), ["X-Team"]);
+    assert.equal(headersAfter("daytona").length, 4);
+  });
+
+  it("leaves a Daytona run on the public route", () => {
+    assert.equal(
+      routedUrl(`${PUBLIC}${MCP_ROUTE}`, { sandbox: "daytona", harness: "claude_code" }),
+      `${PUBLIC}${MCP_ROUTE}`,
+    );
+  });
+
+  it("leaves other hosts, other api paths and malformed urls alone", () => {
+    for (const url of ["https://mcp.tavily.com/mcp", `${PUBLIC}/sessions/query`, "not a url"]) {
+      assert.equal(routedUrl(url, { sandbox: "local" }), url);
+    }
+  });
+
+  it("connects when only the internal address resolves from the runner", async () => {
+    const request = piRun({ sandbox: "local", mcpServers: [mcpServer(`${PUBLIC}${MCP_ROUTE}`)] });
+    const fetchImpl = async (url: string) => {
+      if (!url.startsWith(INTERNAL)) throw new TypeError("getaddrinfo ENOTFOUND");
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }));
+    };
+    const probe = () => probeMcpServerHandshake(request.mcpServers![0], { fetchImpl: fetchImpl as never });
+
+    assert.equal((await probe())?.reasonCode, "handshake_unreachable");
+    routeGatewayInNetwork(request);
+    assert.equal(await probe(), undefined);
   });
 });
 

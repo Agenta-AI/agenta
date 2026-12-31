@@ -5,7 +5,7 @@
  * Agenta credential; upstream URLs and credentials never enter this configuration.
  */
 
-import { mcpFetchOptions } from "../tools/mcp-egress.ts";
+import { isOwnMcpGateway, mcpFetchOptions } from "../tools/mcp-egress.ts";
 import {
   isRecord,
   mcpToolPermission,
@@ -215,10 +215,11 @@ export function piGatewayMcpServersFromWire(
         `Pi MCP server '${server.name}' has an invalid gateway URL`,
       );
     }
+    // The operator may serve the API under any path, so the base of a configured address passes too.
+    const [base, route] = parsed.pathname.split("/gateways/mcps/", 2);
     if (
-      !/^\/(?:api\/)?gateways\/mcps\/(?:builtin|standard|custom)\//.test(
-        parsed.pathname,
-      )
+      !/^(?:builtin|standard|custom)\//.test(route ?? "") ||
+      !(base === "" || base === "/api" || isOwnMcpGateway(server.connection.url))
     ) {
       throw new Error(
         `Pi MCP server '${server.name}' must be a registered Agenta gateway route`,
