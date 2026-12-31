@@ -3111,9 +3111,17 @@ class ChannelsService:
         capabilities: ChannelCapabilities,
     ) -> bool:
         """Whether a new try of this event may open its turn: no earlier try started one,
-        and no newer message gave the event to the agent as context. The conversation can
-        have been restarted since, so this reads its earlier threads too. ``event`` is the
-        row as read before `resolve`."""
+        no newer message gave the event to the agent as context, and nobody stopped the
+        conversation since. The conversation can have been restarted since, so this reads
+        its earlier threads too. ``event`` is the row as read before `resolve`."""
+
+        if await self._was_stopped_since(
+            project_id=project_id,
+            resolution=resolution,
+            event=event,
+            capabilities=capabilities,
+        ):
+            return False
 
         own = await self.channels_dao.query_inbox_triggers(
             project_id=project_id,
@@ -3156,14 +3164,42 @@ class ChannelsService:
                 return False
         return True
 
-    async def close_waiting_turns(
-        self, *, project_id: UUID, event_id: UUID, thread_id: Optional[UUID] = None
-    ) -> None:
-        """No try follows: the event's turns that wait for one never ran. With
-        `thread_id`: the turns of that thread that waited when this event arrived."""
+    async def _was_stopped_since(
+        self,
+        *,
+        project_id: UUID,
+        resolution: ChannelResolution,
+        event: ChannelInboxEvent,
+        capabilities: ChannelCapabilities,
+    ) -> bool:
+        """Whether a stop came into this thread after the event. Only a stop that was
+        carried out is marked consumed, so one that was refused does not count."""
+        # Imported here, as in `_is_trigger`: `commands` imports this module.
+        from oss.src.core.channels.commands import COMMAND_STOP, parse_command
+
+        later = await self.channels_dao.query_events_since(
+            project_id=project_id,
+            space_id=resolution.space.id,
+            after_event_id=event.id,
+        )
+        for stored in _filter_thread_events(
+            [stored for stored in later if stored.flags.is_consumed],
+            event_id=event.id,
+            resolution=resolution,
+            capabilities=capabilities,
+        ):
+            parsed = parse_command(
+                content=stored.data.processed.content, capabilities=capabilities
+            )
+            if parsed is not None and parsed.command == COMMAND_STOP:
+                return True
+        return False
+
+    async def close_waiting_turns(self, *, project_id: UUID, event_id: UUID) -> None:
+        """No try follows: the event's turns that wait for one never ran."""
 
         await self.channels_dao.close_waiting_triggers(
-            project_id=project_id, event_id=event_id, thread_id=thread_id
+            project_id=project_id, event_id=event_id
         )
 
     async def count_unstarted_turns(

@@ -136,16 +136,21 @@ class _Session:
         await self.receive(f.payload("mention"), **attempt)
         [self.thread] = await self.dao.query_threads(**self.project)
 
-    async def prompt(self, text, *, signal=None, written_at=None):
+    async def prompt(
+        self, text, *, signal=None, written_at=None, session_id=None, **attempt
+    ):
         body = f.payload("follow_up")
-        body["agentSession"]["id"] = f.payload("mention")["agentSession"]["id"]
+        body["agentSession"]["id"] = (
+            session_id or f.payload("mention")["agentSession"]["id"]
+        )
         body["agentActivity"] |= {
             "id": str(uuid.uuid4()),
             "createdAt": (written_at or datetime.now(timezone.utc)).isoformat(),
             "signal": signal,
             "content": {"type": "prompt", "body": text},
         }
-        await self.receive(body)
+        await self.receive(body, **attempt)
+        return body
 
     async def _turn_event(self, kind, turn_id):
         await self.outbox.handle_turn_event(
@@ -248,20 +253,48 @@ async def test_a_start_that_is_tried_again_shows_thinking_once(session):
     assert session.shown() == []
 
 
-async def test_a_stop_also_ends_a_message_that_waits_for_its_next_try(session):
-    session.dispatcher._invoke_fn = AsyncMock(
-        side_effect=WorkflowDetachedStartNeverSent()
-    )
-    session.commands.cancel_current_turn.return_value = None
-    await session.mention(next_try=NextTry(retries=SimpleNamespace(add=AsyncMock())))
-    session.shown()
+@pytest.mark.parametrize("stopped", ["between two tries", "during a try"])
+async def test_a_stop_ends_the_tries_of_an_earlier_message(session, stopped):
+    async def start(**_):
+        if stopped == "during a try":
+            await session.prompt("stop", signal="stop")
+        raise WorkflowDetachedStartNeverSent()
 
-    await session.prompt("stop", signal="stop")
-    assert session.shown() == [("response", "Stopped.")]
+    session.dispatcher._invoke_fn = AsyncMock(side_effect=start)
+    session.commands.cancel_current_turn.return_value = None
+    next_try = NextTry(retries=SimpleNamespace(add=AsyncMock()))
+    await session.mention(next_try=next_try)
+    assert next_try.is_stored
+    if stopped == "between two tries":
+        await session.prompt("stop", signal="stop")
+    assert session.shown() == [THINKING, ("response", "Stopped.")]
 
     await session.mention(is_retry=True, is_received=True)
     assert session.dispatcher._invoke_fn.await_count == 1
     assert session.shown() == []
+
+
+@pytest.mark.parametrize("stop", ["earlier", "failed", "in another conversation"])
+async def test_any_other_stop_leaves_the_next_try(session, stop):
+    session.commands.cancel_current_turn.return_value = None
+    if stop == "earlier":
+        await session.mention()
+        await session.prompt("stop", signal="stop")
+    session.dispatcher._invoke_fn = AsyncMock(
+        side_effect=[WorkflowDetachedStartNeverSent(), None]
+    )
+    message = await session.prompt(
+        "and now?", next_try=NextTry(retries=SimpleNamespace(add=AsyncMock()))
+    )
+    if stop == "failed":
+        session.commands.cancel_current_turn.side_effect = RuntimeError("no database")
+        with pytest.raises(RuntimeError):
+            await session.prompt("stop", signal="stop")
+    if stop == "in another conversation":
+        await session.prompt("stop", signal="stop", session_id=str(uuid.uuid4()))
+
+    await session.receive(message, is_retry=True, is_received=True)
+    assert session.dispatcher._invoke_fn.await_count == 2
 
 
 async def test_a_follow_up_continues_the_same_conversation(session):
