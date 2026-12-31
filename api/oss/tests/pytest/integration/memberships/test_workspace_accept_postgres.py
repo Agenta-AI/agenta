@@ -787,9 +787,13 @@ async def bearer_world(monkeypatch, request):
 
 async def _flush(user, namespaces):
     client = _caching.get_cache_engine()._client()
-    for namespace in namespaces:
-        async for name in client.scan_iter(match=f"cache:p:*:u:{user}:{namespace}:*"):
-            await client.delete(name)
+    # The sign-in entry is cached under the session's user id (see `_session`), not `user`.
+    for scope in (user, f"st-{user.hex}"):
+        for namespace in namespaces:
+            async for name in client.scan_iter(
+                match=f"cache:p:*:u:{scope}:{namespace}:*"
+            ):
+                await client.delete(name)
 
 
 async def _flush_organization_names(project_ids):
