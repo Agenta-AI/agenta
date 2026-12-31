@@ -36,7 +36,9 @@ set -eu
 # The C library removes these when a program with a file capability starts (`setpriv-sys-admin`
 # below), so the session's own values travel under another name until the capability is gone. It
 # removes more names, such as GCONV_PATH, which make a program load code and must not come along.
-carried_names="TMPDIR TZDIR LOCALDOMAIN RES_OPTIONS HOSTALIASES"
+# The script's own variables start with `_mns_`: a shell keeps the export flag of a name it inherits,
+# so a plain `name` or `root` here would overwrite the session's variable of that name.
+_mns_carried_names="LD_LIBRARY_PATH TMPDIR TZDIR LOCALDOMAIN RES_OPTIONS HOSTALIASES"
 
 # Become the program, with no capability left and no way to gain one.
 #
@@ -47,27 +49,33 @@ carried_names="TMPDIR TZDIR LOCALDOMAIN RES_OPTIONS HOSTALIASES"
 # recomputes the permitted set FROM the bounding set. It needs CAP_SETPCAP, which `node` does not
 # have; some libcap-ng versions ignore the flag then and others fail, so it is tried first.
 drop_privileges_and_exec() {
-    for name in $carried_names; do
-        eval "value=\${AGENTA_SESSION_CARRIED_$name:-}"
-        [ -n "$value" ] || continue
-        export "$name=$value"
-        unset "AGENTA_SESSION_CARRIED_$name"
+    for _mns_name in $_mns_carried_names; do
+        eval "_mns_value=\${AGENTA_SESSION_CARRIED_$_mns_name:-}"
+        [ -n "$_mns_value" ] || continue
+        export "$_mns_name=$_mns_value"
+        unset "AGENTA_SESSION_CARRIED_$_mns_name"
     done
     if command -v setpriv >/dev/null 2>&1; then
-        bounding="--bounding-set=-all"
-        if ! setpriv "$bounding" true 2>/dev/null; then
+        _mns_bounding="--bounding-set=-all"
+        # The exit status alone proves nothing for root: without CAP_SETPCAP some versions report
+        # success and remove nothing, so read the set back.
+        _mns_check="true"
+        [ "$(id -u)" != "0" ] || _mns_check="grep -Eq ^CapBnd:[[:space:]]*0+$ /proc/self/status"
+        set -f
+        # shellcheck disable=SC2086
+        if ! setpriv "$_mns_bounding" $_mns_check 2>/dev/null; then
             if [ "$(id -u)" = "0" ]; then
                 echo "[session-mount-namespace] ERROR: cannot remove the capabilities of a root agent." >&2
                 exit 1
             fi
-            bounding=""
+            _mns_bounding=""
         fi
         # Unquoted on purpose: an empty value must add no argument.
         # shellcheck disable=SC2086
         exec setpriv \
             --inh-caps=-all \
             --ambient-caps=-all \
-            $bounding \
+            $_mns_bounding \
             --no-new-privs \
             "$AGENTA_SESSION_DAEMON_BINARY" "$@"
     fi
@@ -85,12 +93,17 @@ if [ "${AGENTA_SESSION_MOUNT_NAMESPACE_STAGE:-}" = "inside" ]; then
     # The keep list is split on spaces below. Its paths are names, not patterns: a storage namespace
     # such as `ns[ab]` must not match a sibling folder.
     set -f
-    root="$AGENTA_SESSION_MOUNT_ROOT"
-    keep="${AGENTA_SESSION_MOUNT_KEEP_PATHS:-}"
+    # The mount table holds resolved paths. A keep path that goes through a symlink would not match
+    # its own mount there, and the session would lose its drive.
+    _mns_root="$(readlink -m "$AGENTA_SESSION_MOUNT_ROOT")"
+    _mns_keep=""
+    for _mns_path in ${AGENTA_SESSION_MOUNT_KEEP_PATHS:-}; do
+        _mns_keep="$_mns_keep $(readlink -m "$_mns_path")"
+    done
 
     is_kept() {
-        for path in $keep; do
-            [ "$path" = "$1" ] && return 0
+        for _mns_path in $_mns_keep; do
+            [ "$_mns_path" = "$1" ] && return 0
         done
         return 1
     }
@@ -100,53 +113,54 @@ if [ "${AGENTA_SESSION_MOUNT_NAMESPACE_STAGE:-}" = "inside" ]; then
     # in /tmp, outside the root. And a copy left under the cover keeps the other session's geesefs
     # process alive, credentials included, until THIS session ends.
     # The runner's own mounts are untouched: propagation is private.
-    mounts="$(cat /proc/self/mountinfo)"
-    while read -r _ _ _ _ target rest; do
-        case "$rest" in
+    # Each call has a time limit: a drive whose process hangs must not stop this session's start.
+    _mns_mounts="$(cat /proc/self/mountinfo)"
+    while read -r _ _ _ _ _mns_target _mns_rest; do
+        case "$_mns_rest" in
             *" - fuse.geesefs "*) ;;
             *) continue ;;
         esac
-        if is_kept "$target" || umount -l "$target" 2>/dev/null; then
+        if is_kept "$_mns_target" || timeout -s KILL 2 umount -l "$_mns_target" 2>/dev/null; then
             continue
         fi
         # A namespace owned by a NEW user namespace may not detach the mounts it inherited, so hide
         # the drive instead. The cover hides those under the root; a dead mount shows nothing.
-        case "$target" in
-            "$root"/*) ;;
-            *) if [ -e "$target" ]; then mount -t tmpfs -o mode=0700,size=1M tmpfs "$target"; fi ;;
+        case "$_mns_target" in
+            "$_mns_root"/*) ;;
+            *) if timeout -s KILL 2 test -e "$_mns_target"; then mount -t tmpfs -o mode=0700,size=1M tmpfs "$_mns_target"; fi ;;
         esac
     done <<MOUNTS
-$mounts
+$_mns_mounts
 MOUNTS
 
-    if [ -d "$root" ]; then
+    if [ -d "$_mns_root" ]; then
         # Park this session's own paths outside the root BEFORE covering it, because covering the
         # root makes them unreachable. A bind is a second reference to the same files, not a copy:
         # writes the runner makes through the original path stay visible here.
         # Not under TMPDIR, which can be a folder that the cover hides.
-        holding="$(mktemp -d /tmp/agenta-session-mounts.XXXXXX)"
-        index=0
-        for path in $keep; do
-            case "$path" in "$root"/*) ;; *) continue ;; esac
-            index=$((index + 1))
-            mkdir -p "$holding/$index"
-            mount --bind "$path" "$holding/$index"
+        _mns_holding="$(mktemp -d /tmp/agenta-session-mounts.XXXXXX)"
+        _mns_index=0
+        for _mns_path in $_mns_keep; do
+            case "$_mns_path" in "$_mns_root"/*) ;; *) continue ;; esac
+            _mns_index=$((_mns_index + 1))
+            mkdir -p "$_mns_holding/$_mns_index"
+            mount --bind "$_mns_path" "$_mns_holding/$_mns_index"
         done
 
         # One empty tmpfs over the shared root hides whatever is left there, such as the plain
         # folder of a session whose mount failed. 1777 matches the root the images create.
-        mount -t tmpfs -o mode=1777 tmpfs "$root"
+        mount -t tmpfs -o mode=1777 tmpfs "$_mns_root"
 
         # Rebuild this session's own paths inside the tmpfs, at the exact paths they had.
-        index=0
-        for path in $keep; do
-            case "$path" in "$root"/*) ;; *) continue ;; esac
-            index=$((index + 1))
-            mkdir -p "$path"
-            mount --bind "$holding/$index" "$path"
-            umount "$holding/$index"
+        _mns_index=0
+        for _mns_path in $_mns_keep; do
+            case "$_mns_path" in "$_mns_root"/*) ;; *) continue ;; esac
+            _mns_index=$((_mns_index + 1))
+            mkdir -p "$_mns_path"
+            mount --bind "$_mns_holding/$_mns_index" "$_mns_path"
+            umount "$_mns_holding/$_mns_index"
         done
-        rm -rf "$holding"
+        rm -rf "$_mns_holding"
     fi
 
     # The working folder this process inherited is still the one UNDER the cover, and `..` from
@@ -168,13 +182,13 @@ export AGENTA_SESSION_MOUNT_NAMESPACE_STAGE
 
 # The ordinary path in the images.
 # `--propagation private` stops a drive mounted later, for another session, from appearing here.
-for name in $carried_names; do
-    eval "value=\${$name:-}"
-    [ -z "$value" ] || export "AGENTA_SESSION_CARRIED_$name=$value"
+for _mns_name in $_mns_carried_names; do
+    eval "_mns_value=\${$_mns_name:-}"
+    [ -z "$_mns_value" ] || export "AGENTA_SESSION_CARRIED_$_mns_name=$_mns_value"
 done
-grant="setpriv-sys-admin --inh-caps=-all,+sys_admin --ambient-caps=-all,+sys_admin"
-if $grant unshare --mount --propagation private true 2>/dev/null; then
-    exec $grant unshare --mount --propagation private "$0" "$@"
+_mns_grant="setpriv-sys-admin --inh-caps=-all,+sys_admin --ambient-caps=-all,+sys_admin"
+if $_mns_grant unshare --mount --propagation private true 2>/dev/null; then
+    exec $_mns_grant unshare --mount --propagation private "$0" "$@"
 fi
 
 # A runner that already has the capability, such as one that runs as root outside the images.

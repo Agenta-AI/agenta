@@ -1599,14 +1599,12 @@ describe("runSandboxAgent orchestration", () => {
     },
   );
 
-  it("rebuilds instead of remounting when an ACP event reports durable cwd ENOTCONN during prompt", async () => {
+  it.each([true, false])("handles durable cwd ENOTCONN in an ACP event during prompt with isolated=%s", async (isolated) => {
     // An isolated daemon holds a BIND of the mount it started with, in its own namespace. A remount
     // would replace the mount in the RUNNER's namespace only, and the harness would keep reading the
     // dead one. So no repair is attempted, and the session is marked for a cold rebuild.
     //
-    // The in-place repair is still the right fix for a daemon that shares the runner's namespace,
-    // and it still runs there: see the sibling `#5692` case and
-    // `tests/unit/session-mount-namespace.test.ts`.
+    // The in-place repair is still the right fix for a daemon that shares the runner's namespace.
     const { deps, logs } = fakeHarness({
       promptEvents: [
         {
@@ -1659,7 +1657,7 @@ describe("runSandboxAgent orchestration", () => {
     // process holds no CAP_SYS_ADMIN. Seed the cached probe so this test asserts the ENOTCONN
     // routing it is about, rather than the privileges of whatever machine runs it.
     resetMountNamespaceProbe();
-    canCreateMountNamespace(() => true);
+    canCreateMountNamespace(() => isolated);
 
     const result = await runSandboxAgent(
       {
@@ -1680,6 +1678,13 @@ describe("runSandboxAgent orchestration", () => {
     );
 
     assert.equal(result.ok, true);
+    if (!isolated) {
+      assert.equal(signCalls, 2, "initial sign + one capped runtime re-sign after ENOTCONN");
+      assert.equal(mountCalls, 2, "initial mount + one capped runtime remount after ENOTCONN");
+      assert.deepEqual(seenMountAccessKeys, ["AK-1", "AK-2"]);
+      assert.equal(unmountCalls, 1, "cleanup waits for runtime remount before unmount");
+      return;
+    }
     assert.ok(
       logs.some((message) =>
         message.includes("per-session mount isolation ON"),

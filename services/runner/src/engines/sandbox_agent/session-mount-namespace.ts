@@ -29,7 +29,7 @@ import { LOCAL_DURABLE_MOUNT_ROOT } from "./run-plan.ts";
 
 /** Absolute path of the program the script execs: the sandbox-agent daemon, or a shell. */
 export const SESSION_DAEMON_BINARY_ENV_VAR = "AGENTA_SESSION_DAEMON_BINARY";
-/** `"1"` turns isolation on. Any other value makes the script exec the daemon unchanged. */
+/** `"1"` turns isolation on. Any other value makes the script only remove the capabilities. */
 export const SESSION_MOUNT_ISOLATION_ENV_VAR = "AGENTA_SESSION_MOUNT_ISOLATION";
 /** The SHARED mount root the script covers with an empty tmpfs. */
 export const SESSION_MOUNT_ROOT_ENV_VAR = "AGENTA_SESSION_MOUNT_ROOT";
@@ -177,7 +177,8 @@ function planIsolation(
       `this runner cannot create a mount namespace on this host, so the drives of every session ` +
       `under ${root} stay visible to this session. The container does not have the SYS_ADMIN ` +
       `capability, or sets no-new-privileges, and unprivileged user namespaces are refused here ` +
-      `(on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns)`
+      `(on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns). An AppArmor profile that ` +
+      `refuses mounts has the same effect`
     );
   }
   return { root, keepPaths };

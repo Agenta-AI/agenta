@@ -19,6 +19,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -184,6 +185,51 @@ describe("session-mount-namespace.sh: the drives of other sessions", () => {
     );
   });
 
+  it("keeps a drive whose path goes through a symlink", () => {
+    // The mount table holds the resolved path, so the two spellings must still match.
+    const real = join(workDir, "real");
+    const own = join(real, "mounts", "p", "own");
+    mkdirSync(own, { recursive: true });
+    symlinkSync(real, join(workDir, "link"));
+    writeStub("cat", `echo '1 2 0:3 / ${own} rw - fuse.geesefs src rw'`);
+    writeStub("umount", `echo "$*" >> "${workDir}/umount.argv"`);
+    run(PRELUDE, [], {
+      AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
+      AGENTA_SESSION_MOUNT_NAMESPACE_STAGE: "inside",
+      AGENTA_SESSION_MOUNT_ROOT: join(workDir, "link", "mounts"),
+      AGENTA_SESSION_MOUNT_KEEP_PATHS: join(workDir, "link", "mounts", "p", "own"),
+    });
+    assert.deepEqual(argvOf("umount").filter((l) => l.startsWith("-l ")), []);
+    assert.equal(argvOf("mount").at(-2), own);
+  });
+
+  it("brings each kept drive back from its own parking place", () => {
+    writeStub("cat", "");
+    const root = join(workDir, "mounts");
+    const drives = ["a", "b"].map((name) => join(root, "p", name));
+    for (const drive of drives) mkdirSync(drive, { recursive: true });
+    run(PRELUDE, [], {
+      AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
+      AGENTA_SESSION_MOUNT_NAMESPACE_STAGE: "inside",
+      AGENTA_SESSION_MOUNT_ROOT: root,
+      AGENTA_SESSION_MOUNT_KEEP_PATHS: drives.join(" "),
+    });
+    const binds = readFileSync(join(workDir, "mount.argv"), "utf8")
+      .split("--\n")
+      .map((call) => call.trim().split("\n"))
+      .filter((call) => call[0] === "--bind");
+    const parked = binds.slice(0, 2).map((call) => call[2]);
+    assert.notEqual(parked[0], parked[1]);
+    assert.deepEqual(binds.slice(2), drives.map((drive, i) => ["--bind", parked[i], drive]));
+  });
+
+  it("does not wait for another session's drive that hangs", () => {
+    writeStub("umount", `[ "$1" != "-l" ] || exec sleep 60`);
+    const started = Date.now();
+    buildView();
+    assert.ok(Date.now() - started < 15_000);
+  });
+
   it("covers one outside the root when the kernel refuses to detach it", () => {
     // A user namespace may not detach the mounts it inherited.
     writeStub("umount", `[ "$1" != "-l" ]`);
@@ -262,6 +308,32 @@ describe("session-mount-namespace.sh: the program keeps no capability", () => {
       "the prelude must not change the agent's uid",
     );
     assert.deepEqual(argvOf("daemon"), ["server", "--port", "7"]);
+  });
+
+  it("refuses a root agent when the bounding set is not empty after the drop", () => {
+    // Without CAP_SETPCAP some versions of setpriv report success and remove nothing.
+    writeStub("id", "echo 0");
+    writeStub("grep", "exit 1");
+    assert.throws(
+      () => run(PRELUDE, [], { AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon") }),
+      /cannot remove the capabilities of a root agent/,
+    );
+    assert.throws(() => argvOf("daemon"));
+  });
+
+  it("leaves the session's own variables alone", () => {
+    const own = { name: "N", value: "V", root: "R", path: "P", keep: "K", index: "I" };
+    writeStub("daemon", `echo "$name$value$root$path$keep$index" > "${workDir}/daemon.argv"`);
+    writeStub("cat", "");
+    mkdirSync(join(workDir, "mounts", "p"), { recursive: true });
+    run(PRELUDE, [], {
+      ...own,
+      AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
+      AGENTA_SESSION_MOUNT_NAMESPACE_STAGE: "inside",
+      AGENTA_SESSION_MOUNT_ROOT: join(workDir, "mounts"),
+      AGENTA_SESSION_MOUNT_KEEP_PATHS: join(workDir, "mounts", "p"),
+    });
+    assert.deepEqual(argvOf("daemon"), ["NVRPKI"]);
   });
 
   it("refuses to start when isolation was asked for but cannot be built", () => {

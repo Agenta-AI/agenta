@@ -96,6 +96,11 @@ user namespaces. Where neither is possible, the run continues without this prote
 and the runner logs `per-session mount isolation OFF`. To refuse such runs instead, set
 [`AGENTA_RUNNER_MOUNT_ISOLATION=required`](/self-host/reference/configuration#agent-runner).
 
+Local agents always run without Linux capabilities, also when the protection is off. If you run the runner
+container as root, set `HOME` to a folder that root owns, and make sure that root owns every login
+folder you mount. A root container that drops the default capabilities also needs `SETPCAP`. The default `HOME` in the image, `/home/node`, belongs to another user, and a root agent without
+capabilities cannot write there.
+
 :::warning Local runs are not isolated from each other
 On a multi-user deployment, one user's agent can read another user's agent files, the runner's
 environment variables (including the Daytona API key and the runner token), and any credential you

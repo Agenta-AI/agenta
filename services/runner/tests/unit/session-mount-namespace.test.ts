@@ -43,6 +43,7 @@ import {
 import { createAcquireContext } from "../../src/environment/acquire-context-impl.ts";
 import { remountLocalCwdAfterRuntimeEnotconn } from "../../src/environment/mount-lifecycle.ts";
 import type { MountDeps } from "../../src/environment/mount-lifecycle.ts";
+import { makeKeepaliveEngine } from "../../src/server.ts";
 import type { MountCredentials } from "../../src/engines/sandbox_agent/mount.ts";
 import type { SessionEnvironment } from "../../src/engines/sandbox_agent/runtime-contracts.ts";
 
@@ -383,6 +384,16 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
       1,
       "the cwd credential is re-signed exactly once",
     );
+  });
+});
+
+describe("reuse of a session whose daemon lost its mount", () => {
+  it("reports the mount as lost, so the next turn rebuilds the session", async () => {
+    const { isMountAlive } = makeKeepaliveEngine(() => ({}));
+    const env = (daemonMountViewStale: boolean) =>
+      ({ daemonMountViewStale, mountedCwd: undefined }) as SessionEnvironment;
+    assert.equal(await isMountAlive!(env(true)), false);
+    assert.equal(await isMountAlive!(env(false)), true);
   });
 });
 
