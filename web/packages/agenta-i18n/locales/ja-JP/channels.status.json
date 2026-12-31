@@ -15,5 +15,8 @@
     "teamsIdle": "Microsoft Teams でエージェントとチャット",
     "telegramIdle": "スマートフォンからエージェントとチャット",
     "unassigned": "まだどのエージェントとしても応答していません · ここで接続",
-    "whatsappIdle": "WhatsApp Business の番号に届いたメッセージに応答"
+    "whatsappIdle": "WhatsApp Business の番号に届いたメッセージに応答",
+    "linearIdle": "メンションするか、イシューを委任します",
+    "linearRefused": "Linear がアプリを拒否しました",
+    "linearRefusedUpdate": "Linear がアプリを拒否しました · 更新してください"
 }

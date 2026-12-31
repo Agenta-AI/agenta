@@ -3,7 +3,7 @@ import pytest
 
 from uuid import uuid4
 
-from oss.tests.pytest.utils.constants import BASE_TIMEOUT
+from oss.tests.pytest.utils.constants import ACCOUNT_TIMEOUT
 
 
 def create_account(ag_env):
@@ -32,7 +32,7 @@ def create_account(ag_env):
                 }
             }
         },
-        timeout=BASE_TIMEOUT,
+        timeout=ACCOUNT_TIMEOUT,
     )
 
     assert response is not None, "Response should not be None"

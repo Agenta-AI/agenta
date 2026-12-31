@@ -1,0 +1,315 @@
+{
+  "mention": {
+    "type": "AgentSessionEvent",
+    "action": "created",
+    "createdAt": "2026-12-30T17:26:35.366Z",
+    "organizationId": "8265c1eb-c133-4642-8dbd-3a722d494f44",
+    "oauthClientId": "client",
+    "appUserId": "6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1",
+    "agentSession": {
+      "id": "14946776-d066-4dd1-9ee1-40e6e6bdf862",
+      "createdAt": "2026-12-30T17:26:34.870Z",
+      "updatedAt": "2026-12-30T17:26:34.870Z",
+      "archivedAt": null,
+      "creatorId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+      "appUserId": "6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1",
+      "commentId": "ddbdf75f-6f4b-4122-afb2-bb2c8a2935ff",
+      "sourceCommentId": null,
+      "issueId": "dab73e62-dbec-44aa-ba5c-e4253e5880d7",
+      "pullRequestId": null,
+      "sourceAgentSessionId": null,
+      "sourceAiConversationId": null,
+      "slugId": "0000000000abc",
+      "status": "pending",
+      "startedAt": null,
+      "endedAt": null,
+      "lastAgentReplyAt": null,
+      "dismissedAt": null,
+      "trashed": null,
+      "dismissedById": null,
+      "externalLink": null,
+      "summary": null,
+      "sourceMetadata": {
+        "type": "comment",
+        "agentSessionMetadata": {
+          "sourceCommentId": "ddbdf75f-6f4b-4122-afb2-bb2c8a2935ff"
+        }
+      },
+      "modelSelection": null,
+      "plan": null,
+      "availableSkills": [],
+      "workspaceDiff": null,
+      "context": [],
+      "url": "https://linear.app/example/issue/ENG-12/fix-the-login-error",
+      "externalUrls": [],
+      "organizationId": "8265c1eb-c133-4642-8dbd-3a722d494f44",
+      "creator": {
+        "id": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "avatarUrl": "https://example.com/sam.png",
+        "url": "https://linear.app/example/profiles/sam"
+      },
+      "comment": {
+        "id": "ddbdf75f-6f4b-4122-afb2-bb2c8a2935ff",
+        "body": "@triagehelper why does this fail?",
+        "userId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "issueId": "dab73e62-dbec-44aa-ba5c-e4253e5880d7"
+      },
+      "issue": {
+        "id": "dab73e62-dbec-44aa-ba5c-e4253e5880d7",
+        "title": "Fix the login error",
+        "teamId": "ba5cd5f0-6ef1-40dc-bd92-5410523c36d3",
+        "team": {
+          "id": "ba5cd5f0-6ef1-40dc-bd92-5410523c36d3",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "identifier": "ENG-12",
+        "url": "https://linear.app/example/issue/ENG-12/fix-the-login-error",
+        "description": "The login page shows an error."
+      }
+    },
+    "agentActivity": {
+      "id": "4409370e-bd0f-42a7-9ab0-6041e57633ef",
+      "createdAt": "2026-12-30T17:26:34.870Z",
+      "updatedAt": "2026-12-30T17:26:34.870Z",
+      "archivedAt": null,
+      "agentSessionId": "14946776-d066-4dd1-9ee1-40e6e6bdf862",
+      "sourceCommentId": "ddbdf75f-6f4b-4122-afb2-bb2c8a2935ff",
+      "userId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+      "sourceMetadata": {
+        "type": "comment",
+        "agentSessionMetadata": {
+          "sourceCommentId": "ddbdf75f-6f4b-4122-afb2-bb2c8a2935ff"
+        }
+      },
+      "executionSkippedReason": null,
+      "signal": null,
+      "ephemeral": false,
+      "pushSummary": null,
+      "queued": false,
+      "sentAt": null,
+      "signalMetadata": null,
+      "content": {
+        "type": "prompt",
+        "body": "@triagehelper why does this fail?"
+      },
+      "user": {
+        "id": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "avatarUrl": "https://example.com/sam.png",
+        "url": "https://linear.app/example/profiles/sam"
+      }
+    },
+    "previousComments": [
+      {
+        "id": "ddbdf75f-6f4b-4122-afb2-bb2c8a2935ff",
+        "body": "@triagehelper why does this fail?",
+        "userId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "issueId": "dab73e62-dbec-44aa-ba5c-e4253e5880d7"
+      }
+    ],
+    "guidance": null,
+    "promptContext": "<issue identifier=\"ENG-12\">\n<title>Fix the login error</title>\n<description>The login page shows an error.</description>\n<team name=\"Engineering\"/>\n</issue>\n\n<primary-directive-thread comment-id=\"ddbdf75f-6f4b-4122-afb2-bb2c8a2935ff\"><comment author=\"Sam Example\" created-at=\"2026-12-30T17:26:34.722Z\"><user id=\"6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1\" label=\"triagehelper\" notify /> why does this fail?</comment></primary-directive-thread>\n\n<user-request>\n@triagehelper why does this fail?\n</user-request>",
+    "webhookTimestamp": 1798651595401,
+    "webhookId": "fddb0983-6b45-44dc-accc-a7372b546ffb"
+  },
+  "delegation": {
+    "type": "AgentSessionEvent",
+    "action": "created",
+    "createdAt": "2026-12-30T17:28:01.659Z",
+    "organizationId": "8265c1eb-c133-4642-8dbd-3a722d494f44",
+    "oauthClientId": "client",
+    "appUserId": "6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1",
+    "agentSession": {
+      "id": "b74d575a-19f6-408c-8990-141384ca7804",
+      "createdAt": "2026-12-30T17:28:01.135Z",
+      "updatedAt": "2026-12-30T17:28:01.135Z",
+      "archivedAt": null,
+      "creatorId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+      "appUserId": "6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1",
+      "commentId": null,
+      "sourceCommentId": null,
+      "issueId": "93820efd-9f82-485c-8a65-caf3756ebeb3",
+      "pullRequestId": null,
+      "sourceAgentSessionId": null,
+      "sourceAiConversationId": null,
+      "slugId": "0000000000abc",
+      "status": "pending",
+      "startedAt": null,
+      "endedAt": null,
+      "lastAgentReplyAt": null,
+      "dismissedAt": null,
+      "trashed": null,
+      "dismissedById": null,
+      "externalLink": null,
+      "summary": null,
+      "sourceMetadata": null,
+      "modelSelection": null,
+      "plan": null,
+      "availableSkills": [],
+      "workspaceDiff": null,
+      "context": [],
+      "url": "https://linear.app/example/issue/ENG-12/fix-the-login-error",
+      "externalUrls": [],
+      "organizationId": "8265c1eb-c133-4642-8dbd-3a722d494f44",
+      "creator": {
+        "id": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "avatarUrl": "https://example.com/sam.png",
+        "url": "https://linear.app/example/profiles/sam"
+      },
+      "issue": {
+        "id": "93820efd-9f82-485c-8a65-caf3756ebeb3",
+        "title": "Fix the login error",
+        "teamId": "ba5cd5f0-6ef1-40dc-bd92-5410523c36d3",
+        "team": {
+          "id": "ba5cd5f0-6ef1-40dc-bd92-5410523c36d3",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "identifier": "ENG-12",
+        "url": "https://linear.app/example/issue/ENG-12/fix-the-login-error",
+        "description": "The login page shows an error."
+      }
+    },
+    "agentActivity": {
+      "id": "c01b5fd6-d684-441e-bae1-b70b6d8441d0",
+      "createdAt": "2026-12-30T17:28:01.135Z",
+      "updatedAt": "2026-12-30T17:28:01.135Z",
+      "archivedAt": null,
+      "agentSessionId": "b74d575a-19f6-408c-8990-141384ca7804",
+      "sourceCommentId": null,
+      "userId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+      "sourceMetadata": null,
+      "executionSkippedReason": null,
+      "signal": null,
+      "ephemeral": false,
+      "pushSummary": null,
+      "queued": false,
+      "sentAt": null,
+      "signalMetadata": null,
+      "content": {
+        "type": "prompt",
+        "body": "Work on [ENG-12](https://linear.app/example/issue/ENG-12/fix-the-login-error)"
+      },
+      "user": {
+        "id": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "avatarUrl": "https://example.com/sam.png",
+        "url": "https://linear.app/example/profiles/sam"
+      }
+    },
+    "previousComments": null,
+    "guidance": null,
+    "promptContext": "<issue identifier=\"ENG-12\">\n<title>Fix the login error</title>\n<description>The login page shows an error.</description>\n<team name=\"Engineering\"/>\n</issue>\n\n<other-thread comment-id=\"81a76ff1-e3c4-4528-9ca2-5c173dc7dc27\"><comment author=\"Sam Example\" created-at=\"2026-12-30T17:26:52.240Z\"><user id=\"6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1\" label=\"triagehelper\" notify /> why does this fail?</comment></other-thread>\n\n<user-request>\nWork on [ENG-12](https://linear.app/example/issue/ENG-12/fix-the-login-error)\n</user-request>",
+    "webhookTimestamp": 1798651681679,
+    "webhookId": "fddb0983-6b45-44dc-accc-a7372b546ffb"
+  },
+  "follow_up": {
+    "type": "AgentSessionEvent",
+    "action": "prompted",
+    "createdAt": "2026-12-30T17:38:01.324Z",
+    "organizationId": "8265c1eb-c133-4642-8dbd-3a722d494f44",
+    "oauthClientId": "client",
+    "appUserId": "6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1",
+    "agentSession": {
+      "id": "83d5fa05-391b-4a23-be45-d243e6094880",
+      "createdAt": "2026-12-30T17:37:38.871Z",
+      "updatedAt": "2026-12-30T17:38:01.101Z",
+      "archivedAt": null,
+      "creatorId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+      "appUserId": "6632ac1d-6952-4f08-bf1c-5ad5f45e0fb1",
+      "commentId": "63193ba2-70d1-4759-b3a8-a5e39aa858bc",
+      "sourceCommentId": null,
+      "issueId": "74e08a64-2ee5-47e0-a0cc-ecee444c6598",
+      "pullRequestId": null,
+      "sourceAgentSessionId": null,
+      "sourceAiConversationId": null,
+      "slugId": "0000000000abc",
+      "status": "pending",
+      "startedAt": "2026-12-30T17:37:41.942Z",
+      "endedAt": null,
+      "lastAgentReplyAt": "2026-12-30T17:37:55.338Z",
+      "dismissedAt": null,
+      "trashed": null,
+      "dismissedById": null,
+      "externalLink": null,
+      "summary": "Login error",
+      "sourceMetadata": {
+        "type": "comment",
+        "agentSessionMetadata": {
+          "sourceCommentId": "63193ba2-70d1-4759-b3a8-a5e39aa858bc"
+        }
+      },
+      "modelSelection": null,
+      "plan": null,
+      "availableSkills": [],
+      "workspaceDiff": null,
+      "context": [],
+      "url": "https://linear.app/example/issue/ENG-12/fix-the-login-error",
+      "externalUrls": [],
+      "organizationId": "8265c1eb-c133-4642-8dbd-3a722d494f44",
+      "creator": {
+        "id": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "avatarUrl": "https://example.com/sam.png",
+        "url": "https://linear.app/example/profiles/sam"
+      },
+      "comment": {
+        "id": "63193ba2-70d1-4759-b3a8-a5e39aa858bc",
+        "body": "@triagehelper why does this fail?",
+        "userId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "issueId": "74e08a64-2ee5-47e0-a0cc-ecee444c6598"
+      },
+      "issue": {
+        "id": "74e08a64-2ee5-47e0-a0cc-ecee444c6598",
+        "title": "Fix the login error",
+        "teamId": "ba5cd5f0-6ef1-40dc-bd92-5410523c36d3",
+        "team": {
+          "id": "ba5cd5f0-6ef1-40dc-bd92-5410523c36d3",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "identifier": "ENG-12",
+        "url": "https://linear.app/example/issue/ENG-12/fix-the-login-error",
+        "description": "The login page shows an error."
+      }
+    },
+    "agentActivity": {
+      "id": "7c5bb398-44b1-4531-8e8d-37b44c60fead",
+      "createdAt": "2026-12-30T17:38:01.074Z",
+      "updatedAt": "2026-12-30T17:38:01.074Z",
+      "archivedAt": null,
+      "agentSessionId": "83d5fa05-391b-4a23-be45-d243e6094880",
+      "sourceCommentId": null,
+      "userId": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+      "sourceMetadata": null,
+      "executionSkippedReason": null,
+      "signal": null,
+      "ephemeral": false,
+      "pushSummary": null,
+      "queued": false,
+      "sentAt": null,
+      "signalMetadata": null,
+      "content": {
+        "type": "prompt",
+        "body": "why do you need this?"
+      },
+      "user": {
+        "id": "055193fe-9f2e-4508-8d61-a89b3c2ed3d9",
+        "name": "Sam Example",
+        "email": "sam@example.com",
+        "avatarUrl": "https://example.com/sam.png",
+        "url": "https://linear.app/example/profiles/sam"
+      }
+    },
+    "webhookTimestamp": 1798652281345,
+    "webhookId": "fddb0983-6b45-44dc-accc-a7372b546ffb"
+  }
+}

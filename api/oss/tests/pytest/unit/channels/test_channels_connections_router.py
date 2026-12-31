@@ -31,6 +31,7 @@ from oss.src.core.channels.dtos import (
     ChannelSpaceKind,
 )
 from oss.src.core.channels.types import (
+    ChannelConnectionIncomplete,
     ChannelConnectionVerificationFailed,
     ChannelSetupFieldInvalid,
     ChannelSpaceJoinFailed,
@@ -227,6 +228,31 @@ async def test_edit_channel_connection_maps_an_invalid_setup_field_to_400():
 
     assert exc_info.value.status_code == 400
     assert "delivery_url" in exc_info.value.detail
+
+
+async def test_edit_channel_connection_maps_a_missing_credential_to_400():
+    service = AsyncMock()
+    service.edit_connection.side_effect = ChannelConnectionIncomplete(
+        channel="linear", field="signing_secret"
+    )
+    router = _router(service)
+    request = _make_request(uuid4(), uuid4(), method="PUT")
+    connection_id = uuid4()
+    body = ChannelConnectionEditRequest(
+        connection=ChannelConnectionEdit(
+            id=connection_id,
+            credentials={"signing_secret": " "},
+        )
+    )
+
+    with _patched_access(True):
+        with pytest.raises(HTTPException) as exc_info:
+            await router.edit_channel_connection(
+                request, connection_id=connection_id, body=body
+            )
+
+    assert exc_info.value.status_code == 400
+    assert "signing_secret" in exc_info.value.detail
 
 
 async def test_archive_channel_connection_states_nothing_changed_on_the_platform():

@@ -25,6 +25,7 @@ import { join } from "node:path";
 
 import {
   signSessionMountCredentials,
+  isMountAnswering,
   isMounted,
   mountStorage,
   unmountStorage,
@@ -664,6 +665,25 @@ describe("isMounted", () => {
       assert.equal(await isMounted("/work/cwd", (m) => logs.push(m), 100), false);
       assert.ok(Date.now() - startedAt < 3_000, "the probe waited for the stuck listing");
       assert.match(logs.join("\n"), /treating as unmounted/);
+    } finally {
+      process.env.PATH = path;
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("isMountAnswering", () => {
+  it("counts a mount that gives no answer as dead", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "mount-probe-"));
+    const path = process.env.PATH;
+    try {
+      writeFileSync(join(bin, "mountpoint"), "#!/bin/sh\nexec sleep 5\n", { mode: 0o755 });
+      process.env.PATH = `${bin}:${path}`;
+      const logs: string[] = [];
+      const startedAt = Date.now();
+      assert.equal(await isMountAnswering("/work/cwd", (m) => logs.push(m), 100), false);
+      assert.ok(Date.now() - startedAt < 3_000);
+      assert.deepEqual(logs, ["mount gives no answer: /work/cwd"]);
     } finally {
       process.env.PATH = path;
       rmSync(bin, { recursive: true, force: true });

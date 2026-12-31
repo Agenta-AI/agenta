@@ -7,6 +7,7 @@ from oss.src.core.channels.adapters.agenta.adapter import AgentaAdapter
 from oss.src.core.channels.adapters.bridge.adapter import BridgeAdapter
 from oss.src.core.channels.adapters.discord.adapter import DiscordAdapter
 from oss.src.core.channels.adapters.embed.adapter import EmbedAdapter
+from oss.src.core.channels.adapters.linear.adapter import LinearAdapter
 from oss.src.core.channels.adapters.mock.adapter import MockAdapter
 from oss.src.core.channels.adapters.registry import ChannelAdapterRegistry
 from oss.src.core.channels.adapters.slack.adapter import SlackAdapter
@@ -70,6 +71,7 @@ def build_channel_adapter_registry() -> ChannelAdapterRegistry:
             "telegram_hosted": HostedTelegramAdapter(),
             "whatsapp": WhatsAppAdapter(),
             "teams": TeamsAdapter(),
+            "linear": LinearAdapter(),
             "discord": DiscordAdapter(),
             "mock": MockAdapter(),
             "bridge": BridgeAdapter(),

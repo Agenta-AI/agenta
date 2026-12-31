@@ -171,6 +171,74 @@ def test_openllmetry_span_with_current_genai_usage_keys_is_priced():
     assert _costs(span)["total"] == pytest.approx(0.003)
 
 
+@pytest.mark.parametrize(
+    "tier, prompt_cost, completion_cost",
+    [
+        # gpt-5-mini: input 2.5e-7, output 2e-6; flex is half of that, priority 1.8 times.
+        ("flex", 0.00125, 0.001),
+        ("priority", 0.0045, 0.0036),
+        ("default", 0.0025, 0.002),
+        ("unknown", 0.0025, 0.002),
+        (None, 0.0025, 0.002),
+    ],
+)
+@pytest.mark.parametrize("source", ["openllmetry", "vercelai"])
+def test_openai_calls_are_priced_at_their_service_tier(
+    source, tier, prompt_cost, completion_cost
+):
+    if source == "openllmetry":
+        attributes = {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.request.model": "gpt-5-mini",
+            "gen_ai.usage.input_tokens": 10000,
+            "gen_ai.usage.output_tokens": 1000,
+        }
+        if tier is not None:
+            attributes["openai.response.service_tier"] = tier
+    else:
+        attributes = {
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.model.id": "gpt-5-mini",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 1000,
+            "ai.response.providerMetadata": dumps({"openai": {"serviceTier": tier}}),
+        }
+
+    span = _ingest(attributes)
+
+    assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
+    assert _costs(span)["completion"] == pytest.approx(completion_cost)
+
+
+def test_every_tier_that_litellm_prices_is_used():
+    call = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-6-astra",
+        "gen_ai.usage.input_tokens": 1000,
+        "gen_ai.usage.output_tokens": 100,
+    }
+    standard = _ingest(call)
+    ultrafast = _ingest({**call, "openai.response.service_tier": "ultrafast"})
+
+    # The price list has a separate ultrafast price, at 6 times the standard one.
+    assert _costs(ultrafast)["total"] == pytest.approx(6 * _costs(standard)["total"])
+
+
+def test_service_tier_without_its_own_price_uses_the_standard_rate():
+    span = _ingest(
+        {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.request.model": "gpt-4-turbo",
+            "gen_ai.usage.input_tokens": 1000,
+            "gen_ai.usage.output_tokens": 100,
+            "openai.response.service_tier": "flex",
+        }
+    )
+
+    # 1000 input at 1e-5, 100 output at 3e-5.
+    assert _costs(span)["total"] == pytest.approx(0.013)
+
+
 @pytest.mark.parametrize("marker", [True, "true"])
 def test_custom_connection_span_is_not_priced_from_the_public_list(marker):
     span = _ingest(
@@ -192,6 +260,103 @@ def test_custom_connection_span_is_not_priced_from_the_public_list(marker):
     }
 
 
+GEMINI_THINKING_METADATA = dumps(
+    {
+        "google": {
+            "usageMetadata": {
+                "promptTokenCount": 1000,
+                "candidatesTokenCount": 200,
+                "thoughtsTokenCount": 3000,
+                "totalTokenCount": 4200,
+            }
+        }
+    }
+)
+
+
+@pytest.mark.parametrize(
+    "usage, completion_tokens, includes_reasoning",
+    [
+        # v5 generateText: the output excludes the thinking tokens.
+        (
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.promptTokens": 1000,
+                "ai.usage.completionTokens": 200,
+            },
+            200,
+            False,
+        ),
+        # v5 streamText: the same, with the thinking tokens next to it.
+        (
+            {
+                "ai.operationId": "ai.streamText.doStream",
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.outputTokens": 200,
+                "ai.usage.reasoningTokens": 3000,
+                "ai.usage.totalTokens": 4200,
+            },
+            200,
+            False,
+        ),
+        # v6: the output includes them.
+        (
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.outputTokens": 3200,
+                "ai.usage.outputTokenDetails.reasoningTokens": 3000,
+                "ai.usage.reasoningTokens": 3000,
+                "ai.usage.totalTokens": 4200,
+            },
+            3200,
+            None,
+        ),
+    ],
+)
+def test_vercelai_gemini_thinking_tokens_are_priced_as_output(
+    usage, completion_tokens, includes_reasoning
+):
+    span = _ingest(
+        {
+            "ai.model.id": "gemini-2.5-flash",
+            "ai.model.provider": "google.generative-ai",
+            "ai.response.providerMetadata": GEMINI_THINKING_METADATA,
+            **usage,
+        }
+    )
+
+    # 1000 input at 3e-7, 200 + 3000 output at 2.5e-6.
+    assert _costs(span)["prompt"] == pytest.approx(0.0003)
+    assert _costs(span)["completion"] == pytest.approx(0.008)
+
+    # The reported output count stays as it is; the v5 spans get the marker instead.
+    ag = span.attributes["ag"]
+    assert ag["metrics"]["tokens"]["incremental"]["completion"] == completion_tokens
+    marker = ag["meta"].get("usage", {}).get("output_tokens_includes_reasoning")
+    assert marker is includes_reasoning
+
+
+@pytest.mark.parametrize(
+    "usage_metadata",
+    [None, [], {"candidatesTokenCount": 200}, {"thoughtsTokenCount": "3000"}],
+)
+def test_vercelai_gemini_without_thinking_tokens_keeps_its_output_count(usage_metadata):
+    span = _ingest(
+        {
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.model.id": "gemini-2.5-flash",
+            "ai.usage.promptTokens": 1000,
+            "ai.usage.completionTokens": 200,
+            "ai.response.providerMetadata": dumps(
+                {"google": {"usageMetadata": usage_metadata}}
+            ),
+        }
+    )
+
+    assert _costs(span)["completion"] == pytest.approx(0.0005)
+
+
 def test_standard_connection_span_is_still_priced():
     span = _ingest(
         {
@@ -204,6 +369,36 @@ def test_standard_connection_span_is_still_priced():
     )
 
     assert _costs(span)["total"] == pytest.approx(0.0035)
+
+
+@pytest.mark.parametrize("operation", ["ai.embed", "ai.embedMany"])
+def test_vercelai_embedding_calls_are_priced_once(operation):
+    attributes = {
+        "ai.model.id": "text-embedding-3-small",
+        "ai.model.provider": "openai.embedding",
+        "ai.usage.tokens": 1000,
+    }
+    call = _ingest({**attributes, "ai.operationId": f"{operation}.doEmbed"})
+    parent = _ingest({**attributes, "ai.operationId": operation})
+
+    # 1000 input at 2e-8.
+    assert _costs(call)["total"] == pytest.approx(0.00002)
+    assert call.attributes["ag"]["metrics"]["tokens"]["incremental"]["prompt"] == 1000
+    # The parent repeats the usage of its calls.
+    assert "metrics" not in parent.attributes["ag"]
+
+
+@pytest.mark.parametrize("tokens", [float("nan"), -1, "1000", None])
+def test_vercelai_embedding_without_a_token_count_is_not_priced(tokens):
+    span = _ingest(
+        {
+            "ai.operationId": "ai.embed.doEmbed",
+            "ai.model.id": "text-embedding-3-small",
+            "ai.usage.tokens": tokens,
+        }
+    )
+
+    assert "metrics" not in span.attributes["ag"]
 
 
 def test_provider_billed_cost_keeps_its_source():

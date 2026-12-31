@@ -58,8 +58,7 @@ class AdapterError(ConnectionsError):
     ):
         self.provider_key = provider_key
         self.operation = operation
+        # The provider's own text stays on `detail`, for the caller's answer. The message,
+        # which a traceback prints, names only the operation.
         self.detail = detail
-        msg = f"Adapter error ({provider_key}.{operation})"
-        if detail:
-            msg += f": {detail}"
-        super().__init__(msg)
+        super().__init__(f"Adapter error ({provider_key}.{operation})")

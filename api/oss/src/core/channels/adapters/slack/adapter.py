@@ -414,16 +414,21 @@ class SlackAdapter(ChannelAdapterInterface):
             content.append({"type": "text", "text": text})
         content.extend(media)
 
+        space_kind = classify_space_kind(event)
+        # A direct message is one conversation, so a thread in it is a reply to the
+        # message that the thread hangs on. Elsewhere the thread is the conversation.
+        is_reply = space_kind is ChannelSpaceKind.PRIVATE and thread_ts != event_ts
         return ChannelInboundEvent(
             external_id=event.get("client_msg_id") or f"{channel_id}:{event_ts}",
             kind=ChannelEventKind.MESSAGE,
-            space_kind=classify_space_kind(event),
+            space_kind=space_kind,
             external_locator=locator,
             processed=ChannelInboxEventProcessed(
                 content=content,
                 sender=sender,
                 sent_at=slack_time(event_ts),
                 message_ref=event_ts or None,
+                quoted_ref=thread_ts if is_reply else None,
             ),
             # Addressed when the message natively @-mentions the bot
             # (<@bot_user_id>, the form Slack delivers a real @Agenta as). A command alone is not a mention:

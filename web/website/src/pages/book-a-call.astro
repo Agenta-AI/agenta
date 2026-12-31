@@ -1,0 +1,332 @@
+---
+import Badge from "../components/Badge.astro";
+import Section from "../components/Section.astro";
+import Site from "../layouts/Site.astro";
+
+// The booking page. The copy is ours; the calendar is Cal.com's inline embed, painted
+// with this site's theme tokens. Every "Book a call" button on the site opens it.
+// Keep the copy in step with its markdown twin, book-a-call.md.ts.
+
+const steps = [
+  {
+    title: "You tell us where you are",
+    body: "What you use today, what isn't working, and who would build and use the agents.",
+  },
+  {
+    title: "We show you the parts that fit",
+    body: "How Agenta would handle your case, in the product. That includes what it can't do today.",
+  },
+  {
+    title: "You get answers for your team",
+    body: "On self-hosting, security, governance and pricing. Then we agree on a next step, or we tell you Agenta isn't the right tool.",
+  },
+];
+---
+
+<Site
+  title="Book a call | Agenta"
+  description="Book a 30 minute call with a founder of Agenta. Tell us what your team or your clients need from agents, and get answers on self-hosting, governance and pricing."
+  showCta={false}
+>
+  <Section style="background:var(--th-bg-1);">
+    <div class="bc-grid">
+      <div class="bc-intro">
+        <Badge>Book a call</Badge>
+        <h1 class="ag-h1 bc-title">Talk to a founder</h1>
+        <p class="bc-lead">
+          Bring your questions about agents, self-hosting, governance and pricing.
+        </p>
+      </div>
+
+      <div class="bc-expect">
+        <h2 class="bc-h2">What to expect</h2>
+        <ol class="bc-steps">
+          {
+            steps.map((step, i) => (
+              <li>
+                <span class="bc-num" aria-hidden="true">{i + 1}</span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+
+      <div class="bc-card">
+        <div class="bc-host">
+          <img src="/authors/mahmoud-mabrouk.webp" alt="" width="40" height="40" />
+          <div>
+            <strong>Mahmoud Mabrouk</strong>
+            <span>30 minutes on Google Meet. We confirm your time by email.</span>
+          </div>
+        </div>
+        <div class="bc-cal">
+          <div id="bc-cal-frame"></div>
+        </div>
+        <p class="bc-alt">
+          No time that works? Write to <a href="mailto:team@agenta.ai">team@agenta.ai</a>.
+        </p>
+      </div>
+    </div>
+  </Section>
+</Site>
+
+<script>
+  import posthog from "posthog-js";
+
+  const CAL_LINK = "agentaai/call";
+  const EMBED_JS = "https://app.cal.com/embed/embed.js";
+
+  // Cal.com's embed script replays the calls queued on this stub once it has loaded.
+  type CalQueue = ((...args: unknown[]) => void) & {
+    q: unknown[];
+    ns: Record<string, unknown>;
+    loaded: boolean;
+  };
+  const w = window as unknown as { Cal?: CalQueue; __agPosthogInit?: boolean };
+  const stub = ((...args: unknown[]) => void stub.q.push(args)) as CalQueue;
+  Object.assign(stub, { q: [], ns: {}, loaded: true });
+  w.Cal = stub;
+  const cal = (...args: unknown[]) => w.Cal!(...args);
+
+  const root = document.documentElement;
+  const token = (name: string) => getComputedStyle(root).getPropertyValue(name).trim();
+  const theme = () => (root.dataset.theme === "dark" ? "dark" : "light");
+
+  function paint() {
+    const vars = {
+      "cal-brand": token("--yellow-400"),
+      "cal-brand-emphasis": token("--yellow-500"),
+      "cal-brand-text": token("--ink-900"),
+      "cal-brand-accent": token("--ink-900"),
+      "cal-text": token("--th-text-body"),
+      "cal-text-emphasis": token("--th-text-hi"),
+      "cal-text-subtle": token("--th-text-mut"),
+      "cal-text-muted": token("--th-text-dim"),
+      "cal-bg": token("--th-bg-1"),
+      "cal-bg-muted": token("--th-bg-1"),
+      "cal-bg-subtle": token("--th-bg-4"),
+      "cal-bg-emphasis": token("--th-bg-4"),
+      "cal-border": token("--th-border"),
+      "cal-border-subtle": token("--th-border"),
+      "cal-border-emphasis": token("--th-border"),
+      "cal-border-muted": token("--th-border-subtle"),
+      "cal-border-booker": "transparent",
+      "cal-border-booker-width": "0px",
+      radius: token("--radius-sm"),
+    };
+    cal("ui", {
+      theme: theme(),
+      hideEventTypeDetails: true,
+      showTimezoneWhenEventDetailsHidden: true,
+      layout: "month_view",
+      cssVarsPerTheme: { light: vars, dark: vars },
+    });
+  }
+
+  cal("init", { origin: "https://cal.com" });
+  cal("inline", {
+    elementOrSelector: "#bc-cal-frame",
+    calLink: CAL_LINK,
+    config: { layout: "month_view", theme: theme(), duration: "30" },
+  });
+  paint();
+  new MutationObserver(paint).observe(root, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+
+  // On a phone the form replaces a long list of times, so the page is scrolled past it.
+  // Cal.com sends no public event for that step; the frame losing half its height is the sign.
+  const frame = document.querySelector<HTMLElement>("#bc-cal-frame")!;
+  let lastHeight = 0;
+  new ResizeObserver(() => {
+    const { top, height } = frame.getBoundingClientRect();
+    if (height < lastHeight / 2 && top < 0) frame.closest(".bc-card")!.scrollIntoView();
+    lastHeight = height;
+  }).observe(frame);
+
+  // The visitor's name and email stay with Cal.com; PostHog gets the status only.
+  cal("on", {
+    action: "bookingSuccessfulV2",
+    callback: (event: CustomEvent<{ data: { status?: string } }>) => {
+      if (w.__agPosthogInit) {
+        posthog.capture("call_booked", { status: event.detail.data.status });
+      }
+    },
+  });
+
+  const script = document.createElement("script");
+  script.src = EMBED_JS;
+  script.async = true;
+  document.head.append(script);
+</script>
+
+<style>
+  /* Cal.com draws its calendar 680px wide, centred, in any frame of 769px or more.
+     Below that it stacks the calendar over the times with a 20px inset. The frame is
+     800px here and hangs 60px over each side of the 680px card body, so the calendar
+     lines up with the text of the card. */
+  .bc-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 730px;
+    grid-template-rows: auto 1fr;
+    column-gap: 72px;
+    row-gap: 40px;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 72px 0 96px;
+  }
+  .bc-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .bc-title {
+    margin: 24px 0 16px;
+    font: var(--text-display-lg);
+    color: var(--th-text-hi);
+    text-wrap: balance;
+  }
+  .bc-lead {
+    margin: 0;
+    font: var(--text-body-md);
+    color: var(--th-text-body);
+    text-wrap: pretty;
+  }
+  .bc-expect {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .bc-h2 {
+    margin: 0 0 20px;
+    font: var(--text-label);
+    color: var(--th-text-hi);
+  }
+  .bc-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .bc-steps li {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 12px;
+  }
+  .bc-num {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--th-border);
+    border-radius: var(--radius-sm);
+    font: var(--text-label);
+    color: var(--th-text-hi);
+  }
+  .bc-steps h3 {
+    margin: 4px 0;
+    font: var(--text-label);
+    color: var(--th-text-hi);
+  }
+  .bc-steps p {
+    margin: 0;
+    font: var(--text-body-sm);
+    color: var(--th-text-body);
+    text-wrap: pretty;
+  }
+  .bc-card {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    border: 1px solid var(--th-border);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+  }
+  .bc-host {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--th-border);
+  }
+  .bc-host img {
+    flex: none;
+    border: 1px solid var(--th-border);
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+  }
+  .bc-host strong {
+    display: block;
+    font: var(--text-label);
+    color: var(--th-text-hi);
+  }
+  .bc-host span,
+  .bc-alt {
+    font: var(--text-body-sm);
+    color: var(--th-text-body);
+  }
+  .bc-cal {
+    padding: 12px 24px;
+  }
+  #bc-cal-frame {
+    width: 800px;
+    min-height: 615px;
+    margin: 0 -60px;
+  }
+  .bc-alt {
+    margin: 0;
+    padding: 16px 24px;
+    border-top: 1px solid var(--th-border);
+  }
+  .bc-alt a {
+    color: var(--th-link);
+  }
+
+  @media (max-width: 1240px) {
+    .bc-grid {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+      max-width: 730px;
+      padding: 56px 0 72px;
+    }
+    .bc-card,
+    .bc-expect {
+      grid-column: 1;
+      grid-row: auto;
+    }
+    .bc-expect {
+      order: 1;
+    }
+  }
+  @media (max-width: 777px) {
+    .bc-grid {
+      row-gap: 32px;
+      padding: 40px 0 0;
+    }
+    .bc-intro,
+    .bc-expect {
+      padding: 0 24px;
+    }
+    .bc-expect {
+      padding-bottom: 48px;
+    }
+    .bc-card {
+      border-width: 1px 0;
+      border-radius: 0;
+    }
+    .bc-cal {
+      padding: 12px 4px;
+    }
+    #bc-cal-frame {
+      width: 100%;
+      min-height: 480px;
+      margin: 0;
+    }
+  }
+</style>

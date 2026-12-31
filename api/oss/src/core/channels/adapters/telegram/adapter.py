@@ -309,6 +309,7 @@ class TelegramAdapter(ChannelAdapterInterface):
                     if message.get("message_id") is not None
                     else None
                 ),
+                quoted_ref=_quoted_ref(message),
             ),
             addressed=addressed,
         )
@@ -651,6 +652,20 @@ def _parse_callback_query(callback: Dict[str, Any]) -> Optional[ChannelInboundEv
         ),
         addressed=True,
     )
+
+
+def _quoted_ref(message: Dict[str, Any]) -> Optional[str]:
+    if message.get("external_reply"):
+        return "another chat"  # never one of this chat's message ids
+    quoted = (message.get("reply_to_message") or {}).get("message_id")
+    # Telegram marks each plain message in a forum topic as a reply to the message
+    # that opened the topic, whose id is the topic's id. In a group without topics
+    # the same two ids mean a real reply to the first message of a chain.
+    if quoted is None or (
+        message.get("is_topic_message") and quoted == message.get("message_thread_id")
+    ):
+        return None
+    return str(quoted)
 
 
 def _telegram_time(value: Any) -> Optional[datetime]:

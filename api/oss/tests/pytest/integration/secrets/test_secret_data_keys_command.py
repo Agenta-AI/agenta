@@ -8,7 +8,7 @@ import traceback
 from uuid import uuid4
 
 import pytest
-from asyncpg import InvalidPasswordError
+from asyncpg import InvalidPasswordError, TooManyConnectionsError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
@@ -129,7 +129,7 @@ async def _add_old_row(world, secret_id=None, value="not encrypted", project=Non
 
 
 async def test_replace_moves_every_owner_and_a_second_run_gives_new_keys(world, run):
-    stored = await _store_one_per_owner(world, world.dao(kms=False))
+    stored = await _store_one_per_owner(world, world.former_dao())
     before = await world.run("SELECT id, updated_at FROM secrets ORDER BY id")
 
     code, output = await run("status")
@@ -160,29 +160,8 @@ async def test_replace_moves_every_owner_and_a_second_run_gives_new_keys(world, 
     assert f"local master key {name}: 1 data keys, 3 secrets" in output
 
 
-async def test_restore_old_format_gives_the_same_values(world, run):
-    stored = await _store_one_per_owner(world, world.dao(kms=False))
-    await run("replace")
-    code, output = await run("restore-old-format")
-    assert code == 0 and "moved 3 secrets" in output
-    assert await _data_keys(world) == []
-    for row in await world.rows():
-        assert row.data_key_id is None
-        # What the former release reads with.
-        [(value,)] = await world.run(
-            "SELECT pgp_sym_decrypt(data, CAST(:key AS TEXT)) FROM secrets WHERE id = :id",
-            key=CRYPT_KEY,
-            id=row.id,
-        )
-        assert VALUE in value
-    await _assert_values(world, world.dao(kms=False), stored)
-
-    code, output = await run("restore-old-format")
-    assert code == 0 and "nothing to do" in output
-
-
-async def test_the_move_to_kms_and_back(world, run):
-    stored = await _store_one_per_owner(world, world.dao(kms=False))
+async def test_the_move_to_kms_and_back(world, run, refusals):
+    stored = await _store_one_per_owner(world, world.former_dao())
     moving = {"kms": True, "local_key_allowed": True}
 
     assert (await run("replace", **moving))[0] == 0
@@ -192,13 +171,14 @@ async def test_the_move_to_kms_and_back(world, run):
     code, output = await run("status", kms=True)
     assert f"KMS master key {KMS_NAME}: 1 data keys, 3 secrets" in output
 
-    # Next to KMS, the local master key needs the setting, and the old format has no place.
+    # Next to KMS, the local master key needs the setting.
     with pytest.raises(MasterKeyMisconfigured, match="LOCAL_KEY_ALLOWED=true"):
         await run("replace", "--master-key", "local", kms=True)
-    with pytest.raises(MasterKeyMisconfigured, match="--master-key local"):
-        await run("restore-old-format", **moving)
     with pytest.raises(MasterKeyMisconfigured, match="KMS_KEY_NAME is not set"):
         await run("replace")
+    assert len(refusals) == 2
+    assert "LOCAL_KEY_ALLOWED=true" in refusals[0]["reason"]
+    assert "KMS_KEY_NAME is not set" in refusals[1]["reason"]
     assert [row[2] for row in await _data_keys(world)] == [KMS_NAME]
 
     assert (await run("replace", "--master-key", "local", **moving))[0] == 0
@@ -209,7 +189,7 @@ async def test_the_move_to_kms_and_back(world, run):
 
 async def test_one_organization_and_all_organizations(world, run):
     other, _ = await world.new_organization()
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
 
     code, output = await run("replace", "--organization", str(other))
     assert code == 0 and "moved 0 secrets" in output
@@ -229,12 +209,201 @@ async def test_the_cache_of_the_organization_is_cleared(world, run, redis, monke
     monkeypatch.setattr(env.agenta, "crypt_key", CRYPT_KEY)
     dao = world.dao(kms=False)
     await dao.create(owner=world.owner("project"), create_secret_dto=_provider_key())
-    vault = VaultService(dao)
-    for operation in ("replace", "restore-old-format"):
-        await vault._effective_entry(project_id=world.project)
-        assert await redis.exists(await _entry_name(redis, world.project))
-        assert (await run(operation))[0] == 0
-        assert not [key async for key in redis.scan_iter(f"*{world.project}*")]
+    await VaultService(dao)._effective_entry(project_id=world.project)
+    assert await redis.exists(await _entry_name(redis, world.project))
+    assert (await run("replace"))[0] == 0
+    assert not [key async for key in redis.scan_iter(f"*{world.project}*")]
+
+
+# -- the step of the migration job -----------------------------------------------------------
+
+
+@pytest.fixture
+def move(world, capsys):
+    """One run of the step, as a process of its own: the lines it prints."""
+
+    async def move(*, kms=False, local_key_allowed=False, crypt_key=CRYPT_KEY):
+        ring = DataKeyRing(
+            crypt_key=crypt_key,
+            kms=world.kms.master_key() if kms else None,
+            local_key_allowed=local_key_allowed,
+        )
+        capsys.readouterr()
+        await command.move_old_format(ring=ring, engine=world.engine)
+        output = "".join(capsys.readouterr())
+        for secret in (VALUE, NEW_VALUE, CRYPT_KEY, NEW_CRYPT_KEY):
+            assert secret not in output
+        return output
+
+    return move
+
+
+async def _project_owner(world) -> SecretOwner:
+    _, project = await world.new_organization()
+    return SecretOwner(kind=SecretOwnerKind.PROJECT, id=project)
+
+
+@pytest.mark.parametrize("next_to_kms", [False, True])
+async def test_the_job_moves_every_old_secret_once(world, move, next_to_kms):
+    settings = {"kms": next_to_kms, "local_key_allowed": next_to_kms}
+    stored = await _store_one_per_owner(world, world.former_dao())
+    await _project_owner(world)
+    before = await world.run("SELECT id, updated_at FROM secrets ORDER BY id")
+
+    assert "moved 3 secrets" in await move(**settings)
+    # An organization without secrets gets its data key with the first one. The first data
+    # key under KMS needs the command.
+    [(organization, data_key_id, name)] = await _data_keys(world)
+    assert organization == world.organization and name.startswith("local:")
+    assert {row.data_key_id for row in await world.rows()} == {data_key_id}
+    assert await world.run("SELECT id, updated_at FROM secrets ORDER BY id") == before
+    # The former release reads what the job wrote.
+    await _assert_values(world, world.former_dao(), stored)
+
+    rows = await world.rows()
+    assert await move(**settings) == ""
+    assert (await world.rows(), len(await _data_keys(world))) == (rows, 1)
+
+
+async def test_a_second_run_changes_only_organizations_with_an_old_secret(world, move):
+    await _store_one_per_owner(world, world.former_dao())
+    await move()
+    [(_, first, _)] = await _data_keys(world)
+    # A process of the former release stores one more during the upgrade.
+    owner = await _project_owner(world)
+    late = await world.former_dao().create(
+        owner=owner, create_secret_dto=_provider_key()
+    )
+    assert "Done: 1 of 1 organizations" in await move()
+    assert first in {row[1] for row in await _data_keys(world)}
+    assert all(row.data_key_id for row in await world.rows())
+    found = await world.dao(kms=False).get_by_id(owner=owner, secret_id=late.id)
+    assert _value(found) == VALUE
+
+
+async def test_the_job_moves_to_kms_when_a_data_key_is_there(world, move, run):
+    await _store_one_per_owner(world, world.former_dao())
+    moving = {"kms": True, "local_key_allowed": True}
+    await run("replace", **moving)
+    await world.former_dao().create(
+        owner=await _project_owner(world), create_secret_dto=_provider_key()
+    )
+    await move(**moving)
+    assert [row[2] for row in await _data_keys(world)] == [KMS_NAME, KMS_NAME]
+
+
+@pytest.mark.parametrize("crypt_key", ["", "replace-me", NEW_CRYPT_KEY])
+async def test_the_job_fails_when_the_crypt_key_opens_nothing(
+    world, move, crypt_key, refusals
+):
+    stored = await _store_one_per_owner(world, world.former_dao())
+    before = await world.rows()
+    with pytest.raises(MasterKeyMisconfigured, match="AGENTA_CRYPT_KEY"):
+        await move(crypt_key=crypt_key)
+    assert (await world.rows(), await _data_keys(world)) == (before, [])
+
+    # The same after the move, when only local data keys are there.
+    await move()
+    with pytest.raises(MasterKeyMisconfigured, match="AGENTA_CRYPT_KEY"):
+        await move(crypt_key=crypt_key)
+    await _assert_values(world, world.dao(kms=False), stored)
+    reasons = [line["reason"] for line in refusals]
+    assert len(reasons) == 2 and all("AGENTA_CRYPT_KEY" in line for line in reasons)
+    if crypt_key == NEW_CRYPT_KEY:
+        assert reasons == [
+            "AGENTA_CRYPT_KEY opens no stored secret",
+            "AGENTA_CRYPT_KEY opens no stored data key",
+        ]
+
+
+async def test_the_job_passes_after_lost_secrets_are_deleted(world, move):
+    await _store_one_per_owner(world, world.former_dao())
+    with pytest.raises(MasterKeyMisconfigured):
+        await move(crypt_key=NEW_CRYPT_KEY)
+    await world.run("DELETE FROM secrets")
+    assert await move(crypt_key=NEW_CRYPT_KEY) == ""
+
+
+async def test_a_lost_former_key_costs_only_the_secrets_it_protects(world, move):
+    """The SQL of the upgrade page: another organization has a readable secret."""
+    await _store_one_per_owner(world, world.former_dao())
+    await move()
+    owner = await _project_owner(world)
+    with set_crypt_key(crypt_key=NEW_CRYPT_KEY):
+        created = await world.former_dao(crypt_key=NEW_CRYPT_KEY).create(
+            owner=owner, create_secret_dto=_provider_key(NEW_VALUE)
+        )
+    with pytest.raises(MasterKeyMisconfigured, match="opens no stored data key"):
+        await move(crypt_key=NEW_CRYPT_KEY)
+
+    await world.run(
+        "DELETE FROM secrets WHERE data_key_id IN "
+        "(SELECT id FROM secret_data_keys WHERE master_key_name LIKE 'local:%')"
+    )
+    await world.run("DELETE FROM secret_data_keys WHERE master_key_name LIKE 'local:%'")
+    await move(crypt_key=NEW_CRYPT_KEY)
+    with set_crypt_key(crypt_key=NEW_CRYPT_KEY):
+        [found] = await world.dao(kms=False, crypt_key=NEW_CRYPT_KEY).list(owner=owner)
+    assert (found.id, _value(found)) == (created.id, NEW_VALUE)
+
+
+async def test_the_job_leaves_and_names_an_unreadable_secret(world, move):
+    stored = await _store_one_per_owner(world, world.former_dao())
+    in_the_same = await _add_old_row(world)
+    alone = await _add_old_row(world, project=(await _project_owner(world)).id)
+    output = await move()
+    assert str(in_the_same) in output and str(alone) in output
+    assert "Done: 1 of 1 organizations" in output
+    await _assert_values(world, world.dao(kms=False), stored)
+    # The next upgrade names them again, and gives nobody a new data key.
+    keys = await _data_keys(world)
+    assert str(alone) in await move()
+    assert await _data_keys(world) == keys
+
+
+async def test_with_kms_only_the_job_reads_no_old_secret(world, move):
+    await _store_one_per_owner(world, world.former_dao())
+    before = await world.rows()
+    assert await move(kms=True) == ""
+    assert await world.rows() == before
+
+
+async def test_an_upgrade_goes_on_when_not_every_secret_moves(world, move, monkeypatch):
+    stored = await _store_one_per_owner(world, world.former_dao())
+
+    async def refuses(_connection):
+        raise DatabaseLogsParameters()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(replacement_module, "_log_no_parameters", refuses)
+        output = await move()
+    assert "Not every stored secret moved" in output and "parameters" in output
+
+    for error in (
+        SecretStorageError(),
+        TimeoutError(),
+        ConnectionRefusedError(),
+        TooManyConnectionsError(CRYPT_KEY),
+    ):
+
+        async def fails(*_args, _error=error, **_keys):
+            raise _error
+
+        with monkeypatch.context() as patch:
+            patch.setattr(DataKeyReplacement, "status", fails)
+            assert "Not every stored secret moved" in await move()
+
+    async def not_finished(*_args, **_keys):
+        raise ReplacementNotFinished("a reason")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DataKeyReplacement, "replace", not_finished)
+        output = await move()
+    assert "Not every stored secret moved" in output and "a reason" in output
+    assert await _data_keys(world) == []
+    await _assert_values(world, world.dao(kms=False), stored)
+    await move()
+    await _assert_values(world, world.dao(kms=False), stored)
 
 
 # -- a changed AGENTA_CRYPT_KEY ------------------------------------------------------------
@@ -243,7 +412,7 @@ async def test_the_cache_of_the_organization_is_cleared(world, run, redis, monke
 async def test_mixed_rows_after_a_changed_crypt_key(world, run):
     """Local data keys and values in the old format under the former value, and values in
     the old format under the new one."""
-    old = world.dao(kms=False)
+    old = world.former_dao()
     stored = await _store_one_per_owner(world, old)
     await run("replace")
     other, other_project = await world.new_organization()
@@ -251,7 +420,7 @@ async def test_mixed_rows_after_a_changed_crypt_key(world, run):
     former_row = await old.create(owner=owner, create_secret_dto=_provider_key())
     new = world.dao(kms=False, crypt_key=NEW_CRYPT_KEY)
     with set_crypt_key(crypt_key=NEW_CRYPT_KEY):
-        new_row = await new.create(
+        new_row = await world.former_dao(crypt_key=NEW_CRYPT_KEY).create(
             owner=owner, create_secret_dto=_provider_key(NEW_VALUE)
         )
 
@@ -273,15 +442,10 @@ async def test_mixed_rows_after_a_changed_crypt_key(world, run):
         }
     assert len({row[2] for row in await _data_keys(world)}) == 1
 
-    # The way back uses the new value too.
-    assert (await run("restore-old-format", crypt_key=NEW_CRYPT_KEY))[0] == 0
-    with set_crypt_key(crypt_key=NEW_CRYPT_KEY):
-        await _assert_values(world, new, stored)
-
 
 async def test_the_former_value_can_be_the_placeholder(world, run):
     with set_crypt_key(crypt_key="replace-me"):
-        created = await world.dao(kms=False).create(
+        created = await world.former_dao().create(
             owner=world.owner("project"), create_secret_dto=_provider_key()
         )
     assert (await run("replace", former="replace-me"))[0] == 0
@@ -293,8 +457,8 @@ async def test_the_former_value_can_be_the_placeholder(world, run):
 
 async def test_a_wrong_crypt_key_creates_no_data_key(world, run):
     await world.new_organization()
-    await _store_one_per_owner(world, world.dao(kms=False))
-    with pytest.raises(MasterKeyMisconfigured, match="opens nothing"):
+    await _store_one_per_owner(world, world.former_dao())
+    with pytest.raises(MasterKeyMisconfigured, match="opens no stored secret"):
         await run("replace", crypt_key=NEW_CRYPT_KEY)
     assert await _data_keys(world) == []
 
@@ -303,7 +467,7 @@ async def test_a_wrong_crypt_key_creates_no_data_key(world, run):
 
 
 async def test_an_unreadable_old_row_stays_and_the_others_move(world, run):
-    stored = await _store_one_per_owner(world, world.dao(kms=False))
+    stored = await _store_one_per_owner(world, world.former_dao())
     broken = await _add_old_row(world)
     assert "4, of which 3 are readable" in (await run("status"))[1]
     code, output = await run("replace")
@@ -321,7 +485,7 @@ async def test_an_organization_without_a_readable_secret_gets_no_data_key(
 ):
     _, project = await world.new_organization()
     broken = await _add_old_row(world, project=project)
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
     code, output = await run("replace")
     assert code == 1 and "None of its secrets opens" in output and str(broken) in output
     [refusal] = refusals
@@ -338,12 +502,11 @@ async def test_a_damaged_new_value_blocks_until_it_is_deleted(world, run, refusa
     )
     await world.run("UPDATE secrets SET data = 'x' WHERE id = :id", id=damaged.id)
     before, keys = await world.rows(), await _data_keys(world)
-    for operation in ("replace", "restore-old-format"):
-        code, output = await run(operation)
-        assert code == 1 and str(damaged.id) in output
-        assert refusals.pop()["secret_ids"] == [str(damaged.id)]
-        assert str(stored["project"].id) not in output
-        assert (await world.rows(), await _data_keys(world)) == (before, keys)
+    code, output = await run("replace")
+    assert code == 1 and str(damaged.id) in output
+    assert refusals.pop()["secret_ids"] == [str(damaged.id)]
+    assert str(stored["project"].id) not in output
+    assert (await world.rows(), await _data_keys(world)) == (before, keys)
 
     await world.dao(kms=False).delete(
         owner=world.owner("project"), secret_id=damaged.id
@@ -390,7 +553,7 @@ async def test_a_damaged_data_key_can_be_replaced_after_its_secrets_are_deleted(
 async def test_a_data_key_under_an_even_older_key_is_not_called_damaged(world, run):
     """AGENTA_CRYPT_KEY changed twice, and the first change reached only one organization."""
     other, _ = await world.new_organization()
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
     organizations = ("--organization", str(world.organization))
     await run("replace", *organizations)
     second = {"crypt_key": NEW_CRYPT_KEY, "former": CRYPT_KEY}
@@ -438,7 +601,7 @@ async def test_a_failure_in_the_middle_leaves_each_organization_whole(
     world, run, monkeypatch
 ):
     other, other_project = await world.new_organization()
-    dao = world.dao(kms=False)
+    dao = world.former_dao()
     stored = await _store_one_per_owner(world, dao)
     owner = SecretOwner(kind=SecretOwnerKind.PROJECT, id=other_project)
     for _ in range(2):
@@ -468,7 +631,7 @@ async def test_a_failure_in_the_middle_leaves_each_organization_whole(
 async def test_kms_stops_answering_in_the_middle(world, run):
     for _ in range(2):
         await world.new_organization()
-    stored = await _store_one_per_owner(world, world.dao(kms=False))
+    stored = await _store_one_per_owner(world, world.former_dao())
     moving = {"kms": True, "local_key_allowed": True}
     # Each organization needs two requests here, and a failed one is sent twice.
     answered = []
@@ -490,7 +653,7 @@ async def test_kms_stops_answering_in_the_middle(world, run):
 async def test_a_stored_data_key_that_differs_saves_nothing(
     world, run, monkeypatch, refusals
 ):
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
     before = await world.rows()
     write = DataKeyReplacement._write
 
@@ -514,35 +677,25 @@ async def test_every_replacement_writes_one_log_line(world, run, monkeypatch):
         def info(message, **fields):
             lines.append({"message": message, **fields})
 
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
     monkeypatch.setattr(replacement_module, "log", Log)
     await run("replace")
     [(_, data_key_id, _)] = await _data_keys(world)
-    await run("restore-old-format")
-    same = {
-        "organization_id": str(world.organization),
-        "secrets": 3,
-        "unreadable": 0,
-        "workload": "secret-data-keys",
-    }
     assert lines == [
         {
             "message": "[secrets] data key replaced",
             "former_data_key_id": None,
             "data_key_id": str(data_key_id),
-            **same,
-        },
-        {
-            "message": "[secrets] data key removed",
-            "former_data_key_id": str(data_key_id),
-            "data_key_id": None,
-            **same,
+            "organization_id": str(world.organization),
+            "secrets": 3,
+            "unreadable": 0,
+            "workload": "secret-data-keys",
         },
     ]
 
 
 async def test_a_new_data_key_that_comes_back_different_saves_nothing(world, run):
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
     before = await world.rows()
     other = os.urandom(32)
     # The answer to every decrypt: another key, with a checksum that fits.
@@ -555,11 +708,10 @@ async def test_a_new_data_key_that_comes_back_different_saves_nothing(world, run
     assert (await world.rows(), await _data_keys(world)) == (before, [])
 
 
-@pytest.mark.parametrize("operation", ["replace", "restore-old-format"])
 async def test_a_value_that_differs_after_the_write_saves_nothing(
-    world, run, monkeypatch, operation, refusals
+    world, run, monkeypatch, refusals
 ):
-    stored = await _store_one_per_owner(world, world.dao(kms=False))
+    stored = await _store_one_per_owner(world, world.former_dao())
     await run("replace")
     before, keys = await world.rows(), await _data_keys(world)
     write = DataKeyReplacement._write
@@ -569,7 +721,7 @@ async def test_a_value_that_differs_after_the_write_saves_nothing(
         await write(self, connection, rows, changed, **keys)
 
     monkeypatch.setattr(DataKeyReplacement, "_write", wrong_value)
-    code, output = await run(operation)
+    code, output = await run("replace")
     assert code == 1 and "check after the encryption failed" in output
     assert str(stored["user"].id) in output
     assert str(stored["project"].id) not in output
@@ -580,16 +732,10 @@ async def test_a_value_that_differs_after_the_write_saves_nothing(
     assert (await world.rows(), await _data_keys(world)) == (before, keys)
 
 
-@pytest.mark.parametrize("operation", ["status", "restore_old_format"])
-async def test_a_database_error_quotes_no_key_and_no_value(
-    world, monkeypatch, operation
-):
-    await _store_one_per_owner(world, world.dao(kms=False))
+async def test_a_database_error_quotes_no_key_and_no_value(world, monkeypatch):
+    await _store_one_per_owner(world, world.former_dao())
     ring = DataKeyRing(crypt_key=CRYPT_KEY)
     replacement = DataKeyReplacement(engine=world.engine, ring=ring)
-    master_key = await ring.master_key_for_replacement(local=False)
-    await replacement.replace(world.organization, master_key=master_key)
-
     lines = []
 
     class Log:
@@ -599,20 +745,10 @@ async def test_a_database_error_quotes_no_key_and_no_value(
 
     monkeypatch.setattr(replacement_module, "log", Log)
     monkeypatch.setattr(
-        replacement_module,
-        "_WRITE_OLD_FORMAT_SQL",
-        "UPDATE secrets SET data = no_such_function(CAST(:value AS TEXT), "
-        "CAST(:key AS TEXT)) WHERE id = :id",
-    )
-    monkeypatch.setattr(
         replacement_module, "DECRYPT_OLD_FORMAT_SQL", "SELECT no_such_function(:key)"
     )
     with pytest.raises(SecretStorageError) as caught:
-        if operation == "status":
-            await _add_old_row(world)
-            await replacement.status()
-        else:
-            await replacement.restore_old_format(world.organization)
+        await replacement.status()
     shown = "".join(traceback.format_exception(caught.value)) + "".join(lines)
     assert "42883" in shown
     assert VALUE not in shown and CRYPT_KEY not in shown
@@ -641,7 +777,8 @@ def pause(monkeypatch):
 
 
 async def test_a_new_secret_during_the_first_move_moves_too(world, run, pause):
-    dao = world.dao(kms=False)
+    # A process of the former release, during the upgrade.
+    dao = world.former_dao()
     owner = world.owner("project")
     first = await dao.create(owner=owner, create_secret_dto=_provider_key())
     running = asyncio.ensure_future(run("replace"))
@@ -657,15 +794,10 @@ async def test_a_new_secret_during_the_first_move_moves_too(world, run, pause):
     assert found == {first.id: VALUE, second.id: NEW_VALUE}
 
 
-@pytest.mark.parametrize(
-    "operation, moved_before",
-    [("replace", False), ("replace", True), ("restore-old-format", True)],
-)
-async def test_an_edit_during_the_move_is_kept(
-    world, run, pause, operation, moved_before
-):
+@pytest.mark.parametrize("moved_before", [False, True])
+async def test_an_edit_during_the_move_is_kept(world, run, pause, moved_before):
     owner = world.owner("project")
-    dao = world.dao(kms=False)
+    dao = world.former_dao()
     created = await dao.create(owner=owner, create_secret_dto=_provider_key())
     if moved_before:
         pause.go_on.set()
@@ -673,7 +805,7 @@ async def test_an_edit_during_the_move_is_kept(
         pause.reached.clear()
         pause.go_on.clear()
 
-    running = asyncio.ensure_future(run(operation))
+    running = asyncio.ensure_future(run("replace"))
     await asyncio.wait_for(pause.reached.wait(), 10)
     edit = asyncio.ensure_future(
         dao.update(
@@ -689,15 +821,13 @@ async def test_an_edit_during_the_move_is_kept(
     assert code == 0, output
     assert _value(await edit) == NEW_VALUE
     [(_, _, data_key_id)] = await world.rows()
-    assert data_key_id == (
-        (await _data_keys(world))[0][1] if operation == "replace" else None
-    )
+    assert data_key_id == (await _data_keys(world))[0][1]
     found = await world.dao(kms=False).get_by_id(owner=owner, secret_id=created.id)
     assert _value(found) == NEW_VALUE
 
 
 async def test_two_runs_at_once_leave_one_data_key(world):
-    stored = await _store_one_per_owner(world, world.dao(kms=False))
+    stored = await _store_one_per_owner(world, world.former_dao())
 
     async def replace():
         ring = DataKeyRing(crypt_key=CRYPT_KEY)
@@ -713,7 +843,7 @@ async def test_two_runs_at_once_leave_one_data_key(world):
 
 
 async def test_an_organization_that_never_rests_is_reported(world, monkeypatch):
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
     ring = DataKeyRing(crypt_key=CRYPT_KEY)
     replacement = DataKeyReplacement(engine=world.engine, ring=ring)
 
@@ -740,10 +870,7 @@ async def test_a_process_that_knows_the_old_data_key_goes_on(world, run):
     await api.update(owner=owner, secret_id=found.id, update_secret_dto=HEADER_UPDATE)
     created = await api.create(owner=owner, create_secret_dto=_provider_key(NEW_VALUE))
     assert _value(await api.get_by_id(owner=owner, secret_id=created.id)) == NEW_VALUE
-    assert (await run("restore-old-format"))[0] == 0
-    await api.create(owner=owner, create_secret_dto=_provider_key())
     assert {_value(s) for s in await api.list(owner=owner)} == {VALUE, NEW_VALUE}
-    assert all(row.data_key_id is None for row in await world.rows())
 
 
 async def test_the_former_crypt_key_only_opens(world, monkeypatch):
@@ -799,6 +926,22 @@ async def test_the_command_turns_the_log_of_parameters_off(world, name):
 
 
 @pytest.mark.parametrize(
+    "name", [name for name in LOGGING if name.endswith("on_error") or "debug" in name]
+)
+async def test_every_user_can_turn_these_logs_off(world, name):
+    """So the check that refuses does not read them."""
+    logs, silent = LOGGING[name]
+    async with world.engine.transaction() as connection:
+        await _set(connection, name, logs)
+        await connection.execute(text("SET LOCAL ROLE pg_monitor"))
+        await replacement_module._log_no_parameters(connection)
+        value = await connection.execute(
+            text("SELECT current_setting(:name)"), {"name": name}
+        )
+        assert value.scalar_one() == silent
+
+
+@pytest.mark.parametrize(
     "name, value",
     [
         ("log_statement", "all"),
@@ -838,7 +981,6 @@ async def test_every_statement_with_a_key_follows_that_protection(
     sent = []
     protect = replacement_module._log_no_parameters
     decrypt = replacement_module._decrypt
-    update = DataKeyReplacement._update
 
     async def then_protected(connection):
         await protect(connection)
@@ -852,23 +994,17 @@ async def test_every_statement_with_a_key_follows_that_protection(
             sent.append(is_protected(connection))
         return await decrypt(connection, rows, key=key)
 
-    async def updates(connection, sql, parameters):
-        if ":key" in sql:
-            sent.append(is_protected(connection))
-        await update(connection, sql, parameters)
-
     monkeypatch.setattr(replacement_module, "_log_no_parameters", then_protected)
     monkeypatch.setattr(replacement_module, "_decrypt", decrypts)
-    monkeypatch.setattr(DataKeyReplacement, "_update", staticmethod(updates))
-    await _store_one_per_owner(world, world.dao(kms=False))
-    for operation in ("status", "replace", "restore-old-format"):
+    await _store_one_per_owner(world, world.former_dao())
+    for operation in ("status", "replace"):
         sent.clear()
         assert (await run(operation))[0] == 0
         assert sent and all(sent)
 
 
 async def test_a_server_that_logs_parameters_stops_the_command(world, run, monkeypatch):
-    await _store_one_per_owner(world, world.dao(kms=False))
+    await _store_one_per_owner(world, world.former_dao())
     before = await world.rows()
 
     async def refuses(_connection):

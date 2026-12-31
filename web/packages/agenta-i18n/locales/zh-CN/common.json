@@ -49,6 +49,7 @@
     "project": "项目",
     "qrCode": "二维码",
     "reconnect": "重新连接",
+    "needsReconnect": "需要重新连接",
     "refresh": "刷新",
     "remove": "移除",
     "rename": "重命名",

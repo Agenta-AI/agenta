@@ -4,7 +4,7 @@ import channelsManageCatalog from "@agenta/i18n/catalogs/channels.manage"
 import {Button} from "@agenta/ui/ui"
 import {CaretRight, Plus} from "@phosphor-icons/react"
 
-import {ROW_BUTTON, SECTION_LABEL, connectionRowText} from "./helpers"
+import {ROW_BUTTON, SECTION_LABEL, connectionRowText, isWorkspacePlatform} from "./helpers"
 import type {ChannelConnection, ChannelPlatform} from "./types"
 
 export interface ChannelConnectionListProps {
@@ -25,14 +25,14 @@ export const ChannelConnectionList = ({
     onAdd,
 }: ChannelConnectionListProps) => {
     const t = useT(channelsListCatalog, channelsManageCatalog)
-    const isSlack = platform === "slack"
+    const hasWorkspaces = isWorkspacePlatform(platform)
     const hostedHere = connections.some((c) => c.kind === "hosted")
     const empty = connections.length === 0
     return (
         <div className="flex flex-col gap-2.5" data-testid="channels-connection-list">
             <div className="flex items-baseline justify-between">
                 <span className={SECTION_LABEL}>
-                    {isSlack
+                    {hasWorkspaces
                         ? t("channels.list.workspaces")
                         : platform === "whatsapp"
                           ? t("channels.list.numbers")
@@ -88,7 +88,7 @@ export const ChannelConnectionList = ({
                         <Plus size={14} />
                     </span>
                     <span className="text-label">
-                        {isSlack
+                        {hasWorkspaces
                             ? t(
                                   empty
                                       ? "channels.list.addFirstWorkspace"

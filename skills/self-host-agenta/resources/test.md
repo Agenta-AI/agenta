@@ -59,7 +59,7 @@ value, then open the health route at that address from inside the API container:
 
 ```bash
 docker compose -p agenta-oss-gh exec api printenv AGENTA_SERVICES_INTERNAL_URL
-docker compose -p agenta-oss-gh exec api sh -c 'curl -fsS --max-time 10 "$AGENTA_SERVICES_INTERNAL_URL/health"'
+docker compose -p agenta-oss-gh exec api sh -c 'curl -fsS --max-time 10 "${AGENTA_SERVICES_INTERNAL_URL%/}/health"'
 ```
 
 The first command prints `http://services:8080`, unless you set another address. The second prints

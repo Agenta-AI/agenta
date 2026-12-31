@@ -469,7 +469,7 @@ describe("Teams actions", () => {
             {name: "Launch", type: chatTypeOf("group", "teams")},
         ]
         expect(connectionRowText({...CONNECTED, dm: "off", chats}).detail).toContain("2 chats")
-        expect(CHANNEL_PLATFORMS.at(-1)).toBe("teams")
+        expect(CHANNEL_PLATFORMS.indexOf("teams")).toBe(CHANNEL_PLATFORMS.indexOf("discord") + 1)
         const out = connectionsForAgent([CONNECTED], "agent")
         expect(out.teams).toBe(CONNECTED)
         expect(out.agentConnections?.teams).toEqual([CONNECTED])

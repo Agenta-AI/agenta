@@ -6,7 +6,10 @@
  * api-client themselves, so the same UI runs on desktop, on /m, and in Storybook.
  */
 
-export type ChannelPlatform = "slack" | "telegram" | "whatsapp" | "discord" | "teams"
+export type ChannelPlatform = "slack" | "telegram" | "whatsapp" | "discord" | "teams" | "linear"
+
+/** The platforms with places to choose from. A Linear connection has no place rules. */
+export type PlacePlatform = Exclude<ChannelPlatform, "linear">
 
 /** hosted = Agenta-owned app/bot (one click, the default); custom = the customer's own app/bot. */
 export type ChannelInstallMode = "hosted" | "custom"
@@ -161,7 +164,8 @@ export interface ChannelConnection {
     connectedAt?: string | null
     /** The bot/app handle this connection uses, e.g. "@newagentabot"; null when unknown. */
     handle?: string | null
-    /** The Slack workspace the app is installed in, as Slack reported it; null when unknown. */
+    /** The Slack or Linear workspace the app is installed in, as the platform reported it;
+     *  null when unknown. */
     workspaceName?: string | null
     /** The Slack app's id (A0…); tells two apps apart when neither stored a bot name. */
     appId?: string | null
@@ -172,12 +176,16 @@ export interface ChannelConnection {
     /** WhatsApp only: the callback URL and verify token to paste into Meta's App Dashboard. */
     webhookUrl?: string | null
     webhookVerifyToken?: string | null
+    /** Linear only: the app's OAuth client ID. */
+    clientId?: string | null
+    /** Linear only: the workspace's part of its address, after `linear.app/`. */
+    linearUrlKey?: string | null
 }
 
 /**
  * The project's connections, one per platform. `null` means "not connected".
  *
- * `slack` / `telegram` / `whatsapp` / `discord` / `teams` hold the connection each entry point summarizes. An agent may answer
+ * `slack` / `telegram` / `whatsapp` / `discord` / `teams` / `linear` hold the connection each entry point summarizes. An agent may answer
  * through more than one connection on a platform (two Slack workspaces, two Telegram bots);
  * `agentConnections` lists every one of them, the summarized one included, so the manage
  * panel can show and disconnect each separately. Absent when the host did not resolve it.
@@ -188,6 +196,7 @@ export interface ChannelConnections {
     whatsapp: ChannelConnection | null
     discord: ChannelConnection | null
     teams: ChannelConnection | null
+    linear: ChannelConnection | null
     agentConnections?: Record<ChannelPlatform, ChannelConnection[]>
     /** Every connection in the project, whichever agent it answers as. */
     allConnections?: ChannelConnection[]
@@ -237,8 +246,10 @@ export interface ChannelSetupDocument {
 
 /** What the backend declares for connecting a custom app/bot on a platform. */
 export interface ChannelSetupInfo {
-    /** The manifest (Slack) or null when the platform has none. */
+    /** The manifest (Slack, Linear) or null when the platform has none. */
     manifest: string | null
+    /** Linear's "create app" form, filled in; null when Linear cannot reach this Agenta. */
+    link?: string | null
     fields: ChannelSetupField[]
     /** True when this deployment offers the hosted (Agenta-owned) app/bot. */
     hostedAvailable: boolean
@@ -279,8 +290,9 @@ export interface ChannelsActions {
     ) => Promise<ChannelConnection | null>
     /** Point an existing connection at the current agent ("connect here"). */
     connectHere: (platform: ChannelPlatform, connectionId: string) => Promise<void>
-    /** Disconnect (archive) a connection. */
-    disconnect: (platform: ChannelPlatform, connectionId: string) => Promise<void>
+    /** Disconnect (archive) a connection. Resolves to what is left to do on the platform, for
+     *  a platform that has such a step, else null. */
+    disconnect: (platform: ChannelPlatform, connectionId: string) => Promise<string | null>
     /** Turn the binding that answers on this connection back on. */
     turnOn: (platform: ChannelPlatform, connectionId: string) => Promise<void>
     /** The places this connection already answers in. */
@@ -314,8 +326,13 @@ export interface ChannelsActions {
     ) => Promise<ChannelPeopleResult>
     /** Reload the cached workspace people list. */
     refreshPeople: (connectionId: string) => Promise<ChannelPeopleDirectory>
-    /** Replace the secrets of a custom app/bot (a rotated Telegram token, a new Slack pair). */
-    updateCredentials: (connectionId: string, credentials: Record<string, string>) => Promise<void>
+    /** Replace the secrets of a custom app/bot (a rotated Telegram token, a new Slack pair).
+     *  `reactivate` brings back a connection that is off because the platform refused the old ones. */
+    updateCredentials: (
+        connectionId: string,
+        credentials: Record<string, string>,
+        options: {reactivate: boolean},
+    ) => Promise<void>
     /** Read the channel tool settings of the bot answering on this connection. */
     readToolSettings: (connectionId: string) => Promise<ChannelToolSettings>
     /** Replace the channel tool settings; nothing else on the bot changes. */

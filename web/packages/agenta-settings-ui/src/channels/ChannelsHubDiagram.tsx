@@ -91,13 +91,15 @@ export const ChannelsHubDiagram = ({
                     />
                 ))}
             </svg>
-            <div className="flex w-24 flex-none flex-col gap-1">
+            <div className="flex min-w-24 flex-none flex-col gap-1">
                 {targets.map((target) => (
                     <div key={target.key} className="flex h-5 items-center gap-2">
-                        <span className="flex size-5 items-center justify-center rounded-sm bg-background">
+                        <span className="flex size-5 flex-none items-center justify-center rounded-sm bg-background">
                             {target.icon}
                         </span>
-                        <span className="text-label text-muted-foreground">{target.name}</span>
+                        <span className="whitespace-nowrap text-label text-muted-foreground">
+                            {target.name}
+                        </span>
                     </div>
                 ))}
             </div>

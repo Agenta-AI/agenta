@@ -51,6 +51,7 @@ Master table of all variables across all interfaces and modes:
 |----------|-----------|----------|---------|---------|
 | `AGENTA_API_URL` | API | Yes | -- | Base URL of the API under test |
 | `AGENTA_ADMIN_KEY` | API | Yes | -- | Admin key for creating test accounts |
+| `AGENTA_SECRET_TOKEN_KEY` | API acceptance | For the sharing tests that sign the credential of a channel run | -- | The value that the API under test has |
 | `AGENTA_HOST` | SDK | For integration | `https://cloud.agenta.ai` | API host for SDK tests |
 | `AGENTA_API_KEY` | SDK | For integration | -- | API key for SDK authentication |
 | `TESTMAIL_API_KEY` | Web E2E | Yes | -- | Testmail API key for email auth flows |

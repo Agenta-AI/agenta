@@ -347,6 +347,9 @@ async def test_admission_and_invoke_prelude_resolve_the_target_once(monkeypatch)
     monkeypatch.setattr(
         auth_module, "_SECRET_KEY", "unit-test-secret-key-with-32-bytes"
     )
+    monkeypatch.setattr(
+        auth_module, "_SECRET_TOKEN_KEY", "unit-test-secret-key-with-32-bytes"
+    )
     organization_id = uuid4()
     monkeypatch.setattr(
         workflows_service_module,
@@ -391,6 +394,7 @@ async def test_admission_and_invoke_prelude_resolve_the_target_once(monkeypatch)
         user_id=_ALICE,
         request=request,
         envelope=envelope,
+        run_deadline=None,
     )
 
     service.retrieve_workflow_revision.assert_awaited_once()

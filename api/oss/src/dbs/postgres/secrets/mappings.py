@@ -8,6 +8,7 @@ from oss.src.core.secrets.enums import (
     SecretAvailability,
     SecretOwnerKind,
     is_always_write_only,
+    is_platform_kind,
 )
 from oss.src.core.secrets.redaction import credential_material
 from oss.src.core.secrets.dtos import (
@@ -68,6 +69,8 @@ def map_secrets_dto_to_dbe(
 ) -> SecretsDBE:
     """`user_id` owns a person's own row; `value_set_by` is the caller who typed the
     value."""
+    if is_platform_kind(secret_dto.secret.kind):
+        raise ValueError("Platform secret kinds cannot be mapped to a secret row.")
     # `mode="json"` because the payload is JSON: a field typed as anything but a JSON
     # primitive (a `UUID`, a `datetime`) reaches `json.dumps` as the object itself
     # otherwise and raises. Every field that predates this was already JSON-native, so
@@ -99,6 +102,12 @@ def map_secrets_dto_to_dbe_update(
     update_secret_dto: UpdateSecretDTO,
     user_id=None,
 ) -> None:
+    if is_platform_kind(secrets_dbe.kind) or (
+        update_secret_dto.secret is not None
+        and is_platform_kind(update_secret_dto.secret.kind)
+    ):
+        raise ValueError("Platform secret kinds cannot be updated as secret rows.")
+
     secrets_dbe.updated_at = datetime.now(timezone.utc)
     secrets_dbe.updated_by_id = user_id
 
@@ -219,6 +228,8 @@ def map_secrets_dbe_to_dto(
 
     `availability` is set on organization rows only; `selected_project_ids` only when the
     caller read them (management reads)."""
+    if is_platform_kind(secrets_dbe.kind):
+        raise ValueError("Platform secret kinds cannot be mapped to a secret DTO.")
     data = json.loads(secrets_dbe.data)  # type: ignore
     write_only = bool(data.pop(_WRITE_ONLY_KEY, False))
     management = data.pop(_MANAGEMENT_KEY, None)

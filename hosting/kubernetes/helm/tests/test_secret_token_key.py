@@ -10,7 +10,7 @@ Only these workloads need the key. This test pins the holders in each install me
 - every Compose file and the env examples;
 - the Railway template and scripts.
 
-The key is optional: an install that does not set it renders and starts as before.
+The key is required: the chart and Compose stop before a container starts without it.
 
 Run: uv run hosting/kubernetes/helm/tests/test_secret_token_key.py
 Requires the `helm` binary on PATH.
@@ -40,7 +40,6 @@ from test_private_port import (  # noqa: E402
     one,
     refusal,
 )
-from test_supertokens_api_key import render_notes  # noqa: E402
 
 KEY = "AGENTA_SECRET_TOKEN_KEY"
 SECTIONS = (
@@ -59,7 +58,6 @@ SECTIONS = (
 VALUE = "agenta.secretTokenKey"
 GOOD = "test-secret-token-key-0123456789abcdef"  # gitleaks:allow
 HOLDERS = {"api", "worker-streams", "worker-queues"}
-WITH_KEY = KEY_ARGS | {VALUE: GOOD}
 EXISTING = (*EXISTING_SECRET_ARGS, "secrets.existingAdminKeySecret=my-admin-key")
 
 
@@ -81,29 +79,30 @@ def references(docs: list[dict]) -> dict[str, dict]:
 
 
 def test_the_chart_gives_the_key_to_the_api_and_the_workers() -> None:
-    docs = docs_of(keys=WITH_KEY)
+    docs = docs_of(keys=KEY_ARGS)
 
     ref = {"name": FULLNAME, "key": KEY}
     assert references(docs) == dict.fromkeys(HOLDERS, ref)
     assert one(docs, "Secret", FULLNAME)["stringData"][KEY] == GOOD
 
 
-def test_the_chart_renders_without_the_key() -> None:
-    docs = docs_of(keys=KEY_ARGS)
+def test_the_chart_refuses_a_missing_key() -> None:
+    for missing, problem in (
+        ("", f"{VALUE}: String length must be greater than or equal to 1"),
+        ("replace-me", f'still set to the placeholder "replace-me": {VALUE}'),
+        ("null", f'still set to the placeholder "replace-me": {VALUE}'),
+    ):
+        assert problem in refusal(keys=KEY_ARGS | {VALUE: missing})
 
-    assert references(docs) == {}
-    assert KEY not in one(docs, "Secret", FULLNAME)["stringData"]
 
-
-def test_an_existing_secret_may_lack_the_key() -> None:
-    ref = {"name": "my-agenta-secret", "key": KEY, "optional": True}
+def test_an_existing_secret_must_have_the_key() -> None:
+    ref = {"name": "my-agenta-secret", "key": KEY}
 
     assert references(docs_of(*EXISTING, keys={})) == dict.fromkeys(HOLDERS, ref)
 
 
 def test_the_chart_refuses_a_weak_or_reused_key() -> None:
     for bad, problem in (
-        ("replace-me", "must have at least 32 characters"),
         ("k" * 31, "must have at least 32 characters"),
         (" " + "k" * 40, "must not start or end with white space"),
     ):
@@ -116,26 +115,24 @@ def test_the_chart_refuses_a_weak_or_reused_key() -> None:
         "adminKey",
         "maintenanceKey",
     ):
-        message = refusal(keys=WITH_KEY | {f"agenta.{other}": GOOD})
+        message = refusal(keys=KEY_ARGS | {f"agenta.{other}": GOOD})
         assert "must not have the value of agenta." in message
         assert GOOD not in message
 
 
-def test_a_workload_list_without_the_key_still_renders() -> None:
-    """The key is optional: the workload does not get it, and the install notes say so."""
-    sets = (
-        "secretAccess.keys.workerQueues={AGENTA_AUTH_KEY,AGENTA_CRYPT_KEY,"
-        "POSTGRES_PASSWORD,REDIS_VOLATILE_PASSWORD,REDIS_DURABLE_PASSWORD,"
-        "AGENTA_RUNNER_TOKEN}"
-    )
-    warning = "secretAccess.keys.{} does not list " + KEY
-
-    assert set(references(docs_of(sets, keys=WITH_KEY))) == HOLDERS - {"worker-queues"}
-    core_key = f"supertokens.apiKey={KEY_ARGS['supertokens.apiKey']}"
-    notes = render_notes(["--set", core_key, "--set", sets])
-    assert warning.format("workerQueues") in notes
-    assert warning.format("workerStreams") not in notes
-    assert "does not list" not in render_notes(["--set", core_key])
+def test_a_workload_list_without_the_key_stops_the_render() -> None:
+    for component, own in (
+        ("api", "AGENTA_SERVICES_INTERNAL_KEY,AGENTA_ADMIN_KEY,AGENTA_MAINTENANCE_KEY"),
+        ("workerStreams", ""),
+        ("workerQueues", ""),
+    ):
+        names = (
+            "AGENTA_AUTH_KEY,AGENTA_CRYPT_KEY,POSTGRES_PASSWORD,REDIS_VOLATILE_PASSWORD,"
+            f"REDIS_DURABLE_PASSWORD,AGENTA_RUNNER_TOKEN,SUPERTOKENS_API_KEY,{own}"
+        ).rstrip(",")
+        sets = f"secretAccess.keys.{component}={{{names}}}"
+        for message in (refusal(sets), refusal(*EXISTING, sets, keys={})):
+            assert f"secretAccess.keys.{component} must list {KEY}" in message
 
 
 def test_no_workload_takes_the_key_from_its_own_env() -> None:
@@ -170,13 +167,14 @@ def test_compose_gives_the_key_to_the_api_and_the_workers() -> None:
                 names |= reads(var, value)
             if KEY in names or KEY in yaml.safe_dump(service["others"]):
                 holders.add(name)
+                assert service["environment"][KEY] == f"${{{KEY}:?{KEY} is required}}"
         assert holders == HOLDERS, path
 
 
-def test_env_examples_leave_the_key_empty() -> None:
+def test_env_examples_name_the_key() -> None:
     assert ENV_EXAMPLES
     for path in ENV_EXAMPLES:
-        assert path.read_text().splitlines().count(f"{KEY}=") == 1, path
+        assert path.read_text().splitlines().count(f"{KEY}=replace-me") == 1, path
 
 
 def test_railway_gives_the_key_to_the_api_and_the_workers() -> None:

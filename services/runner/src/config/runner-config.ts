@@ -152,11 +152,20 @@ export interface RunnerInProcessConfig {
   forPi: boolean;
 }
 
+/** What a `local` run does on a host that cannot hide the other sessions' drives from it. */
+export type MountIsolationPolicy = "auto" | "required";
+
+export interface RunnerLocalConfig {
+  /** `auto` runs without that protection and logs it; `required` refuses the run. */
+  mountIsolation: MountIsolationPolicy;
+}
+
 export interface RunnerConfig {
   server: RunnerServerConfig;
   providers: RunnerProvidersConfig;
   daytona: RunnerDaytonaConfig;
   inprocess: RunnerInProcessConfig;
+  local: RunnerLocalConfig;
   callback: RunnerCallbackConfig;
 }
 
@@ -493,6 +502,16 @@ function parseInProcess(env: Env, enabled: readonly SandboxProviderId[], daytona
   };
 }
 
+function parseLocal(env: Env): RunnerLocalConfig {
+  const raw = nonEmpty(env.AGENTA_RUNNER_MOUNT_ISOLATION) ?? "auto";
+  if (raw !== "auto" && raw !== "required") {
+    throw new RunnerConfigError(
+      `AGENTA_RUNNER_MOUNT_ISOLATION must be auto or required, not "${raw}"`,
+    );
+  }
+  return { mountIsolation: raw };
+}
+
 function parseServer(env: Env): RunnerServerConfig {
   return {
     host: nonEmpty(env.AGENTA_RUNNER_HOST) ?? DEFAULT_RUNNER_HOST,
@@ -531,6 +550,7 @@ export function parseRunnerConfig(env: Env = process.env): RunnerConfig {
     providers,
     daytona,
     inprocess,
+    local: parseLocal(env),
     callback: {
       apiInternalUrl: nonEmpty(env.AGENTA_API_INTERNAL_URL),
     },

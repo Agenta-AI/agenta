@@ -30,6 +30,7 @@ OPENLLMETRY_ATTRIBUTES_EXACT: List[Tuple[str, str]] = [
         "ag.metrics.unit.tokens.cache_creation",
     ),
     ("gen_ai.openai.api_base", "ag.meta.request.base_url"),
+    ("openai.response.service_tier", "ag.meta.response.service_tier"),
     ("db.system", "ag.meta.system"),
     ("db.vector.query.top_k", "ag.meta.request.top_k"),
     ("pinecone.query.top_k", "ag.meta.request.top_k"),

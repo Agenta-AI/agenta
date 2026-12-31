@@ -17,6 +17,8 @@ _MOUNT_ROOT = re.compile(
     r"(?:/|(?=[\s'\"`]|$))"
 )
 
+_IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")
+
 _DETAILS_MAX_CHARS = 600
 _DETAILS_MAX_DEPTH = 3
 _SCALAR_MAX_CHARS = 2 * _DETAILS_MAX_CHARS
@@ -54,6 +56,27 @@ def strip_mount_roots(text: str) -> str:
     return _MOUNT_ROOT.sub(replace, text)
 
 
+# The step's subject when the harness reports no plain tool name.
+UNNAMED_TOOL_LABEL = "a tool"
+
+
+def bare_tool_name(tool: Any) -> str:
+    """`mcp__linear__search_issues` -> `search_issues`; any other name stays."""
+
+    name = str(tool or "")
+    return name.split("__", 2)[-1] if name.startswith("mcp__") else name
+
+
+def step_label(tool: Any) -> str:
+    """The approval card's words for the same tool. A harness can report a
+    whole command as the name; the approval must show it, a step must not."""
+
+    name = bare_tool_name(tool)
+    if not _IDENTIFIER.fullmatch(name):
+        return UNNAMED_TOOL_LABEL
+    return approval_label(name)
+
+
 def approval_label(tool: Any) -> str:
     """The card title's subject. An identifier tool name reads better
     humanized (`discover_tools` -> "Discover tools"). Anything else is the
@@ -65,7 +88,7 @@ def approval_label(tool: Any) -> str:
     if not tool:
         return ""
     text = strip_mount_roots(str(tool)[:1000]).strip()
-    if re.fullmatch(r"[A-Za-z0-9_]+", text):
+    if _IDENTIFIER.fullmatch(text):
         text = text.replace("_", " ").strip().capitalize()
     return text if len(text) <= 160 else text[:159] + "…"
 

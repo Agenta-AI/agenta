@@ -14,7 +14,6 @@ import pytest
 
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import (
-    WEBHOOK_MAX_RETRIES,
     WebhookSubscriptionCreate,
     WebhookSubscriptionData,
     WebhookSubscriptionEdit,
@@ -291,7 +290,7 @@ async def test_test_subscription_strict_public_target_keeps_body(
 # ---------------------------------------------------------------------------
 
 
-def _delivery_kwargs(*, url: str, dao: MagicMock, retry_count: int = 0) -> dict:
+def _delivery_kwargs(*, url: str, dao: MagicMock) -> dict:
     return {
         "project_id": uuid4(),
         "delivery_id": uuid4(),
@@ -314,7 +313,7 @@ def _delivery_kwargs(*, url: str, dao: MagicMock, retry_count: int = 0) -> dict:
             "name": "Delivery test hook",
         },
         "encrypted_secret": encrypt("delivery-signing-secret"),
-        "retry_count": retry_count,
+        "schedule_retry": None,
         "dao": dao,
     }
 
@@ -375,15 +374,15 @@ async def test_deliver_webhook_permissive_hostname_resolving_to_internal_ip_omit
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("status_code", "log_method", "expect_raise"),
+    ("status_code", "log_method"),
     [
-        (302, "warning", False),
-        (403, "error", False),
-        (500, "error", True),
+        (302, "warning"),
+        (403, "error"),
+        (500, "error"),
     ],
 )
 async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logged_body(
-    status_code, log_method, expect_raise, monkeypatch, _configured_crypt_key
+    status_code, log_method, monkeypatch, _configured_crypt_key
 ):
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
@@ -396,16 +395,7 @@ async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logg
         patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", send_mock),
         patch(f"oss.src.tasks.taskiq.webhooks.tasks.log.{log_method}") as mock_log,
     ):
-        kwargs = _delivery_kwargs(
-            url=url,
-            dao=dao,
-            retry_count=WEBHOOK_MAX_RETRIES if expect_raise else 0,
-        )
-        if expect_raise:
-            with pytest.raises(httpx.HTTPStatusError):
-                await deliver_webhook(**kwargs)
-        else:
-            await deliver_webhook(**kwargs)
+        await deliver_webhook(**_delivery_kwargs(url=url, dao=dao))
 
     dao.create_delivery.assert_awaited_once()
     delivery = dao.create_delivery.await_args.kwargs["delivery"]
@@ -414,12 +404,12 @@ async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logg
 
     mock_log.assert_called_once()
     logged_args = mock_log.call_args.args
-    assert logged_args[-1] == "<omitted: non-public address>"
+    assert status_code in logged_args
     assert all(_SECRET_BODY not in str(arg) for arg in logged_args)
 
 
 @pytest.mark.anyio
-async def test_deliver_webhook_permissive_public_target_keeps_body_and_log_preview(
+async def test_deliver_webhook_permissive_public_target_keeps_body(
     monkeypatch, _configured_crypt_key
 ):
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
@@ -441,20 +431,50 @@ async def test_deliver_webhook_permissive_public_target_keeps_body_and_log_previ
 
     dao.create_delivery.reset_mock()
     long_err_body = "e" * 700
-    with (
-        patch(
-            "oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request",
-            AsyncMock(return_value=_make_response(400, long_err_body, url)),
-        ),
-        patch("oss.src.tasks.taskiq.webhooks.tasks.log.error") as mock_log_error,
+    with patch(
+        "oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request",
+        AsyncMock(return_value=_make_response(400, long_err_body, url)),
     ):
         await deliver_webhook(**_delivery_kwargs(url=url, dao=dao))
 
     err_delivery = dao.create_delivery.await_args.kwargs["delivery"]
     assert err_delivery.data.response.status_code == 400
     assert err_delivery.data.response.body == long_err_body
-    mock_log_error.assert_called_once()
-    assert mock_log_error.call_args.args[-1] == "e" * 500
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "answer",
+    [
+        302,
+        404,
+        503,
+        httpx.ConnectError("certificate is not valid for '93.184.216.34'"),
+        httpx.ReadTimeout("no answer from 93.184.216.34"),
+    ],
+)
+async def test_a_failed_delivery_logs_no_path_and_no_query_of_the_address(
+    answer, _configured_crypt_key
+):
+    url = "https://93.184.216.34/hook/path-secret?token=query-secret"
+    kwargs = _delivery_kwargs(url=url, dao=MagicMock(create_delivery=AsyncMock()))
+    if isinstance(answer, int):
+        # Many receivers repeat the path in the body of an error.
+        send = AsyncMock(return_value=_make_response(answer, f"No page {url}", url))
+    else:
+        send = AsyncMock(side_effect=answer)
+
+    with (
+        patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", send),
+        patch("oss.src.tasks.taskiq.webhooks.tasks.log") as log,
+    ):
+        await deliver_webhook(**kwargs)
+
+    (call,) = log.method_calls
+    assert kwargs["subscription_id"] in call.args
+    assert kwargs["delivery_id"] in call.args
+    for hidden in ("path-secret", "query-secret", "/hook", "93.184.216.34"):
+        assert hidden not in str(call)
 
 
 # ---------------------------------------------------------------------------

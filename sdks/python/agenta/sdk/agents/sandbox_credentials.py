@@ -30,6 +30,8 @@ RESERVED_SANDBOX_ENVIRONMENT_NAMES = frozenset(
     {
         "PATH",
         "HOME",
+        "LD_AUDIT",
+        "LD_LIBRARY_PATH",
         "LD_PRELOAD",
         "NODE_OPTIONS",
         "PYTHONPATH",
@@ -52,6 +54,7 @@ RESERVED_SANDBOX_ENVIRONMENT_NAMES = frozenset(
 )
 RESERVED_SANDBOX_ENVIRONMENT_PREFIXES = (
     "AGENTA_AGENT_",
+    "AGENTA_SESSION_",
     "SANDBOX_AGENT_",
     "PI_CODING_AGENT_",
 )

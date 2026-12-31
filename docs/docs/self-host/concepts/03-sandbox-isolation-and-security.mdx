@@ -82,9 +82,24 @@ container, so its keys stay inside your own deployment instead of travelling to 
 
 ### What local runs share with each other
 
-Every local run executes in the same runner container. Agents in that container share its
-filesystem, so one agent can read the working directory of another agent running at the same time.
-They also share the container's environment and its mounts.
+Every local run executes in the same runner container. The runner hides the session folder
+and the drives of every other session from an agent, so a command such as `rm -rf` on a wrong path
+cannot delete another session's saved files. A run without a session folder works in a scratch folder
+under `/tmp`, which stays shared. This protects against accidents. It is not a security boundary:
+the agents run as the same user and share the container's processes, network, `/tmp`, and
+environment.
+
+Hiding the files needs the `SYS_ADMIN` capability. The shipped Compose files grant it. The Helm chart
+grants it when the store and `agentRunner.fuse.enabled` are on and you do not set your own
+`agentRunner.securityContext`. Without it, or with `no-new-privileges` set, the runner needs a host that allows unprivileged
+user namespaces and a container seccomp profile that does not block them. Where neither is possible, the run continues without this protection
+and the runner logs `per-session mount isolation OFF`. To refuse such runs instead, set
+[`AGENTA_RUNNER_MOUNT_ISOLATION=required`](/self-host/reference/configuration#agent-runner).
+
+Local agents always run without Linux capabilities, also when the protection is off. If you run the runner
+container as root, set `HOME` to a folder that root owns, and make sure that root owns every login
+folder you mount. A root container that drops the default capabilities also needs `SETPCAP`. The default `HOME` in the image, `/home/node`, belongs to another user, and a root agent without
+capabilities cannot write there.
 
 :::warning Local runs are not isolated from each other
 On a multi-user deployment, one user's agent can read another user's agent files, the runner's

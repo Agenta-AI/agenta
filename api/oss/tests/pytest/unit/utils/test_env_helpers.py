@@ -93,6 +93,7 @@ async def test_access_exchange_still_honors_a_configured_runtime_key(monkeypatch
     user_id = uuid4()
 
     monkeypatch.setattr(auth_module, "_SECRET_KEY", secret_key)
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", secret_key)
     _configure(monkeypatch, runtime_key=runtime_key)
 
     class _Access:
@@ -204,6 +205,7 @@ def _configure_required_vars(
     monkeypatch.setattr(env.agenta, "api_url", "http://localhost/api")
     monkeypatch.setattr(env.agenta, "auth_key", auth_key)
     monkeypatch.setattr(env.agenta, "crypt_key", crypt_key)
+    monkeypatch.setattr(env.agenta, "secret_token_key", _SECRET_TOKEN_KEY)
     monkeypatch.setattr(env.supertokens, "uri_core", "http://localhost:3567")
     monkeypatch.setattr(
         env.postgres, "uri_core", "postgresql+asyncpg://u:p@localhost/core"
@@ -382,19 +384,13 @@ def test_startup_passes_with_a_strong_secret_token_key(monkeypatch):
     validate_required_env_vars()
 
 
-def test_startup_passes_without_a_secret_token_key(monkeypatch):
-    _configure_required_vars(monkeypatch)
-    monkeypatch.setattr(env.agenta, "secret_token_key", "")
-
-    validate_required_env_vars()
-
-
 @pytest.mark.parametrize(
     ("bad_key", "problem"),
     [
         ("replace-me", "must not use the placeholder"),
         (" replace-me ", "must not use the placeholder"),
-        ("   ", "must not start or end with white space"),
+        ("", "it is required"),
+        ("   ", "it is required"),
         (f" {_SECRET_TOKEN_KEY}", "must not start or end with white space"),
         (f"{_SECRET_TOKEN_KEY}\n", "must not start or end with white space"),
         ("k" * 31, "must have at least 32 characters"),

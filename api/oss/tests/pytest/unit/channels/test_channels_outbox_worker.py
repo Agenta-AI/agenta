@@ -343,7 +343,13 @@ class FakeChannelsDAO(ChannelsDAOInterface):
     async def fetch_current_thread(self, **kwargs):
         raise NotImplementedError
 
-    async def fetch_thread_awaiting_choice(self, **kwargs):
+    async def fetch_thread_by_interaction(self, **kwargs):
+        return None
+
+    async def has_other_choice_since(self, **kwargs):
+        raise NotImplementedError
+
+    async def fetch_threads_awaiting_choice(self, **kwargs):
         raise NotImplementedError
 
     async def fetch_active_thread(self, **kwargs):
@@ -352,10 +358,27 @@ class FakeChannelsDAO(ChannelsDAOInterface):
     async def close_thread(self, **kwargs):
         raise NotImplementedError
 
-    async def set_pending_choice(self, *, project_id, thread_id, pending_choice):
+    async def set_pending_choice(
+        self,
+        *,
+        project_id,
+        thread_id,
+        pending_choice,
+        expected_interaction_id=None,
+        shown=False,
+    ):
+        if shown:
+            pending_choice = pending_choice.model_copy(
+                update={"shown_at": datetime.now(timezone.utc)}
+            )
         thread = self.threads.get(thread_id)
         if thread is None:
             return None
+        stored = thread.data.pending_choice
+        if expected_interaction_id is not None and (
+            stored is None or stored.interaction_id != expected_interaction_id
+        ):
+            return thread
         updated = thread.model_copy(
             update={
                 "data": thread.data.model_copy(
@@ -394,6 +417,9 @@ class FakeChannelsDAO(ChannelsDAOInterface):
         raise NotImplementedError
 
     async def query_inbox_triggers(self, **kwargs):
+        raise NotImplementedError
+
+    async def close_waiting_triggers(self, **kwargs):
         raise NotImplementedError
 
     async def count_unstarted_triggers(self, **kwargs):
@@ -543,7 +569,14 @@ class _FakeInteractionsService:
 
         if self._rows is not None:
             return list(self._rows)
-        return [SimpleNamespace(id=self._row_id, token=self._token, status="pending")]
+        return [
+            SimpleNamespace(
+                id=self._row_id,
+                token=self._token,
+                status="pending",
+                kind="user_approval",
+            )
+        ]
 
 
 @pytest.fixture
@@ -849,6 +882,85 @@ async def test_pending_interaction_writes_the_thread_s_pending_choice(
     assert stored.data.pending_choice.interaction_id == "row-int-1"
     # the gate id in the session's records: the widget shows the step it names
     assert stored.data.pending_choice.interaction_token == "int-1"
+    assert stored.data.pending_choice.shown_at is not None
+
+
+@pytest.mark.asyncio
+async def test_a_typed_answer_counts_only_once_the_platform_accepted_the_card(
+    worker, channels_dao, records_dao
+):
+    session_id = "sess-accepted"
+    _, thread = await _seed_connection_and_thread(channels_dao, session_id)
+    records_dao.seed(
+        session_id=session_id,
+        turn_id="turn-1",
+        record_type="interaction_request",
+        attributes={"id": "int-1", "payload": {"toolCall": {"name": "delete_file"}}},
+    )
+    records_dao.seed(
+        session_id=session_id,
+        turn_id="turn-1",
+        record_type="done",
+        attributes={"stopReason": "paused"},
+    )
+    send, during_post = worker._send, []
+
+    async def post(**kwargs):
+        during_post.append(channels_dao.threads[thread.id].data.pending_choice)
+        return outcome and await send(**kwargs)
+
+    worker._send = post
+    for outcome in (False, True):
+        await worker.on_turn_ended(
+            project_id=PROJECT_ID,
+            thread=thread,
+            turn_id="turn-1",
+            session_id=session_id,
+        )
+        pending = channels_dao.threads[thread.id].data.pending_choice
+        assert during_post[-1].shown_at is None
+        assert (pending.shown_at is not None) is outcome
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("newer", [None, "row-newer"])
+async def test_a_card_answered_or_replaced_while_it_was_posted_stays_so(
+    worker, channels_dao, records_dao, newer
+):
+    session_id = "sess-posted"
+    _, thread = await _seed_connection_and_thread(channels_dao, session_id)
+    for record_type, attributes in (
+        (
+            "interaction_request",
+            {"id": "int-1", "payload": {"toolCall": {"name": "delete_file"}}},
+        ),
+        ("done", {"stopReason": "paused"}),
+    ):
+        records_dao.seed(
+            session_id=session_id,
+            turn_id="turn-1",
+            record_type=record_type,
+            attributes=attributes,
+        )
+    send, after_post = worker._send, []
+
+    async def post(**kwargs):
+        delivered = await send(**kwargs)
+        card = channels_dao.threads[thread.id].data.pending_choice
+        after_post.append(
+            card.model_copy(update={"interaction_id": newer}) if newer else None
+        )
+        await channels_dao.set_pending_choice(
+            project_id=PROJECT_ID, thread_id=thread.id, pending_choice=after_post[0]
+        )
+        return delivered
+
+    worker._send = post
+    await worker.on_turn_ended(
+        project_id=PROJECT_ID, thread=thread, turn_id="turn-1", session_id=session_id
+    )
+
+    assert channels_dao.threads[thread.id].data.pending_choice == after_post[0]
 
 
 @pytest.mark.asyncio

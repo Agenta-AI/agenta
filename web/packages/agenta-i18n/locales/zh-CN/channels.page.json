@@ -19,5 +19,6 @@
     "unknownAgent": "未知 Agent",
     "whatsappDescription": "让客户在 WhatsApp 上给 Agent 发消息",
     "yourAgent": "你的 Agent",
-    "yourWorkspace": "你的工作区"
+    "yourWorkspace": "你的工作区",
+    "linearDescription": "提及智能体或将 Issue 委派给它"
 }

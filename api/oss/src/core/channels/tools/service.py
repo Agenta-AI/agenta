@@ -331,10 +331,10 @@ class ChannelToolsService:
 
     async def _members(self, bot: ChannelBot) -> Optional[List[ChannelSpaceCandidate]]:
         """The bot's member channels, or None where the platform cannot list
-        them."""
+        them or this deployment no longer has the platform."""
 
-        adapter = self.channels_service.adapter_registry.get(bot.connection.channel)
         try:
+            adapter = self.channels_service.adapter_registry.get(bot.connection.channel)
             return await _member_spaces(adapter, bot.connection)
         except ChannelNotSupported:
             return None

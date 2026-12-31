@@ -3,7 +3,9 @@ import type { AgentRunRequest } from "../../protocol.ts";
 const ENVIRONMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const RESERVED_SANDBOX_CREDENTIAL_NAMES: ReadonlySet<string> = new Set([
-  "PATH", "HOME", "LD_PRELOAD", "NODE_OPTIONS", "PYTHONPATH",
+  "PATH", "HOME", "NODE_OPTIONS", "PYTHONPATH",
+  // The dynamic loader reads these in every process, the session start script included.
+  "LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH",
   "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "PI_ACP_PI_COMMAND",
   "CODEX_HOME", "CODEX_SQLITE_HOME", "CLAUDE_CONFIG_DIR",
   "AGENTA_AGENT_TOOLS_RELAY_DIR", "AGENTA_AGENT_TOOLS_PUBLIC_SPECS_FILE",
@@ -15,6 +17,8 @@ export const RESERVED_SANDBOX_CREDENTIAL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 const RESERVED_SANDBOX_CREDENTIAL_PREFIXES = [
+  // The start script's own inputs (`session-mount-namespace.ts`): what it covers, keeps and starts.
+  "AGENTA_SESSION_",
   "AGENTA_AGENT_", "SANDBOX_AGENT_", "PI_CODING_AGENT_",
 ] as const;
 

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
-from typing import Any, Awaitable, Callable, List, Optional, Sequence
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
 from oss.src.core.secrets.dtos import (
     CachedEffectiveSecrets,
@@ -10,7 +10,7 @@ from oss.src.core.secrets.dtos import (
     UpdateSecretDTO,
     SecretResponseDTO,
 )
-from oss.src.core.secrets.enums import SecretAvailability
+from oss.src.core.secrets.enums import SecretAvailability, SecretKind
 from oss.src.core.secrets.managed import SecretManagementDTO
 
 
@@ -194,6 +194,23 @@ class SecretsDAOInterface:
     async def list_organization_project_ids(
         self, *, organization_id: UUID
     ) -> List[UUID]:
+        raise NotImplementedError
+
+    async def get_platform_secret(
+        self, *, organization_id: UUID, kind: SecretKind
+    ) -> Optional[Dict[str, str]]:
+        """Read the organization's platform secret of `kind`, or None when absent."""
+        raise NotImplementedError
+
+    async def create_platform_secret_once(
+        self,
+        *,
+        organization_id: UUID,
+        kind: SecretKind,
+        create: Callable[[], Awaitable[Dict[str, str]]],
+    ) -> Dict[str, str]:
+        """Return the organization's platform secret of `kind`, creating it once under a
+        per-organization transaction-level advisory lock."""
         raise NotImplementedError
 
 
