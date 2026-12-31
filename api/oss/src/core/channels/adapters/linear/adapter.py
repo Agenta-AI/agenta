@@ -120,7 +120,11 @@ class LinearAdapter(ChannelAdapterInterface):
     channel = "linear"
 
     def __init__(self, *, http_client: Optional[httpx.AsyncClient] = None) -> None:
-        self._client = http_client or httpx.AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS)
+        self._client = http_client or httpx.AsyncClient(
+            # A redirect would carry the app's credentials to another address.
+            timeout=_HTTP_TIMEOUT_SECONDS,
+            follow_redirects=False,
+        )
         # connection id -> (credentials, access token, monotonic time to stop
         # using it). New credentials never use a token of the old ones.
         self._tokens: Dict[UUID, Tuple[Tuple[str, str], str, float]] = {}

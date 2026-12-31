@@ -3,7 +3,10 @@
 import httpx
 import pytest
 
-from oss.src.core.channels.adapters.linear.adapter import LinearTokenRefused
+from oss.src.core.channels.adapters.linear.adapter import (
+    LinearAdapter,
+    LinearTokenRefused,
+)
 from oss.src.core.channels.adapters.linear.capabilities import (
     fetch_linear_capabilities,
 )
@@ -170,6 +173,22 @@ async def test_a_token_request_with_no_answer_can_be_tried_again():
 
     assert not isinstance(failed.value, ChannelCredentialRevoked)
     assert not delivery_outcome_unknown(failed.value)
+
+
+async def test_a_redirect_never_carries_the_credentials_to_another_address():
+    hosts = []
+
+    def redirect(request):
+        hosts.append(request.url.host)
+        return httpx.Response(307, headers={"location": "https://other.example/"})
+
+    adapter = LinearAdapter()
+    adapter._client._transport = httpx.MockTransport(redirect)
+
+    with pytest.raises(LinearTokenRefused):
+        await _call(adapter, _connection())
+
+    assert hosts == ["api.linear.app"]
 
 
 async def test_new_credentials_never_use_the_token_of_the_old_ones(adapter, linear):
