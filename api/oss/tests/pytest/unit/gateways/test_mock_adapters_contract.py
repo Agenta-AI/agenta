@@ -135,9 +135,7 @@ async def test_relay_returns_mcp_relay_result(adapter, method, monkeypatch):
     # HttpMCPAdapter runs the outbound guard before its transport. Model a real
     # custom server: a public https host, resolver patched so no DNS is needed. The
     # guard stays on — a public target simply passes it, which is the whole point.
-    monkeypatch.setattr(
-        "oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False, raising=False
-    )
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
     monkeypatch.setattr(
         "oss.src.core.webhooks.utils.socket.getaddrinfo",
         lambda *a, **kw: [(None, None, None, None, ("93.184.216.34", 0))],

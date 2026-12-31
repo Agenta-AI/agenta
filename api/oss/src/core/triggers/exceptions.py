@@ -85,6 +85,26 @@ class OwnerConfirmationRequired(TriggersError):
         )
 
 
+class SubscriptionBusyError(TriggersError):
+    """Raised when another change of the same subscription does not end in time."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This automation is being changed right now. Try again in a moment."
+        )
+
+
+class WebhookAddressError(TriggersError):
+    """Raised when an organization's Composio project does not send its events to this
+    deployment's address."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "App events of this organization do not go to this server. An operator must "
+            "correct the webhook of its Composio project."
+        )
+
+
 class ConnectionNotFoundError(TriggersError):
     """Raised when a subscription references a connection that does not exist."""
 
@@ -105,8 +125,7 @@ class AdapterError(TriggersError):
     ):
         self.provider_key = provider_key
         self.operation = operation
+        # The provider's own text stays on `detail`, for the caller's answer. The message,
+        # which a traceback prints, names only the operation.
         self.detail = detail
-        msg = f"Adapter error ({provider_key}.{operation})"
-        if detail:
-            msg += f": {detail}"
-        super().__init__(msg)
+        super().__init__(f"Adapter error ({provider_key}.{operation})")

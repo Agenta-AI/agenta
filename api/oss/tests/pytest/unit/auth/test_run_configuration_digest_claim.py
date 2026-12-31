@@ -38,12 +38,13 @@ def _request() -> Request:
 @pytest.fixture(autouse=True)
 def signing_key(monkeypatch):
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
 async def _token(digest):
     envelope = make_envelope()
     return await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=str(envelope.authority.principal.id),
         project_id=str(envelope.authority.project_id),
         organization_id=str(envelope.authority.organization_id),

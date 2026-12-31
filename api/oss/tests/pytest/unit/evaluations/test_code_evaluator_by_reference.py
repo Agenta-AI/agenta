@@ -266,6 +266,7 @@ async def test_invoke_workflow_preserves_by_reference_wire_payload_for_pinned_co
         user_id=uuid4(),
         request=request,
         envelope=make_envelope(),
+        run_deadline=None,
     )
 
     assert result.status.code == 200
@@ -323,6 +324,7 @@ async def test_invoke_workflow_does_not_strip_revision_for_unpinned_code_request
         user_id=uuid4(),
         request=request,
         envelope=make_envelope(),
+        run_deadline=None,
     )
 
     assert len(posted) == 1

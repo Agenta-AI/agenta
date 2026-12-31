@@ -67,6 +67,7 @@ USER_PRINCIPAL_HEADER = "x-test-user-principal"
 @pytest.fixture(autouse=True)
 def _signing_key(monkeypatch):
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
 
 
 def _request(path: str, *, credentials: str) -> StarletteRequest:
@@ -108,7 +109,7 @@ def _claims(token: str) -> dict:
 async def _runtime_credential() -> str:
     """What `core/workflows/service.py` mints for a run: general-purpose, granted."""
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         organization_id=ORGANIZATION_ID,
@@ -124,7 +125,7 @@ async def _runtime_credential() -> str:
 async def _granted_credential_without_run() -> str:
     """What `/access/permissions/check` re-mints for the platform runtime: no run id."""
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         organization_id=ORGANIZATION_ID,
@@ -139,7 +140,7 @@ async def _granted_credential_without_run() -> str:
 async def _ungranted_credential() -> str:
     """A general Secret token without the grant, as a tenant-hosted service receives."""
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         organization_id=ORGANIZATION_ID,
@@ -414,7 +415,7 @@ async def test_an_unlabelled_exchange_mints_no_labels_claim(exchange):
 async def test_an_audience_and_a_grant_cannot_be_minted_onto_one_token():
     with pytest.raises(ValueError, match="cannot carry grants"):
         await auth.sign_secret_token(
-            run_deadline_at=None,
+            run_deadline=None,
             user_id=USER_ID,
             project_id=PROJECT_ID,
             grants=[auth.SECRET_RESOLVE_GRANT],
@@ -454,7 +455,7 @@ async def test_a_forged_token_claiming_both_is_refused_rather_than_downgraded():
 async def test_an_unknown_audience_is_refused_at_issuance_and_at_consumption():
     with pytest.raises(ValueError, match="unsupported audience"):
         await auth.sign_secret_token(
-            run_deadline_at=None,
+            run_deadline=None,
             user_id=USER_ID,
             audience="anything-else",
             envelope=envelope_for_claims(
@@ -678,7 +679,7 @@ async def test_the_mark_on_a_token_without_the_gateway_audience_is_ignored(excha
 async def test_only_a_gateway_audience_token_can_be_minted_with_the_mark():
     with pytest.raises(ValueError, match="gateway-audience"):
         await auth.sign_secret_token(
-            run_deadline_at=None,
+            run_deadline=None,
             user_id=USER_ID,
             gateway_platform_run=True,
             envelope=envelope_for_claims(
@@ -688,7 +689,7 @@ async def test_only_a_gateway_audience_token_can_be_minted_with_the_mark():
 
     with pytest.raises(ValueError, match="cannot carry grants"):
         await auth.sign_secret_token(
-            run_deadline_at=None,
+            run_deadline=None,
             user_id=USER_ID,
             grants=[auth.SECRET_RESOLVE_GRANT],
             audience=auth.GATEWAY_TOKEN_AUDIENCE,

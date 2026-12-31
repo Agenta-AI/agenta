@@ -17,6 +17,7 @@ from uuid import uuid4
 
 import pytest
 
+from oss.tests.pytest.utils.composio import scope_for
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.core.tools import service as service_module
 from oss.src.core.tools.dtos import (
@@ -87,7 +88,7 @@ class FakeProvider:
             provider_action_id=provider_action_id,
         )
 
-    async def execute(self, *, request) -> ToolExecutionResponse:
+    async def execute(self, *, request, scope) -> ToolExecutionResponse:
         self.execute_calls.append(request)
         return ToolExecutionResponse(data=dict(ok=True), successful=True)
 
@@ -173,6 +174,7 @@ async def test_execute_reads_the_id_from_the_catalog(monkeypatch):
         integration_key="google-calendar",
         action_key="CREATE_EVENT",
         toolkit_version="latest",
+        scope=scope_for(),
         provider_connection_id="acc_1",
         arguments=dict(title="standup"),
     )
@@ -191,6 +193,7 @@ async def test_an_unknown_tool_key_is_refused_instead_of_rebuilt(monkeypatch):
             integration_key="google-calendar",
             action_key="DELETE_EVENT",
             toolkit_version="latest",
+            scope=scope_for(),
             arguments={},
         )
 
@@ -233,6 +236,7 @@ async def test_overlapping_prefixes_resolve_to_their_own_id(
         integration_key=integration_key,
         action_key="SEND_MESSAGE",
         toolkit_version="latest",
+        scope=scope_for(),
         arguments={},
     )
 

@@ -48,10 +48,14 @@ vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
 }))
 
 vi.mock("@agenta/ui/view-stack", () => ({
-    ViewDrawerHost: ({request}: {request: {params: {servers: {name: string}[]}}}) => (
+    ViewDrawerHost: ({
+        request,
+    }: {
+        request: {params: {servers: {name: string; slug: string; needsOwnSignIn: boolean}[]}}
+    }) => (
         <ul aria-label="servers to fix">
-            {request.params.servers.map(({name}) => (
-                <li key={name}>{name}</li>
+            {request.params.servers.map(({name, slug, needsOwnSignIn}) => (
+                <li key={name}>{needsOwnSignIn ? `own sign-in: ${slug}` : name}</li>
             ))}
         </ul>
     ),
@@ -98,6 +102,20 @@ const OTHER_FAILURE = {
     reasonCode: "handshake_unreachable",
     message: "MCP server mock-mcp failed to connect: handshake_unreachable",
     detail: null,
+}
+
+/** Each person uses their own sign-in, and the person of the run has none. */
+const OWN_SIGN_IN_MISSING = {
+    serverName: "mock-mcp",
+    reasonCode: "handshake_http_error",
+    status: 404,
+    message: "MCP server mock-mcp failed to connect: 404",
+    detail: {
+        code: "sign_in_missing",
+        message: "Sign in to Mock MCP to use it. ⟦agenta_code:sign_in_missing⟧",
+        retryable: false,
+        details: {cause: "sign_in_missing", target: "custom/mock-mcp-slug"},
+    },
 }
 
 const UNSEEN = {
@@ -160,6 +178,15 @@ describe("act-mcp-states: the MCP notice card", () => {
         expect(listed.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
             records.map((record) => record.serverName),
         )
+        expect(opened).toEqual([])
+    })
+
+    it("asks the person for their own sign-in and opens it, not the project's", () => {
+        show([OWN_SIGN_IN_MISSING])
+        expect(screen.getByRole("status").textContent).toContain("Sign in to Mock MCP to use it")
+        expect(reconnect()).toBeNull()
+        fireEvent.click(screen.getByRole("button", {name: "Sign in"}))
+        expect(screen.getByRole("listitem").textContent).toBe("own sign-in: mock-mcp-slug")
         expect(opened).toEqual([])
     })
 

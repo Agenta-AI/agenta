@@ -1,10 +1,10 @@
 """Core webhook delivery logic invoked by the TaskIQ worker.
 
 Two messages reach the worker:
-  - `deliver_webhook`: URL, headers, encrypted secret and payload inline. The dispatcher
-    sends this one today.
   - `deliver_event`: only the subscription id and the event. The worker reads the
     subscription and its secret from Postgres when it sends.
+  - `deliver_webhook`: URL, headers, encrypted secret and payload inline. The dispatcher of
+    the former release sends this one, and the queue can still hold it during an upgrade.
 
 One delivery record exists per subscription and event. Each try updates it.
 
@@ -12,20 +12,24 @@ Outcome of a try:
   - 2xx                   → "success"
   - 1xx / 3xx / 4xx       → "failed", no new try (the receiver understood)
   - refused address       → "failed", no new try
+  - address not resolved  → "failed", no new try. A lookup that times out, or that fails
+                            while connecting, is first repeated inside the task
   - stopped, or the event type was removed → "skipped", nothing is sent
   - secret not readable   → "failed", or as an error when it is temporary
   - 5xx / timeout / error → "retrying" and a new try later, or "failed" on the last try
 """
 
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional, TypeVar
 from uuid import UUID
 
 import httpx
+from agenta.sdk.utils.net import EgressRefused
 
 from oss.src.core.shared.dtos import Status
 from oss.src.core.webhooks.delivery import (
     SECRET_NOT_READABLE_ERROR,
     PreparedWebhookRequestError,
+    WebhookLookupTimeoutError,
     delivery_error,
     format_webhook_response_body,
     make_delivery_id,
@@ -36,6 +40,7 @@ from oss.src.core.webhooks.delivery import (
 )
 from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
 from oss.src.core.webhooks.types import (
+    WEBHOOK_LOOKUP_RETRIES,
     WebhookDeliveryCreate,
     WebhookDeliveryResponseInfo,
     WebhookEventType,
@@ -55,38 +60,18 @@ def _is_retryable(status_code: int) -> bool:
     return status_code >= 500
 
 
-def _log_response(
-    response: httpx.Response,
-    *,
-    delivery_id: UUID,
-    url: str,
-    body: Optional[str],
-) -> None:
-    status = response.status_code
-    body_preview = body[:500] if body is not None else "<omitted: non-public address>"
-
-    if 100 <= status < 200 or 200 <= status < 300:
-        # log.debug(
-        #     "[WEBHOOKS TASK] %d from %s delivery=%s body=%s",
-        #     status, url, delivery_id, body_preview,
-        # )
-        pass
-    elif 300 <= status < 400:
-        log.warning(
-            "[WEBHOOKS TASK] %d from %s delivery=%s body=%s",
-            status,
-            url,
-            delivery_id,
-            body_preview,
-        )
-    else:
-        log.error(
-            "[WEBHOOKS TASK] %d from %s delivery=%s body=%s",
-            status,
-            url,
-            delivery_id,
-            body_preview,
-        )
+def _log_response(status: int, *, subscription_id: UUID, delivery_id: UUID) -> None:
+    """The address can hold a secret and the body can repeat it, so the log has neither.
+    The delivery record has both."""
+    if status < 300:
+        return
+    write = log.warning if status < 400 else log.error
+    write(
+        "[WEBHOOKS TASK] Answer %d subscription=%s delivery=%s",
+        status,
+        subscription_id,
+        delivery_id,
+    )
 
 
 async def deliver_webhook(
@@ -267,6 +252,23 @@ async def deliver_event(
     )
 
 
+_Result = TypeVar("_Result")
+
+
+async def _with_lookup_retries(call: Callable[[], Awaitable[_Result]]) -> _Result:
+    """Tries again inside the task when the address was not resolved. Nothing was sent at
+    that point, so no request arrives twice."""
+    for _ in range(WEBHOOK_LOOKUP_RETRIES):
+        try:
+            return await call()
+        except WebhookLookupTimeoutError:
+            pass
+        except EgressRefused as error:
+            if not error.temporary:
+                raise
+    return await call()
+
+
 async def _send(
     *,
     project_id: UUID,
@@ -293,18 +295,20 @@ async def _send(
 ) -> None:
     """Send the payload to a single subscriber endpoint and record the outcome."""
     try:
-        prepared = prepare_webhook_request(
-            project_id=project_id,
-            delivery_id=delivery_id,
-            event_id=event_id,
-            event_type=event_type,
-            url=url,
-            headers=headers,
-            payload_fields=payload_fields,
-            auth_mode=auth_mode,
-            event=event,
-            subscription=subscription,
-            signing_secret=signing_secret,
+        prepared = await _with_lookup_retries(
+            lambda: prepare_webhook_request(
+                project_id=project_id,
+                delivery_id=delivery_id,
+                event_id=event_id,
+                event_type=event_type,
+                url=url,
+                headers=headers,
+                payload_fields=payload_fields,
+                auth_mode=auth_mode,
+                event=event,
+                subscription=subscription,
+                signing_secret=signing_secret,
+            )
         )
     except PreparedWebhookRequestError as e:
         await dao.create_delivery(
@@ -321,20 +325,28 @@ async def _send(
         return
 
     try:
-        response = await send_webhook_request(
-            url=url,
-            resolved_ip=prepared.resolved_ip,
-            payload_json=prepared.payload_json,
-            headers=prepared.request_headers,
+        response = await _with_lookup_retries(
+            lambda: send_webhook_request(
+                url=url,
+                payload_json=prepared.payload_json,
+                headers=prepared.request_headers,
+            )
         )
+    except EgressRefused as e:
+        # Never planned again: the address is not allowed, or its lookups are used up.
+        code = "400"
+        message = "failed"
+        retryable = False
+        data = prepared.data.model_copy(update={"error": delivery_error(e, prepared)})
     except Exception as e:
         prefix = "Timeout: " if isinstance(e, httpx.TimeoutException) else ""
         error = delivery_error(e, prepared, prefix=prefix)
+        # Only the type: the text of an error can name the host.
         log.error(
-            "[WEBHOOKS TASK] No answer from %s delivery=%s error=%s",
-            url,
+            "[WEBHOOKS TASK] No answer subscription=%s delivery=%s error=%s",
+            subscription_id,
             delivery_id,
-            error,
+            type(e).__name__,
         )
         code = "0"
         message = "failed"
@@ -350,10 +362,9 @@ async def _send(
             ),
         )
         _log_response(
-            response,
+            response.status_code,
+            subscription_id=subscription_id,
             delivery_id=delivery_id,
-            url=url,
-            body=response_info.body,
         )
         code = str(response.status_code)
         message = "success" if response.is_success else "failed"

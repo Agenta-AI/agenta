@@ -12,6 +12,7 @@ import {
     usePersonalToolConnections,
     useToolConnectionsQuery,
 } from "@agenta/entities/gatewayTool"
+import {isConflictError} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import {generateDefaultSlug, randomAlphanumeric} from "@agenta/shared/utils"
@@ -107,6 +108,8 @@ export function useConnectForm({
     const name = nameTouched ? typedName : seedName
     // A flag, not the message: the text is translated where it renders.
     const [nameMissing, setNameMissing] = useState(false)
+    /** The server refused the name: another connection uses it. */
+    const [nameTaken, setNameTaken] = useState(false)
     const slug = generateDefaultSlug(
         name || integrationName || integrationKey,
         slugSuffixRef.current,
@@ -119,6 +122,7 @@ export function useConnectForm({
     const setName = useCallback((next: string) => {
         setNameTouched(true)
         setTypedName(next)
+        setNameTaken(false)
         if (next.trim()) setNameMissing(false)
     }, [])
 
@@ -129,6 +133,7 @@ export function useConnectForm({
             return false
         }
         setNameMissing(false)
+        setNameTaken(false)
         setSubmitFailed(false)
         setLoading(true)
         try {
@@ -173,7 +178,8 @@ export function useConnectForm({
             })
         } catch (error) {
             console.error("[ConnectForm] create connection failed", error)
-            setSubmitFailed(true)
+            if (isConflictError(error)) setNameTaken(true)
+            else setSubmitFailed(true)
             return false
         } finally {
             setLoading(false)
@@ -184,6 +190,7 @@ export function useConnectForm({
         name,
         setName,
         nameMissing,
+        nameTaken,
         owner,
         setOwner,
         owners,
@@ -266,7 +273,13 @@ export function ConnectFormFields({
                 <Field
                     className={CANVAS_FIELD_LABEL}
                     label={t("entityUi.connectForm.name")}
-                    error={form.nameMissing ? t("entityUi.connectForm.required") : null}
+                    error={
+                        form.nameMissing
+                            ? t("entityUi.connectForm.required")
+                            : form.nameTaken
+                              ? t("entityUi.connectForm.nameTaken")
+                              : null
+                    }
                 >
                     <Input
                         className={CANVAS_CONTROL}
@@ -275,7 +288,7 @@ export function ConnectFormFields({
                             name: integrationName,
                         })}
                         value={form.name}
-                        aria-invalid={form.nameMissing ? true : undefined}
+                        aria-invalid={form.nameMissing || form.nameTaken ? true : undefined}
                         onChange={(e) => form.setName(e.target.value)}
                     />
                 </Field>

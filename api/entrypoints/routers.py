@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
+from agenta.sdk.utils.net import log_egress_mode
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
@@ -55,6 +56,10 @@ from oss.src.middlewares.auth import auth_middleware, require_admin
 from oss.src.middlewares.analytics import analytics_middleware
 from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.middlewares.gzip import ConditionalGZipMiddleware
+from oss.src.middlewares.openapi_schema import (
+    OpenAPISchemaMiddleware,
+    build_route_tables,
+)
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.middlewares.streaming import StreamingPassthroughMiddleware
 from oss.src.middlewares.private_port import ListenerDispatchMiddleware, PrivateApp
@@ -197,6 +202,11 @@ from oss.src.core.gateway.connections.providers.composio import (
     ComposioConnectionsAdapter,
 )
 from oss.src.core.gateway.connections.registry import ConnectionsGatewayRegistry
+from oss.src.core.gateway.providers.composio.errors import composio_log_reason
+from oss.src.core.gateway.providers.composio.projects import (
+    ComposioOrganizationClient,
+    ComposioProjects,
+)
 from oss.src.core.gateway.connections.service import ConnectionsService
 from oss.src.core.gateway.catalog.providers.composio import ComposioCatalogAdapter
 from oss.src.core.gateway.catalog.registry import CatalogGatewayRegistry
@@ -420,6 +430,7 @@ async def lifespan(*args, **kwargs):
 
     await log_telemetry_status()
     schedule_install_ping()
+    log_egress_mode()
     schedule_startup_event()
 
     await _triggers_broker.startup()
@@ -470,29 +481,32 @@ async def lifespan(*args, **kwargs):
             sweep_interval_seconds=env.agenta.sessions.attachments.sweep_interval_seconds,
         )
     )
-    # Best-effort: ingestion re-resolves on demand if this fails.
+    _mark_connections_task = None
     if env.composio.enabled:
-        try:
-            await triggers_service.ensure_webhook_registered()
-        except Exception as e:  # noqa: BLE001
-            log.warning(
-                "Composio trigger webhook registration failed at startup: %s", e
+        if env.composio.project_per_organization:
+            _mark_connections_task = asyncio.create_task(
+                connections_service.mark_shared_connections_for_reconnect()
             )
+        else:
+            # Best-effort: ingestion re-resolves on demand if this fails.
+            try:
+                await triggers_service.ensure_webhook_registered()
+            except Exception as e:  # noqa: BLE001
+                log.warning(
+                    "Composio trigger webhook registration failed at startup: %s",
+                    composio_log_reason(e),
+                )
 
     yield
 
     await drain_code_emails(timeout=10)
 
-    for task in (
-        _orphan_sweep_task,
-        _attachment_sweep_task,
-    ):
+    background_tasks = [_orphan_sweep_task, _attachment_sweep_task]
+    if _mark_connections_task is not None:
+        background_tasks.append(_mark_connections_task)
+    for task in background_tasks:
         task.cancel()
-    await asyncio.gather(
-        _orphan_sweep_task,
-        _attachment_sweep_task,
-        return_exceptions=True,
-    )
+    await asyncio.gather(*background_tasks, return_exceptions=True)
 
     await _triggers_broker.shutdown()
     await _channels_inbox_broker.shutdown()
@@ -505,6 +519,9 @@ async def lifespan(*args, **kwargs):
 
     for adapter in _composio_triggers_adapters.values():
         await adapter.close()
+
+    if composio_projects is not None:
+        await composio_projects.close()
 
     await _transactions_engine.close()
     await _analytics_engine.close()
@@ -681,6 +698,7 @@ app = FastAPI(
 # ContextVar mutations back to the outer task, so a support middleware
 # placed above them would never see the handler's `support_ctx.set(...)`.
 app.add_middleware(SupportHeadersMiddleware)
+app.add_middleware(OpenAPISchemaMiddleware, api=app)
 
 from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
 from oss.src.middlewares.cost_limits import cost_limits_middleware  # noqa: E402
@@ -1061,11 +1079,36 @@ simple_queues_service = SimpleQueuesService(
     simple_evaluations_service=simple_evaluations_service,
 )
 
+# Which Composio key each tenant call uses, and the checks before it. The stored project
+# keys are read even without the organization key, so removing that key only stops new
+# projects; connections already in an organization's project keep working.
+composio_projects = (
+    ComposioProjects(
+        shared_api_key=env.composio.api_key,  # type: ignore[arg-type]  # guarded by .enabled
+        api_url=env.composio.api_url,
+        vault=vault_service,
+        project_organization=lambda project_id: (
+            get_access_service().project_organization_id(project_id=project_id)
+        ),
+        organization_client=(
+            ComposioOrganizationClient(
+                org_api_key=env.composio.org_api_key,  # type: ignore[arg-type]  # guarded
+                api_url=env.composio.api_url,
+                project_key_allowed_ips=env.composio.project_key_allowed_ips,
+            )
+            if env.composio.project_per_organization
+            else None
+        ),
+    )
+    if env.composio.enabled
+    else None
+)
+
 # Connections adapter + service (owns gateway_connections; consumed by tools)
 _composio_connections_adapters = {}
-if env.composio.enabled:
+if composio_projects is not None:
     _composio_connections_adapters["composio"] = ComposioConnectionsAdapter(
-        api_key=env.composio.api_key,  # type: ignore[arg-type]  # guarded by .enabled
+        projects=composio_projects,
         api_url=env.composio.api_url,
     )
 
@@ -1076,6 +1119,7 @@ connections_adapter_registry = ConnectionsGatewayRegistry(
 connections_service = ConnectionsService(
     connections_dao=connections_dao,
     adapter_registry=connections_adapter_registry,
+    project_per_organization=env.composio.project_per_organization,
 )
 
 # A person's own accounts in an organization end when they leave it, on both paths
@@ -1104,9 +1148,10 @@ catalog_service = CatalogService(
 
 # Tools adapter + service
 _composio_adapters = {}
-if env.composio.enabled:
+if composio_projects is not None:
     _composio_adapters["composio"] = ComposioToolsAdapter(
         api_key=env.composio.api_key,  # type: ignore[arg-type]  # guarded by .enabled
+        projects=composio_projects,
         api_url=env.composio.api_url,
     )
 else:
@@ -1125,9 +1170,10 @@ tools_service = ToolsService(
 
 # Triggers adapter + service
 _composio_triggers_adapters = {}
-if env.composio.enabled:
+if composio_projects is not None:
     _composio_triggers_adapters["composio"] = ComposioTriggersAdapter(
         api_key=env.composio.api_key,  # type: ignore[arg-type]  # guarded by .enabled
+        projects=composio_projects,
         api_url=env.composio.api_url,
     )
 
@@ -1155,7 +1201,9 @@ triggers_service = TriggersService(
     connections_service=connections_service,
     workflows_service=workflows_service,
     executions_dao=session_executions_dao,
+    composio_projects=composio_projects,
 )
+connections_service.on_reconnected = triggers_service.restore_subscriptions
 
 
 # Detached workflow start: hand the run to the runner and return on the started handshake
@@ -1664,11 +1712,11 @@ mcp_gateway_service = MCPGatewayService(
             **(
                 {
                     "composio": ComposioMCPAdapter(
-                        api_key=env.composio.api_key,  # type: ignore[arg-type] # .enabled
+                        projects=composio_projects,
                         api_url=env.composio.api_url,
                     )
                 }
-                if env.composio.enabled
+                if composio_projects is not None
                 else {}
             ),
         }
@@ -2573,6 +2621,8 @@ _t_mount_routers_done = time.perf_counter() - _t_mount_routers
 _startup(f"[STARTUP] Router mounting completed (+{_t_mount_routers_done:.3f}s)")
 
 app = ee.extend_app_schema(app)
+
+build_route_tables(app)
 
 # THE PRIVATE PORT -------------------------------------------------------------
 

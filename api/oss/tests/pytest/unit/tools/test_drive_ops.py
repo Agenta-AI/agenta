@@ -53,6 +53,7 @@ from oss.src.core.workflows.builder_agent import (
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
 from oss.tests.pytest.utils.memberships import RecordingRbac
 from oss.tests.pytest.utils.principals import (
+    make_run_deadline,
     InMemoryPrincipalsDAO,
     make_envelope,
     make_request_access,
@@ -274,6 +275,7 @@ async def _call(world, call_ref, access, arguments):
             run_admission=NoopRunAdmission(),
             mounts_service=world.mounts,
             access=access,
+            run_deadline=make_run_deadline(),
         )
     finally:
         reset_request_access(token)

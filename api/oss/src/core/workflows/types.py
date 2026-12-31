@@ -23,6 +23,7 @@ from agenta.sdk.engines.running.utils import (  # noqa: F401
     is_static_workflow_slug,
 )
 from agenta.sdk.agents import HarnessKind
+from agenta.sdk.utils.net import EgressRefused
 
 from oss.src.core.access.dtos import Decision, DecisionReason
 from oss.src.core.access.types import AccessDenied
@@ -727,6 +728,8 @@ def start_can_be_retried(error: BaseException) -> bool:
     refusal = error.__cause__
     if isinstance(refusal, EgressRefusedError):
         return refusal.unresolvable or refusal.saturated
+    if isinstance(refusal, EgressRefused):
+        return refusal.temporary
     return True
 
 

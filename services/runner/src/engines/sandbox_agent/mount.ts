@@ -14,6 +14,7 @@
  * Uses scoped STS credentials instead of a bucket-wide master key.
  */
 
+import { fetchApi } from "../../tools/api-fetch.ts";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { promisify } from "node:util";
@@ -81,7 +82,7 @@ export async function signSessionMountCredentials(
   name: string = "cwd",
 ): Promise<MountCredentials | null> {
   const log = deps.log ?? defaultLog;
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? fetchApi;
   const url = `${deps.apiBase}/sessions/mounts/sign?session_id=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(name)}`;
   try {
     const res = await doFetch(url, {

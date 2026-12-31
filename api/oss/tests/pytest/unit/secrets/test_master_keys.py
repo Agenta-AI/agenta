@@ -267,9 +267,12 @@ async def test_callers_share_one_token_refresh(monkeypatch):
         "projects/p/locations/l/keyRings/../cryptoKeys/k",
     ],
 )
-def test_a_name_that_is_no_kms_key_is_refused(name):
+def test_a_name_that_is_no_kms_key_is_refused(name, monkeypatch):
+    refusals = []
+    monkeypatch.setattr(master_keys, "log_refusal", refusals.append)
     with pytest.raises(MasterKeyMisconfigured, match="AGENTA_SECRETS_KMS_KEY_NAME"):
         KmsMasterKey(name=name)
+    assert len(refusals) == 1 and name not in refusals[0]
 
 
 async def test_each_request_to_kms_writes_one_log_line_without_a_key(monkeypatch):

@@ -31,6 +31,7 @@ from oss.src.core.workflows.types import (
 )
 from oss.src.tasks.asyncio.triggers.dispatcher import TriggersDispatcher
 from oss.src.tasks.taskiq.shared.retries import RETRY_COUNT_LABEL, TaskRetries
+from oss.src.tasks.taskiq.triggers import worker as trigger_worker
 from oss.src.tasks.taskiq.triggers.worker import TriggersWorker
 from oss.tests.pytest.utils.principals import any_principal
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
@@ -86,12 +87,15 @@ class _Automation:
             )
 
         self.entity_id = self.entity.id
+        # Set for an event that came to an organization's own address.
+        self.address = {}
 
         dao = MagicMock()
         dao.fetch_schedule_to_fire = AsyncMock(side_effect=self._fetch_schedule)
         dao.get_project_and_subscription_by_trigger_id = AsyncMock(
             side_effect=self._fetch_subscription
         )
+        dao.fetch_connection_data = AsyncMock(return_value={})
         dao.dedup_seen = AsyncMock(side_effect=self._seen)
         dao.dedup_seen_schedule = AsyncMock(side_effect=self._seen)
         dao.claim_trigger_delivery = AsyncMock(side_effect=self._claim)
@@ -165,8 +169,10 @@ class _Automation:
                 context=context,
             )
         else:
+            first = {"trigger_id": "ti_1", "event_id": EVENT_ID, "event": {}}
             await self.worker.dispatch_trigger(
-                trigger_id="ti_1", event_id=EVENT_ID, event={}, context=context
+                **(entry["kwargs"] if entry else {**first, **self.address}),
+                context=context,
             )
 
     async def run(self):
@@ -309,6 +315,41 @@ async def test_a_deleted_automation_stops_the_tries(monkeypatch, kind):
     owner = automation.dao.close_waiting_delivery.await_args.kwargs
     assert owner["project_id"] == automation.project_id
     assert owner[f"{kind}_id"] == schedule_or_subscription.id
+
+
+@pytest.mark.parametrize("address", [{}, {"organization_id": "org-1"}])
+async def test_a_new_try_keeps_the_address_of_its_event(monkeypatch, address):
+    automation = _Automation(
+        monkeypatch, start=[NOT_SENT, "run-1"], kind="subscription"
+    )
+    automation.address = address
+    checked = []
+
+    async def matches(*, organization_id, **_kwargs):
+        checked.append(organization_id)
+        return organization_id == address.get("organization_id")
+
+    monkeypatch.setattr(trigger_worker, "event_source_matches", matches)
+
+    await automation.run()
+
+    assert automation.outcome == ("202", "dispatched")
+    assert checked == [address.get("organization_id")] * 2
+
+
+async def test_an_event_from_another_address_leaves_the_waiting_run(monkeypatch):
+    automation = _Automation(
+        monkeypatch, start=[NOT_SENT, "run-1"], kind="subscription"
+    )
+    await automation.deliver()
+    automation.queue.clear()
+    automation.address = {"organization_id": "another"}
+    automation.dao.fetch_connection_data.side_effect = [DATABASE_DOWN, {}]
+
+    await automation.run()
+
+    assert automation.outcome == ("500", "retrying")
+    assert automation.start.await_count == 1
 
 
 async def test_the_minute_tick_alone_repeats_a_one_time_schedule(monkeypatch):

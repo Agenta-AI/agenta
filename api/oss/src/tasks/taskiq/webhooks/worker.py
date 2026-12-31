@@ -19,10 +19,9 @@ log = get_module_logger(__name__)
 class WebhooksWorker:
     """Registers and owns the TaskIQ webhook delivery tasks.
 
-    deliver_webhook receives all delivery data inline (no DB reads). deliver_event receives
-    the subscription id and the event, and reads the rest when it sends. No dispatcher sends
-    deliver_event yet: every worker must know it first, because workers of two releases
-    share the queue.
+    deliver_event receives the subscription id and the event, and reads the rest when it
+    sends. deliver_webhook receives all delivery data inline (no DB reads): only the
+    dispatcher of the former release sends it, and workers of two releases share the queue.
 
     A delivery that fails is tried again by a deliver_event message, whichever message
     came first, so that a new try follows the subscription as it is then.

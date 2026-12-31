@@ -200,7 +200,7 @@ def test_parity_installation(sharing_cast):
         ),
     }
     _assert_parity(
-        sharing_cast.installation.caller,
+        sharing_cast.installation_caller(),
         items,
         expect_sessions={"alice_project_session"},
         expect_agents={"alice_project_agent"},

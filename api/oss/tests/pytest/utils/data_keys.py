@@ -1,6 +1,5 @@
-"""A data key for an organization of a test, wrapped by the local master key.
-
-It moves the organization to the new format, as a later release does for every install."""
+"""The states of an organization of a test: with a data key, wrapped by the local master
+key, or in the old format."""
 
 import os
 from uuid import UUID, uuid4
@@ -9,6 +8,19 @@ from sqlalchemy import text
 
 from oss.src.core.secrets.data_keys import DataKeyRing
 from oss.src.core.secrets.sealing import KEY_BYTES, DataKey
+from oss.src.dbs.postgres.secrets.dao import SecretsDAO
+
+
+def as_former_release(dao: SecretsDAO) -> SecretsDAO:
+    """The writes of the release that keeps an organization without a data key in the old
+    format."""
+    of_owner = dao._data_keys.of_owner
+
+    async def without_a_new_one(owner, *, create, connection=None):
+        return await of_owner(owner, create=False, connection=connection)
+
+    dao._data_keys.of_owner = without_a_new_one
+    return dao
 
 
 async def add_local_data_key(

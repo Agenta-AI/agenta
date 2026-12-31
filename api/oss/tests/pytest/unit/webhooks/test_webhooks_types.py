@@ -14,6 +14,7 @@ from oss.src.core.events.types import EventType
 from oss.src.core.shared.dtos import Status
 from oss.src.core.webhooks.exceptions import WebhookSubscriptionNotFoundError
 from oss.src.core.webhooks.types import (
+    WEBHOOK_RETRY_DELAYS,
     WEBHOOK_TIMEOUT,
     WebhookDelivery,
     WebhookDeliveryData,
@@ -71,6 +72,8 @@ def test_webhook_event_type_values_helper():
 
 def test_webhook_configuration_constants():
     assert WEBHOOK_TIMEOUT > 0
+    # The public webhook page names these waits.
+    assert WEBHOOK_RETRY_DELAYS == (10, 60, 300, 1800, 7200)
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +159,9 @@ async def test_test_subscription_persists_delivery_for_saved_subscription(
         data=WebhookDeliveryData(url="https://example.com/webhook"),
         resolved_ip="93.184.216.34",
     )
-    response = SimpleNamespace(status_code=200, text="ok", is_success=True)
+    response = SimpleNamespace(
+        status_code=200, text="ok", is_success=True, extensions={}
+    )
 
     with (
         patch(
@@ -261,7 +266,9 @@ async def test_test_subscription_does_not_persist_for_new_subscription(
         data=WebhookDeliveryData(url="https://example.com/webhook"),
         resolved_ip="93.184.216.34",
     )
-    response = SimpleNamespace(status_code=200, text="ok", is_success=True)
+    response = SimpleNamespace(
+        status_code=200, text="ok", is_success=True, extensions={}
+    )
 
     with (
         patch(

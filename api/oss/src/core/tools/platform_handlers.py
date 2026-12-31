@@ -79,6 +79,7 @@ from oss.src.core.secrets.headers import (
 from oss.src.core.access.dtos import (
     RequestAccess,
     RequestCredentialKind,
+    RunDeadline,
     RunEnvelope,
 )
 from oss.src.core.access.permissions.types import Permission
@@ -157,7 +158,6 @@ from oss.src.core.workflows.dtos import (
     WorkflowServiceRequest,
     WorkflowServiceRequestData,
 )
-from oss.src.core.gateways.dtos import no_cookie_jar
 from oss.src.core.gateways.egress import EgressRefusedError
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.utils.env import env
@@ -221,7 +221,7 @@ async def handle_test_run(
     tracing_service: Optional[TracingService],
     envelope: RunEnvelope,
     run_admission: RunAdmission,
-    run_deadline_at: Optional[int] = None,
+    run_deadline: Optional[RunDeadline],
     timeout_ms: int = TEST_RUN_DEFAULT_TIMEOUT_MS,
 ) -> PlatformHandlerResult:
     if _header_value(headers, TEST_RUN_RECURSION_HEADER) == TEST_RUN_RECURSION_VALUE:
@@ -255,7 +255,7 @@ async def handle_test_run(
         request=workflow_request,
         envelope=envelope,
         # The child run ends with the run that called this tool, at the latest.
-        run_deadline_at=run_deadline_at,
+        run_deadline=run_deadline,
     )
     if not service_url:
         return _failed_response("Workflow revision has no runnable service URL.")
@@ -422,12 +422,14 @@ async def _invoke_child_workflow(
     )
     try:
         (
+            service_client,
             target_url,
             target_headers,
-            extensions,
-            mounts,
         ) = await WorkflowsService._open_service(
-            url=url, headers=headers, project_id=project_id
+            url=url,
+            headers=headers,
+            timeout=httpx.Timeout(timeout_s),
+            project_id=project_id,
         )
     except EgressRefusedError as e:
         return WorkflowServiceBatchResponse(
@@ -439,17 +441,11 @@ async def _invoke_child_workflow(
     try:
         # Redirects are never followed: a 3xx would re-point a credentialed request at a
         # host nothing checked.
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout_s),
-            follow_redirects=False,
-            cookies=no_cookie_jar(),
-            mounts=mounts,
-        ) as client:
+        async with service_client as client:
             raw_response = await client.post(
                 target_url,
                 json=payload,
                 headers=target_headers,
-                extensions=extensions,
             )
     except httpx.TimeoutException as e:
         WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)
@@ -1331,7 +1327,7 @@ class SessionCaller:
     run_session_id: str
     # The calling agent (the `run_agent_id` claim; None when the run names no agent).
     run_agent_id: Optional[UUID]
-    run_deadline_at: Optional[int] = None
+    run_deadline: RunDeadline
 
 
 def _run_credential_required(message: str) -> _Refusal:
@@ -1341,7 +1337,7 @@ def _run_credential_required(message: str) -> _Refusal:
 
 
 async def session_caller_of(
-    access: Optional[RequestAccess], *, run_deadline_at: Optional[int] = None
+    access: Optional[RequestAccess], *, run_deadline: Optional[RunDeadline]
 ) -> SessionCaller:
     """The one check every session op, drive op and `resolve_gate` passes before its
     handler runs. Refuses with `run_credential_required` unless the request carries a
@@ -1354,6 +1350,7 @@ async def session_caller_of(
         or access.credential_kind != RequestCredentialKind.RUN_CREDENTIAL
         or access.envelope is None
         or not access.run_session_id
+        or run_deadline is None
     ):
         raise _run_credential_required("Only an agent run can call session tools.")
     if not await session_allowed(
@@ -1368,7 +1365,7 @@ async def session_caller_of(
         envelope=access.envelope,
         run_session_id=access.run_session_id,
         run_agent_id=access.run_agent_id,
-        run_deadline_at=run_deadline_at,
+        run_deadline=run_deadline,
     )
 
 
@@ -4784,7 +4781,7 @@ class PlatformToolHandlerRegistration:
     # Drive-backed handlers take the router's MountsService as `mounts_service`.
     needs_mounts: bool = False
     # Handlers that start a child run take its run envelope as `envelope`, and the run
-    # credential deadline of the calling run as `run_deadline_at`.
+    # credential deadline of the calling run as `run_deadline`.
     needs_envelope: bool = False
     # Handlers that commit a revision take the calling run's agent owner as
     # `first_agent_owner_user_id`.
@@ -5154,9 +5151,9 @@ async def dispatch_platform_tool_handler(
     workflows_service: Optional[WorkflowsService],
     tracing_service: Optional[TracingService],
     run_admission: RunAdmission,
+    run_deadline: Optional[RunDeadline],
     mounts_service: Any = None,
     envelope: Optional[RunEnvelope] = None,
-    run_deadline_at: Optional[int] = None,
     agent_owner_user_id: Optional[UUID] = None,
     organization_id: Optional[UUID] = None,
     agent_read_scope: Optional[AgentReadScope] = None,
@@ -5185,7 +5182,7 @@ async def dispatch_platform_tool_handler(
             )
         extra["envelope"] = envelope
         # The child run keeps the run credential deadline of the calling run.
-        extra["run_deadline_at"] = run_deadline_at
+        extra["run_deadline"] = run_deadline
         # A handler that starts a run admits it.
         extra["run_admission"] = run_admission
     if registration.needs_organization:
@@ -5195,7 +5192,7 @@ async def dispatch_platform_tool_handler(
     if registration.needs_session_caller:
         try:
             extra["session_caller"] = await session_caller_of(
-                access, run_deadline_at=run_deadline_at
+                access, run_deadline=run_deadline
             )
         except _Refusal as e:
             return PlatformHandlerResult.failure(e.error)

@@ -1,9 +1,16 @@
-from typing import Any, Dict, List, Optional
+import asyncio
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.env import env
 
+from oss.src.core.gateway.providers.composio.errors import composio_log_reason
+from oss.src.core.gateway.scope import (
+    PROVIDER_PROJECT_ID_KEY,
+    ProviderScope,
+    organization_of,
+)
 from oss.src.core.secrets.dtos import SecretOwner
 from oss.src.core.gateway.connections.dtos import (
     Connection,
@@ -27,6 +34,9 @@ log = get_module_logger(__name__)
 # unchanged even though the connection now lives in its own domain.
 _CALLBACK_PATH = "/tools/connections/callback"
 
+# At start, then 1, 5 and 15 minutes later.
+_MARK_WAITS_SECONDS = (0, 60, 240, 600)
+
 
 class ConnectionsService:
     """The service that owns gateway_connections: a project's connections, and a
@@ -41,9 +51,12 @@ class ConnectionsService:
         *,
         connections_dao: ConnectionsDAOInterface,
         adapter_registry: ConnectionsGatewayRegistry,
+        project_per_organization: bool = False,
     ):
         self.connections_dao = connections_dao
+        self.project_per_organization = project_per_organization
         self.adapter_registry = adapter_registry
+        self.on_reconnected: Optional[Callable[..., Awaitable[None]]] = None
 
     # -----------------------------------------------------------------------
     # Reads
@@ -114,10 +127,48 @@ class ConnectionsService:
         provider_connection_id: str,
     ) -> Optional[Connection]:
         """Mark a connection valid+active after OAuth completes."""
-        return await self.connections_dao.activate_connection_by_provider_id(
+        activation = await self.connections_dao.activate_connection_by_provider_id(
             project_id=project_id,
             provider_connection_id=provider_connection_id,
+            require_provider_project=self.project_per_organization,
         )
+        if activation is None:
+            return None
+        connection = activation.connection
+        if activation.reconnected and self.on_reconnected is not None:
+            try:
+                await self.on_reconnected(
+                    project_id=project_id,
+                    connection=connection,
+                )
+            except Exception as e:  # noqa: BLE001 - best effort; never undo reconnect
+                log.warning(
+                    "Post-reconnect hook failed for connection %s: %s",
+                    connection.id,
+                    composio_log_reason(e),
+                )
+        return connection
+
+    async def mark_shared_connections_for_reconnect(
+        self, *, waits_seconds: Sequence[float] = _MARK_WAITS_SECONDS
+    ) -> None:
+        """Mark the connections of the shared provider project after each wait. Repeated,
+        because a process of the version or setting before can still make or activate one
+        during a rollout, and because one run can fail."""
+        for wait in waits_seconds:
+            await asyncio.sleep(wait)
+            try:
+                marked = (
+                    await self.connections_dao.mark_shared_connections_for_reconnect()
+                )
+            except Exception as e:  # noqa: BLE001 - the next run tries again
+                log.error(
+                    "Marking shared provider connections for reconnect failed: %s",
+                    type(e).__name__,
+                )
+                continue
+            if marked:
+                log.info("Marked %s shared provider connections for reconnect", marked)
 
     async def usage(
         self,
@@ -186,6 +237,10 @@ class ConnectionsService:
 
         # Initiate with provider
         connection_create_data = connection_create.data
+        organization_id = await organization_of(
+            project_id=project_id,
+            owner_organization_id=owner.organization_id if owner else None,
+        )
         provider_result = await adapter.initiate_connection(
             request=ConnectionRequest(
                 user_id=entity_for(owner=owner, project_id=project_id),
@@ -195,6 +250,7 @@ class ConnectionsService:
                 else None,
                 callback_url=callback_url,
             ),
+            scope=ProviderScope(organization_id=organization_id),
         )
 
         # Effective auth scheme is a durable fact about the connection; persist it.
@@ -254,8 +310,15 @@ class ConnectionsService:
         if conn.provider_connection_id:
             adapter = self.adapter_registry.get(conn.provider_key.value)
             try:
+                organization_id = await organization_of(
+                    project_id=project_id,
+                    owner_organization_id=owner.organization_id if owner else None,
+                )
                 await adapter.revoke_connection(
                     provider_connection_id=conn.provider_connection_id,
+                    scope=ProviderScope.for_connection(
+                        organization_id=organization_id, data=conn.data
+                    ),
                 )
             except Exception:
                 log.warning(
@@ -363,6 +426,10 @@ class ConnectionsService:
         stored_auth_scheme = (
             conn.data.get("auth_scheme") if isinstance(conn.data, dict) else None
         )
+        organization_id = await organization_of(
+            project_id=project_id,
+            owner_organization_id=owner.organization_id if owner else None,
+        )
         result = await adapter.refresh_connection(
             provider_connection_id=conn.provider_connection_id,
             force=force,
@@ -372,6 +439,9 @@ class ConnectionsService:
             auth_scheme=stored_auth_scheme
             if isinstance(stored_auth_scheme, str)
             else None,
+            scope=ProviderScope.for_connection(
+                organization_id=organization_id, data=conn.data
+            ),
         )
         provider_connection_id = result.id or provider_connection_id
         auth_config_id = result.auth_config_id
@@ -382,6 +452,8 @@ class ConnectionsService:
         data_update = {"redirect_url": redirect_url}
         if auth_config_id:
             data_update["auth_config_id"] = auth_config_id
+        if result.provider_project_id:
+            data_update[PROVIDER_PROJECT_ID_KEY] = result.provider_project_id
 
         updated = await self.connections_dao.update_connection(
             project_id=project_id,
@@ -390,6 +462,12 @@ class ConnectionsService:
             is_valid=is_valid,
             provider_connection_id=provider_connection_id,
             data_update=data_update,
+            # A new account in the organization's project: the automations are set up
+            # again on it when the sign-in completes.
+            needs_reconnect=bool(
+                result.provider_project_id
+                and provider_connection_id != conn.provider_connection_id
+            ),
         )
 
         return updated or conn
@@ -420,13 +498,15 @@ class ConnectionsService:
     async def activate_personal_connection(
         self, *, organization_id: UUID, user_id: UUID, provider_connection_id: str
     ) -> Optional[Connection]:
-        return await self.connections_dao.activate_connection_by_provider_id(
+        activation = await self.connections_dao.activate_connection_by_provider_id(
             project_id=None,
             owner=SecretOwner.for_user(
                 organization_id=organization_id, user_id=user_id
             ),
             provider_connection_id=provider_connection_id,
+            require_provider_project=self.project_per_organization,
         )
+        return activation.connection if activation else None
 
     async def make_default(
         self, *, organization_id: UUID, user_id: UUID, connection_id: UUID
@@ -456,7 +536,10 @@ class ConnectionsService:
                 await self.adapter_registry.get(
                     connection.provider_key.value
                 ).revoke_connection(
-                    provider_connection_id=connection.provider_connection_id
+                    provider_connection_id=connection.provider_connection_id,
+                    scope=ProviderScope.for_connection(
+                        organization_id=organization_id, data=connection.data
+                    ),
                 )
             except Exception:  # noqa: BLE001 - best effort, the local delete still runs
                 log.warning("Failed to revoke a personal provider connection")

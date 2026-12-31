@@ -73,7 +73,9 @@ async def test_matching_url_logs_info_and_no_warning(log, cache):
     log.info.assert_called_once()
     assert _EXPECTED in log.info.call_args.args
     log.warning.assert_not_called()
-    adapter.ensure_webhook_subscription.assert_awaited_once_with(webhook_url=_EXPECTED)
+    adapter.ensure_webhook_subscription.assert_awaited_once_with(
+        webhook_url=_EXPECTED, scope=None
+    )
 
 
 async def test_trailing_slash_difference_is_a_match(log, cache):

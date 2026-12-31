@@ -4,6 +4,7 @@ import httpx
 import pytest
 from sqlalchemy.exc import IntegrityError, OperationalError
 
+from agenta.sdk.utils.net import EgressRefused
 from oss.src.core.gateways.egress import EgressRefusedError
 from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
@@ -32,6 +33,8 @@ def _never_sent(cause=None):
             False,
         ),
         (_never_sent(EgressRefusedError(url="u", detail="blocked")), False, False),
+        (_never_sent(EgressRefused("private_address")), False, False),
+        (_never_sent(EgressRefused("lookup_timeout")), True, False),
         (WorkflowSandboxRefused(), False, False),
         (WorkflowDetachedStartRejected("HTTP 422"), False, False),
         (WorkflowDetachedStartFailed("answer lost"), False, True),

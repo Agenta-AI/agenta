@@ -24,11 +24,11 @@ Non-goals: retries for other queues, a new screen, a manual "send again", a retr
 
 ### D2. A new try is a `webhooks.deliver_event` message
 
-The first message has the address and the encrypted secret inline. A try two hours later must not use an address that the user changed or a webhook that they stopped. `deliver_event` already reads the subscription when it sends and already records a stopped webhook as `skipped`.
+A try two hours later must not use an address that the user changed or a webhook that they stopped. The first message is a `deliver_event` too. Only the dispatcher of the former release sends the address and the encrypted secret inline. `deliver_event` already reads the subscription when it sends and already records a stopped webhook as `skipped`.
 
 ### D3. The task plans the next try itself
 
-The task gets a function that plans the next try, or none on the last try. It writes the record first, so a slow write never replaces the record of the next try. It plans the try also when the record cannot be written. When Redis refuses the entry, the task waits and stores it again, because TaskIQ removes the message of a task that ends with an error. A secret that cannot be opened right now, and a subscription that cannot be read, take the same path. When the request succeeded and only the record fails, nothing is sent again.
+The task gets a function that plans the next try, or none on the last try. It writes the record first, so a slow write never replaces the record of the next try. It plans the try also when the record cannot be written. When Redis refuses the entry, the task waits and stores it again, because TaskIQ removes the message of a task that ends with an error. It also removes the message of a task that is cancelled, which happens when the worker process ends after an error. The webhook broker keeps that message, so another worker claims it. A secret that cannot be opened right now, and a subscription that cannot be read, take the same path. When the request succeeded and only the record fails, nothing is sent again.
 
 ### D4. The same try gives the same entry while it waits
 
@@ -41,13 +41,15 @@ The entry has the task id `<delivery id>:<retry count>`, so a try that is planne
 ## Risks / Trade-offs
 
 - A receiver can get an event twice when it did the work but answered late or with a 5xx, or when a worker stops during a delivery. Every try has the same `Idempotency-Key`. The docs explain it.
-- The sorted set has no size limit. A receiver that stays down while its project makes many events fills Redis for up to 2 hours 36 minutes.
-- A host name that does not resolve is still final, as today, because it takes the same path as a refused address.
-- When the secret cannot be opened before the first request, the dispatcher records `failed` and queues nothing, as today.
-- When the last try cannot read the subscription or write its record, the record stays at `retrying`.
+- The sorted set has no size limit. A receiver that stays down while its project makes many events fills Redis for up to 2 hours 36 minutes. When Redis is full, it refuses new writes for all queues and streams.
+- A host name that does not resolve is final, as today. A lookup that times out, or that fails while the request connects, is first repeated up to five times inside the task.
+- When the events worker queues an event twice, one copy can succeed while the other waits for a new try. The receiver then gets the event again, and the record shows the result of the later try.
+- When the last try cannot read the subscription, or when a try that plans no new one cannot write its record, the record stays at `retrying`.
 
 ## Migration
 
 None. Deliveries that failed before the deploy are not sent again.
+
+After a rollback to a release without these tries, the waiting tries stay in `queues:webhooks:retries`. The next upgrade sends them at once. Delete the key before that upgrade to drop them.
 
 While workers of two releases run, or after a rollback, an older worker can take a new try. It sends the request, but it plans no more tries, and the record stays at `retrying` when that request fails. This lasts only while older workers run, and before this change the event was lost after the first request. A second queue for the new tries is not worth it.

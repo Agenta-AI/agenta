@@ -3,6 +3,7 @@
     "connectName": "Conectar {{name}}",
     "name": "Nombre",
     "required": "Obligatorio",
+    "nameTaken": "Elige un nombre que no use otra conexión",
     "namePlaceholder": "p. ej., Mi cuenta de {{name}}",
     "authMethod": "Método de autenticación",
     "apiKey": "Clave de API",

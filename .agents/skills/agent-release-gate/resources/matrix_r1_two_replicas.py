@@ -123,8 +123,8 @@ api), plus the api's `subscription.push ... decision=...` lines and the row's `l
   `connection=self_managed:<slug>`), both pods materialize the login from the request, and no
   pod uses a local copy that outranks it (`reason` is never `older-generation`).
 - `hosted-refresh-across-pods` (phase 2, DESTRUCTIVE to the stored login): the stored login is
-  put past its expiry in Postgres (`qa_product._expire_stored_login`: pgcrypto in place with
-  the stack's AGENTA_CRYPT_KEY, the api's cached vault read cleared in Redis). The next turn, on
+  put past its expiry in Postgres (`qa_product._expire_stored_login`: a write through the
+  api's vault code, which also clears its cached vault read). The next turn, on
   pod A, refreshes, A publishes (`decision=updated`), the api accepts and `login_version` moves
   by one. Then new sessions are opened until one lands on pod B: B's turn runs on the refreshed
   login (`materialize ... wrote=true`), B publishes nothing new, no recovery line, the api logs
@@ -3973,19 +3973,14 @@ def cell_hosted_both_pods(ctx: Ctx) -> tuple[dict, dict]:
 
 
 def _expire_stored_login(ctx: Ctx, row: dict) -> tuple[bool, str, dict]:
-    """Put the stored login past its expiry, with qa_product's own helpers (pgcrypto in place
-    under the stack's AGENTA_CRYPT_KEY, then the api's cached vault read cleared). On
+    """Put the stored login past its expiry, with qa_product's own helper (a write through the
+    api's vault code, which also clears its cached vault read). On
     `inprocess` each pod's local copy is expired too: a pod whose copy is newer than the
     delivered one keeps its copy (`materialize ... reason=not-newer`) and never refreshes."""
     import qa_product as qp  # noqa: PLC0415
 
     stack = ctx.stack
-    qp.PROJECT = lib.PROJECT
-    qp.SUBSCRIPTION_DB_CONTAINER = f"{stack.project}-postgres-1"
-    qp.SUBSCRIPTION_STACK_ENV = ctx.args.stack_env
-    qp.SUBSCRIPTION_REDIS_CONTAINER = (
-        ctx.args.redis_container or f"{stack.project}-redis-volatile-1"
-    )
+    qp.SUBSCRIPTION_API_CONTAINER = f"{stack.project}-api-1"
     ok, why, steps = qp._expire_stored_login(row["id"])
     if not ok or not ctx.inprocess:
         return ok, why, steps
@@ -4039,10 +4034,6 @@ def cell_hosted_refresh_across_pods(ctx: Ctx) -> tuple[dict, dict]:
     row0, skip = _hosted_ready(ctx)
     if skip:
         return {"row": row0}, skip
-    if not ctx.args.stack_env:
-        return {"row": row0}, _skip(
-            "needs --stack-env: the file holding AGENTA_CRYPT_KEY for the stored-login update"
-        )
     cfg, refs = ctx.config("allow")
     since = time.time()
     expired, why, steps = _expire_stored_login(ctx, row0)
@@ -4527,11 +4518,6 @@ def main() -> int:
         default="gpt-5.6-luna",
         help="the model of the --subscription shape (a ChatGPT account refuses "
         "gpt-5.5, gpt-5.4, gpt-5.4-mini and gpt-5.3-codex-spark)",
-    )
-    ap.add_argument(
-        "--redis-container",
-        help="the Redis holding the api's cached vault read, cleared by "
-        "hosted-refresh-across-pods (default <project>-redis-volatile-1)",
     )
     ap.add_argument("--custom-name", default="orqa")
     ap.add_argument("--custom-slug", default=None)

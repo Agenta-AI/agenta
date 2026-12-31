@@ -34,20 +34,20 @@ One delivery record exists per (subscription, event) pair. It says `retrying` wh
 
 ## Security
 - Secrets are stored in the Vault/Secrets subsystem.
-- The subscription cache stores the resolved secret **encrypted** (HMAC-SHA256 keystream XOR, stdlib only) using `AGENTA_CRYPT_KEY`.
-- The worker accepts two messages. The dispatcher sends `webhooks.deliver`, which carries the `encrypted_secret` inline. `webhooks.deliver_event` carries the subscription id and the event, and the worker reads the subscription and its secret in one statement, so an address is never used with the secret of another address. The dispatcher does not send it yet: all workers must accept it first. Each new try after a failure is a `webhooks.deliver_event` message.
+- The subscription cache holds no secret, no address and no header value.
+- The worker accepts two messages. The dispatcher sends `webhooks.deliver_event`, which carries the subscription id and the event. The worker reads the subscription and its secret in one statement, so an address is never used with the secret of another address. `webhooks.deliver` carries the address and the `encrypted_secret` inline: only the dispatcher of the former release sends it. Each new try after a failure is a `webhooks.deliver_event` message.
 - An edit of a subscription writes the address and the secret in one transaction.
-- A secret that does not open is not the same as no secret. It is not cached, the delivery is recorded as failed, and the other subscriptions of the project are delivered. For `webhooks.deliver_event`, a temporary failure is tried again like a failed request. A test delivery answers 503.
+- A secret that does not open is not the same as no secret. The delivery is recorded as failed, and the other subscriptions of the project are delivered. For `webhooks.deliver_event`, a temporary failure is tried again like a failed request. A test delivery answers 503.
 - The worker opens the secret (`webhooks.deliver`: from the message, `webhooks.deliver_event`: Postgres opens the stored value), signs the payload with HMAC SHA-256, and sends:
   - `X-Agenta-Signature: t=<timestamp>,v1=<hex_digest>`
   - `X-Agenta-Event-Type`
 - Secret identifiers and secret values are never forwarded to webhook receivers.
 
 ## Subscription Cache
-- Subscriptions (with encrypted secrets) are cached in Redis per `project_id` (list) and per `subscription_id` (single).
+- The id, the event types and the active flag of each subscription are cached in Redis per `project_id`, under the key `subscriptions_without_secrets`.
 - Cache is backed by a local TTL cache (60 s) + Redis (5 min) using the existing `utils/caching.py` infrastructure.
 - Cache is invalidated on every subscription mutation: create, edit, archive, unarchive.
-- Both cache keys (list and single) are invalidated together on any mutation. The key `subscriptions_without_secrets` is cleared with them: nothing fills it yet, and pods of the next release will.
+- The keys `subscriptions` and `subscription:<id>` are cleared too, because pods of the former release fill them.
 
 ## Events Integration
 Internal events are ingested by `worker_events` from the Redis durable stream `streams:events`.

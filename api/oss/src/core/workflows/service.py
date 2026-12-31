@@ -23,6 +23,7 @@ from oss.src.core.access.dtos import (
     RequestCredentialKind,
     ResourceKind,
     ResourceRef,
+    RunDeadline,
     RunEnvelope,
 )
 from oss.src.core.access.permissions.types import Permission
@@ -48,7 +49,7 @@ from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 from oss.src.utils.env import env
 from oss.src.utils.helpers import effective_services_internal_url, parse_url
 from oss.src.core.gateways.dtos import no_cookie_jar
-from oss.src.core.gateways.egress import EgressRefusedError, open_egress
+from oss.src.core.gateways.egress import EgressRefusedError, open_egress, egress_client
 from oss.src.core.events.utils import publish_revision_event
 
 from agenta.sdk.engines.running.utils import (
@@ -1946,18 +1947,18 @@ class WorkflowsService:
         *,
         url: str,
         headers: dict,
+        timeout: float | httpx.Timeout,
         project_id: Optional[UUID] = None,
-    ) -> tuple[str, Any, dict, Dict[str, None]]:
-        """Resolve where one service call goes: ``(url, headers, extensions, mounts)``.
+    ) -> tuple[httpx.AsyncClient, str, dict | httpx.Headers]:
+        """Resolve how one service call is made: ``(client, url, headers)``.
 
         A URL under ``AGENTA_SERVICES_URL`` is the operator's own service and is dialled at
         the internal services address when one is set. Any other URL came from tenant data,
-        so it goes through the gateway egress boundary: blocked ranges refused, connection
-        pinned to the checked address. Raises :class:`EgressRefusedError`.
+        so it goes through the gateway egress boundary. Raises :class:`EgressRefusedError`.
         """
         if WorkflowsService._is_platform_service_url(url):
             try:
-                return service_dial_url(url), headers, {}, service_dial_mounts()
+                target_url, mounts = service_dial_url(url), service_dial_mounts()
             except (ValueError, httpx.InvalidURL):
                 reason = "the service URL is not valid"
                 log.warning(
@@ -1967,10 +1968,17 @@ class WorkflowsService:
                 )
                 # The parser's own text can quote the URL.
                 raise EgressRefusedError(url=url, detail=reason) from None
+            client = httpx.AsyncClient(
+                timeout=timeout,
+                follow_redirects=False,
+                cookies=no_cookie_jar(),
+                mounts=mounts,
+            )
+            return client, target_url, headers
 
         target = await open_egress(url, above_caller=headers)
 
-        return target.url, target.headers, target.extensions, {}
+        return egress_client(timeout=timeout), target.url, target.headers
 
     @staticmethod
     def _log_connect_failure(
@@ -2005,28 +2013,21 @@ class WorkflowsService:
         )
 
         (
+            service_client,
             target_url,
             target_headers,
-            extensions,
-            mounts,
         ) = await WorkflowsService._open_service(
-            url=url, headers=headers, project_id=project_id
+            url=url, headers=headers, timeout=timeout, project_id=project_id
         )
 
         # Redirects are never followed: a 3xx would re-point a credentialed request at a
         # host nothing checked.
-        async with httpx.AsyncClient(
-            timeout=timeout,
-            follow_redirects=False,
-            cookies=no_cookie_jar(),
-            mounts=mounts,
-        ) as client:
+        async with service_client as client:
             try:
                 response = await client.post(
                     target_url,
                     json=payload,
                     headers=target_headers,
-                    extensions=extensions,
                 )
             except httpx.RequestError as error:
                 WorkflowsService._log_connect_failure(
@@ -2083,12 +2084,11 @@ class WorkflowsService:
 
         try:
             (
+                service_client,
                 target_url,
                 target_headers,
-                extensions,
-                mounts,
             ) = await WorkflowsService._open_service(
-                url=url, headers=headers, project_id=project_id
+                url=url, headers=headers, timeout=timeout, project_id=project_id
             )
         except EgressRefusedError as error:
             # Refused before any request left, so the start provably never reached the
@@ -2100,18 +2100,12 @@ class WorkflowsService:
         try:
             # Redirects are never followed: a 3xx would re-point a credentialed request at
             # a host nothing checked.
-            async with httpx.AsyncClient(
-                timeout=timeout,
-                follow_redirects=False,
-                cookies=no_cookie_jar(),
-                mounts=mounts,
-            ) as client:
+            async with service_client as client:
                 async with client.stream(
                     "POST",
                     target_url,
                     json=payload,
                     headers=target_headers,
-                    extensions=extensions,
                 ) as response:
                     if response.status_code < 200 or response.status_code >= 300:
                         raw = await response.aread()
@@ -5573,7 +5567,7 @@ class WorkflowsService:
         #
         request: WorkflowServiceRequest,
         envelope: RunEnvelope,
-        run_deadline_at: Optional[int] = None,
+        run_deadline: Optional[RunDeadline],
         admitted_agent_id: Optional[UUID] = None,
     ) -> tuple[str, Optional[str]]:
         """Shared invoke prelude for batch + detached: auth + ref-resolution + service URL.
@@ -5584,10 +5578,11 @@ class WorkflowsService:
         service_url case is left to the caller (batch returns a 400 body; detached raises).
         `admitted_agent_id` is the agent `RunAdmission.admit_request` resolved for this
         request, so the `run_agent_id` claim costs no second read of the references.
-        `run_deadline_at` is the run credential deadline of the caller when a run
-        credential starts this run as its child (`run_deadline_at_of_request`), so the
-        child's credential never expires after its parent's. `None` when the API starts
-        the run for a user, a trigger or a worker: the run gets its own deadline.
+        `run_deadline` is the run credential deadline and key of the caller when a run
+        credential starts this run as its child (`run_deadline_of_request`, or
+        `parent_run_deadline` of a stored envelope), so the child's credential never
+        expires after its parent's and keeps its key. `None` when the API starts the run
+        for a user, a trigger or a worker: the run gets its own deadline.
         """
         project = await get_project_by_id(
             project_id=str(project_id),
@@ -5742,7 +5737,7 @@ class WorkflowsService:
                 envelope=envelope,
                 session_id=request.session_id,
             ),
-            run_deadline_at=run_deadline_at,
+            run_deadline=run_deadline,
             run_configuration_digest=run_configuration_digest,
         )
 
@@ -5979,10 +5974,10 @@ class WorkflowsService:
         #
         request: WorkflowServiceRequest,
         envelope: RunEnvelope,
+        run_deadline: Optional[RunDeadline],
         #
         timeout: float = 60.0,
         admitted_agent_id: Optional[UUID] = None,
-        run_deadline_at: Optional[int] = None,
         **kwargs,
     ) -> Union[
         WorkflowServiceBatchResponse,
@@ -6009,7 +6004,7 @@ class WorkflowsService:
             user_id=user_id,
             request=request,
             envelope=envelope,
-            run_deadline_at=run_deadline_at,
+            run_deadline=run_deadline,
             admitted_agent_id=admitted_agent_id,
         )
 
@@ -6113,11 +6108,11 @@ class WorkflowsService:
                     user_id=user_id,
                     request=request,
                     envelope=envelope,
-                    run_deadline_at=envelope.context.parent_run_deadline_at,
+                    run_deadline=envelope.context.parent_run_deadline,
                     admitted_agent_id=admitted_agent_id,
                 )
         except RunCredentialDeadlineReached as error:
-            if envelope.context.parent_run_deadline_at is None:
+            if envelope.context.parent_run_deadline is None:
                 raise
             raise ParentRunExpired() from error
 

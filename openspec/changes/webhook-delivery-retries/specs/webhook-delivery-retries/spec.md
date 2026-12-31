@@ -16,7 +16,7 @@ The system SHALL send a delivery again when the receiver answers 5xx, does not a
 
 #### Scenario: The secret cannot be opened right now
 
-- **WHEN** a new try cannot open the secret because of a temporary failure
+- **WHEN** a try cannot open the secret because of a temporary failure
 - **THEN** it counts as a failed request, and the next try is made
 
 #### Scenario: An answer that is no server error

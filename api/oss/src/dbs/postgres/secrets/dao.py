@@ -17,22 +17,33 @@ Two rules hold for every write here:
 
 A value has one of two formats. `data_key_id` names the data key that encrypted it (the new
 format, `core/secrets/sealing.py`), or is NULL (the old one, which Postgres decrypts). A
-write uses the new format when the organization has a data key.
+write uses the new format, and creates the data key of the organization when it has none.
 
 A project row and an organization row with the same slug are two separate connections. An
 agent names the one it uses by scope and slug, so no write checks one against the other.
 """
 
+import json
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, List, Optional, Sequence, Tuple, TypeVar
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeVar,
+)
 from uuid import UUID
 
 import uuid_utils.compat as uuid
 from sqlalchemy import column, delete, func, or_, select, table, text
-from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from oss.src.core.secrets.context import get_crypt_key
 from oss.src.core.secrets.data_keys import DataKeyRing, get_data_key_ring
@@ -48,6 +59,7 @@ from oss.src.core.secrets.dtos import (
 )
 from oss.src.core.secrets.enums import (
     ORGANIZATION_SECRET_KINDS,
+    PLATFORM_SECRET_KINDS,
     SIGN_IN_SECRET_KINDS,
     SecretAvailability,
     SecretKind,
@@ -66,6 +78,7 @@ from oss.src.core.secrets.types import (
     SecretStorageError,
 )
 from oss.src.dbs.postgres.secrets.data_keys import SecretDataKeysDAO
+from oss.src.dbs.postgres.secrets.filters import KIND_LABEL, NOT_PLATFORM_KIND
 from oss.src.dbs.postgres.secrets.dbes import (
     SecretDataKeyDBE,
     SecretProjectDBE,
@@ -85,9 +98,17 @@ from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
 
+# Longer than a `create` may take, so a second process waits for the first one's row.
+PLATFORM_LOCK_TIMEOUT = "60s"
+# A statement that failed, a full connection pool, and a database that does not answer.
+_STORE_ERRORS = (SQLAlchemyError, OSError)
+
 # Postgres enum labels are the member NAMES.
 _ORGANIZATION_KIND_LABELS = ", ".join(
     f"'{kind.name}'" for kind in sorted(ORGANIZATION_SECRET_KINDS)
+)
+_PLATFORM_KIND_LABELS = ", ".join(
+    f"'{kind.name}'" for kind in sorted(PLATFORM_SECRET_KINDS)
 )
 
 _COLUMNS = (
@@ -109,6 +130,7 @@ LEFT JOIN secret_data_keys k ON k.organization_id = p.organization_id
 LEFT JOIN LATERAL (
     SELECT {_COLUMNS}, false AS from_organization FROM secrets s
     WHERE s.project_id = p.id AND s.kind IS NOT NULL
+      AND s.kind::text NOT IN ({_PLATFORM_KIND_LABELS})
     UNION ALL
     SELECT {_COLUMNS}, true AS from_organization FROM secrets s
     WHERE s.project_id IS NULL AND s.user_id IS NULL
@@ -163,21 +185,39 @@ def owner_columns(owner: SecretOwner) -> dict:
     return {"organization_id": owner.organization_id, "user_id": owner.id}
 
 
+def _require_platform_kind(kind: SecretKind) -> SecretKind:
+    if not isinstance(kind, SecretKind) or kind not in PLATFORM_SECRET_KINDS:
+        raise ValueError("Only platform secret kinds are allowed here.")
+    return kind
+
+
+def _platform_filter(*, organization_id: UUID, kind: SecretKind) -> list:
+    return [
+        SecretsDBE.organization_id == organization_id,
+        SecretsDBE.project_id.is_(None),
+        SecretsDBE.user_id.is_(None),
+        SecretsDBE.slug.is_(None),
+        KIND_LABEL == kind.name,
+    ]
+
+
 def _owner_filter(owner: SecretOwner, *, shareable: bool = False) -> list:
     columns = owner_columns(owner)
     if "project_id" in columns:
-        return [SecretsDBE.project_id == owner.id]
+        return [SecretsDBE.project_id == owner.id, NOT_PLATFORM_KIND]
     if "user_id" in columns:
         # Only the owner's own rows in that organization; never an organization row.
         return [
             SecretsDBE.organization_id == owner.organization_id,
             SecretsDBE.user_id == owner.id,
+            NOT_PLATFORM_KIND,
         ]
     # Organization rows: no project and no person. A user row is never one.
     filters = [
         SecretsDBE.organization_id == owner.id,
         SecretsDBE.project_id.is_(None),
         SecretsDBE.user_id.is_(None),
+        NOT_PLATFORM_KIND,
     ]
     if shareable:
         filters.append(SecretsDBE.kind.in_(sorted(ORGANIZATION_SECRET_KINDS)))
@@ -255,6 +295,10 @@ def _cached(row) -> SecretResponseDTO | SealedSecretDTO:
         availability=row.availability,
         sealed=row.encrypted_data,
     )
+
+
+def _organization(organization_id: UUID) -> SecretOwner:
+    return SecretOwner(kind=SecretOwnerKind.ORGANIZATION, id=organization_id)
 
 
 def _owner_place(owner: SecretOwner) -> dict:
@@ -482,8 +526,9 @@ class SecretsDAO(SecretsDAOInterface):
             )
             secrets_dbe.data_key_id = data_key.id
             return
-        if not self._ring.writes_old_format:
-            # The owner does not exist: every other organization has a data key by now.
+        # The owner does not exist, because an organization has a data key by now. So the
+        # foreign key refuses this row.
+        if not self._ring.accepts_old_format:
             raise SecretStorageError()
         secrets_dbe.encrypted_data = func.pgp_sym_encrypt(
             secrets_dbe.data, get_crypt_key()
@@ -1056,3 +1101,122 @@ class SecretsDAO(SecretsDAOInterface):
                 {"organization_id": organization_id},
             )
             return [row[0] for row in result.all()]
+
+    # -- platform secrets ----------------------------------------------------------
+
+    async def get_platform_secret(
+        self,
+        *,
+        organization_id: UUID,
+        kind: SecretKind,
+    ) -> Optional[Dict[str, str]]:
+        """Read the organization's platform secret of `kind`, or None when absent."""
+        _require_platform_kind(kind)
+        try:
+            async with self.engine.session() as session:
+                result = await session.execute(
+                    select(SecretsDBE, SecretDataKeyDBE, ROW_ORGANIZATION_ID)
+                    .outerjoin(
+                        SecretDataKeyDBE, SecretDataKeyDBE.id == SecretsDBE.data_key_id
+                    )
+                    .where(
+                        *_platform_filter(organization_id=organization_id, kind=kind)
+                    )
+                    .limit(1)
+                )
+                row = result.first()
+            if row is None:
+                return None
+            await self.open_rows([row], owner=_organization(organization_id))
+        except _STORE_ERRORS:
+            raise SecretStorageError() from None
+        return json.loads(row[0].data)
+
+    async def create_platform_secret_once(
+        self,
+        *,
+        organization_id: UUID,
+        kind: SecretKind,
+        create: Callable[[], Awaitable[Dict[str, str]]],
+    ) -> Dict[str, str]:
+        """Return the organization's platform secret of `kind`, creating it once under a
+        per-organization transaction-level advisory lock."""
+        _require_platform_kind(kind)
+        lock_key = f"platform_secret:{kind.value}:{organization_id}"
+        try:
+            # `create` cannot be undone, so a data key that does not open stops it here.
+            await self._data_keys.of_owner(_organization(organization_id), create=True)
+            # One connection of its own. A nested `engine.session()` would commit a shared
+            # session and give the lock back before the row is stored.
+            async with self.engine.transaction() as connection:
+                await connection.execute(
+                    text(f"SET LOCAL lock_timeout = '{PLATFORM_LOCK_TIMEOUT}'")
+                )
+                await connection.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+                    {"key": lock_key},
+                )
+                found = await connection.execute(
+                    select(SecretsDBE.id)
+                    .where(
+                        *_platform_filter(organization_id=organization_id, kind=kind),
+                        # Compared as the enum on purpose: before the migration of the
+                        # kind this fails, and `create` must not make what cannot be stored.
+                        SecretsDBE.kind == kind,
+                    )
+                    .limit(1)
+                )
+                if found.first() is None:
+                    payload = await create()
+                    await self._add_platform_secret(
+                        connection,
+                        organization_id=organization_id,
+                        kind=kind,
+                        payload=payload,
+                    )
+                    return payload
+        except _STORE_ERRORS:
+            raise SecretStorageError() from None
+        # Another process was first. Opened after the session closes, as every read.
+        stored = await self.get_platform_secret(
+            organization_id=organization_id, kind=kind
+        )
+        if stored is None:
+            raise SecretStorageError()
+        return stored
+
+    async def _add_platform_secret(
+        self,
+        connection: AsyncConnection,
+        *,
+        organization_id: UUID,
+        kind: SecretKind,
+        payload: Dict[str, str],
+    ) -> None:
+        """Encrypt with the data key of now: `create` took time, and the key can be new
+        or replaced since. Then hold it until the commit, as `_write_session`."""
+        owner = _organization(organization_id)
+        for _ in range(2):
+            data_key = await self._data_keys.of_owner(
+                owner, create=True, connection=connection
+            )
+            if data_key is not None:
+                held = await connection.execute(
+                    text(_HOLD_DATA_KEY_SQL), {"id": data_key.id}
+                )
+                if held.first() is None:
+                    continue
+            secrets_dbe = SecretsDBE(
+                # The encryption binds the value to the id.
+                id=uuid.uuid7(),
+                organization_id=organization_id,
+                kind=kind,
+            )
+            secrets_dbe.data = json.dumps(payload)
+            self._close(secrets_dbe, owner=owner, data_key=data_key)
+            async with AsyncSession(bind=connection) as session:
+                session.add(secrets_dbe)
+                await session.flush()
+            return
+        log_refusal("the data key was replaced twice", **_owner_place(owner))
+        raise SecretStorageError()

@@ -24,6 +24,7 @@
  *                              the run.
  */
 
+import { fetchApi } from "../tools/api-fetch.ts";
 import { apiBase } from "../apiBase.ts";
 import { envTimerMs } from "../env.ts";
 import { REPLICA_ID } from "./alive.ts";
@@ -304,7 +305,7 @@ export async function reportOutcome(
     return;
   }
   const url = `${base}/sessions/control/commands/${encodeURIComponent(command.id)}/outcome`;
-  const res = await fetch(url, {
+  const res = await fetchApi(url, {
     method: "POST",
     redirect: "error",
     headers: {
@@ -355,7 +356,7 @@ export async function reportContinuationAdmission(input: {
     throw new Error("no runner token for this API base");
   }
   const url = `${base}/sessions/control/commands/${encodeURIComponent(input.commandId)}/outcome`;
-  const res = await fetch(url, {
+  const res = await fetchApi(url, {
     method: "POST",
     signal: AbortSignal.timeout(
       envTimerMs("AGENTA_RUNNER_CONTROL_OUTCOME_TIMEOUT_MS", 5_000),

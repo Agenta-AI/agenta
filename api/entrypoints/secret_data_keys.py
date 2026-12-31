@@ -1,14 +1,15 @@
-"""Moves the stored secrets of organizations to a new data key, or back to the old format.
+"""Moves the stored secrets of organizations to a new data key.
 
     python -m entrypoints.secret_data_keys status
     python -m entrypoints.secret_data_keys replace [--organization ID] [--master-key local]
-    python -m entrypoints.secret_data_keys restore-old-format [--organization ID]
 
 It runs with the settings of the API. It prints counts and ids, never a value or a key. The
 exit code is 1 when an organization is not finished. Every command can run again.
 
 `replace` does not change AGENTA_CRYPT_KEY. After an operator changed that value, the command
 opens the secrets with the former one in AGENTA_CRYPT_KEY_FORMER.
+
+The migration job calls `move_old_format`, which moves only what is still in the old format.
 """
 
 import argparse
@@ -18,12 +19,13 @@ from typing import List, Optional, Sequence
 from uuid import UUID
 
 from asyncpg import PostgresError
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
-from oss.src.core.secrets.data_keys import create_data_key_ring
+from oss.src.core.secrets.data_keys import DataKeyRing, create_data_key_ring
 from oss.src.core.secrets.master_keys import (
     LOCAL_PREFIX,
     LocalMasterKey,
+    MasterKey,
 )
 from oss.src.core.secrets.services import VaultService
 from oss.src.core.secrets.types import (
@@ -65,9 +67,7 @@ def _print_status(status: DataKeyStatus) -> None:
         )
 
 
-def _describe(moved: Optional[Moved]) -> str:
-    if moved is None:
-        return "has no data key, nothing to do"
+def _describe(moved: Moved) -> str:
     line = f"moved {moved.secrets} secrets"
     if moved.unreadable:
         ids = ", ".join(str(one) for one in moved.unreadable)
@@ -86,45 +86,74 @@ async def run(args: argparse.Namespace, *, engine) -> int:
         _print_status(await replacement.status())
         return 0
 
-    if args.command == "replace":
-        master_key = await ring.master_key_for_replacement(
-            local=args.master_key == "local"
-        )
-        if isinstance(master_key, LocalMasterKey):
-            await replacement.check_crypt_key()
-        print(f"New data keys are encrypted with the master key {master_key.name}")
-
-        async def move(organization_id: UUID) -> Optional[Moved]:
-            return await replacement.replace(organization_id, master_key=master_key)
-
-    else:
-        if env.agenta.secrets_kms_key_name:
-            raise MasterKeyMisconfigured(
-                "restore-old-format does not run while AGENTA_SECRETS_KMS_KEY_NAME is "
-                "set. Run `replace --master-key local` first, then remove the setting."
-            )
-        move = replacement.restore_old_format
-
+    master_key = await ring.master_key_for_replacement(local=args.master_key == "local")
+    if isinstance(master_key, LocalMasterKey):
+        await replacement.check_crypt_key(await replacement.status())
     organization_ids = (
         [args.organization]
         if args.organization
         else await replacement.organization_ids()
     )
-    return await _move_all(
-        organization_ids,
-        move=move,
-        vault=VaultService(SecretsDAO(engine=engine, data_key_ring=ring)),
+    return await _move_all(organization_ids, replacement, master_key=master_key)
+
+
+async def move_old_format(*, ring: DataKeyRing, engine) -> None:
+    """The step of the migration job: a data key for each organization with a readable
+    secret in the old format. A second run finds nothing to do.
+
+    It fails only when `check_crypt_key` does. A secret that stays in the old format is as
+    readable as before, so nothing else stops an upgrade."""
+    if not ring.accepts_old_format:
+        # Only KMS counts, and nobody may read the old format.
+        return
+    replacement = DataKeyReplacement(engine=engine, ring=ring)
+    try:
+        status = await replacement.status()
+        master_key = await ring.master_key_for_new(
+            [key.name for key in status.master_keys]
+        )
+        if isinstance(master_key, LocalMasterKey):
+            await replacement.check_crypt_key(status)
+        if status.unreadable:
+            ids = ", ".join(str(one) for one in status.unreadable)
+            print(
+                f"{len(status.unreadable)} secrets in the old format do not open with "
+                f"AGENTA_CRYPT_KEY and stay as they are: {ids}"
+            )
+        if not status.to_move:
+            return
+        if await _move_all(status.to_move, replacement, master_key=master_key) == 0:
+            return
+    except (DatabaseLogsParameters, SecretStorageError) as error:
+        print(error)
+    except (SQLAlchemyError, PostgresError, OSError) as error:
+        # Only the type: the text of a database error can quote parameters.
+        print(f"The database connection failed: {type(error).__name__}")
+    print(
+        "Not every stored secret moved to a data key. The others stay readable in the old "
+        "format. The next upgrade tries again, or run "
+        "`python -m entrypoints.secret_data_keys replace`."
     )
 
 
 async def _move_all(
-    organization_ids: Sequence[UUID], *, move, vault: VaultService
+    organization_ids: Sequence[UUID],
+    replacement: DataKeyReplacement,
+    *,
+    master_key: MasterKey,
 ) -> int:
+    print(f"New data keys are encrypted with the master key {master_key.name}")
+    vault = VaultService(
+        SecretsDAO(engine=replacement.engine, data_key_ring=replacement.ring)
+    )
     failed: List[UUID] = []
     for number, organization_id in enumerate(organization_ids, start=1):
         try:
             try:
-                result = _describe(await move(organization_id))
+                moved = await replacement.replace(
+                    organization_id, master_key=master_key
+                )
+                result = _describe(moved)
             finally:
                 # Also after a failure: an earlier attempt may have committed.
                 await vault.invalidate_organization(organization_id=organization_id)
@@ -167,13 +196,9 @@ def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
         choices=["local"],
         help="use the master key from AGENTA_CRYPT_KEY although KMS is set",
     )
-    restore = commands.add_parser(
-        "restore-old-format", help="encrypt with AGENTA_CRYPT_KEY again, without KMS"
+    replace.add_argument(
+        "--organization", type=UUID, help="only this organization, by id"
     )
-    for command in (replace, restore):
-        command.add_argument(
-            "--organization", type=UUID, help="only this organization, by id"
-        )
     return parser.parse_args(argv)
 
 

@@ -53,7 +53,7 @@ export const LINKS: Array<{ label: string; href: string; note: string }> = [
   { label: "Website", href: SITE_URL, note: "the marketing site" },
   {
     label: "Documentation",
-    href: "https://agenta.ai/docs",
+    href: "https://agenta.ai/docs/",
     note: "guides and API reference",
   },
   {

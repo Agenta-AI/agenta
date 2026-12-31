@@ -117,6 +117,7 @@ async def _prepared_signing_kwargs(monkeypatch, *, revision_url):
         user_id=uuid4(),
         request=SimpleNamespace(session_id=None, meta=None, data=None),
         envelope=make_envelope(),
+        run_deadline=None,
     )
 
     assert credentials == "Secret tok"

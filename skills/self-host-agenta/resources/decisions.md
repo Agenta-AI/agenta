@@ -64,6 +64,16 @@ trade-off: https://agenta.ai/docs/self-host/concepts/sandbox-isolation-and-secur
 What it changes: the URL variables, and whether requests come through a proxy. A proxy in
 front causes `http://` redirects until you trust its headers ([troubleshoot.md](troubleshoot.md)).
 
+## Outbound proxy: ask only if the server cannot reach the internet directly
+
+This is a proxy for outgoing calls (`HTTP_PROXY`, `HTTPS_PROXY`), not the one in front of Agenta.
+In versions after 0.133.9, calls to addresses that a user enters connect directly and do not use it.
+Examples are webhooks, custom model endpoints and MCP servers. Model calls through the Agenta
+gateway also connect directly. If the network blocks direct connections, tell the user before the
+install or upgrade. The list of calls, and what to allow:
+https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading.md, section
+"Upgrading past 0.133.9: calls to user-entered addresses connect directly".
+
 ## Public and internal addresses: a setting to check, not a question
 
 Browsers use the public addresses. The containers call each other at internal addresses, so the

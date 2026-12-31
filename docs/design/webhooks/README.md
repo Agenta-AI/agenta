@@ -31,8 +31,8 @@ Current flow:
 
 ## Signing
 - Subscription creation generates a vault secret and stores its `secret_id`.
-- The resolved secret is encrypted (`HMAC-SHA256 keystream XOR`, stdlib-only) and cached in Redis alongside the subscription.
-- The TaskIQ delivery task `webhooks.deliver` carries `encrypted_secret` inline. The worker also accepts `webhooks.deliver_event`, which carries the subscription id and the event and no secret (see [DESIGN.md](DESIGN.md#security)).
+- The secret is not cached and is not in the queue.
+- The TaskIQ delivery task `webhooks.deliver_event` carries the subscription id and the event. The worker also accepts `webhooks.deliver` of the former release, which carries `encrypted_secret` inline (see [DESIGN.md](DESIGN.md#security)).
 - The worker opens the secret and signs the body with HMAC SHA-256:
   - `X-Agenta-Signature: t=<timestamp>,v1=<hex_digest>`
   - `X-Agenta-Event-Type`
@@ -46,6 +46,7 @@ No secret identifiers or secret values are sent to webhook receivers.
 - The label `_taskiq_retry_count` counts the tries after the first request.
 - **2xx**: the record says `success`.
 - **1xx / 3xx / 4xx** and a refused address: the record says `failed`, no new try.
+- A host name that does not resolve: the record says `failed`, no new try. A lookup that times out, or that fails while the request connects, is first repeated up to five times inside the task.
 - **5xx / timeout / error**: the record says `retrying`, or `failed` on the last try.
 
 ## Workers

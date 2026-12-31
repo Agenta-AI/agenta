@@ -4,6 +4,7 @@ from uuid import UUID
 from taskiq import Context, TaskiqDepends
 from taskiq_redis import RedisStreamBroker
 
+from oss.src.core.gateway.scope import PROVIDER_PROJECT_ID_KEY
 from oss.src.core.triggers.dtos import TRIGGER_RETRY_DELAYS
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.tasks.asyncio.triggers.dispatcher import TriggersDispatcher
@@ -14,6 +15,39 @@ from oss.src.utils.logging import get_module_logger
 log = get_module_logger(__name__)
 
 _NOT_TRIED_AGAIN = "The run did not start, and it was not tried again."
+
+
+async def event_source_matches(
+    *,
+    organization_id: Optional[str],
+    project_id: UUID,
+    connection_data: Optional[Dict[str, Any]],
+    trigger_account_id: Optional[str] = None,
+) -> bool:
+    """Whether the address an event came to is the one its trigger's account sends to.
+
+    An account in an organization's own Composio project sends to that organization's
+    address only; an account in the shared project sends to the shared address only. A
+    verified signature proves which address it was. A trigger whose connection is gone
+    has no account to send for.
+
+    All accounts of an organization share its address, so there the trigger must also be
+    on the account the connection has now (`trigger_account_id`, the one it was made on).
+    """
+    if connection_data is None:
+        return False
+    provider_project_id = connection_data.get(PROVIDER_PROJECT_ID_KEY)
+    if organization_id is None:
+        return provider_project_id is None
+    if provider_project_id is None:
+        return False
+    if trigger_account_id != connection_data.get("connected_account_id"):
+        return False
+    # Imported here: the access service pulls in most of the core at import time.
+    from oss.src.core.access.service import get_access_service
+
+    owner = await get_access_service().project_organization_id(project_id=project_id)
+    return owner is not None and str(owner) == organization_id
 
 
 class TriggersWorker:
@@ -83,6 +117,8 @@ class TriggersWorker:
             trigger_id: str,
             event_id: str,
             event: Dict[str, Any],
+            # Set for an event that came to an organization's own address.
+            organization_id: Optional[str] = None,
             #
             context: Context = TaskiqDepends(),
         ) -> None:
@@ -101,6 +137,8 @@ class TriggersWorker:
                     "trigger_id": trigger_id,
                     "event_id": event_id,
                     "event": event,
+                    # As the first message has it, so the next try passes the same check.
+                    **({"organization_id": organization_id} if organization_id else {}),
                 },
                 retry_count=retry_count,
                 delays=TRIGGER_RETRY_DELAYS,
@@ -132,6 +170,27 @@ class TriggersWorker:
                     return
 
                 project_id, subscription = resolved
+
+                connection_data = await self.triggers_dao.fetch_connection_data(
+                    project_id=project_id, connection_id=subscription.connection_id
+                )
+                if not await event_source_matches(
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    connection_data=connection_data,
+                    trigger_account_id=subscription.provider_account_id,
+                ):
+                    log.warning(
+                        "[TASK] triggers.dispatch refused: the event is not from the "
+                        "address or account of its trigger's connection",
+                        trigger_id=trigger_id,
+                        organization_id=organization_id,
+                        project_id=str(project_id),
+                    )
+                    return
+
+                # Only after the check: a refused event must not end the delivery of
+                # another one.
                 owner.update(project_id=project_id, subscription_id=subscription.id)
                 if next_try is not None:
                     next_try.labels.update(

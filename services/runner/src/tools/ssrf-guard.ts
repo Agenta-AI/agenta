@@ -1,23 +1,9 @@
-/**
- * Shared SSRF guard: resolve a URL's host and reject it if any resolved address falls in a
- * blocked range. The range tables (`ssrf-guard-ranges.generated.json`) are generated from
- * Python's `ipaddress` module (`sdks/python/oss/tests/pytest/utils/ssrf_guard_vectors.py`),
- * not hand-transcribed — a Python test regenerates and diffs them against the committed file,
- * and `tests/unit/ssrf-guard-vectors.test.ts` asserts this guard's verdict against a shared
- * fixture of boundary addresses labeled from the same source, so the two runtimes can't drift
- * apart silently.
- *
- * Blocked = private/loopback/link-local/reserved/unspecified (IANA ipv4-special-registry,
- * i.e. Python's `ip.is_private`) OR multicast. IPv6 is checked against the matching IANA
- * ipv6-special-registry blocks, with IPv4-mapped/compatible addresses unwrapped to their
- * embedded IPv4 and checked against the IPv4 table first — mirroring `ipaddress.IPv6Address`,
- * which special-cases `ipv4_mapped` before falling back to IPv6 network membership.
- */
-import { isIPv4, isIPv6 } from "node:net";
+/** The SDK and runner share explicit blocked and metadata ranges. */
+import { isIP, isIPv4, isIPv6 } from "node:net";
 import { lookup as dnsLookup } from "node:dns/promises";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { domainToASCII } from "node:url";
+import { Agent, buildConnector, Dispatcher1Wrapper } from "undici";
+import table from "./outbound_blocked_ranges.json" with { type: "json" };
 
 const _TRUTHY = new Set([
   "true",
@@ -32,7 +18,8 @@ const _TRUTHY = new Set([
 
 /**
  * Whether outbound egress is unrestricted. Mirrors the Python SDK/API flag: reads
- * `AGENTA_INSECURE_EGRESS_ALLOWED` (canonical) with the deprecated `AGENTA_WEBHOOKS_ALLOW_INSECURE`
+ * `AGENTA_INSECURE_EGRESS_ALLOWED` (canonical) with the deprecated
+ * `AGENTA_WEBHOOKS_ALLOW_INSECURE`
  * / `AGENTA_WEBHOOK_ALLOW_INSECURE` aliases. When true, http and private/loopback/link-local/
  * metadata targets are permitted (trusted/single-tenant deployments only). Read per-call so tests
  * and hot-reconfig see the current env.
@@ -42,17 +29,14 @@ const _TRUTHY = new Set([
  */
 export function insecureEgressAllowed(): boolean {
   const raw =
-    process.env.AGENTA_INSECURE_EGRESS_ALLOWED ??
-    process.env.AGENTA_WEBHOOKS_ALLOW_INSECURE ??
-    process.env.AGENTA_WEBHOOK_ALLOW_INSECURE ??
+    process.env.AGENTA_INSECURE_EGRESS_ALLOWED ||
+    process.env.AGENTA_WEBHOOKS_ALLOW_INSECURE ||
+    process.env.AGENTA_WEBHOOK_ALLOW_INSECURE ||
     "false";
   return _TRUTHY.has(raw.toLowerCase());
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const RANGES: { ipv4: string[]; ipv6: string[] } = JSON.parse(
-  readFileSync(join(here, "ssrf-guard-ranges.generated.json"), "utf-8"),
-);
+const ranges = [...table.blocked, ...table.metadata];
 
 /** [start, end] inclusive, both as 32-bit unsigned ints. */
 type IPv4Range = [number, number];
@@ -76,7 +60,9 @@ function cidr4(cidr: string): IPv4Range {
   return [network, broadcast];
 }
 
-const IPV4_RANGES: IPv4Range[] = RANGES.ipv4.map(cidr4);
+const IPV4_RANGES: IPv4Range[] = ranges
+  .filter((cidr) => !cidr.includes(":"))
+  .map(cidr4);
 
 function isBlockedIPv4(ip: string): boolean {
   const n = ipv4ToInt(ip);
@@ -90,25 +76,25 @@ function normalizeEmbeddedIPv4(ip: string): string {
   const lastColon = ip.lastIndexOf(":");
   if (lastColon === -1) return ip;
   const tail = ip.slice(lastColon + 1);
-  if (!tail.includes(".")) return ip;
+  if (!isIPv4(tail)) return ip;
   const parts = tail.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255))
-    return ip;
   const hi = ((parts[0] << 8) | parts[1]).toString(16);
   const lo = ((parts[2] << 8) | parts[3]).toString(16);
   return `${ip.slice(0, lastColon + 1)}${hi}:${lo}`;
 }
 
 /** Expand an IPv6 literal (already bracket-stripped) to 8 hextets, resolving `::`. */
-function expandIPv6(rawIp: string): number[] {
-  const ip = normalizeEmbeddedIPv4(rawIp);
+function expandIPv6(rawIp: string): number[] | undefined {
+  if (!isIPv6(rawIp)) return undefined;
+  const ip = normalizeEmbeddedIPv4(rawIp.split("%", 1)[0]);
   const [head, tail] = ip.split("::");
   const headParts = head ? head.split(":").filter(Boolean) : [];
   const tailParts = tail ? tail.split(":").filter(Boolean) : [];
   const missing = 8 - headParts.length - tailParts.length;
   const zeros = tail !== undefined ? Array(Math.max(missing, 0)).fill("0") : [];
   const all = [...headParts, ...zeros, ...tailParts];
-  return all.map((h) => parseInt(h, 16) || 0);
+  if (!all.every((h) => /^[0-9a-f]{1,4}$/i.test(h))) return undefined;
+  return all.map((h) => Number.parseInt(h, 16));
 }
 
 function hextetsToBigInt(hextets: number[]): bigint {
@@ -125,32 +111,33 @@ const IPV6_MAX = (1n << 128n) - 1n;
 function cidr6(cidr: string): IPv6Range {
   const [base, prefixStr] = cidr.split("/");
   const prefix = Number(prefixStr);
-  const start = hextetsToBigInt(expandIPv6(base));
-  const mask = prefix === 0 ? 0n : (IPV6_MAX << BigInt(128 - prefix)) & IPV6_MAX;
+  const hextets = expandIPv6(base);
+  if (!hextets) throw new Error(`Invalid IPv6 range: ${cidr}`);
+  const start = hextetsToBigInt(hextets);
+  const mask =
+    prefix === 0 ? 0n : (IPV6_MAX << BigInt(128 - prefix)) & IPV6_MAX;
   const network = start & mask;
   const broadcast = network | (~mask & IPV6_MAX);
   return [network, broadcast];
 }
 
-const IPV6_RANGES: IPv6Range[] = RANGES.ipv6.map(cidr6);
+const IPV6_RANGES: IPv6Range[] = ranges
+  .filter((cidr) => cidr.includes(":"))
+  .map(cidr6);
 
-/** Extract the embedded IPv4 from an IPv4-mapped (`::ffff:a.b.c.d`) or IPv4-compatible
- *  (`::a.b.c.d`) address, or `undefined` if this is not such an address. */
 function embeddedIPv4(hextets: number[]): string | undefined {
   const [h0, h1, h2, h3, h4, h5] = hextets;
   const isMapped =
     h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0xffff;
-  const isCompat =
-    h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0;
-  if (!isMapped && !isCompat) return undefined;
+  if (!isMapped) return undefined;
   const [a, b] = [hextets[6] >> 8, hextets[6] & 0xff];
   const [c, d] = [hextets[7] >> 8, hextets[7] & 0xff];
   return `${a}.${b}.${c}.${d}`;
 }
 
-function isBlockedIPv6(ip: string): boolean {
-  const bare = ip.replace(/^\[|\]$/g, "");
+function isBlockedIPv6(bare: string): boolean {
   const hextets = expandIPv6(bare);
+  if (!hextets) return true;
 
   const mapped = embeddedIPv4(hextets);
   if (mapped) return isBlockedIPv4(mapped);
@@ -163,9 +150,61 @@ function isBlockedIPv6(ip: string): boolean {
 export function isBlockedIpLiteral(host: string): boolean {
   const bare = host.replace(/^\[|\]$/g, "");
   if (isIPv4(bare)) return isBlockedIPv4(bare);
-  if (isIPv6(bare)) return isBlockedIPv6(bare);
+  if (bare.includes(":")) return isBlockedIPv6(bare);
   return false;
 }
+
+export function normalizeHostDots(host: string): string {
+  return host.replace(/[\u3002\uff0e\uff61]/g, ".");
+}
+
+function normalizeHost(host: string): string {
+  const spelling = normalizeHostDots(host)
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+  if (spelling.includes(":")) return spelling;
+  // WHATWG parsing can decode escapes and discard delimiters or controls.
+  if (/[%/\\?#\s\x00-\x1f]/.test(spelling)) return "";
+  const ascii = domainToASCII(spelling).replace(/\.$/, "");
+  // domainToASCII also rewrites noncanonical numeric hosts to IPv4.
+  if (isIPv4(ascii) && ascii !== spelling.replace(/\.$/, "")) return "";
+  // DNS names of real services can contain underscores.
+  return ascii
+    .split(".")
+    .every((label) => /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/.test(label))
+    ? ascii
+    : "";
+}
+
+export function isBlockedHostName(host: string): boolean {
+  const name = normalizeHost(host);
+  if (
+    !name ||
+    name === "localhost" ||
+    name === "localhost.localdomain" ||
+    name.endsWith(".localhost") ||
+    name === "metadata.google.internal"
+  )
+    return true;
+  if (name.includes(":")) return !isIPv6(name);
+  return (
+    !isIPv4(name) &&
+    name.split(".").every((part) => /^(?:[0-9]+|0x[0-9a-f]+)$/.test(part))
+  );
+}
+
+export function isBlockedHost(
+  host: string,
+  allowInsecure = insecureEgressAllowed(),
+): boolean {
+  return (
+    !allowInsecure &&
+    (isBlockedHostName(host) || isBlockedIpLiteral(normalizeHost(host)))
+  );
+}
+
+// The same limit as in agenta/sdk/utils/net.py.
+const LOOKUP_TIMEOUT_MS = 10_000;
 
 export interface SsrfGuardResult {
   /** Set when the URL is rejected; `undefined` means it is allowed. */
@@ -181,25 +220,105 @@ export interface SsrfGuardResult {
  */
 export async function resolveAndCheckHost(
   hostname: string,
+  allowInsecure = false,
 ): Promise<SsrfGuardResult> {
-  const bare = hostname.replace(/^\[|\]$/g, "");
+  if (!allowInsecure && isBlockedHostName(hostname))
+    return { error: `host is not allowed: ${hostname}` };
+  const bare = normalizeHost(hostname);
   if (isIPv4(bare) || isIPv6(bare)) {
-    return isBlockedIpLiteral(bare)
+    return !allowInsecure && isBlockedIpLiteral(bare)
       ? { error: `host resolves to a blocked IP range: ${bare}` }
       : { resolvedIps: [bare] };
   }
   let results: { address: string }[];
+  let timer: NodeJS.Timeout | undefined;
   try {
-    results = await dnsLookup(hostname, { all: true, verbatim: true });
+    const answers = await Promise.race([
+      dnsLookup(hostname, { all: true, verbatim: true }),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), LOOKUP_TIMEOUT_MS);
+      }),
+    ]);
+    if (!answers) return { error: "lookup_timeout" };
+    results = answers;
   } catch {
     return { error: `host could not be resolved: ${hostname}` };
+  } finally {
+    clearTimeout(timer);
   }
-  if (results.length === 0) {
+  if (!results.length || results.some(({ address }) => !isIP(address))) {
     return { error: `host could not be resolved: ${hostname}` };
   }
   const blocked = results.find((r) => isBlockedIpLiteral(r.address));
-  if (blocked) {
+  if (blocked && !allowInsecure) {
     return { error: `host resolves to a blocked IP range: ${blocked.address}` };
   }
   return { resolvedIps: results.map((r) => r.address) };
+}
+
+export function mcpHostAllowlist(): Set<string> {
+  return new Set(
+    (process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST ?? "")
+      .split(",")
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+// Node 24 fetch uses the legacy dispatcher interface. Keep its wrapper and
+// the underlying Agent together for the lifetime of each policy snapshot.
+type FetchDispatcher = NonNullable<RequestInit["dispatcher"]>;
+const pools = new Map<
+  string,
+  { allowlist: string; dispatcher: FetchDispatcher }
+>();
+
+export function tenantDispatcher(
+  policy: "mcp" | "default" = "default",
+): FetchDispatcher {
+  const insecure = insecureEgressAllowed();
+  const key = policy + ":" + insecure;
+  const hosts = policy === "mcp" ? mcpHostAllowlist() : new Set<string>();
+  const allowlist = JSON.stringify([...hosts]);
+  const cached = pools.get(key);
+  if (cached?.allowlist === allowlist) return cached.dispatcher;
+
+  const allowed = (host: string) =>
+    insecure || hosts.has(isIPv6(host) ? `[${host}]` : host.toLowerCase());
+  const connect = buildConnector({
+    allowH2: false,
+    autoSelectFamily: true,
+    lookup(host, options, callback) {
+      void resolveAndCheckHost(host, allowed(host)).then(
+        ({ error, resolvedIps }) => {
+          if (!resolvedIps?.length) {
+            callback(new Error(error), []);
+            return;
+          }
+          const addresses = resolvedIps.map((address) => ({
+            address,
+            family: isIP(address),
+          }));
+          if (options.all) callback(null, addresses);
+          else callback(null, addresses[0].address, addresses[0].family);
+        },
+      );
+    },
+  });
+  const agent = new Agent({
+    connect(options, callback) {
+      // Node skips lookup entirely for literals.
+      if (isBlockedHost(options.hostname, allowed(options.hostname))) {
+        callback(new Error("host is not allowed"), null);
+        return;
+      }
+      connect(options, callback);
+    },
+  });
+  const dispatcher = new Dispatcher1Wrapper(
+    agent,
+  ) as unknown as FetchDispatcher;
+  pools.set(key, { allowlist, dispatcher });
+  void cached?.dispatcher.close();
+  return dispatcher;
 }

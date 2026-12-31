@@ -168,6 +168,7 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- if or (not $agenta.authKey) (eq $agenta.authKey $placeholder) -}}{{- $missing = append $missing "agenta.authKey" -}}{{- end -}}
 {{- if or (not $agenta.adminKey) (eq $agenta.adminKey $placeholder) -}}{{- $missing = append $missing "agenta.adminKey" -}}{{- end -}}
 {{- if or (not $agenta.maintenanceKey) (eq $agenta.maintenanceKey $placeholder) -}}{{- $missing = append $missing "agenta.maintenanceKey" -}}{{- end -}}
+{{- if or (not $agenta.secretTokenKey) (eq $agenta.secretTokenKey $placeholder) -}}{{- $missing = append $missing "agenta.secretTokenKey" -}}{{- end -}}
 {{- if or (not $agenta.cryptKey) (eq $agenta.cryptKey $placeholder) -}}{{- $missing = append $missing "agenta.cryptKey" -}}{{- end -}}
 {{- if or (not $agenta.servicesInternalKey) (eq $agenta.servicesInternalKey $placeholder) -}}{{- $missing = append $missing "agenta.servicesInternalKey" -}}{{- end -}}
 {{- if and (include "agenta.agentRunner.url" .) (not $runnerAuth.tokenSecretRef) -}}
@@ -201,6 +202,7 @@ Generate real values and set them in your values file:
     authKey:     "<32+ random bytes hex>"
     adminKey:    "<32+ random bytes hex>"
     maintenanceKey: "<32+ random bytes hex>"
+    secretTokenKey: "<32+ random bytes hex>"
     cryptKey:    "<32+ random bytes hex>"
     servicesInternalKey: "<32+ random bytes hex>"
     runnerToken: "<32+ random bytes hex>"
@@ -215,6 +217,7 @@ Or pass them on the command line:
     --set agenta.authKey=$(openssl rand -hex 32) \
     --set agenta.adminKey=$(openssl rand -hex 32) \
     --set agenta.maintenanceKey=$(openssl rand -hex 32) \
+    --set agenta.secretTokenKey=$(openssl rand -hex 32) \
     --set agenta.cryptKey=$(openssl rand -hex 32) \
     --set agenta.servicesInternalKey=$(openssl rand -hex 32) \
     --set agenta.runnerToken=$(openssl rand -hex 32) \
@@ -227,7 +230,7 @@ Or provide a pre-created Kubernetes Secret and point the chart at it:
     existingSecret: my-agenta-secret
     existingAdminKeySecret: my-agenta-admin-key   # holds AGENTA_ADMIN_KEY only
 
-The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_MAINTENANCE_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
+The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_MAINTENANCE_KEY, AGENTA_SECRET_TOKEN_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
 
 agenta.runnerToken alone can also be satisfied by pointing the runner at your own Secret:
 
@@ -771,11 +774,7 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- /* agenta.values also maps the deprecated value paths of the older keys. */ -}}
 {{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
 {{- $others := dict "agenta.authKey" $agenta.authKey "agenta.cryptKey" $agenta.cryptKey "agenta.servicesInternalKey" $agenta.servicesInternalKey "agenta.runnerToken" $agenta.runnerToken -}}
-{{- $names := list "agenta.adminKey" "agenta.maintenanceKey" -}}
-{{- if $agenta.secretTokenKey -}}
-  {{- $names = append $names "agenta.secretTokenKey" -}}
-{{- end -}}
-{{- range $name := $names -}}
+{{- range $name := list "agenta.adminKey" "agenta.maintenanceKey" "agenta.secretTokenKey" -}}
   {{- $value := get $agenta (trimPrefix "agenta." $name) | toString -}}
   {{- if ne $value (trim $value) -}}
   {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not start or end with white space.\n" $name) -}}

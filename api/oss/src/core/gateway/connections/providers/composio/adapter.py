@@ -17,6 +17,8 @@ from oss.src.core.gateway.providers.composio.client import (
     path_segment,
 )
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
+from oss.src.core.gateway.providers.composio.projects import ComposioProjects
+from oss.src.core.gateway.scope import PROVIDER_PROJECT_ID_KEY, ProviderScope
 from oss.src.utils.env import env
 
 
@@ -110,10 +112,12 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
     def __init__(
         self,
         *,
-        api_key: str,
+        projects: ComposioProjects,
         api_url: Optional[str] = None,
     ):
-        self.api_key = api_key
+        # Every verb here touches a connected account, so every request carries the key
+        # `projects` gives for its scope. The adapter holds no key of its own.
+        self.projects = projects
         self.api_url = (api_url or env.composio.api_url).rstrip("/")
         # Shared client — one connection pool for the adapter's lifetime.
         # Call close() on shutdown (wired in entrypoints/routers.py lifespan).
@@ -123,9 +127,10 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         """Close the shared HTTP client and release connection pool resources."""
         await self._client.aclose()
 
-    def _headers(self) -> Dict[str, str]:
+    @staticmethod
+    def _headers(api_key: str) -> Dict[str, str]:
         return {
-            "x-api-key": self.api_key,
+            "x-api-key": api_key,
             "Content-Type": "application/json",
         }
 
@@ -133,11 +138,12 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         self,
         path: str,
         *,
+        api_key: str,
         params: Optional[Dict[str, Any]] = None,
     ) -> Any:
         resp = await self._client.get(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
             params=params,
         )
         resp.raise_for_status()
@@ -147,27 +153,23 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         self,
         path: str,
         *,
+        api_key: str,
         json: Optional[Dict[str, Any]] = None,
     ) -> Any:
         resp = await self._client.post(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
             json=json or {},
         )
         if not resp.is_success:
-            log.error(
-                "Composio POST %s → %s: %s",
-                path,
-                resp.status_code,
-                resp.text,
-            )
+            log.error("Composio POST %s → %s", path, resp.status_code)
         resp.raise_for_status()
         return resp.json()
 
-    async def _delete(self, path: str) -> bool:
+    async def _delete(self, path: str, *, api_key: str) -> bool:
         resp = await self._client.delete(
             f"{self.api_url}{path}",
-            headers=self._headers(),
+            headers=self._headers(api_key),
         )
         resp.raise_for_status()
         return True
@@ -180,15 +182,24 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         self,
         *,
         request: ConnectionRequest,
+        scope: ProviderScope,
     ) -> ConnectionResponse:
         user_id = request.user_id
         integration_key = request.integration_key
         auth_scheme = request.auth_scheme
         callback_url = request.callback_url
 
+        # The organization's own project (made on first use when project_per_organization
+        # is on), after the check that `user_id` is this organization's. Checked before
+        # anything is made at Composio, the organization's project included.
         # Step 1: validate the toolkit exists and get its auth scheme info.
         try:
-            toolkit = await self._get(f"/toolkits/{path_segment(integration_key)}")
+            toolkit_segment = path_segment(integration_key)
+            credentials = await self.projects.credentials(
+                scope=scope, provider_user_id=user_id
+            )
+            api_key = credentials.api_key
+            toolkit = await self._get(f"/toolkits/{toolkit_segment}", api_key=api_key)
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 raise AdapterError(
@@ -221,10 +232,13 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         # 400. They need neither an auth config nor a connected account — their tools
         # execute directly. Return a marked connection the service persists as valid.
         if _is_no_auth_toolkit(toolkit):
+            no_auth_data: Dict[str, Any] = {"no_auth": True}
+            if credentials.provider_project_id:
+                no_auth_data[PROVIDER_PROJECT_ID_KEY] = credentials.provider_project_id
             return ConnectionResponse(
                 provider_connection_id="",
                 redirect_url=None,
-                connection_data={"no_auth": True},
+                connection_data=no_auth_data,
             )
 
         dcr_auth_scheme = _unmanaged_dcr_auth_scheme(toolkit)
@@ -261,6 +275,7 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         try:
             auth_config_result = await self._post(
                 "/auth_configs",
+                api_key=api_key,
                 json=auth_configs_payload,
             )
         except httpx.HTTPError as e:
@@ -293,7 +308,9 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
             payload["callback_url"] = callback_url
 
         try:
-            result = await self._post("/connected_accounts/link", json=payload)
+            result = await self._post(
+                "/connected_accounts/link", api_key=api_key, json=payload
+            )
         except httpx.HTTPError as e:
             raise AdapterError(
                 provider_key="composio",
@@ -310,6 +327,8 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         }
         if redirect_url:
             connection_data["redirect_url"] = redirect_url
+        if credentials.provider_project_id:
+            connection_data[PROVIDER_PROJECT_ID_KEY] = credentials.provider_project_id
 
         return ConnectionResponse(
             provider_connection_id=provider_connection_id,
@@ -321,10 +340,14 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         self,
         *,
         provider_connection_id: str,
+        scope: ProviderScope,
     ) -> ConnectionStatusResponse:
         try:
+            account_segment = path_segment(provider_connection_id)
+            credentials = await self.projects.credentials(scope=scope)
             result = await self._get(
-                f"/connected_accounts/{path_segment(provider_connection_id)}"
+                f"/connected_accounts/{account_segment}",
+                api_key=credentials.api_key,
             )
         except httpx.HTTPError as e:
             raise AdapterError(
@@ -347,12 +370,16 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         integration_key: Optional[str] = None,
         user_id: Optional[str] = None,
         auth_scheme: Optional[str] = None,
+        scope: ProviderScope,
     ) -> ConnectionRefreshResponse:
         # For Composio OAuth flows, "refresh" means re-initiating the auth link.
         # The provider does not expose a token-refresh endpoint for OAuth connections,
         # so we create a new connected_accounts/link which the user must re-authorize.
         # The row's own auth_scheme is kept: re-initiating an api_key connection as
         # managed OAuth 404s on toolkits that have no managed OAuth config.
+        # The new link goes where a new connection of the organization goes, so a
+        # connection made in the shared project moves to the organization's own project
+        # when its owner links it again.
         if integration_key and user_id:
             result = await self.initiate_connection(
                 request=ConnectionRequest(
@@ -361,12 +388,14 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
                     auth_scheme=auth_scheme,
                     callback_url=callback_url,
                 ),
+                scope=ProviderScope(organization_id=scope.organization_id),
             )
             return ConnectionRefreshResponse(
                 id=result.provider_connection_id,
                 redirect_url=result.redirect_url,
                 auth_config_id=result.connection_data.get("auth_config_id"),
                 is_valid=False,  # Re-auth pending until callback fires
+                provider_project_id=result.connection_data.get(PROVIDER_PROJECT_ID_KEY),
             )
 
         payload: Dict[str, Any] = {}
@@ -374,8 +403,11 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
             payload["callback_url"] = callback_url
 
         try:
+            account_segment = path_segment(provider_connection_id)
+            credentials = await self.projects.credentials(scope=scope)
             result = await self._post(
-                f"/connected_accounts/{path_segment(provider_connection_id)}/refresh",
+                f"/connected_accounts/{account_segment}/refresh",
+                api_key=credentials.api_key,
                 json=payload,
             )
         except httpx.HTTPError as e:
@@ -389,16 +421,21 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
             status=result.get("status"),
             is_valid=result.get("status") == "ACTIVE",
             redirect_url=result.get("redirect_url"),
+            provider_project_id=credentials.provider_project_id,
         )
 
     async def revoke_connection(
         self,
         *,
         provider_connection_id: str,
+        scope: ProviderScope,
     ) -> bool:
         try:
+            account_segment = path_segment(provider_connection_id)
+            credentials = await self.projects.credentials(scope=scope)
             return await self._delete(
-                f"/connected_accounts/{path_segment(provider_connection_id)}"
+                f"/connected_accounts/{account_segment}",
+                api_key=credentials.api_key,
             )
         except httpx.HTTPError as e:
             raise AdapterError(

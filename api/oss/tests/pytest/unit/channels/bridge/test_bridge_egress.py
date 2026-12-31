@@ -4,7 +4,7 @@ Covers both layers:
 - Save time: bridge connection create and edit validate `data.delivery_url` via
   `validate_egress_url_format` (no DNS lookup), returning 400 on refusal.
 - Send time: `BridgeAdapter._deliver` routes through `open_egress` (resolve,
-  range-check, IP pin, Host header, SNI extension) on a hardened client (no
+  range-check, connect-time pinning) on a hardened client (no
   redirects, no cookies), turning `EgressRefusedError` into
   `BridgeDeliveryBlocked` without sending any request.
 """
@@ -284,9 +284,9 @@ async def test_post_message_pins_public_target_and_preserves_hmac_and_sni(resolv
     assert len(transport.requests) == 1
 
     sent = transport.requests[0]
-    assert str(sent.url) == f"https://{PUBLIC_ADDRESS}:8443/deliver"
+    assert str(sent.url) == "https://bridge.example:8443/deliver"
     assert sent.headers["host"] == "bridge.example:8443"
-    assert sent.extensions.get("sni_hostname") == "bridge.example"
+    assert "sni_hostname" not in sent.extensions
     assert sent.headers["content-type"] == "application/json"
 
     lowered = {k.lower(): v for k, v in sent.headers.items()}
@@ -697,3 +697,19 @@ async def test_resending_the_stored_delivery_url_on_rename_is_allowed():
 
     assert edited is not None
     dao.edit_connection.assert_awaited_once()
+
+
+async def test_bridge_checks_the_connected_address(monkeypatch):
+    from agenta.sdk.utils.net import EgressRefused
+
+    answers = iter([PUBLIC_ADDRESS, PRIVATE_ADDRESS])
+    monkeypatch.setattr(
+        "socket.getaddrinfo", lambda *_: [(None, None, None, None, (next(answers), 0))]
+    )
+    with pytest.raises(EgressRefused):
+        await BridgeAdapter().post_message(
+            connection=_connection(),
+            locator={"chat_id": "grp_1"},
+            content=[{"type": "text", "text": "hello"}],
+            idempotency_key=uuid4(),
+        )

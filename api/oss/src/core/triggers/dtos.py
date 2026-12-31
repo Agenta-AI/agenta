@@ -1,9 +1,10 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, NamedTuple, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from oss.src.core.tools.dtos import AgentError
 from oss.src.core.access.dtos import PrincipalRef, RunEnvelope
@@ -289,10 +290,22 @@ class TriggerSubscriptionData(BaseModel):
     selector: Optional[Selector] = None
 
 
+class ProviderTrigger(NamedTuple):
+    """A trigger instance at the provider. `account_id` is the connected account it was
+    made on, known only for an account in the organization's own provider project."""
+
+    trigger_id: str
+    account_id: Optional[str] = None
+
+
 class TriggerSubscription(Identifier, Lifecycle, Header, Metadata):
     connection_id: UUID
     #
     trigger_id: Optional[str] = None
+    # `ProviderTrigger.account_id` of `trigger_id`. Internal: never in an answer.
+    provider_account_id: SkipJsonSchema[Optional[str]] = Field(
+        default=None, exclude=True
+    )
     #
     data: TriggerSubscriptionData
     #

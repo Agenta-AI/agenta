@@ -22,6 +22,7 @@
  * A platform that answers 404 (the runner's switch is on and the API's is off) admits the turn,
  * and the meter goes quiet and gives back its credential lease.
  */
+import { fetchApi } from "../tools/api-fetch.ts";
 import { apiBase } from "../apiBase.ts";
 import type { RunErrorCode } from "../engines/sandbox_agent/errors.ts";
 import type { TurnLimit } from "../engines/sandbox_agent/run-limits.ts";
@@ -219,7 +220,7 @@ export async function admitSandboxTurn(
   if (!authorization) return sandboxMeteringEnabled() ? refuse("no_credential") : ADMITTED;
   const baseUrl = deps.baseUrl ?? apiBase();
   try {
-    const res = await (deps.fetch ?? fetch)(
+    const res = await (deps.fetch ?? fetchApi)(
       `${baseUrl}/wallets/sandboxes/admit`,
       {
         method: "POST",
@@ -276,7 +277,7 @@ export function holdTurnSlot(
 ): TurnSlot {
   if (!authorization) return NO_SLOT;
   const log = deps.log ?? defaultLog;
-  const doFetch = deps.fetch ?? fetch;
+  const doFetch = deps.fetch ?? fetchApi;
   const baseUrl = deps.baseUrl ?? apiBase();
   const lease = (deps.startLease ?? ((value: string) => startPlatformCredentialLease(baseUrl, value)))(authorization);
   const post = async (action: "heartbeat" | "release"): Promise<void> => {
@@ -412,7 +413,7 @@ type Outcome = "reported" | "dropped" | "retry" | "unmetered";
 export function startSandboxMeter(options: SandboxMeterOptions): SandboxMeter {
   const now = options.now ?? Date.now;
   const log = options.log ?? defaultLog;
-  const doFetch = options.fetch ?? fetch;
+  const doFetch = options.fetch ?? fetchApi;
   const baseUrl = options.baseUrl ?? apiBase();
   const unknownSize = new Promise<undefined>((resolve) => {
     setTimeout(() => resolve(undefined), RESOURCES_TIMEOUT_MS).unref?.();

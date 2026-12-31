@@ -419,11 +419,10 @@ ALLOWED_PLAIN_CLIENTS = {
     (f"{SDK}/utils/http_clients.py", "async_runner_http_client"): 1,
     # The trace exporter, which passes `requests_proxies_for_api` to each request.
     (f"{SDK}/engines/tracing/exporters.py", "<module>"): 1,
-    # The address checks around litellm, which name these classes and make no client.
-    (f"{SDK}/litellm/egress.py", "<module>"): 11,
-    # The webhook of a tenant.
-    (f"{SDK}/engines/running/handlers.py", "auto_webhook_test_v0"): 1,
-    (f"{SDK}/engines/running/handlers.py", "remote_forward_v0"): 1,
+    # The client for the addresses that users enter, and its address checks.
+    (f"{SDK}/utils/net.py", "<module>"): 22,
+    (f"{SDK}/utils/net.py", "_connect_attempts"): 1,
+    (f"{SDK}/utils/net.py", "send"): 2,
     # The sandbox provider.
     (f"{SDK}/engines/running/runners/daytona.py", "_resolve_snapshot_id"): 1,
     # The operator's own collector for server traces.
