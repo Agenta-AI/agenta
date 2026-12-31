@@ -285,6 +285,13 @@ class VercelAIAdapter(BaseAdapter):
                         f"VercelAIAdapter: Error in dynamic transform for {key}: {e}"
                     )
 
+        # `ai.embed` and `ai.embedMany` are embedding spans too and repeat the usage of their
+        # calls, so the tokens are read from the calls only.
+        if str(bag.span_attributes.get("ai.operationId")).endswith(".doEmbed"):
+            tokens = _first_non_negative_int(bag.span_attributes.get("ai.usage.tokens"))
+            if tokens is not None:
+                transformed_attributes["ag.metrics.unit.tokens.prompt"] = tokens
+
         # The parent span carries the metadata of its last step only, next to the usage of
         # all steps, so the metadata is read from the model call spans.
         if transformed_attributes.get("ag.type.node") == "chat":
