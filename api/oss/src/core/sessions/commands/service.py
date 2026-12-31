@@ -156,6 +156,7 @@ class InteractionContinuationAdmission:
         interactions: Optional[List[SessionInteraction]] = None,
         waiting_for_interactions: bool = False,
         replayed: bool = False,
+        refused: bool = False,
     ) -> None:
         self.interaction = interaction
         self.interactions = interactions or [interaction]
@@ -166,6 +167,8 @@ class InteractionContinuationAdmission:
         # True when an earlier call with the same key already admitted `command`. An
         # answer another caller already gave has no `command` instead.
         self.replayed = replayed
+        # True when the run may not continue any more (`_settle_refused_continuation`).
+        self.refused = refused
 
 
 class InputContinuationAdmission:
@@ -1137,6 +1140,7 @@ class SessionCommandsService:
                     error,
                 )
                 receipt = None
+            admission.refused = receipt is not None and receipt.status == "refused"
             if receipt is None or receipt.status != "accepted":
                 if await self._mark_continuation_recoverable(admission, receipt):
                     admission.execution_state = SessionExecutionState.recoverable
