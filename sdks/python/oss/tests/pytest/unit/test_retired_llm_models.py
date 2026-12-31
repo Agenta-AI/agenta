@@ -41,6 +41,12 @@ OPENAI_SHUT_DOWN = [
     "gpt-3.5-turbo-1106",
 ]
 
+# Still served by OpenRouter, but no longer among its 10 most used models.
+OPENROUTER_LEFT_THE_LIST = [
+    "openrouter/anthropic/claude-opus-5.5",
+    "openrouter/tencent/hy4-flash",
+]
+
 OPENAI_KEY = {
     "kind": "provider_key",
     "slug": "openai",
@@ -141,8 +147,8 @@ def test_a_saved_agent_on_a_retired_model_still_infers_openai(model):
     assert connections.infer_provider_from(ModelRef.coerce(model)) == "openai"
 
 
-def test_a_model_that_left_the_openrouter_list_still_finds_the_key():
-    model = "openrouter/anthropic/claude-opus-5.5"
+@pytest.mark.parametrize("model", OPENROUTER_LEFT_THE_LIST)
+def test_a_model_that_left_the_openrouter_list_still_finds_the_key(model):
     key = {
         "kind": "provider_key",
         "slug": "openrouter",

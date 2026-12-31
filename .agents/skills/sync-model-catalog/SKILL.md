@@ -214,6 +214,8 @@ removals because a saved connection may still use a model that fell out of the t
 daily job applies the proposal and lists every removed id in its pull request for the owner's
 approval (`--changes-out` writes them); by hand, read the `current` and `proposed` lists of
 the proposal before `--apply`.
+Add every id that leaves `supported_llm_models` to `retired_llm_models` in `assets.py` by hand, and
+take it out when it is listed again, so that a saved prompt with that model still finds its key.
 
 ### 7. Preserve provider display names
 

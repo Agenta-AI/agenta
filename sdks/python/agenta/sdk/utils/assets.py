@@ -225,6 +225,8 @@ retired_llm_models = {
     "openrouter": [
         # Left the 10 most used models on 2026-12-31. OpenRouter still serves it.
         "openrouter/anthropic/claude-opus-5.5",
+        # Left the 10 most used models on 2026-12-29. OpenRouter still serves it.
+        "openrouter/tencent/hy4-flash",
     ],
 }
 
