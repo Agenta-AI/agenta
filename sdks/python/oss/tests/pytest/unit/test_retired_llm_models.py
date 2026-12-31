@@ -1,10 +1,10 @@
-"""Models that their provider has shut down: no picker offers them, and saved work still finds
-the provider's key.
+"""Models that left the offered list: no picker offers them, and saved work still finds the
+provider's key.
 
 A prompt, an evaluator or an agent saved without a connection gets its key through the provider
 of its model. If a retired id had no provider, the user would read "No API key found" although
-the key is there. These cases run the real ``SecretsManager`` with one OpenAI key, and the fake
-provider refuses the model, as OpenAI does.
+the key is there. The OpenAI cases run the real ``SecretsManager`` with one OpenAI key, and the
+fake provider refuses the model, as OpenAI does for a model it has shut down.
 """
 
 from types import SimpleNamespace
