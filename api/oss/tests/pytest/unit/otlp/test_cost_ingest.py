@@ -260,6 +260,103 @@ def test_custom_connection_span_is_not_priced_from_the_public_list(marker):
     }
 
 
+GEMINI_THINKING_METADATA = dumps(
+    {
+        "google": {
+            "usageMetadata": {
+                "promptTokenCount": 1000,
+                "candidatesTokenCount": 200,
+                "thoughtsTokenCount": 3000,
+                "totalTokenCount": 4200,
+            }
+        }
+    }
+)
+
+
+@pytest.mark.parametrize(
+    "usage, completion_tokens, includes_reasoning",
+    [
+        # v5 generateText: the output excludes the thinking tokens.
+        (
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.promptTokens": 1000,
+                "ai.usage.completionTokens": 200,
+            },
+            200,
+            False,
+        ),
+        # v5 streamText: the same, with the thinking tokens next to it.
+        (
+            {
+                "ai.operationId": "ai.streamText.doStream",
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.outputTokens": 200,
+                "ai.usage.reasoningTokens": 3000,
+                "ai.usage.totalTokens": 4200,
+            },
+            200,
+            False,
+        ),
+        # v6: the output includes them.
+        (
+            {
+                "ai.operationId": "ai.generateText.doGenerate",
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.outputTokens": 3200,
+                "ai.usage.outputTokenDetails.reasoningTokens": 3000,
+                "ai.usage.reasoningTokens": 3000,
+                "ai.usage.totalTokens": 4200,
+            },
+            3200,
+            None,
+        ),
+    ],
+)
+def test_vercelai_gemini_thinking_tokens_are_priced_as_output(
+    usage, completion_tokens, includes_reasoning
+):
+    span = _ingest(
+        {
+            "ai.model.id": "gemini-2.5-flash",
+            "ai.model.provider": "google.generative-ai",
+            "ai.response.providerMetadata": GEMINI_THINKING_METADATA,
+            **usage,
+        }
+    )
+
+    # 1000 input at 3e-7, 200 + 3000 output at 2.5e-6.
+    assert _costs(span)["prompt"] == pytest.approx(0.0003)
+    assert _costs(span)["completion"] == pytest.approx(0.008)
+
+    # The reported output count stays as it is; the v5 spans get the marker instead.
+    ag = span.attributes["ag"]
+    assert ag["metrics"]["tokens"]["incremental"]["completion"] == completion_tokens
+    marker = ag["meta"].get("usage", {}).get("output_tokens_includes_reasoning")
+    assert marker is includes_reasoning
+
+
+@pytest.mark.parametrize(
+    "usage_metadata",
+    [None, [], {"candidatesTokenCount": 200}, {"thoughtsTokenCount": "3000"}],
+)
+def test_vercelai_gemini_without_thinking_tokens_keeps_its_output_count(usage_metadata):
+    span = _ingest(
+        {
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.model.id": "gemini-2.5-flash",
+            "ai.usage.promptTokens": 1000,
+            "ai.usage.completionTokens": 200,
+            "ai.response.providerMetadata": dumps(
+                {"google": {"usageMetadata": usage_metadata}}
+            ),
+        }
+    )
+
+    assert _costs(span)["completion"] == pytest.approx(0.0005)
+
+
 def test_standard_connection_span_is_still_priced():
     span = _ingest(
         {
