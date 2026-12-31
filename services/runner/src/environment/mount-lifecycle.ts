@@ -358,6 +358,20 @@ export function remountLocalCwdAfterRuntimeEnotconn(
   if (!cwdEligible && drivesEligible.length === 0) return;
   if (ctx.env.runtimeRemount || !containsTransportEndpointDisconnected(event))
     return;
+  // An isolated daemon holds a BIND of the mount it started with, in its own mount namespace. A
+  // repair here replaces the mount in the RUNNER's namespace; `--propagation private` keeps that
+  // replacement from reaching the daemon, so the harness would keep looking at the dead one while
+  // the log said the mount was restored — and the one-shot remount budget would be spent, leaving
+  // no retry. Only a new daemon gets a new namespace: before the next turn the reuse check probes the
+  // mounts and rebuilds the session when one is dead.
+  if (ctx.env.daemonMountNamespaceIsolated) {
+    // Nothing to remount; this only keeps later events of the same mount from logging again.
+    ctx.setRuntimeRemount(Promise.resolve(false));
+    ctx.log(
+      `local durable mount ENOTCONN observed in ACP event session=${ctx.sessionForMount} cwd=${plan.workspace.cwd}; the daemon runs in an isolated mount namespace and cannot see an in-place remount, so the next turn rebuilds the session if the mount is dead`,
+    );
+    return;
+  }
   ctx.log(
     `local durable mount ENOTCONN observed in ACP event session=${ctx.sessionForMount} cwd=${plan.workspace.cwd}; re-signing and remounting`,
   );

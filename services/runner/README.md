@@ -226,3 +226,29 @@ revision's config, so these are rarely hit.
 pnpm install
 echo '{"harness":"pi","sandbox":"local","messages":[{"role":"user","content":"Hi"}]}' | pnpm run run:cli
 ```
+
+## Local session mount isolation
+
+On the `local` provider, everything a session runs (its daemon, and the agent's own
+`.tools/setup.sh`) starts through `scripts/session-mount-namespace.sh`. The script gives it a private
+mount namespace that shows only the session's own drives, and removes every capability.
+
+This stops accidents, such as an `rm -rf` on the wrong path. It is not a security boundary: local
+sessions share the user, the processes, `/tmp`, the network and the runner's IPC paths. Use Daytona
+for untrusted execution.
+
+`AGENTA_RUNNER_MOUNT_ISOLATION` decides what happens on a host that cannot create the namespace:
+
+- `auto` (the default): the run continues on the shared view, and the runner logs
+  `per-session mount isolation OFF` with the reason.
+- `required`: the run is refused.
+
+The runner holds no capability itself. The script takes `CAP_SYS_ADMIN` while it builds the view,
+through `setpriv-sys-admin`, a copy of `setpriv` in the images with that file capability. This works
+with any `user:` override; a session of a root runner has no capability either, so its `HOME` must
+belong to root. It needs a container that has `SYS_ADMIN` and does not set
+`no-new-privileges` (`allowPrivilegeEscalation: false` on Kubernetes); elsewhere the script tries a
+user namespace.
+
+An isolated daemon cannot see a mount that the runner repairs, so a disconnected mount rebuilds the
+session's environment instead.

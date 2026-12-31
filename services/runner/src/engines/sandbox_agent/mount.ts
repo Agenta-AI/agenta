@@ -348,6 +348,33 @@ export async function isMounted(
   }
 }
 
+/** Longer than the listing limit in `isMounted`, so its more exact log line comes first. */
+const MOUNT_ANSWER_TIMEOUT_MS = 20_000;
+
+/**
+ * `isMounted` for the reuse of a session, where no answer counts as a dead mount: a hung geesefs
+ * blocks `mountpoint` too, and the next turn would wait without an error. Only for a caller that
+ * then tears the session down. One that goes on to use the path would block on it.
+ */
+export async function isMountAnswering(
+  cwd: string,
+  log: (m: string) => void,
+  timeoutMs = MOUNT_ANSWER_TIMEOUT_MS,
+): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const noAnswer = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      log(`mount gives no answer: ${cwd}`);
+      resolve(false);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([isMounted(cwd, log), noAnswer]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface WaitForMountReadyOptions {
   /** One readiness probe (production: `isMounted`). */
   check: () => Promise<boolean>;

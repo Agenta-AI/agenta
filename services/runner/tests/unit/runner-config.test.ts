@@ -230,6 +230,17 @@ describe("daytona configuration", () => {
   });
 });
 
+describe("local mount isolation", () => {
+  it("defaults to auto, reads required, and refuses anything else", () => {
+    const policy = (raw?: string) =>
+      parse({ AGENTA_RUNNER_MOUNT_ISOLATION: raw }).local.mountIsolation;
+    assert.equal(policy(), "auto");
+    assert.equal(policy(""), "auto");
+    assert.equal(policy("required"), "required");
+    assert.throws(() => policy("require"), /AGENTA_RUNNER_MOUNT_ISOLATION/);
+  });
+});
+
 describe("server + callback sections", () => {
   it("empty strings collapse to defaults/absent at the parse boundary", () => {
     const config = parse({

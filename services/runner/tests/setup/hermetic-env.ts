@@ -55,6 +55,7 @@ const SCRUBBED = [
   "AGENTA_CREDENTIALS",
   // The wallet switch: on, a Daytona run with a credential would ask the network for admission.
   "AGENTA_WALLETS_ENABLED",
+  "AGENTA_RUNNER_MOUNT_ISOLATION",
 ];
 
 for (const name of SCRUBBED) delete process.env[name];

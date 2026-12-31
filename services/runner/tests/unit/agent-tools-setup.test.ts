@@ -31,11 +31,13 @@ import {
   agentToolsSetupEnv,
   agentToolsSetupScript,
   localAgentToolsExec,
+  localAgentToolsExecIn,
   relinkAgentTools,
   remoteAgentToolsExec,
   removeAgentToolsLocalDir,
   runAgentToolsSetup,
 } from "../../src/engines/sandbox_agent/agent-tools-setup.ts";
+import { planSessionMountNamespace } from "../../src/engines/sandbox_agent/session-mount-namespace.ts";
 
 const SILENT = () => {};
 
@@ -256,6 +258,30 @@ describe("localAgentToolsExec (real shell)", () => {
     assert.ok(lstatSync(join(cwd, ".tools")).isSymbolicLink());
     assert.notEqual(statSync(join(localDir, "bin", "hello")).mode & 0o111, 0);
   });
+
+  it.skipIf(process.platform !== "linux")(
+    "starts the owner's setup.sh through the session's start script",
+    async () => {
+      const { mount, cwd, localDir } = fixture({
+        setup: 'grep NoNewPrivs /proc/self/status > "$AGENT_TOOLS_DIR/privs"\n',
+      });
+      const namespace = planSessionMountNamespace({
+        daemonBinary: "/bin/true",
+        driveOnRunner: true,
+        isolationPolicy: "auto",
+        cwd,
+        drivePaths: [],
+        canIsolate: () => false,
+      });
+      const result = await runAgentToolsSetup(
+        { mountPath: mount, cwd, localDir, runSetup: true },
+        localAgentToolsExecIn(namespace),
+        { log: SILENT, hostEnv: { PATH: process.env.PATH } },
+      );
+      assert.equal(result.status, "ok");
+      assert.match(readFileSync(join(localDir, "privs"), "utf8"), /NoNewPrivs:\s+1/);
+    },
+  );
 
   it("re-stages bin/ so a binary removed from the durable folder disappears", async () => {
     const { mount, cwd, localDir } = fixture({
