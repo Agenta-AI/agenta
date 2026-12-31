@@ -12,6 +12,7 @@ Postgres and Redis. Run with a throwaway Redis, like the statement-count tests.
 
 import json
 from types import SimpleNamespace
+from typing import Optional
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
@@ -42,21 +43,29 @@ from oss.tests.pytest.integration.sharing.test_sharing_query_counts_postgres imp
     redis_commands,
     world,
 )
-from oss.tests.pytest.utils.membership_seed import execute, fetch_all
+from oss.tests.pytest.utils.membership_seed import (
+    delete_seeded_organization,
+    execute,
+    fetch_all,
+    seed_organization,
+)
 from oss.tests.pytest.utils.principals import make_envelope
 
 pytestmark = pytest.mark.integration
 
 
-async def _binding(world, *, creator: UUID, agent: UUID) -> PrincipalRef:
+async def _binding(
+    world, *, creator: UUID, agent: UUID, project_id: Optional[UUID] = None
+) -> PrincipalRef:
     """A Telegram connection and its binding to `agent`, created by `creator`."""
+    project_id = project_id or world.project_id
     connection_id, binding_id = uuid4(), uuid4()
     await execute(
         "INSERT INTO channel_connections (id, project_id, channel, external_key, slug) "
         "VALUES (:id, :p, 'telegram', :ek, :slug)",
         {
             "id": connection_id,
-            "p": world.project_id,
+            "p": project_id,
             "ek": str(uuid4()),
             "slug": f"c-{connection_id.hex[:8]}",
         },
@@ -66,7 +75,7 @@ async def _binding(world, *, creator: UUID, agent: UUID) -> PrincipalRef:
         "created_by_id) VALUES (:id, :p, :c, :slug, CAST(:data AS json), :u)",
         {
             "id": binding_id,
-            "p": world.project_id,
+            "p": project_id,
             "c": connection_id,
             "slug": f"a-{binding_id.hex[:8]}",
             "data": json.dumps({"references": {"workflow": {"id": str(agent)}}}),
@@ -364,6 +373,27 @@ async def test_another_private_agent_of_the_owner_is_refused(world):
     await _assert_refused_and_paused(
         world, await _schedule(world, principal=binding, agent=other_agent)
     )
+
+
+async def test_a_binding_of_another_project_is_refused(world):
+    """The owner created the binding, and it names the agent, but it is a row of another
+    project. The dispatcher reads bindings of the schedule's own project only."""
+    agent = world.private_agent
+    elsewhere = await seed_organization(members={})
+    try:
+        [other_project] = elsewhere.project_ids
+        binding = await _binding(
+            world, creator=world.alice, agent=agent, project_id=other_project
+        )
+        channels = ChannelsDAO(engine=get_transactions_engine())
+        for project_id, found in ((other_project, True), (world.project_id, False)):
+            row = await channels.fetch_agent(project_id=project_id, agent_id=binding.id)
+            assert (row is not None) is found
+        await _assert_refused_and_paused(
+            world, await _schedule(world, principal=binding, agent=agent)
+        )
+    finally:
+        await delete_seeded_organization(elsewhere)
 
 
 async def test_an_owner_who_left_the_project_is_refused(world):
