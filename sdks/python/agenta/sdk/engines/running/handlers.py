@@ -450,9 +450,13 @@ def field_match_test_v0(
     return {"success": success}
 
 
+# Returned by _get_nested_value when a path does not resolve. A JSON null is None.
+_MISSING = object()
+
+
 def _get_nested_value(obj: Any, path: str) -> Any:
     """
-    Get value from nested object using resolve_any() with graceful None on failure.
+    Get value from nested object using resolve_any(), or _MISSING on failure.
 
     Supports multiple path formats:
         - Dot notation: "user.address.city", "items.0.name"
@@ -464,15 +468,16 @@ def _get_nested_value(obj: Any, path: str) -> Any:
         path: Path expression in any supported format
 
     Returns:
-        The value at the path, or None if path doesn't exist or resolution fails
+        The value at the path (None for a JSON null), or _MISSING if the path
+        doesn't exist or resolution fails
     """
     if obj is None:
-        return None
+        return _MISSING
 
     try:
         return resolve_any(path, obj)
     except (KeyError, IndexError, ValueError, TypeError, ImportError):
-        return None
+        return _MISSING
 
 
 @instrument()
@@ -486,6 +491,11 @@ def json_multi_field_match_v0(
 
     Each configured field becomes a separate score (0 or 1), and an aggregate_score shows
     the percentage of matching fields. Useful for entity extraction validation.
+
+    A field that is missing from the expected JSON is not scored: it is left out of the
+    result and of the aggregate_score. A field that is in the expected JSON (also with a
+    null value) but missing from the output scores 0. If no configured field is in the
+    expected JSON, the result is {"aggregate_score": 0.0}.
 
     Args:
         inputs: Testcase data with ground truth JSON
@@ -541,10 +551,17 @@ def json_multi_field_match_v0(
             got=correct_answer,
         )
 
+    # Only fields that exist in the ground truth are scored
+    expected_values = [
+        (field, value)
+        for field in fields
+        if (value := _get_nested_value(expected, field)) is not _MISSING
+    ]
+
     # Parse output JSON
     if not isinstance(outputs, str) and not isinstance(outputs, dict):
         # Return all zeros if output is invalid
-        results: Dict[str, Any] = {field: 0.0 for field in fields}
+        results: Dict[str, Any] = {field: 0.0 for field, _ in expected_values}
         results["aggregate_score"] = 0.0
         return results
 
@@ -553,7 +570,7 @@ def json_multi_field_match_v0(
             actual = json.loads(outputs)
         except json.JSONDecodeError:
             # Return all zeros if output is not valid JSON
-            results = {field: 0.0 for field in fields}
+            results = {field: 0.0 for field, _ in expected_values}
             results["aggregate_score"] = 0.0
             return results
     else:
@@ -561,17 +578,16 @@ def json_multi_field_match_v0(
 
     if not isinstance(actual, dict):
         # Return all zeros if parsed output is not a dict
-        results = {field: 0.0 for field in fields}
+        results = {field: 0.0 for field, _ in expected_values}
         results["aggregate_score"] = 0.0
         return results
 
     # --------------------------------------------------------------------------
-    # Compare each configured field
+    # Compare each scored field
     results = {}
     matches = 0
 
-    for field_path in fields:
-        expected_val = _get_nested_value(expected, field_path)
+    for field_path, expected_val in expected_values:
         actual_val = _get_nested_value(actual, field_path)
 
         # Exact match comparison
@@ -581,8 +597,10 @@ def json_multi_field_match_v0(
         if match:
             matches += 1
 
-    # Aggregate score is the percentage of matching fields
-    results["aggregate_score"] = matches / len(fields) if fields else 0.0
+    # Aggregate score is the percentage of matching fields among the scored ones
+    results["aggregate_score"] = (
+        matches / len(expected_values) if expected_values else 0.0
+    )
     # --------------------------------------------------------------------------
 
     return results

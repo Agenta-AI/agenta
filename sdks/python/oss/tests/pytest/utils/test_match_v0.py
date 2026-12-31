@@ -1852,3 +1852,150 @@ class TestParityJsonMultiFieldMatch:
         assert legacy["aggregate_score"] == pytest.approx(0.5)
         assert m["score"] == pytest.approx(0.5)
         assert legacy["aggregate_score"] == pytest.approx(m["score"])
+
+
+# ---------------------------------------------------------------------------
+# 23. json_multi_field_match — missing paths and null values
+# ---------------------------------------------------------------------------
+
+
+def _score_fields(fields, expected, outputs):
+    return _json_multi_field(
+        parameters={"fields": fields, "correct_answer_key": "ca"},
+        inputs={"ca": expected},
+        outputs=outputs,
+    )
+
+
+_NESTED = {
+    "user": {"name": "Ann", "nick": None},
+    "items": [{"sku": "A1"}, {"sku": None}],
+}
+
+
+class TestJsonMultiFieldMatchMissingPaths:
+    def test_typo_in_field_path_does_not_raise_the_aggregate(self):
+        result = _score_fields(["name", "nmae"], {"name": "Ann"}, {"name": "Bob"})
+
+        assert result == {"name": 0.0, "aggregate_score": 0.0}
+
+    def test_field_absent_on_both_sides_is_not_scored(self):
+        result = _score_fields(
+            ["name", "middle_name"], {"name": "Ann"}, {"name": "Ann"}
+        )
+
+        assert result == {"name": 1.0, "aggregate_score": 1.0}
+
+    def test_field_only_in_the_output_is_not_scored(self):
+        result = _score_fields(
+            ["name", "age"], {"name": "Ann"}, {"name": "Ann", "age": 30}
+        )
+
+        assert result == {"name": 1.0, "aggregate_score": 1.0}
+
+    @pytest.mark.parametrize(
+        "outputs, score",
+        [
+            ({"a": None}, 1.0),
+            ({}, 0.0),
+            ({"a": 0}, 0.0),
+        ],
+        ids=["null", "missing", "zero"],
+    )
+    def test_expected_null_matches_only_null(self, outputs, score):
+        result = _score_fields(["a"], {"a": None}, outputs)
+
+        assert result == {"a": score, "aggregate_score": score}
+
+    def test_expected_value_against_null_or_missing_output_scores_zero(self):
+        result = _score_fields(["a", "b"], {"a": 1, "b": 2}, {"a": None})
+
+        assert result == {"a": 0.0, "b": 0.0, "aggregate_score": 0.0}
+
+    @pytest.mark.parametrize(
+        "value_path, null_path, list_path, missing_path, out_of_range_path",
+        [
+            (
+                "user.name",
+                "user.nick",
+                "items.1.sku",
+                "user.nmae",
+                "items.2.sku",
+            ),
+            (
+                "$.user.name",
+                "$.user.nick",
+                "$.items[1].sku",
+                "$.user.nmae",
+                "$.items[2].sku",
+            ),
+            (
+                "/user/name",
+                "/user/nick",
+                "/items/1/sku",
+                "/user/nmae",
+                "/items/2/sku",
+            ),
+        ],
+        ids=["dot", "json_path", "json_pointer"],
+    )
+    def test_every_path_format(
+        self, value_path, null_path, list_path, missing_path, out_of_range_path
+    ):
+        fields = [value_path, null_path, list_path, missing_path, out_of_range_path]
+
+        # Same document on both sides: the null fields match, the paths that do
+        # not exist in the expected answer are left out.
+        assert _score_fields(fields, _NESTED, _NESTED) == {
+            value_path: 1.0,
+            null_path: 1.0,
+            list_path: 1.0,
+            "aggregate_score": 1.0,
+        }
+
+        # The output has the name, but not the two null fields.
+        outputs = {"user": {"name": "Ann"}, "items": [{"sku": "A1"}]}
+        assert _score_fields(fields, _NESTED, outputs) == {
+            value_path: 1.0,
+            null_path: 0.0,
+            list_path: 0.0,
+            "aggregate_score": pytest.approx(1 / 3),
+        }
+
+    def test_literal_key_with_dots(self):
+        expected = {"user.name": "Ann", "user.nick": None}
+
+        result = _score_fields(
+            ["user.name", "user.nick", "user.nmae"], expected, {"user.name": "Ann"}
+        )
+
+        assert result == {
+            "user.name": 1.0,
+            "user.nick": 0.0,
+            "aggregate_score": 0.5,
+        }
+
+    def test_path_that_cannot_be_parsed_is_not_scored(self):
+        # Brackets are not valid in dot notation, so the path never resolves.
+        result = _score_fields(["user.name", "items[0].sku"], _NESTED, _NESTED)
+
+        assert result == {"user.name": 1.0, "aggregate_score": 1.0}
+
+    @pytest.mark.parametrize(
+        "outputs",
+        ["not json", "[1, 2]", None],
+        ids=["invalid_json", "json_list", "none"],
+    )
+    def test_output_that_is_not_a_json_object(self, outputs):
+        result = _score_fields(["name", "nmae"], {"name": "Ann"}, outputs)
+
+        assert result == {"name": 0.0, "aggregate_score": 0.0}
+
+    @pytest.mark.parametrize(
+        "expected", [{"name": "Ann"}, {}, "null"], ids=["typo", "empty", "json_null"]
+    )
+    @pytest.mark.parametrize("outputs", [{"name": "Ann"}, "not json"])
+    def test_no_configured_field_in_the_expected_answer(self, expected, outputs):
+        result = _score_fields(["nmae", "/agee"], expected, outputs)
+
+        assert result == {"aggregate_score": 0.0}
