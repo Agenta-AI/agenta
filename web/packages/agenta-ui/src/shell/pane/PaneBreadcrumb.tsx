@@ -162,8 +162,8 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
             )
         case "node":
             return <>{title.node}</>
-        case "menu":
-            return (
+        case "menu": {
+            const menu = (
                 <span className="-mx-1 inline-flex max-w-[calc(100%+8px)] min-w-0">
                     <DropdownMenu>
                         <DropdownMenuTrigger
@@ -175,7 +175,13 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                                 current && "text-foreground",
                             )}
                         >
-                            <FileName name={title.text} className={LIFT.label} />
+                            {title.isFile ? (
+                                <FileName name={title.text} className={LIFT.label} />
+                            ) : (
+                                <span className={cn("min-w-0 truncate", LIFT.label)}>
+                                    {title.text}
+                                </span>
+                            )}
                             <CaretDownIcon
                                 aria-hidden
                                 className="size-3 shrink-0 text-muted-foreground"
@@ -187,6 +193,9 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                     </DropdownMenu>
                 </span>
             )
+            // A file name has its own.
+            return title.isFile ? menu : <FullName text={title.text}>{menu}</FullName>
+        }
         case "text":
             return (
                 <FullName text={title.text}>

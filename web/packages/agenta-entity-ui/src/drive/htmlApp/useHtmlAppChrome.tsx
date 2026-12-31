@@ -7,6 +7,7 @@ import {usePaneLayout, type PaneAction, type PaneLayout, type PaneMenuItem} from
 import {ArrowClockwiseIcon, CodeIcon, EyeIcon, LockSimpleIcon} from "@phosphor-icons/react"
 
 import {PLAIN_CHROME, useDriveBodyChrome, type DriveBodyChrome} from "../openFile"
+import {usePreviewCommentSession} from "../previewCommentMode"
 
 import {ACCESS_TEXT} from "./AppAccessDialogs"
 import type {AppAccessHint, AppAccessState} from "./useAppAccess"
@@ -61,6 +62,7 @@ export function useHtmlAppChrome({
         access?.level ? ACCESS_TEXT[access.level].label : "entityUi.driveApp.accessNotSet",
     )
     const openSetting = access?.openSetting
+    const comment = usePreviewCommentSession() !== null && !phone ? "on" : "off"
 
     const chrome = useMemo<DriveBodyChrome>(() => {
         const actions: PaneAction[] = [
@@ -96,7 +98,7 @@ export function useHtmlAppChrome({
                 detail: level,
                 onSelect: openSetting,
             })
-        return {...PLAIN_CHROME, actions, menu, comment: phone ? "off" : "on", onBack}
+        return {...PLAIN_CHROME, actions, menu, comment, onBack}
     }, [
         reload,
         onReload,
@@ -107,7 +109,7 @@ export function useHtmlAppChrome({
         onViewCode,
         fileAccess,
         level,
-        phone,
+        comment,
         onBack,
     ])
     useDriveBodyChrome(chrome)

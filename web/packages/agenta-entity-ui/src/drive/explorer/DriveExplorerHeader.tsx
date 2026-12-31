@@ -155,6 +155,7 @@ const useCrumbs = ({
                 title: {
                     kind: "menu",
                     text: name,
+                    isFile: !isFolder,
                     label: t("entityUi.driveBrowser.showPath", {name}),
                     children: levels.map(({key, title, onSelect, icon}) => (
                         <DropdownMenuItem key={key} onSelect={onSelect}>

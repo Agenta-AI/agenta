@@ -46,7 +46,7 @@ export const usePreviewCommentMode = (): PreviewCommentMode => useContext(Previe
 /** The conversation comments go to; null outside the Files pane or a conversation. */
 export const usePreviewCommentSession = (): string | null => {
     const sessionId = useDriveSessionId()
-    return useContext(PreviewCommentModeContext).inPane ? sessionId : null
+    return useContext(PreviewCommentModeContext).inPane ? sessionId || null : null
 }
 
 /** Who a preview comment belongs to: the file, as the agent and the pins see it. */

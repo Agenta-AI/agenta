@@ -54,7 +54,6 @@ export function SessionFilesPane({
     sessionId,
     onSelectionChange,
     parent,
-    readOnly = false,
 }: {
     scope: string
     sessionId: string
@@ -62,7 +61,6 @@ export function SessionFilesPane({
     onSelectionChange?: (item: DriveLinkItem) => void
     /** The way out above the root (a phone's Back to the session). */
     parent?: {label: string; onOpen: () => void}
-    readOnly?: boolean
 }) {
     const {open} = useSessionFilesPane(scope, sessionId)
     const request = useSessionDriveRequest(sessionId, open)
@@ -74,7 +72,6 @@ export function SessionFilesPane({
             {...request}
             onSelectionChange={onSelectionChange}
             parent={parent}
-            readOnly={readOnly}
         />
     )
 }
