@@ -215,6 +215,27 @@ async def allow_resource(
     raise FORBIDDEN_EXCEPTION
 
 
+async def allow_session_delete(request: Request, *, session_id: str) -> bool:
+    """`allow_resource` for a session delete. Also False when only the record of a
+    deleted private session is left: its former owner deletes it again, and there is
+    nothing to delete."""
+
+    resource = session_resource(session_id)
+    check = await check_resource(
+        request, action=Permission.EDIT_SESSIONS, resource=resource
+    )
+    if check == ResourceCheck.FORBIDDEN:
+        policy = await get_sharing_service().session_policy(
+            project_id=UUID(str(request.state.project_id)), session_id=session_id
+        )
+        if policy is None:
+            return False
+        raise resource_denied_exception(request)
+    if check == ResourceCheck.NO_CAPABILITY:
+        raise FORBIDDEN_EXCEPTION
+    return check == ResourceCheck.ALLOWED
+
+
 def prefetch_session(request: Request, session_id: Optional[str]) -> None:
     """Register the session's sharing entry before the route's first decision, so that
     decision's one cache read reads it too and the resource check makes no round trip.

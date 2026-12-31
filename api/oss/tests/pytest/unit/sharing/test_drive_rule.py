@@ -200,6 +200,7 @@ async def test_a_channel_turn_signs_its_owners_private_drive(w):
         "shared_agent",
         "other_creator",
         "other_drive_owner",
+        "former_owner",
         "not_a_sign",
         "not_a_channel_turn",
         "drive_not_listed",
@@ -211,6 +212,8 @@ async def test_each_channel_condition_is_needed(w, case):
     if case != "drive_not_listed":
         w.lists(agent, drive)
     binding = PrincipalRef(kind=PrincipalKind.INSTALLATION, id=uuid4())
+    if case == "former_owner":
+        w.world.remove_member(w.alice)
     creator = w.bob if case == "other_creator" else w.alice
     run_agent_id = None if case == "no_claim" else agent
     action = Permission.VIEW_MOUNTS if case == "not_a_sign" else Permission.USE_MOUNTS
@@ -250,6 +253,13 @@ class _Wakeup:
             policy=_private(w.alice), channel_binding_id=other_binding
         ).session_id
         self.plain = w.world.add_session(policy=_shared()).session_id
+        # The sessions that a schedule of the binding, and of the other one, started.
+        self.scheduled = w.world.add_session(
+            policy=_private(w.alice), schedule_binding_id=self.binding.id
+        ).session_id
+        self.others_scheduled = w.world.add_session(
+            policy=_private(w.alice), schedule_binding_id=other_binding
+        ).session_id
 
     async def evaluate(self, session_id, *, principal=None, context=_SCHEDULE):
         principal = principal or self.binding
@@ -267,7 +277,12 @@ async def test_a_wakeup_in_its_own_channel_session_signs_the_owners_private_driv
     assert await wakeup.evaluate(wakeup.own) is None
 
 
-@pytest.mark.parametrize("session", ["others", "plain", "none"])
+async def test_a_run_of_the_bindings_own_schedule_signs_the_owners_private_drive(w):
+    wakeup = _Wakeup(w)
+    assert await wakeup.evaluate(wakeup.scheduled) is None
+
+
+@pytest.mark.parametrize("session", ["others", "others_scheduled", "plain", "none"])
 async def test_a_schedule_run_in_another_session_is_refused_the_private_drive(
     w, session
 ):

@@ -49,6 +49,7 @@
     "project": "プロジェクト",
     "qrCode": "QR コード",
     "reconnect": "再接続",
+    "needsReconnect": "再接続が必要",
     "refresh": "更新",
     "remove": "削除",
     "rename": "名前を変更",

@@ -33,12 +33,21 @@ RUN sh /tmp/install-agent-tools.sh && rm /tmp/install-agent-tools.sh
 # tini: the init process the ENTRYPOINT below runs, see there.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates fuse libnss-unknown tini \
+        ca-certificates fuse libcap2-bin libnss-unknown tini \
     && rm -rf /var/lib/apt/lists/* \
     && echo "user_allow_other" >> /etc/fuse.conf \
     && sed -i -E "s/^(passwd|group):(.*)/\1:\2 unknown/" /etc/nsswitch.conf \
     && grep -E "^(passwd|group):.* unknown$" /etc/nsswitch.conf \
     && ln -sf /proc/mounts /etc/mtab
+
+# Same setuid strip as Dockerfile.gh, for the same reason.
+RUN chmod u-s /usr/bin/mount /usr/bin/umount
+
+# How session-mount-namespace.sh takes CAP_SYS_ADMIN while it builds a session's view, without a root
+# start and without giving it to the runner. Only `+p`, not `+ep`: with the effective bit the kernel
+# refuses to run the file at all in a container that lacks the capability.
+RUN cp /usr/bin/setpriv /usr/local/bin/setpriv-sys-admin \
+    && setcap cap_sys_admin+p /usr/local/bin/setpriv-sys-admin
 
 # geesefs static binary (FUSE-over-S3) for the durable cwd. Pinned release; arch-matched.
 ARG GEESEFS_VERSION=v0.43.0
@@ -139,6 +148,7 @@ RUN node_modules/.bin/tsx scripts/patch-codex-acp-approvals.ts
 ENTRYPOINT ["tini", "-s", "--"]
 
 # Rebuild the Pi extension from the mounted src on start (cheap, ~120ms) so a restart picks
-# up extension edits, then run the watcher. Call node + the local tsx binary directly to
-# avoid pnpm/corepack HOME writes when the container runs as a non-root host uid.
-CMD ["sh", "-c", "node scripts/build-extension.mjs && exec node_modules/.bin/tsx watch src/server.ts"]
+# up extension edits, then run the watcher. Call node directly to avoid pnpm/corepack
+# HOME writes when the container runs as a non-root host uid. The watcher and the server it starts
+# are two Node processes, so the Node option is given to both.
+CMD ["sh", "-c", "node scripts/build-extension.mjs && exec node --disable-sigusr1 node_modules/tsx/dist/cli.mjs watch --disable-sigusr1 src/server.ts"]

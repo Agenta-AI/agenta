@@ -190,20 +190,20 @@ PROVIDER_DEFAULT_MODELS: Dict[str, List[str]] = {
         "together_ai/moonshotai/Kimi-K3",
         "together_ai/zai-org/GLM-5.2",
     ],
-    # Set by audit_provider_models.py on 2026-12-25: the 10 most used OpenRouter models with
+    # Set by audit_provider_models.py on 2026-12-31: the 10 most used OpenRouter models with
     # tools that the Pi catalog lists, from GET
     # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
         "openrouter/deepseek/deepseek-v4.1-flash-1017",
         "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "openrouter/tencent/hy4.1-flash",
         "openrouter/deepseek/deepseek-v4.1-flash",
         "openrouter/openai/gpt-6-luna",
         "openrouter/z-ai/glm-5.3-flash",
-        "openrouter/anthropic/claude-opus-5.5",
-        "openrouter/meta/muse-ember-1.1",
-        "openrouter/tencent/hy4-flash",
-        "openrouter/moonshotai/kimi-k3.1-pro",
         "openrouter/upstage/solar-mini-4-5",
+        "openrouter/moonshotai/kimi-k3.1-pro",
+        "openrouter/meta/muse-ember-1.1",
+        "openrouter/minimax/minimax-m4",
     ],
     "xai": [
         "xai/grok-4.7",

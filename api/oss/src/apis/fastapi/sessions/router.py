@@ -57,6 +57,7 @@ from oss.src.apis.fastapi.sharing.utils import (
     agent_resource,
     allow_mount,
     allow_resource,
+    allow_session_delete,
     allow_session_write,
     check_resource_for,
     not_found_exception,
@@ -3478,11 +3479,7 @@ class SessionsRootRouter:
         user_id = request.state.user_id
 
         # A delete of an unknown id deletes nothing and succeeds.
-        if not await allow_resource(
-            request,
-            action=Permission.EDIT_SESSIONS,
-            resource=session_resource(session_id),
-        ):
+        if not await allow_session_delete(request, session_id=session_id):
             return {"ok": True}
 
         await self.sessions_service.delete_session(

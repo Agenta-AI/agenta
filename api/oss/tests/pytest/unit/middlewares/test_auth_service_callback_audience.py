@@ -43,6 +43,7 @@ USER_ID = uuid4()
 def _configure_env(monkeypatch):
     register_allowing_access_service(monkeypatch)
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(
         workflows_service_module.env.agenta, "services_url", SERVICES_URL
     )
@@ -110,6 +111,7 @@ async def _prepare_invoke_credentials(monkeypatch, *, revision_url: str) -> str:
         user_id=USER_ID,
         request=SimpleNamespace(session_id=None, meta=None),
         envelope=envelope,
+        run_deadline=None,
     )
     return credentials
 
@@ -333,7 +335,7 @@ async def test_platform_invoke_still_issues_general_purpose_token_with_secret_re
 )
 async def test_service_callback_token_verifies_on_allowed_paths(path):
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=str(USER_ID),
         project_id=str(PROJECT_ID),
         organization_id=str(ORGANIZATION_ID),
@@ -369,7 +371,7 @@ async def test_service_callback_token_verifies_on_allowed_paths(path):
 )
 async def test_service_callback_token_is_refused_on_disallowed_paths(path):
     token = await auth.sign_secret_token(
-        run_deadline_at=None,
+        run_deadline=None,
         user_id=str(USER_ID),
         project_id=str(PROJECT_ID),
         organization_id=str(ORGANIZATION_ID),

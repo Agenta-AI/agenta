@@ -194,7 +194,9 @@ export function generatedAutomationLabel(
  * `status.type` is never set, so the shared `deliveryStatusColor` in `@agenta/entity-ui` returns
  * neutral for every row — do not reach for it here.
  */
-export function deliveryOutcome(delivery: TriggerDelivery): "ok" | "bad" | "pending" | "skipped" {
+export function deliveryOutcome(
+    delivery: TriggerDelivery,
+): "ok" | "bad" | "pending" | "skipped" | "retrying" {
     switch ((delivery.status?.message ?? "").toLowerCase()) {
         case "success":
             return "ok"
@@ -203,6 +205,9 @@ export function deliveryOutcome(delivery: TriggerDelivery): "ok" | "bad" | "pend
         // Not run because the agent's model needs setup: neither a success nor a failure.
         case "skipped":
             return "skipped"
+        // The agent did not start, and the next try waits.
+        case "retrying":
+            return "retrying"
         default:
             return "pending"
     }

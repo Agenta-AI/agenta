@@ -277,14 +277,21 @@ async def test_api_key_of_the_owner_does_not_open_her_private_session(world):
 # -- routes ------------------------------------------------------------------------------
 
 
-def _client(world: _World, router, *, user_id: UUID, prefix: str = "") -> TestClient:
+def _client(
+    world: _World,
+    router,
+    *,
+    user_id: UUID,
+    prefix: str = "",
+    credential: str = "bearer",
+) -> TestClient:
     app = FastAPI()
 
     @app.middleware("http")
     async def scope(request: Request, call_next):
         request.state.project_id = str(world.project_id)
         request.state.user_id = str(user_id)
-        token = set_request_access(world.request_access(user_id))
+        token = set_request_access(world.request_access(user_id, credential))
         try:
             return await call_next(request)
         finally:
@@ -1427,6 +1434,8 @@ async def test_reserved_tool_on_a_private_session_is_not_found(world, call_ref):
         ("alice", Permission.VIEW_SESSIONS, ResourceCheck.ALLOWED),
         # Nobody writes to a deleted id again: no session is created over a tombstone.
         ("alice", Permission.RUN_SESSIONS, ResourceCheck.FORBIDDEN),
+        ("alice", Permission.EDIT_SESSIONS, ResourceCheck.FORBIDDEN),
+        ("bob", Permission.EDIT_SESSIONS, ResourceCheck.HIDDEN),
     ],
 )
 async def test_a_tombstoned_session_is_hidden_but_from_its_former_owner(
@@ -1453,6 +1462,70 @@ async def test_a_tombstoned_session_is_hidden_but_from_its_former_owner(
 
     assert check == expected
     assert unknown == ResourceCheck.ALLOWED
+
+
+def _root_routes(world: _World, *, user_id: UUID, credential: str = "bearer"):
+    sessions = AsyncMock()
+    router = SessionsRootRouter(
+        sessions_service=sessions,
+        streams_service=AsyncMock(),
+        records_service=AsyncMock(),
+        interactions_service=AsyncMock(),
+        turns_service=AsyncMock(),
+        inputs_service=AsyncMock(),
+    )
+    return _client(world, router, user_id=user_id, credential=credential), sessions
+
+
+@pytest.mark.parametrize("who", ["alice", "bob"])
+async def test_deleting_a_deleted_private_session_again_changes_nothing(world, who):
+    """The former owner gets what everyone else already gets for the id: the answer for
+    an unknown id, and no delete runs."""
+    deleted_id = f"s-{uuid4().hex}"
+    world.world.dao.tombstones[(world.project_id, deleted_id)] = world.alice
+    client, sessions = _root_routes(world, user_id=getattr(world, who))
+
+    deleted = client.delete(f"/sessions/?session_id={deleted_id}")
+    sessions.delete_session.assert_not_awaited()
+    unknown = client.delete(f"/sessions/?session_id=s-{uuid4().hex}")
+
+    assert (deleted.status_code, deleted.json()) == (200, {"ok": True})
+    assert (deleted.status_code, deleted.text) == (unknown.status_code, unknown.text)
+
+
+@pytest.mark.parametrize("verb", ["archive", "unarchive"])
+async def test_the_former_owner_cannot_archive_a_deleted_private_session(world, verb):
+    deleted_id = f"s-{uuid4().hex}"
+    world.world.dao.tombstones[(world.project_id, deleted_id)] = world.alice
+    client, sessions = _root_routes(world, user_id=world.alice)
+
+    answer = client.post(f"/sessions/{verb}?session_id={deleted_id}")
+
+    assert answer.status_code == 403
+    getattr(sessions, f"{verb}_session").assert_not_awaited()
+
+
+async def test_a_reader_still_cannot_delete_a_live_private_session(world):
+    """Vic holds a viewer grant. The session exists, so the delete stays refused."""
+    client, sessions = _root_routes(world, user_id=world.vic)
+
+    answer = client.delete(f"/sessions/?session_id={world.private_session.session_id}")
+
+    assert answer.status_code == 403
+    sessions.delete_session.assert_not_awaited()
+
+
+async def test_an_api_key_cannot_delete_an_owned_project_session(world):
+    """The key of the owner reads her project-visible session, but does not own it."""
+    owned = world.world.add_session(
+        policy=AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=world.alice)
+    )
+    client, sessions = _root_routes(world, user_id=world.alice, credential="api_key")
+
+    answer = client.delete(f"/sessions/?session_id={owned.session_id}")
+
+    assert answer.status_code == 403
+    sessions.delete_session.assert_not_awaited()
 
 
 @pytest.mark.parametrize("who", ["alice", "bob"])

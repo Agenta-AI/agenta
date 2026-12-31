@@ -370,9 +370,10 @@ class MCPDirectAuth(BaseModel):
 
 
 class MCPBrokeredAuth(BaseModel):
-    """A brokered integration connection."""
+    """A brokered integration connection, and the organization of the call."""
 
     connection: Connection
+    organization_id: UUID
 
 
 MCPRelayAuth = Union[MCPDirectAuth, MCPBrokeredAuth]

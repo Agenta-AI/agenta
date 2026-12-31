@@ -53,6 +53,7 @@
       "/api/license-registrations",
       "/pricing",
       "/contact",
+      "/book-a-call",
       "/imprint",
       "/blog",
       "/blog/*",

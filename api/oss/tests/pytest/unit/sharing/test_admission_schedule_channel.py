@@ -82,6 +82,13 @@ class _World:
         self.others = self.world.add_session(
             policy=private, channel_binding_id=self.other_binding
         )
+        # The session that a schedule of the binding started, and of the other binding.
+        self.scheduled = self.world.add_session(
+            policy=private, schedule_binding_id=self.binding
+        )
+        self.others_scheduled = self.world.add_session(
+            policy=private, schedule_binding_id=self.other_binding
+        )
         # A project-visible session that no channel names.
         self.plain = self.world.add_session(
             policy=AccessPolicy(visibility=Visibility.PROJECT)
@@ -123,9 +130,32 @@ async def test_a_wakeup_of_a_private_agent_in_its_own_channel_session_is_admitte
     await world.admit(world.envelope(origin="schedule"), world.own)
 
 
-async def test_a_schedule_run_in_another_bindings_channel_session_is_refused(world):
+async def test_a_schedule_run_in_another_bindings_session_is_refused(world):
+    for state in (world.others, world.others_scheduled):
+        with pytest.raises(AdmissionDenied):
+            await world.admit(world.envelope(origin="schedule"), state)
+
+
+async def test_a_run_in_the_session_of_the_bindings_own_schedule_is_admitted(world):
+    await world.admit(world.envelope(origin="schedule"), world.scheduled)
+
+
+@pytest.mark.parametrize(
+    "origin", ["installation", "subscription", "child", "calling_session"]
+)
+async def test_another_origin_in_the_session_of_the_own_schedule_is_refused(
+    world, origin
+):
+    """A message in the channel cannot open the chats that the schedule started."""
+    with pytest.raises(AdmissionDenied) as refusal:
+        await world.admit(world.envelope(origin=origin), world.scheduled)
+    assert not refusal.value.readable
+
+
+async def test_an_owner_who_left_closes_the_session_of_the_own_schedule(world):
+    world.world.remove_member(world.alice)
     with pytest.raises(AdmissionDenied):
-        await world.admit(world.envelope(origin="schedule"), world.others)
+        await world.admit(world.envelope(origin="schedule"), world.scheduled)
 
 
 async def test_a_schedule_run_in_a_session_that_is_not_a_channel_session_is_refused(
@@ -175,9 +205,10 @@ async def test_the_agent_check_keeps_every_other_origin(world, origin):
 
 async def test_the_agent_check_reads_a_schedule_run_in_its_channel_as_the_turn(world):
     envelope = world.envelope(origin="schedule")
-    assert await agent_check_context(
-        envelope=envelope, session_id=world.own.session_id
-    ) == RunContext(origin=RunOrigin.INSTALLATION, origin_id=str(world.binding))
+    for state in (world.own, world.scheduled):
+        assert await agent_check_context(
+            envelope=envelope, session_id=state.session_id
+        ) == RunContext(origin=RunOrigin.INSTALLATION, origin_id=str(world.binding))
     # No session, or a session of another binding: the run's own context.
     for session_id in (None, world.others.session_id, world.plain.session_id):
         assert (
@@ -211,4 +242,6 @@ async def test_the_run_credential_names_the_agent_of_a_wakeup_in_its_channel(
             )
 
     assert await claim(world.own.session_id) == world.agent
+    assert await claim(world.scheduled.session_id) == world.agent
+    assert await claim(world.others_scheduled.session_id) is None
     assert await claim(world.plain.session_id) is None

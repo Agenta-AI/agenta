@@ -19,6 +19,7 @@ const queryClient = vi.hoisted(() => ({
 vi.mock("@agenta/entities/session", () => ({
     archiveSessionRemote: vi.fn(async () => true),
     deleteSessionRemote: vi.fn(async () => true),
+    forgetLocalSessionsAtom: atom(null, () => undefined),
     setSessionHeader: vi.fn(async () => true),
     unarchiveSessionRemote: vi.fn(async () => true),
 }))

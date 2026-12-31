@@ -18,7 +18,6 @@ interface Props {
 }
 const { sticky = false } = Astro.props;
 
-const BOOK_DEMO = "https://cal.com/agentaai/call";
 const GET_STARTED = "https://cloud.agenta.ai/";
 
 const pricing = { label: "Pricing", href: "/pricing" };
@@ -143,7 +142,7 @@ const triggerStyle = linkStyle + "border:none;background:transparent;";
         <span data-ico="dark" set:html={icoMoon} />
       </button>
       <span class="ag-navsep" aria-hidden="true"></span>
-      <Button variant="outline" href={BOOK_DEMO}>Book a demo</Button>
+      <Button variant="outline" href="/book-a-call">Book a call</Button>
       <Button variant="primary" href={GET_STARTED}>Get started</Button>
     </div>
 
@@ -325,7 +324,7 @@ const triggerStyle = linkStyle + "border:none;background:transparent;";
       <span data-ico="light" set:html={icoSun} />
       <span data-ico="dark" set:html={icoMoon} />
     </button>
-    <Button variant="outline" href={BOOK_DEMO} block>Book a demo</Button>
+    <Button variant="outline" href="/book-a-call" block>Book a call</Button>
     <Button variant="primary" href={GET_STARTED} block>Get started</Button>
   </div>
 </div>

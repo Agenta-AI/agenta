@@ -148,10 +148,10 @@ async def agent_check_context(
 ) -> RunContext:
     """The run context that the agent check (rule A2, `RUN_WORKFLOWS` on the agent)
     reads, at the admission and at the run credential's `run_agent_id` claim. A
-    `schedule` run of a channel binding in that binding's own channel session (a
-    wake-up, or a "still running" schedule, set from that channel) is checked as the
-    binding's own channel turn. Every other run, and every session check, keep the
-    run's own context."""
+    `schedule` run of a channel binding in that binding's own session (a wake-up, or a
+    "still running" schedule, set from that channel, or a session that the binding's own
+    schedule started) is checked as the binding's own channel turn. Every other run, and
+    every session check, keep the run's own context."""
 
     context = envelope.context
     if not session_id or context.origin != RunOrigin.SCHEDULE:
@@ -165,9 +165,17 @@ async def agent_check_context(
         session_id=session_id,
     ):
         return context
-    principal = envelope.authority.principal
-    return context.model_copy(
-        update={"origin": RunOrigin.INSTALLATION, "origin_id": str(principal.id)}
+    return _channel_turn_context(envelope)
+
+
+def _channel_turn_context(envelope: RunEnvelope) -> RunContext:
+    """The run context of a channel turn of the envelope's binding."""
+
+    return envelope.context.model_copy(
+        update={
+            "origin": RunOrigin.INSTALLATION,
+            "origin_id": str(envelope.authority.principal.id),
+        }
     )
 
 
@@ -188,11 +196,17 @@ class RunAdmission:
         session_id: Optional[str],
         agent_artifact_id: Optional[UUID],
         boundary: str,
+        starts_own_schedule: bool = False,
     ) -> None:
         """Raise `AdmissionDenied` unless the envelope's principal may run the session
         (when given) and the agent (when given). Reads no session row itself: the
         decisions read the cached policies. Both resources' entries ride in the first
-        decision's one cache read; outside a request the admission has its own memo."""
+        decision's one cache read; outside a request the admission has its own memo.
+
+        `starts_own_schedule`: the trigger dispatcher checked that this run is a stored
+        schedule of a channel binding, for the agent that the binding serves. The run has
+        no session yet, so `agent_check_context` cannot know it. The agent is then
+        checked as in the binding's own channel turn."""
 
         with request_memo_scope():
             await self._admit(
@@ -200,6 +214,7 @@ class RunAdmission:
                 session_id=session_id,
                 agent_artifact_id=agent_artifact_id,
                 boundary=boundary,
+                starts_own_schedule=starts_own_schedule,
             )
 
     async def _admit(
@@ -209,6 +224,7 @@ class RunAdmission:
         session_id: Optional[str],
         agent_artifact_id: Optional[UUID],
         boundary: str,
+        starts_own_schedule: bool,
     ) -> None:
         from oss.src.core.sharing.service import (  # noqa: PLC0415
             agent_access_entry,
@@ -256,8 +272,12 @@ class RunAdmission:
                 principal=principal,
                 action=Permission.RUN_WORKFLOWS,
                 resource=agent,
-                context=await agent_check_context(
-                    envelope=envelope, session_id=session_id
+                context=(
+                    _channel_turn_context(envelope)
+                    if starts_own_schedule
+                    else await agent_check_context(
+                        envelope=envelope, session_id=session_id
+                    )
                 ),
             )
             if not decision.allowed:

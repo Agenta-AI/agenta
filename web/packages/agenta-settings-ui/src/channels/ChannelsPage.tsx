@@ -38,7 +38,7 @@ export interface ChannelsPageProps {
     /** The agent whose page this is; decides "connected here" versus "connected to X". */
     agentId?: string
     agentName?: string
-    /** Seeds the description of a new Slack app. */
+    /** Seeds the description of a new Slack or Linear app. */
     agentDescription?: string | null
     workspaceName?: string
     /** The project's connections, as loaded by the host. */

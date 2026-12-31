@@ -14,7 +14,7 @@ import type {BillingPlanOption} from "./types"
 
 const tNow = createT(billingPageCatalog, commonCatalog)
 
-const CONTACT_URL = "https://cal.com/mahmoud-mabrouk-ogzgey/demo"
+const CONTACT_URL = "https://agenta.ai/book-a-call"
 
 const formatPrice = (plan: BillingPlanOption) => {
     // A priced plan whose base amount is missing rendered "$undefined /month".

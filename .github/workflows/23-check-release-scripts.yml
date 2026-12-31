@@ -17,6 +17,7 @@ on:
       - ".github/workflows/17-check-mobile.yml"
       - ".github/workflows/32-generate-demo-traces.yml"
       - ".github/workflows/42-railway-build.yml"
+      - ".github/workflows/44-railway-tests.yml"
       - ".github/workflows/48-railway-clone-preview-test.yml"
       - ".github/workflows/50-railway-lifecycle-checks.yml"
   workflow_dispatch:

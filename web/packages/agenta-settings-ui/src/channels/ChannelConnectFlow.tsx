@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import {richText, useT, createT} from "@agenta/i18n"
 import channelsConnectCatalog from "@agenta/i18n/catalogs/channels.connect"
+import channelsLinearCatalog from "@agenta/i18n/catalogs/channels.linear"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {IconTile, InputAffix, PasswordInput, SimpleTooltip} from "@agenta/ui/composed"
@@ -37,6 +38,7 @@ import {
     defaultSlackIdentity,
     errorMessage,
     fieldPatternError,
+    linearSetupOf,
     platformLabel,
     slackHandleFrom,
     unescapeUnicode,
@@ -53,7 +55,7 @@ import type {
     ChannelsActions,
     HostedTelegramLink,
 } from "./types"
-import {WhatsAppWebhook, copyText} from "./WhatsAppWebhook"
+import {CopyField, WhatsAppWebhook, copyText} from "./WhatsAppWebhook"
 
 const tNow = createT(channelsConnectCatalog, commonCatalog)
 
@@ -70,13 +72,14 @@ const ENTRA_ADMIN_CENTER_URL = "https://entra.microsoft.com"
  * render the fields the backend declares, create the connection, point it at this agent.
  * Discord: the user's own bot only; after the token is checked, the flow shows the invite link.
  * Teams: the user's own bot only; after connect, the flow shows the endpoint and the app download.
+ * Linear: the user's own app only, made in a Linear form that the setup document fills in.
  */
 
 export interface ChannelConnectFlowProps {
     platform: ChannelPlatform
     /** Unset when the agent has no name yet; the Slack app is then created as "your agent". */
     agentName?: string
-    /** Seeds the description of a new Slack app. */
+    /** Seeds the description of a new Slack or Linear app. */
     agentDescription?: string | null
     workspaceName?: string
     /** The hosted bot/app handle to show, e.g. "@newagentabot". */
@@ -253,17 +256,23 @@ export const ChannelConnectFlow = ({
     onConnected,
     pollIntervalMs = 2500,
 }: ChannelConnectFlowProps) => {
-    const t = useT(channelsConnectCatalog, channelsTeamsCatalog, commonCatalog)
+    const t = useT(
+        channelsConnectCatalog,
+        channelsLinearCatalog,
+        channelsTeamsCatalog,
+        commonCatalog,
+    )
     const agentName = agentNameProp ?? t("channels.connect.yourAgent")
     const isSlack = platform === "slack"
     const isTelegram = platform === "telegram"
     // WhatsApp has no Agenta-hosted number: the customer always brings their own.
     const isWhatsApp = platform === "whatsapp"
-    // Discord and Teams have no Agenta-hosted bot either: the customer always brings their own.
+    // Discord, Teams and Linear have no Agenta-hosted app either: the customer always brings their own.
     const isDiscord = platform === "discord"
     const isTeams = platform === "teams"
+    const isLinear = platform === "linear"
     // The platforms with one method only show no method choice.
-    const customOnly = isWhatsApp || isDiscord || isTeams
+    const customOnly = isWhatsApp || isDiscord || isTeams || isLinear
     const name = platformLabel(platform)
 
     const [mode, setMode] = useState<ChannelInstallMode>(
@@ -359,15 +368,21 @@ export const ChannelConnectFlow = ({
     // Load the declared fields the first time the custom mode opens; the guard is a ref so
     // the effect does not cancel its own request.
     const setupRequested = useRef(false)
-    // Bumped by "Try again": WhatsApp, Discord and Teams have no method switch to re-run the load.
+    // Bumped by "Try again": WhatsApp, Discord, Teams and Linear have no method switch to re-run the load.
     const [setupAttempt, setSetupAttempt] = useState(0)
+    // Linear's form is filled in with the agent; the Slack app is named in its own step.
+    const formName = isLinear ? agentNameProp : undefined
+    const formDescription = (isLinear && agentDescription) || undefined
     useEffect(() => {
         if (mode !== "custom" || setupRequested.current) return
         setupRequested.current = true
         let cancelled = false
         setSetupLoading(true)
         actions
-            .loadSetup(platform)
+            .loadSetup(
+                platform,
+                isLinear ? {name: formName, description: formDescription} : undefined,
+            )
             .then((info) => {
                 if (!cancelled) setSetup(info)
             })
@@ -384,7 +399,7 @@ export const ChannelConnectFlow = ({
             // The response is discarded, so the next visit must load again.
             setupRequested.current = false
         }
-    }, [mode, actions, platform, name, setupAttempt])
+    }, [mode, actions, platform, name, setupAttempt, isLinear, formName, formDescription])
 
     // --- hosted Telegram: mint, then wait for the /start ---------------------- //
     const mintingTelegramLink = useRef(false)
@@ -560,6 +575,15 @@ export const ChannelConnectFlow = ({
             (!field.required || values[field.name]?.trim()) &&
             fieldPatternError(field, values[field.name] ?? "") === null,
     )
+
+    const linearSetup = isLinear && setup ? linearSetupOf(setup) : null
+    // The one place that hides the steps and the fields when Linear cannot reach this Agenta.
+    const linearBlocked = linearSetup !== null && !linearSetup.link
+    // The backend joins the words of a name with one space.
+    const linearRenamed =
+        !!linearSetup?.appName &&
+        !!agentNameProp &&
+        linearSetup.appName !== agentNameProp.split(/\s+/).filter(Boolean).join(" ")
 
     // The bot answers in a server only after it is invited, so a failed read offers a retry
     // instead of skipping the step. A retry reads the link again; it never connects again.
@@ -880,7 +904,7 @@ export const ChannelConnectFlow = ({
     const tgShowsCode = tgStep === "qr" || tgStep === "waiting"
 
     let cta: React.ReactNode = null
-    let note: string
+    let note = ""
     if (isSlack) {
         note = adding ? t("channels.connect.slackNoteAdding") : t("channels.connect.slackNote")
         cta =
@@ -930,6 +954,16 @@ export const ChannelConnectFlow = ({
                 data-testid="channels-connect-custom"
             >
                 {saving ? t("common.connecting") : t("channels.connect.connectBot")}
+            </Button>
+        )
+    } else if (isLinear) {
+        cta = linearBlocked ? null : (
+            <Button
+                disabled={!fieldsValid || saving || fields.length === 0}
+                onClick={() => void submitCustom()}
+                data-testid="channels-connect-custom"
+            >
+                {saving ? t("channels.linear.checking") : t("channels.linear.connect")}
             </Button>
         )
     } else if (isWhatsApp) {
@@ -1542,6 +1576,104 @@ export const ChannelConnectFlow = ({
                                 {t("channels.teams.connected")}
                             </div>
                             <TeamsAppSetup connection={created} actions={actions} />
+                        </div>
+                    ) : null}
+
+                    {/* LINEAR · your own app */}
+                    {linearBlocked ? (
+                        <Alert
+                            type="error"
+                            showIcon
+                            message={t("channels.linear.unreachableTitle")}
+                            description={t("channels.linear.unreachableBody", {
+                                address: linearSetup.address,
+                            })}
+                            data-testid="channels-linear-unreachable"
+                        />
+                    ) : isLinear ? (
+                        <div className="flex flex-col">
+                            <StepRow
+                                index={1}
+                                total={2}
+                                active={!tokenEntered}
+                                title={t("channels.linear.createTitle")}
+                                body={t("channels.linear.createBody")}
+                            >
+                                {linearRenamed ? (
+                                    <span
+                                        className="text-label text-foreground"
+                                        data-testid="channels-linear-renamed"
+                                    >
+                                        {t("channels.linear.nameChanged", {
+                                            agent: agentName,
+                                            name: linearSetup.appName ?? "",
+                                        })}
+                                    </span>
+                                ) : null}
+                                <div>
+                                    {linearSetup?.link ? (
+                                        <Button variant="outline" size="sm" asChild>
+                                            <a
+                                                href={linearSetup.link}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                <ArrowSquareOut data-icon="inline-start" />
+                                                {t("channels.linear.openForm")}
+                                            </a>
+                                        </Button>
+                                    ) : (
+                                        <Button variant="outline" size="sm" disabled>
+                                            <ArrowSquareOut data-icon="inline-start" />
+                                            {t("channels.linear.openForm")}
+                                        </Button>
+                                    )}
+                                </div>
+                                {linearSetup?.link ? (
+                                    <div className="flex flex-col gap-3 pt-2">
+                                        <div className="flex flex-col gap-0.5">
+                                            <span className={BLOCK_TITLE}>
+                                                {t("channels.linear.adminTitle")}
+                                            </span>
+                                            <span className="text-label text-muted-foreground">
+                                                {t("channels.linear.adminBody")}
+                                            </span>
+                                        </div>
+                                        <CopyField
+                                            label={t("channels.linear.linkLabel")}
+                                            value={linearSetup.link}
+                                            testId="channels-linear-form-link"
+                                        />
+                                        <span className="text-meta text-muted-foreground">
+                                            {t("channels.linear.adminReturn")}
+                                        </span>
+                                    </div>
+                                ) : null}
+                            </StepRow>
+                            <StepRow
+                                index={2}
+                                total={2}
+                                active={tokenEntered}
+                                title={t("channels.connect.credsTitle")}
+                                body={t("channels.linear.pasteBody")}
+                            >
+                                {setup || setupLoading ? (
+                                    renderFields()
+                                ) : (
+                                    <div>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => {
+                                                setError(null)
+                                                setSetupAttempt((n) => n + 1)
+                                            }}
+                                        >
+                                            {t("common.tryAgain")}
+                                        </Button>
+                                    </div>
+                                )}
+                            </StepRow>
                         </div>
                     ) : null}
 

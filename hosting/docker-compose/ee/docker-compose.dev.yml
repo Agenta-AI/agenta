@@ -590,7 +590,7 @@ services:
         # src on start; fail loud if it cannot build rather than run a stale bundle.
         command: >
             sh -c "node scripts/build-extension.mjs &&
-            exec node_modules/.bin/tsx watch src/server.ts"
+            exec node --disable-sigusr1 node_modules/tsx/dist/cli.mjs watch --disable-sigusr1 src/server.ts"
         # === CONFIGURATION ======================================== #
         # Deliberately no env_file: the harness sandbox must not inherit the stack's
         # secrets (COMPOSIO_API_KEY, STRIPE/POSTHOG/GOOGLE keys, ...). Tools run
@@ -644,6 +644,7 @@ services:
             AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM: ${AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM:-}
             AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES: ${AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES:-}
             AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS: ${AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS:-}
+            AGENTA_RUNNER_MOUNT_ISOLATION: ${AGENTA_RUNNER_MOUNT_ISOLATION:-}
             AGENTA_RUNNER_LIVE_FRAMES: ${AGENTA_RUNNER_LIVE_FRAMES:-true}
             # The API's wallet switch, mirrored: on, the runner asks the wallet before a Daytona
             # turn and reports its sandbox seconds; off, it only asks for admission.

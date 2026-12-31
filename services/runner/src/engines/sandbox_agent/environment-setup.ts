@@ -491,6 +491,8 @@ export async function prepareEnvironmentSetup(
     sessionDestroyRequested: false,
     mountedCwd: undefined,
     installedMountExpiries: {},
+    // Decided later: isolation is planned after the local mounts land.
+    daemonMountNamespaceIsolated: false,
     durableCwdSafeToDelete: true,
     // Local runs get a plain rmSync cleanup for the throwaway cwd; Daytona has none on this host.
     workspace: plan.isDaytona

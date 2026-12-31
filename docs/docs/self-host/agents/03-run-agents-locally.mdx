@@ -93,7 +93,8 @@ sudo modprobe fuse
 
 If the host cannot provide FUSE at all, remove the `devices`, `cap_add`, and `security_opt` entries
 from the `runner` service. Agents still run: the runner falls back to an ephemeral working
-directory per run, and working directories stop persisting across turns.
+directory per run, and working directories stop persisting across turns. Sessions can then also lose the
+[protection of each other's files](/self-host/concepts/sandbox-isolation-and-security#what-local-runs-share-with-each-other).
 
 ### Working directories do not persist across turns
 

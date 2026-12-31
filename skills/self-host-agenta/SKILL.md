@@ -70,6 +70,11 @@ explained in [resources/decisions.md](resources/decisions.md).
   Built-in tools, MCP servers, and schedule (time-based) triggers work without it. Event triggers
   also need a public `https` address for the API. How-to:
   https://agenta.ai/docs/self-host/agents/tools-and-triggers.md
+  Optional, for an install with several organizations: `COMPOSIO_ORG_API_KEY` gives each
+  organization its own Composio project, and `COMPOSIO_PROJECT_KEY_ALLOWED_IPS` limits the keys of
+  these projects to some addresses. Give both to the API only. People must then connect their
+  existing apps again. Reference:
+  https://agenta.ai/docs/self-host/reference/configuration.md
 - **Exposure**: only if remote. Plain `IP:port`, or a domain with TLS.
 
 ## Routing table: "I want to X" -> doc page

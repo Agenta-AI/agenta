@@ -18,6 +18,7 @@ import httpx
 import pytest
 from agenta.sdk.agents.platform.workflow import REFERENCE_TOOL_TIMEOUT_MS
 
+from oss.src.core.access.dtos import RunDeadline
 from oss.tests.pytest.utils.principals import make_envelope
 from fastapi import HTTPException
 
@@ -48,11 +49,11 @@ class FakeWorkflowsService:
         envelope,
         timeout=None,
         admitted_agent_id=None,
-        run_deadline_at=None,
+        run_deadline=None,
     ):
         self.calls.append(
             {
-                "run_deadline_at": run_deadline_at,
+                "run_deadline": run_deadline,
                 "project_id": project_id,
                 "user_id": user_id,
                 "request": request,
@@ -419,14 +420,16 @@ async def test_child_run_into_private_agent_is_access_denied():
 async def test_child_run_keeps_the_run_credential_deadline_of_its_parent():
     workflows = FakeWorkflowsService(outputs={"summary": "ok"})
     request = _request()
-    request.state.run_deadline_at = 1_800_043_200
+    request.state.run_deadline = RunDeadline(at=1_800_043_200, signing_key_id="key-1")
 
     await _router(workflows)._call_workflow_tool(
         request=request,
         body=_call("workflow.variant.summarize", {"text": "hello"}),
     )
 
-    assert workflows.calls[0]["run_deadline_at"] == 1_800_043_200
+    assert workflows.calls[0]["run_deadline"] == RunDeadline(
+        at=1_800_043_200, signing_key_id="key-1"
+    )
 
 
 async def test_child_run_of_a_caller_without_a_deadline_starts_its_own():
@@ -438,7 +441,7 @@ async def test_child_run_of_a_caller_without_a_deadline_starts_its_own():
         body=_call("workflow.variant.summarize", {"text": "hello"}),
     )
 
-    assert workflows.calls[0]["run_deadline_at"] is None
+    assert workflows.calls[0]["run_deadline"] is None
 
 
 async def test_child_run_refused_at_the_deadline_answers_401_not_502():
@@ -489,7 +492,7 @@ async def test_reserved_tool_route_passes_the_run_credential_deadline(monkeypatc
     monkeypatch.setattr(router_module, "get_request_access", lambda: None)
     monkeypatch.setattr(router_module, "_organization_id", lambda _request: None)
     request = _request()
-    request.state.run_deadline_at = 1_800_043_200
+    request.state.run_deadline = RunDeadline(at=1_800_043_200, signing_key_id="key-1")
 
     with pytest.raises(HTTPException):
         await _router(FakeWorkflowsService())._call_reserved_agenta_tool(
@@ -499,4 +502,4 @@ async def test_reserved_tool_route_passes_the_run_credential_deadline(monkeypatc
         )
 
     assert seen["call_ref"] == "tools.agenta.test_run"
-    assert seen["run_deadline_at"] == 1_800_043_200
+    assert seen["run_deadline"] == RunDeadline(at=1_800_043_200, signing_key_id="key-1")

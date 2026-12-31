@@ -3,12 +3,12 @@
 import type { APIRoute } from "astro";
 import { markdownResponse, page } from "../lib/markdown";
 
-const body = `## Book a demo
+const body = `## Book a call
 
-30 minutes. We'll show you how Agenta fits your LLM workflow and answer any
-questions you have.
+30 minutes with a founder. Tell us what your team or your clients need from
+agents, and get straight answers.
 
-- [Book a 30-minute demo](https://cal.com/agentaai/call)
+- [Book a 30-minute call](https://agenta.ai/book-a-call)
 - [Get started free](https://cloud.agenta.ai/)
 
 ## Direct contact
@@ -29,7 +29,7 @@ export const GET: APIRoute = () =>
     page({
       title: "Contact Agenta",
       description:
-        "Get in touch with the Agenta team. Book a 30-minute demo, email us, or join the community on GitHub, Slack, and LinkedIn.",
+        "Get in touch with the Agenta team. Book a 30-minute call, email us, or join the community on GitHub, Slack, and LinkedIn.",
       path: "/contact",
       body,
     }),

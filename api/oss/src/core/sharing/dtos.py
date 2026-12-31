@@ -85,6 +85,9 @@ class SessionPolicyState(BaseModel):
     # The channel binding (installation) of the session's newest thread; None when no
     # thread names it. Every thread of a session has the same binding.
     channel_binding_id: Optional[UUID] = None
+    # The channel binding whose own schedule started the session; None for any other
+    # session. No channel thread names such a session, so it is no channel session.
+    schedule_binding_id: Optional[UUID] = None
     references_agent: bool  # session_streams.references names an agent
 
     @property
@@ -252,6 +255,8 @@ class CachedSessionAccess(BaseModel):
     is_channel: Optional[bool] = None
     # That thread's channel binding (installation id); None when not known.
     channel_binding_id: Optional[UUID] = None
+    # The channel binding whose own schedule started the session.
+    schedule_binding_id: Optional[UUID] = None
 
 
 class CachedUserGrants(BaseModel):

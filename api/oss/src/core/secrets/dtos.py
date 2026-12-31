@@ -26,6 +26,7 @@ from oss.src.core.secrets.enums import (
     SecretKind,
     SecretOwnerKind,
     is_always_write_only,
+    is_platform_kind,
     LLMEndpointProtocol,
     LLMStandardProviderKind,
     MCPStandardProviderKind,
@@ -285,8 +286,8 @@ class ChannelSecretSettingsDTO(BaseModel):
     # app secret every webhook is signed with (X-Hub-Signature-256).
     access_token: Optional[str] = None
     app_secret: Optional[str] = None
-    # Teams: the bot registration's client secret, used only to get access
-    # tokens. Not an inbound signing secret like WhatsApp's `app_secret`.
+    # Teams and Linear: the app registration's client secret, used only to get
+    # access tokens. Not an inbound signing secret like WhatsApp's `app_secret`.
     client_secret: Optional[str] = None
 
 
@@ -389,6 +390,8 @@ def _validate_secret_data_based_on_kind(
         values = values.model_dump(mode="python")
 
     kind = values.get("kind")
+    if is_platform_kind(kind):
+        raise ValueError("Platform secret kinds cannot be represented as secret DTOs")
     if isinstance(kind, SecretKind):
         kind = kind.value
     data = values.get("data", {})

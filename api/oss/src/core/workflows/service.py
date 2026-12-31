@@ -23,9 +23,11 @@ from oss.src.core.access.dtos import (
     RequestCredentialKind,
     ResourceKind,
     ResourceRef,
+    RunDeadline,
     RunEnvelope,
 )
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.access.prefetch import request_memo_scope
 from oss.src.core.access.service import get_access_service
 from oss.src.core.access.types import MissingPrincipal
 from oss.src.core.account_choices.claims import sign_run_accounts
@@ -274,6 +276,8 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    WorkflowDetachedStartUnavailable,
+    before_start_is_sent,
     WorkflowSandboxRefused,
     service_failure_status,
     answered_by_service,
@@ -2114,7 +2118,9 @@ class WorkflowsService:
                         # A status that only an intermediary, or the service's own front door, can
                         # produce. The run was not accepted, so a one-shot caller may start over.
                         if detached_start_never_sent(response):
-                            raise WorkflowDetachedStartNeverSent(message)
+                            if WorkflowsService._is_platform_service_url(url):
+                                raise WorkflowDetachedStartNeverSent(message)
+                            raise WorkflowDetachedStartUnavailable(message)
                         if answered_by_service(response):
                             status = service_failure_status(raw)
                             raise WorkflowDetachedStartRejected(
@@ -5565,7 +5571,7 @@ class WorkflowsService:
         #
         request: WorkflowServiceRequest,
         envelope: RunEnvelope,
-        run_deadline_at: Optional[int] = None,
+        run_deadline: Optional[RunDeadline],
         admitted_agent_id: Optional[UUID] = None,
     ) -> tuple[str, Optional[str]]:
         """Shared invoke prelude for batch + detached: auth + ref-resolution + service URL.
@@ -5576,10 +5582,11 @@ class WorkflowsService:
         service_url case is left to the caller (batch returns a 400 body; detached raises).
         `admitted_agent_id` is the agent `RunAdmission.admit_request` resolved for this
         request, so the `run_agent_id` claim costs no second read of the references.
-        `run_deadline_at` is the run credential deadline of the caller when a run
-        credential starts this run as its child (`run_deadline_at_of_request`), so the
-        child's credential never expires after its parent's. `None` when the API starts
-        the run for a user, a trigger or a worker: the run gets its own deadline.
+        `run_deadline` is the run credential deadline and key of the caller when a run
+        credential starts this run as its child (`run_deadline_of_request`, or
+        `parent_run_deadline` of a stored envelope), so the child's credential never
+        expires after its parent's and keeps its key. `None` when the API starts the run
+        for a user, a trigger or a worker: the run gets its own deadline.
         """
         project = await get_project_by_id(
             project_id=str(project_id),
@@ -5671,23 +5678,40 @@ class WorkflowsService:
                 }
             )
 
-        # The token's user is the run's acting user, derived from its authority, so it
-        # never pairs one principal with another user's identity (an approver, the
-        # creator of a stored row). `user_id` stays the audit user of this call.
-        acting_user_id = await get_access_service().acting_user_id(
-            authority=envelope.authority
-        )
-        if acting_user_id is None:
-            raise MissingPrincipal("The run's principal is not active")
+        # Workers have no request memo. Both sharing checks read the channel
+        # binding's creator from the principal record cached there.
+        with request_memo_scope():
+            # The token's user is the run's acting user, derived from its authority, so it
+            # never pairs one principal with another user's identity (an approver, the
+            # creator of a stored row). `user_id` stays the audit user of this call.
+            acting_user_id = await get_access_service().acting_user_id(
+                authority=envelope.authority
+            )
+            if acting_user_id is None:
+                principal = envelope.authority.principal
+                log.warning(
+                    "[access] run credential denied",
+                    project_id=str(project_id),
+                    principal_kind=principal.kind.value,
+                    principal_id=str(principal.id),
+                    action="issue_run_credential",
+                    reason="principal_inactive",
+                )
+                raise MissingPrincipal("The run's principal is not active")
 
-        run_agent_id = await self.resolve_run_agent_id(
-            project_id=project_id,
-            envelope=envelope,
-            references=getattr(request, "references", None),
-            resolved_revision=resolved_revision,
-            admitted_agent_id=admitted_agent_id,
-            session_id=request.session_id,
-        )
+            run_agent_id = await self.resolve_run_agent_id(
+                project_id=project_id,
+                envelope=envelope,
+                references=getattr(request, "references", None),
+                resolved_revision=resolved_revision,
+                admitted_agent_id=admitted_agent_id,
+                session_id=request.session_id,
+            )
+            run_session_id = await bind_run_session(
+                envelope=envelope,
+                session_id=request.session_id,
+            )
+
         if run_agent_id is not None:
             # Before the runner signs the run's drives.
             await self.ensure_static_agent_drive(
@@ -5729,12 +5753,8 @@ class WorkflowsService:
                 else None
             ),
             run_agent_id=run_agent_id,
-            # The session the run belongs to, when the run authority may run it.
-            run_session_id=await bind_run_session(
-                envelope=envelope,
-                session_id=request.session_id,
-            ),
-            run_deadline_at=run_deadline_at,
+            run_session_id=run_session_id,
+            run_deadline=run_deadline,
             run_configuration_digest=run_configuration_digest,
         )
 
@@ -5971,10 +5991,10 @@ class WorkflowsService:
         #
         request: WorkflowServiceRequest,
         envelope: RunEnvelope,
+        run_deadline: Optional[RunDeadline],
         #
         timeout: float = 60.0,
         admitted_agent_id: Optional[UUID] = None,
-        run_deadline_at: Optional[int] = None,
         **kwargs,
     ) -> Union[
         WorkflowServiceBatchResponse,
@@ -6001,7 +6021,7 @@ class WorkflowsService:
             user_id=user_id,
             request=request,
             envelope=envelope,
-            run_deadline_at=run_deadline_at,
+            run_deadline=run_deadline,
             admitted_agent_id=admitted_agent_id,
         )
 
@@ -6099,16 +6119,17 @@ class WorkflowsService:
         request.meta = meta
 
         try:
-            credentials, service_url = await self._prepare_invoke(
-                project_id=project_id,
-                user_id=user_id,
-                request=request,
-                envelope=envelope,
-                run_deadline_at=envelope.context.parent_run_deadline_at,
-                admitted_agent_id=admitted_agent_id,
-            )
+            with before_start_is_sent():
+                credentials, service_url = await self._prepare_invoke(
+                    project_id=project_id,
+                    user_id=user_id,
+                    request=request,
+                    envelope=envelope,
+                    run_deadline=envelope.context.parent_run_deadline,
+                    admitted_agent_id=admitted_agent_id,
+                )
         except RunCredentialDeadlineReached as error:
-            if envelope.context.parent_run_deadline_at is None:
+            if envelope.context.parent_run_deadline is None:
                 raise
             raise ParentRunExpired() from error
 

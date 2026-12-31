@@ -71,6 +71,9 @@ class SessionTriggerAttribution(BaseModel):
     configuration_id: UUID
     kind: SessionTriggerKind
     delivery_id: UUID
+    # Set when a channel binding's own schedule starts its private agent: the session is
+    # then private to the agent's owner, and the binding's `schedule` runs act in it.
+    channel_binding_id: Optional[UUID] = None
 
 
 class SessionTrigger(BaseModel):

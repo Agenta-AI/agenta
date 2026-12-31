@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
@@ -1904,3 +1904,33 @@ class VaultService:
                 user_id=user_id,
             )
         return secret_dto
+
+    # -- platform secrets ---------------------------------------------------------
+
+    async def get_platform_secret(
+        self,
+        *,
+        organization_id: UUID,
+        kind: SecretKind,
+    ) -> Optional[Dict[str, str]]:
+        """Read the organization's platform secret of `kind`, or None when absent."""
+        with set_crypt_key(crypt_key=self._crypt_key):
+            return await self.secrets_dao.get_platform_secret(
+                organization_id=organization_id,
+                kind=kind,
+            )
+
+    async def create_platform_secret_once(
+        self,
+        *,
+        organization_id: UUID,
+        kind: SecretKind,
+        create: Callable[[], Awaitable[Dict[str, str]]],
+    ) -> Dict[str, str]:
+        """Return the organization's platform secret of `kind`, creating it once."""
+        with set_crypt_key(crypt_key=self._crypt_key):
+            return await self.secrets_dao.create_platform_secret_once(
+                organization_id=organization_id,
+                kind=kind,
+                create=create,
+            )

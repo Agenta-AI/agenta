@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s .github/scripts/release -p 'test_*.py' -v
 """
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -100,6 +101,19 @@ class TokenRightsTest(unittest.TestCase):
                 "actions": "read",
             },
         )
+
+    def test_preview_tests_get_no_signing_key(self):
+        """Preview test workflows must not receive deployment signing keys. Check all
+        workflow keys and values."""
+        workflow = load("44-railway-tests.yml")
+        allowed = "AGENTA_TEST_OSS_ADMIN_KEY"
+        self.assertEqual(
+            list(workflow["on"]["workflow_call"].pop("secrets")), [allowed]
+        )
+        for name, job in workflow["jobs"].items():
+            self.assertNotIn("uses", job, name)
+        rest = re.sub(rf"secrets\.{allowed}\b", "", yaml.safe_dump(workflow))
+        self.assertNotRegex(rest.lower(), "secrets|auth_key|secret_token_key")
 
     def test_wrapper_scripts_get_no_cache(self):
         tags = load("42-railway-build.yml")["jobs"]["wrapper-tags"]

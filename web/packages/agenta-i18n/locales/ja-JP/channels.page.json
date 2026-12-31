@@ -19,5 +19,6 @@
     "unknownAgent": "不明なエージェント",
     "whatsappDescription": "顧客が WhatsApp でエージェントにメッセージを送れるようにします",
     "yourAgent": "あなたのエージェント",
-    "yourWorkspace": "あなたのワークスペース"
+    "yourWorkspace": "あなたのワークスペース",
+    "linearDescription": "エージェントをメンションするか、イシューを委任します"
 }

@@ -577,7 +577,7 @@ services:
         # container.
         command: >
             sh -c "node scripts/build-extension.mjs &&
-            exec node_modules/.bin/tsx watch src/server.ts"
+            exec node --disable-sigusr1 node_modules/tsx/dist/cli.mjs watch --disable-sigusr1 src/server.ts"
         # === CONFIGURATION ======================================== #
         # Deliberately no env_file: harness processes must not inherit the full stack
         # secret set. Tools run server-side through /tools/call; the runner only needs
@@ -620,6 +620,7 @@ services:
             AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM: ${AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM:-}
             AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES: ${AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES:-}
             AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS: ${AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS:-}
+            AGENTA_RUNNER_MOUNT_ISOLATION: ${AGENTA_RUNNER_MOUNT_ISOLATION:-}
             AGENTA_RUNNER_LIVE_FRAMES: ${AGENTA_RUNNER_LIVE_FRAMES:-true}
         # === STORAGE ============================================== #
         volumes:

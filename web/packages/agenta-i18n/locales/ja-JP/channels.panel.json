@@ -15,5 +15,6 @@
     "yourAgent": "あなたのエージェント",
     "yourWorkspace": "あなたのワークスペース",
     "api": "API",
-    "disconnected": "{{platform}} の接続を解除しました"
+    "disconnected": "{{platform}} の接続を解除しました",
+    "addLinearWorkspace": "Linear ワークスペースを追加"
 }

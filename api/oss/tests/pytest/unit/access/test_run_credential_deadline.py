@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
-from jwt import decode, encode
+from jwt import decode, encode, get_unverified_header
+from pydantic import ValidationError
 from starlette.requests import Request
 
 import oss.src.middlewares.auth as auth
@@ -25,7 +26,7 @@ from oss.src.apis.fastapi.gateways.mcps import router as mcps_module
 from oss.src.apis.fastapi.gateways.mcps.models import MCPAgentaCredentialRequest
 from oss.src.apis.fastapi.gateways.mcps.router import MCPGatewayRouter
 from oss.src.core.access.context import reset_request_access, set_request_access
-from oss.src.core.access.dtos import Decision, DecisionReason
+from oss.src.core.access.dtos import Decision, DecisionReason, RunDeadline
 from oss.src.core.access.principals import envelope_to_claims
 from oss.src.middlewares.auth import (
     GATEWAY_TOKEN_AUDIENCE,
@@ -40,13 +41,15 @@ from oss.src.utils.context import (
     set_auth_context,
 )
 from oss.src.utils.env import env
-from oss.src.utils.exceptions import UnauthorizedException
+from oss.src.utils.exceptions import InternalServerErrorException, UnauthorizedException
 from oss.tests.pytest.utils.principals import (
     envelope_for_claims,
     make_request_access,
 )
 
 SECRET_KEY = "unit-test-secret-key-with-32-bytes"
+SECRET_TOKEN_KEY = "unit-test-secret-token-key-32-bytes"  # gitleaks:allow
+KEY_ID = "secret-token-1"
 
 ORGANIZATION_ID = uuid4()
 PROJECT_ID = uuid4()
@@ -80,6 +83,7 @@ def _clock(monkeypatch):
     monkeypatch.setattr(auth, "datetime", _Datetime)
     monkeypatch.setattr("jwt.api_jwt.datetime", _Datetime)
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", SECRET_TOKEN_KEY)
     monkeypatch.setattr(env.run_credential, "deadline_seconds", DEADLINE_SECONDS)
     return clock
 
@@ -123,10 +127,14 @@ def _envelope():
     )
 
 
+def _key_id(credentials: str):
+    return get_unverified_header(credentials.removeprefix("Secret ")).get("kid")
+
+
 def _claims(credentials: str) -> dict:
     return decode(
         jwt=credentials.removeprefix("Secret "),
-        key=SECRET_KEY,
+        key={None: SECRET_KEY, KEY_ID: SECRET_TOKEN_KEY}[_key_id(credentials)],
         algorithms=["HS256"],
         options={"verify_exp": False, "verify_aud": False, "verify_iat": False},
     )
@@ -147,8 +155,11 @@ def _request(path: str = "/access/permissions/check") -> Request:
     )
 
 
-async def _first_mint(*, grants=(SECRET_RESOLVE_GRANT,), gateway_run_id=None) -> str:
-    """What the API signs when a run starts: a first mint, with the grant."""
+async def _first_mint(
+    *, grants=(SECRET_RESOLVE_GRANT,), gateway_run_id=None, key_id=KEY_ID
+) -> str:
+    """What the API signs when a run starts: a first mint, with the grant. With
+    `key_id=None`, the credential of a run that started on AGENTA_AUTH_KEY."""
     token = await auth.sign_secret_token(
         user_id=str(USER_ID),
         project_id=str(PROJECT_ID),
@@ -156,7 +167,7 @@ async def _first_mint(*, grants=(SECRET_RESOLVE_GRANT,), gateway_run_id=None) ->
         gateway_run_id=gateway_run_id,
         grants=list(grants) or None,
         envelope=_envelope(),
-        run_deadline_at=None,
+        run_deadline=None if key_id else RunDeadline(at=DEADLINE, signing_key_id=None),
     )
     return f"Secret {token}"
 
@@ -261,6 +272,22 @@ async def test_a_first_mint_sets_the_deadline_from_the_setting(clock):
 
 
 @pytest.mark.asyncio
+async def test_a_first_mint_is_signed_with_the_secret_token_key(clock, allow_all):
+    for credentials in (await _first_mint(), await _exchange_as_user()):
+        assert _key_id(credentials) == KEY_ID
+        assert _claims(credentials)["run_deadline_at"] == DEADLINE
+        await _verified_request(credentials)
+
+
+@pytest.mark.asyncio
+async def test_the_signer_signs_nothing_without_the_key_of_the_run(clock, monkeypatch):
+    monkeypatch.setattr(auth, "_SECRET_TOKEN_KEY", "")
+    with pytest.raises(InternalServerErrorException):
+        await _first_mint()
+    await _verified_request(await _first_mint(key_id=None))
+
+
+@pytest.mark.asyncio
 async def test_the_setting_decides_the_deadline(clock, monkeypatch):
     monkeypatch.setattr(env.run_credential, "deadline_seconds", 3600)
 
@@ -273,7 +300,7 @@ async def test_the_setting_decides_the_deadline(clock, monkeypatch):
 async def test_every_caller_of_the_signer_must_state_the_deadline(clock):
     # No default: a new route that signs from a run credential cannot forget the copy
     # and start a new deadline by accident.
-    with pytest.raises(TypeError, match="run_deadline_at"):
+    with pytest.raises(TypeError, match="run_deadline"):
         await auth.sign_secret_token(
             user_id=str(USER_ID),
             project_id=str(PROJECT_ID),
@@ -283,16 +310,22 @@ async def test_every_caller_of_the_signer_must_state_the_deadline(clock):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("bad", [True, 0, -5, 1.5, "1800043200"])
+@pytest.mark.parametrize("bad", [True, 0, -5, 1.5, "1800043200", DEADLINE])
 async def test_the_signer_refuses_a_malformed_deadline(clock, bad):
-    with pytest.raises(ValueError, match="run_deadline_at"):
+    with pytest.raises(ValueError, match="RunDeadline"):
         await auth.sign_secret_token(
             user_id=str(USER_ID),
             project_id=str(PROJECT_ID),
             organization_id=str(ORGANIZATION_ID),
             envelope=_envelope(),
-            run_deadline_at=bad,
+            run_deadline=bad,
         )
+
+
+@pytest.mark.parametrize("at", [0, -5, "1800043200", True, 1.5])
+def test_a_run_deadline_refuses_a_malformed_moment(at):
+    with pytest.raises(ValidationError):
+        RunDeadline(at=at, signing_key_id=KEY_ID)
 
 
 # --- renewal ----------------------------------------------------------------------------
@@ -378,7 +411,9 @@ async def test_the_signer_signs_nothing_at_or_past_the_deadline(clock, seconds_p
             project_id=str(PROJECT_ID),
             organization_id=str(ORGANIZATION_ID),
             envelope=_envelope(),
-            run_deadline_at=clock.now - seconds_past,
+            run_deadline=RunDeadline(
+                at=clock.now - seconds_past, signing_key_id=KEY_ID
+            ),
         )
     assert refused.value.detail["reason"] == "expired_signature"
 
@@ -412,6 +447,25 @@ async def test_a_user_credential_starts_a_new_deadline(clock, allow_all):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("key_id", [None, KEY_ID])
+async def test_repeated_renewal_keeps_the_key_and_the_deadline(
+    clock, allow_all, key_id
+):
+    credentials = await _first_mint(key_id=key_id)
+    while clock.now + 600 < DEADLINE:
+        clock.advance(600)
+        credentials = await _renew(credentials)
+        assert _key_id(credentials) == key_id
+        claims = _claims(credentials)
+        assert claims["run_deadline_at"] == DEADLINE
+        assert claims["exp"] <= DEADLINE
+
+    clock.now = DEADLINE
+    with pytest.raises(UnauthorizedException):
+        await _renew(credentials)
+
+
+@pytest.mark.asyncio
 async def test_a_token_from_before_the_claim_gets_a_deadline_at_its_renewal(
     clock, allow_all
 ):
@@ -422,6 +476,7 @@ async def test_a_token_from_before_the_claim_gets_a_deadline_at_its_renewal(
     clock.advance(600)
     again = await _renew(renewed)
 
+    assert _key_id(renewed) is None and _key_id(again) is None
     assert _claims(renewed)["run_deadline_at"] == DEADLINE + 60
     assert _claims(again)["run_deadline_at"] == DEADLINE + 60
 
@@ -438,11 +493,14 @@ async def test_the_verifier_refuses_a_malformed_deadline_claim(clock, bad):
 
 
 @pytest.mark.asyncio
-async def test_a_gateway_credential_ends_with_its_run(clock, allow_all, monkeypatch):
+@pytest.mark.parametrize("key_id", [None, KEY_ID])
+async def test_a_gateway_credential_ends_with_its_run(
+    clock, allow_all, monkeypatch, key_id
+):
     """The gateway credential asks for 12 hours. Made one hour into the run, it still
     ends at the run's deadline."""
     monkeypatch.setattr(env.gateway_credentials, "ttl_seconds", 43200)
-    credentials = await _first_mint(gateway_run_id="run-1")
+    credentials = await _first_mint(gateway_run_id="run-1", key_id=key_id)
     for _ in range(6):
         clock.advance(600)
         credentials = await _renew(credentials)
@@ -456,6 +514,7 @@ async def test_a_gateway_credential_ends_with_its_run(clock, allow_all, monkeypa
     finally:
         reset_request_access(access_token)
 
+    assert _key_id(issued.credentials) == key_id
     claims = _claims(issued.credentials)
     assert claims["aud"] == GATEWAY_TOKEN_AUDIENCE
     assert claims["run_deadline_at"] == DEADLINE
@@ -463,11 +522,12 @@ async def test_a_gateway_credential_ends_with_its_run(clock, allow_all, monkeypa
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("key_id", [None, KEY_ID])
 async def test_an_agenta_mcp_credential_ends_with_its_run(
-    clock, allow_all, monkeypatch
+    clock, allow_all, monkeypatch, key_id
 ):
     monkeypatch.setattr(env.gateway_credentials, "ttl_seconds", 43200)
-    credentials = await _first_mint(gateway_run_id="run-1")
+    credentials = await _first_mint(gateway_run_id="run-1", key_id=key_id)
     clock.advance(600)
     request = await _verified_request(
         credentials, path="/gateways/mcps/credentials/agenta"
@@ -480,6 +540,7 @@ async def test_an_agenta_mcp_credential_ends_with_its_run(
         request=request, body=MCPAgentaCredentialRequest(tools=[])
     )
 
+    assert _key_id(issued.credentials) == key_id
     claims = _claims(issued.credentials)
     assert claims["run_deadline_at"] == DEADLINE
     assert claims["exp"] == DEADLINE
@@ -612,7 +673,7 @@ async def test_the_signer_records_a_refusal_at_the_deadline(clock, log):
             project_id=str(PROJECT_ID),
             organization_id=str(ORGANIZATION_ID),
             envelope=_envelope(),
-            run_deadline_at=clock.now,
+            run_deadline=RunDeadline(at=clock.now, signing_key_id=KEY_ID),
         )
 
     assert log.lines == [

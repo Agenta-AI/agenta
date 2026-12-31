@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from oss.tests.pytest.utils.composio import organization_scope, scope_for, projects_for
 from oss.src.core.gateway.connections import service as connections_service_mod
 from oss.src.core.gateway.connections.dtos import (
     Connection,
@@ -80,14 +81,15 @@ def test_unmanaged_dcr_scheme_requires_no_managed_oauth_app():
 async def test_initiate_connection_skips_auth_config_for_no_auth(monkeypatch):
     """No-auth toolkit must not POST /auth_configs (Composio rejects that with 400)."""
     adapter = object.__new__(ComposioConnectionsAdapter)
+    adapter.projects = projects_for()
 
     posted: list[str] = []
 
-    async def _get(path, *, params=None):
+    async def _get(path, *, api_key=None, params=None):
         assert path == "/toolkits/codeinterpreter"
         return _NO_AUTH_TOOLKIT
 
-    async def _post(path, *, json=None):
+    async def _post(path, *, json=None, api_key=None):
         posted.append(path)
         return {}
 
@@ -96,9 +98,10 @@ async def test_initiate_connection_skips_auth_config_for_no_auth(monkeypatch):
 
     result = await adapter.initiate_connection(
         request=ConnectionRequest(
-            user_id="proj",
+            user_id="00000000-0000-7000-8000-000000000001",
             integration_key="codeinterpreter",
         ),
+        scope=organization_scope(),
     )
 
     assert posted == []  # no /auth_configs, no /connected_accounts/link
@@ -109,13 +112,14 @@ async def test_initiate_connection_skips_auth_config_for_no_auth(monkeypatch):
 
 async def test_initiate_connection_preserves_unmanaged_dcr_oauth_mode(monkeypatch):
     adapter = object.__new__(ComposioConnectionsAdapter)
+    adapter.projects = projects_for()
     posted: list[tuple[str, dict]] = []
 
-    async def _get(path, *, params=None):
+    async def _get(path, *, api_key=None, params=None):
         assert path == "/toolkits/granola_mcp"
         return _DCR_OAUTH_TOOLKIT
 
-    async def _post(path, *, json=None):
+    async def _post(path, *, json=None, api_key=None):
         posted.append((path, json))
         if path == "/auth_configs":
             return {"auth_config": {"id": "ac_granola"}}
@@ -129,10 +133,11 @@ async def test_initiate_connection_preserves_unmanaged_dcr_oauth_mode(monkeypatc
 
     result = await adapter.initiate_connection(
         request=ConnectionRequest(
-            user_id="project-user",
+            user_id="00000000-0000-7000-8000-000000000001",
             integration_key="granola_mcp",
             auth_scheme="oauth",
-        )
+        ),
+        scope=organization_scope(),
     )
 
     assert posted[0] == (
@@ -155,10 +160,11 @@ async def test_initiate_connection_preserves_unmanaged_dcr_oauth_mode(monkeypatc
 async def test_execute_omits_connected_account_for_no_auth(monkeypatch):
     """A blank provider_connection_id must not be sent as connected_account_id."""
     adapter = object.__new__(ComposioToolsAdapter)
+    adapter.projects = projects_for()
 
     sent: dict = {}
 
-    async def _post(path, *, json=None):
+    async def _post(path, *, json=None, api_key=None):
         sent["path"] = path
         sent["json"] = json
         return {"data": {"stdout": "42\n"}, "successful": True, "error": None}
@@ -174,6 +180,7 @@ async def test_execute_omits_connected_account_for_no_auth(monkeypatch):
             provider_connection_id=None,
             arguments={"code_to_execute": "print(6*7)"},
         ),
+        scope=scope_for(),
     )
 
     assert sent["path"] == "/tools/execute/CODEINTERPRETER_EXECUTE_CODE"
@@ -184,9 +191,10 @@ async def test_execute_omits_connected_account_for_no_auth(monkeypatch):
 async def test_execute_sends_connected_account_when_present(monkeypatch):
     """Auth regression: a real provider connection id is still sent as connected_account_id."""
     adapter = object.__new__(ComposioToolsAdapter)
+    adapter.projects = projects_for()
     sent: dict = {}
 
-    async def _post(path, *, json=None):
+    async def _post(path, *, json=None, api_key=None):
         sent["json"] = json
         return {"data": {"login": "ok"}, "successful": True, "error": None}
 
@@ -201,6 +209,7 @@ async def test_execute_sends_connected_account_when_present(monkeypatch):
             provider_connection_id="acc_123",
             arguments={},
         ),
+        scope=scope_for(),
     )
     assert sent["json"]["connected_account_id"] == "acc_123"
 
@@ -288,7 +297,7 @@ async def _capture_created_flags(
     captured: dict = {}
 
     class _Adapter:
-        async def initiate_connection(self, *, request):
+        async def initiate_connection(self, *, request, scope):
             if no_auth:
                 return ConnectionResponse(
                     provider_connection_id="",

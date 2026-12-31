@@ -1,6 +1,6 @@
 """Test helpers for the sharing domain (M3): an in-memory `SharingDAOInterface`, a
 one-project `SharingWorld`, `AllowAllResourcePolicy`, and the run credentials the
-acceptance tests sign (`human_run_credential`, `installation_run_credential`)."""
+acceptance tests sign (`installation_run_credential`)."""
 
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Set, Tuple
@@ -115,6 +115,7 @@ class InMemorySharingDAO(SharingDAOInterface):
         stream_id: Optional[UUID] = None,
         is_channel: bool = False,
         channel_binding_id: Optional[UUID] = None,
+        schedule_binding_id: Optional[UUID] = None,
         references_agent: bool = True,
         legacy: bool = False,
     ) -> SessionPolicyState:
@@ -123,6 +124,7 @@ class InMemorySharingDAO(SharingDAOInterface):
             session_id=session_id or f"s-{uuid4().hex}",
             policy=policy,
             channel_binding_id=channel_binding_id or (uuid4() if is_channel else None),
+            schedule_binding_id=schedule_binding_id,
             references_agent=references_agent,
         )
         target = self.legacy_sessions if legacy else self.sessions
@@ -586,17 +588,24 @@ class RuleAccessService:
 
 def sign_run_credential(*, envelope, user_id, workspace_id) -> str:
     """A `Secret` run credential carrying `envelope`, signed with the deployment's key
-    (`AGENTA_AUTH_KEY` of the stack's env file) by the same `sign_secret_token` the API
-    uses. Returns the `Authorization` value."""
+    (`AGENTA_SECRET_TOKEN_KEY` of the stack's env file) by the same `sign_secret_token`
+    the API uses. Returns the `Authorization` value."""
 
     import asyncio  # noqa: PLC0415
     from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
 
     from oss.src.middlewares.auth import sign_secret_token  # noqa: PLC0415
+    from oss.src.utils.env import env, is_unconfigured_key  # noqa: PLC0415
+
+    if is_unconfigured_key(env.agenta.secret_token_key):
+        raise RuntimeError(
+            "This test signs a run credential. Set AGENTA_SECRET_TOKEN_KEY to the value "
+            "that the API under test has."
+        )
 
     async def sign() -> str:
         return await sign_secret_token(
-            run_deadline_at=None,
+            run_deadline=None,
             user_id=str(user_id),
             project_id=str(envelope.authority.project_id),
             organization_id=str(envelope.authority.organization_id),
@@ -607,47 +616,6 @@ def sign_run_credential(*, envelope, user_id, workspace_id) -> str:
     with ThreadPoolExecutor(max_workers=1) as pool:
         token = pool.submit(lambda: asyncio.run(sign())).result()
     return f"Secret {token}"
-
-
-def human_run_credential(
-    *,
-    user_id,
-    project_id,
-    organization_id,
-    workspace_id,
-    origin=None,
-) -> str:
-    """The run credential of a run a person started: principal `human(user_id)`, the
-    person as sender for origin `web` (the default) and `api`, no sender otherwise
-    (a schedule). Requests with it act as that person's browser run."""
-
-    from oss.src.core.access.dtos import (  # noqa: PLC0415
-        PrincipalKind,
-        RunAuthority,
-        RunContext,
-        RunEnvelope,
-        RunOrigin,
-        RunSender,
-    )
-
-    origin = origin or RunOrigin.WEB
-    principal = PrincipalRef(kind=PrincipalKind.HUMAN, id=UUID(str(user_id)))
-    envelope = RunEnvelope(
-        authority=RunAuthority(
-            principal=principal,
-            organization_id=UUID(str(organization_id)),
-            project_id=UUID(str(project_id)),
-        ),
-        context=RunContext(origin=origin),
-        sender=(
-            RunSender(user_id=principal.id)
-            if origin in (RunOrigin.WEB, RunOrigin.API)
-            else None
-        ),
-    )
-    return sign_run_credential(
-        envelope=envelope, user_id=user_id, workspace_id=workspace_id
-    )
 
 
 def installation_run_credential(

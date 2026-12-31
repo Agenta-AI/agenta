@@ -23,10 +23,13 @@
     "outcomeSucceeded": "Correcta",
     "outcomeFailed": "Fallida",
     "outcomeRunning": "En curso",
+    "outcomeRetrying": "Reintentando",
+    "outcomeUnconfirmed": "Puede haberse ejecutado",
     "skippedNeedsSetup": "Omitida: el agente necesita configuración",
     "failureConnection": "La conexión con la app ya no es válida. Vuelve a conectarla y activa de nuevo la automatización.",
     "failurePrepare": "No se pudo preparar la ejecución con los datos de este evento.",
     "failureStart": "No se pudo iniciar el agente.",
+    "failureUnconfirmed": "Perdimos el contacto mientras el agente se iniciaba, así que puede haberse ejecutado. Revisa su trabajo antes de volver a ejecutarlo.",
     "failureStopped": "El agente se detuvo antes de terminar.",
     "failureWithDetail": "{{lead}} {{detail}}"
 }

@@ -17,6 +17,14 @@ class SecretKind(str, Enum):
     # has the custom secret data shape, and its own kind keeps it out of the person's
     # custom secret lists and the secret picker.
     MCP_TOKEN = "mcp_token"
+    # An organization's Composio project credentials, read only through the platform
+    # secret methods and excluded from every owner-scoped vault path.
+    COMPOSIO_PROJECT = "composio_project"
+
+
+# Kinds that belong to the platform, not to a user or project. Excluded from owner-scoped
+# DAO queries and refused by secret DTOs and row mappings.
+PLATFORM_SECRET_KINDS = frozenset({SecretKind.COMPOSIO_PROJECT})
 
 
 # Kinds whose credential material may NEVER be read back through a response, whatever a
@@ -41,8 +49,20 @@ ALWAYS_WRITE_ONLY_KINDS = frozenset(
         SecretKind.CUSTOM_PROVIDER,
         SecretKind.OAUTH_GRANT,
         SecretKind.MCP_TOKEN,
+        SecretKind.COMPOSIO_PROJECT,
     }
 )
+
+
+def _parse_secret_kind(kind) -> SecretKind | None:
+    if isinstance(kind, SecretKind):
+        return kind
+    try:
+        return SecretKind(kind)
+    except (ValueError, TypeError):
+        if isinstance(kind, str) and kind in SecretKind.__members__:
+            return SecretKind[kind]
+        return None
 
 
 def is_always_write_only(kind) -> bool:
@@ -52,15 +72,15 @@ def is_always_write_only(kind) -> bool:
     hold it differently: a DTO validator sees whatever the caller sent, the update mapping
     reads it off an ORM row, and raw SQL queries read the Postgres enum label.
     """
-    if isinstance(kind, SecretKind):
-        return kind in ALWAYS_WRITE_ONLY_KINDS
-    try:
-        return SecretKind(kind) in ALWAYS_WRITE_ONLY_KINDS
-    except ValueError:
-        if isinstance(kind, str) and kind in SecretKind.__members__:
-            return SecretKind[kind] in ALWAYS_WRITE_ONLY_KINDS
-        # An unknown kind is not one of ours to force.
-        return False
+    return _parse_secret_kind(kind) in ALWAYS_WRITE_ONLY_KINDS
+
+
+def is_platform_kind(kind) -> bool:
+    """Is this kind a platform secret that no owner-scoped vault path may read or write?
+
+    Takes the enum, its wire string, or its Postgres enum member name.
+    """
+    return _parse_secret_kind(kind) in PLATFORM_SECRET_KINDS
 
 
 # Who owns a stored secret. Storage keeps the typed columns (`project_id`,
@@ -112,6 +132,7 @@ class ChannelSecretKind(str, Enum):
     WHATSAPP = "whatsapp"
     TEAMS = "teams"
     DISCORD = "discord"
+    LINEAR = "linear"
     AGENTA = "agenta"
     BRIDGE = "bridge"
 

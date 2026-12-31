@@ -583,21 +583,25 @@ async def test_killed_and_archived_sessions_keep_their_policy():
         _, session_id = await _session(project_id, visibility="private", owner=alice)
         streams = SessionStreamsDAO(engine=get_transactions_engine())
 
+        async def assert_policy_kept():
+            params = {"project_id": project_id, "session_id": session_id}
+            state = await _dao().fetch_session_policy(**params)
+            assert state.policy == _private(alice)
+            # The read of every access decision finds the row too, so an ended or archived
+            # session keeps its owner rule.
+            state, tombstone = await _dao().fetch_session_policy_or_tombstone(**params)
+            assert state.policy == _private(alice)
+            assert tombstone is None
+
         assert await streams.delete_by_session_id(
             project_id=project_id, session_id=session_id
         )
-        state = await _dao().fetch_session_policy(
-            project_id=project_id, session_id=session_id
-        )
-        assert state.policy == _private(alice)
+        await assert_policy_kept()
 
         await streams.set_archived_by_session_id(
             project_id=project_id, user_id=alice, session_id=session_id
         )
-        state = await _dao().fetch_session_policy(
-            project_id=project_id, session_id=session_id
-        )
-        assert state.policy == _private(alice)
+        await assert_policy_kept()
 
         # Only a hard delete makes the session unknown.
         await streams.hard_delete_by_session_id(

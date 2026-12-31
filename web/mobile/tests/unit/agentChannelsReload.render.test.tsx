@@ -40,6 +40,7 @@ vi.mock("@agenta/settings-ui", async (importOriginal) => {
                     whatsapp: null,
                     discord: null,
                     teams: null,
+                    linear: null,
                 }
             },
         }),

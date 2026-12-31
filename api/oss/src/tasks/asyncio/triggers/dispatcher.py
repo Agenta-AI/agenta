@@ -15,18 +15,23 @@ from uuid import UUID, uuid4
 
 import uuid_utils.compat as uuid_compat
 
-from oss.src.core.access.dtos import RunOrigin
+from oss.src.core.access.dtos import PrincipalKind, RunOrigin
 from oss.src.core.access.principals import (
     access_denied_error,
     missing_principal_error,
     stored_work_envelope,
 )
 from oss.src.core.access.service import AccessService, get_access_service
+from oss.src.core.channels.dtos import channel_agent_references
+from oss.src.core.channels.interfaces import ChannelsDAOInterface
 from oss.src.core.tools.dtos import AgentError
 from oss.src.core.shared.dtos import Status
 from oss.src.core.triggers.dtos import (
     SCHEDULE_INPUT_KEY_PREFIX,
     TRIGGER_CONTEXT_FIELDS,
+    TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+    TRIGGER_DELIVERY_RETRYING_MESSAGE,
+    TRIGGER_DELIVERY_UNCONFIRMED_STATUS_CODE,
     SUBSCRIPTION_CONTEXT_FIELDS,
     TriggerDeliveryCreate,
     TriggerDeliveryData,
@@ -57,11 +62,22 @@ from oss.src.core.sessions.streams.interfaces import (
     TriggerSessionClaimsDAOInterface,
 )
 from oss.src.core.sharing.admission import TRIGGER_DISPATCH_BOUNDARY, RunAdmission
-from oss.src.core.sharing.dtos import SharedItemKind
-from oss.src.core.sharing.service import SharingService, get_sharing_service
-from oss.src.core.sharing.types import AdmissionDenied
+from oss.src.core.sharing.dtos import AccessPolicy, SharedItemKind, Visibility
+from oss.src.core.sharing.service import (
+    SharingService,
+    channel_session_policy,
+    get_sharing_service,
+)
+from oss.src.core.sharing.types import AdmissionDenied, SharedItemNotFound
 from oss.src.core.workflows.service import WorkflowsService
-from oss.src.core.workflows.types import WorkflowDetachedStartRejected
+from oss.src.core.workflows.types import (
+    AgentReferenceUnresolved,
+    WorkflowDetachedStartRejected,
+    start_can_be_retried,
+    start_may_have_run,
+)
+from oss.src.tasks.taskiq.shared.retries import NextTry
+from oss.src.utils.database_errors import is_transient_database_error
 from oss.src.utils.logging import get_module_logger
 
 from agenta.sdk.agents.requirements import (
@@ -82,6 +98,17 @@ log = get_module_logger(__name__)
 # the trigger stays on. Not the retryable "500", so the claim and the dedup treat it as seen.
 SKIPPED_STATUS_CODE = "422"
 SKIPPED_STATUS_MESSAGE = "skipped"
+
+
+def _failed_start_status(error: Exception, *, is_retried: bool) -> Status:
+    if is_retried:
+        return Status(
+            code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+            message=TRIGGER_DELIVERY_RETRYING_MESSAGE,
+        )
+    if start_may_have_run(error):
+        return Status(code=TRIGGER_DELIVERY_UNCONFIRMED_STATUS_CODE, message="failed")
+    return Status(code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE, message="failed")
 
 
 def _needs_setup_details(failure_code: Any, details: Any) -> Optional[AgentError]:
@@ -119,7 +146,13 @@ def _unconfirmed_change_error() -> AgentError:
 
 
 class TriggersDispatcher:
-    """Resolves and runs one inbound provider event against its bound workflow."""
+    """Resolves and runs one inbound provider event against its bound workflow.
+
+    `next_try` stores the next try of the fire, and is None when there is none. The
+    dispatcher awaits it only when the agent provably did not start. The caller may also
+    try again after an exception that leaves a dispatch, because the delivery claim lets
+    no fire that may have started an agent run twice. A fire into an existing session has
+    no `next_try`: its schedule is one-time, and the minute tick fires it again."""
 
     def __init__(
         self,
@@ -134,6 +167,7 @@ class TriggersDispatcher:
         session_starts_service: Optional["SessionStartsService"] = None,
         session_streams_dao: Optional[SessionStreamsDAOInterface] = None,
         session_inputs_dao: Optional[SessionInputsDAOInterface] = None,
+        channels_dao: Optional[ChannelsDAOInterface] = None,
     ):
         self.triggers_dao = triggers_dao
         # A schedule with `data.session_id` sends its input into that existing session
@@ -142,6 +176,9 @@ class TriggersDispatcher:
         # A wake-up reads its target session row and its stored input at fire time.
         self.session_streams_dao = session_streams_dao
         self.session_inputs_dao = session_inputs_dao
+        # Reads which agent a channel binding serves. None: a channel binding's schedule
+        # of a private agent is refused.
+        self.channels_dao = channels_dao
         # Admits every fire (the principal and the resolved agent) before the claim.
         self.run_admission = run_admission
         self.session_claims_dao = session_claims_dao
@@ -190,6 +227,7 @@ class TriggersDispatcher:
         subscription: TriggerSubscription,
         event_id: str,
         event: Dict[str, Any],
+        next_try: Optional[NextTry] = None,
     ) -> None:
         """Dispatch an inbound provider event for one subscription.
 
@@ -284,6 +322,7 @@ class TriggersDispatcher:
             entity=subscription,
             event_id=event_id,
             event=event,
+            next_try=next_try,
         )
 
     async def dispatch_schedule(
@@ -293,12 +332,13 @@ class TriggersDispatcher:
         schedule: TriggerSchedule,
         event_id: str,
         event: Dict[str, Any],
+        next_try: Optional[NextTry] = None,
     ) -> None:
         """Dispatch a cron tick for one schedule (no provider/validity gates).
 
-        Dedups on the (schedule, tick) event_id like ``dispatch_subscription``: the task
-        is retried on error, so without this a failure after the workflow's side effects
-        landed would re-invoke it.
+        Dedups on the (schedule, tick) event_id like ``dispatch_subscription``: a fire can
+        be tried again, so without this a failure after the workflow's side effects landed
+        would re-invoke it.
         """
         if not schedule.flags.is_active:
             log.info(
@@ -333,6 +373,7 @@ class TriggersDispatcher:
             entity=schedule,
             event_id=event_id,
             event=event,
+            next_try=next_try,
         )
 
     async def _fire_into_session(
@@ -484,7 +525,9 @@ class TriggersDispatcher:
                 await self._complete_delivery(
                     project_id=project_id,
                     delivery_id=delivery_id,
-                    status=Status(code="500", message="failed"),
+                    status=Status(
+                        code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE, message="failed"
+                    ),
                     data=delivery_data.model_copy(update={"error": str(e)}),
                 )
                 raise
@@ -568,6 +611,7 @@ class TriggersDispatcher:
         entity: Union[TriggerSubscription, TriggerSchedule],
         event_id: str,
         event: Dict[str, Any],
+        next_try: Optional[NextTry] = None,
     ) -> None:
         """Shared path once a subscription/schedule is cleared to fire: claim the
         delivery row, resolve inputs + references, invoke the bound workflow, and
@@ -672,6 +716,8 @@ class TriggersDispatcher:
             if target is None:
                 raise ValueError("The bound workflow reference resolves to no revision")
         except Exception as e:
+            if is_transient_database_error(e):
+                raise
             failure = str(e)
 
         if failure is None and target is not None and target.archived:
@@ -686,6 +732,7 @@ class TriggersDispatcher:
             return
 
         envelope = None
+        own_schedule_policy: Optional[AccessPolicy] = None
         if failure is None:
             envelope = stored_work_envelope(
                 principal=entity.principal,
@@ -700,12 +747,16 @@ class TriggersDispatcher:
             # The target resolved above is the one checked and the one that runs
             # (the stored `artifact_id` is a pause index, never read here). The
             # admission logs a refusal with the run context (origin, trigger id).
+            own_schedule_policy = await self._own_schedule_policy(
+                project_id=project_id, entity=entity, artifact_id=target.artifact_id
+            )
             try:
                 await self.run_admission.admit(
                     envelope=envelope,
                     session_id=None,
                     agent_artifact_id=target.artifact_id,
                     boundary=TRIGGER_DISPATCH_BOUNDARY,
+                    starts_own_schedule=own_schedule_policy is not None,
                 )
             except AdmissionDenied as denied:
                 decision = denied.decision
@@ -745,9 +796,13 @@ class TriggersDispatcher:
                 configuration_id=entity.id,
                 kind=kind,
                 delivery_id=delivery_id,
+                channel_binding_id=(
+                    entity.principal.id if own_schedule_policy is not None else None
+                ),
             ),
             envelope=envelope,
-            access=self.sharing_service.initial_policy(
+            access=own_schedule_policy
+            or self.sharing_service.initial_policy(
                 principal=entity.principal,
                 origin=(
                     RunOrigin.SUBSCRIPTION if is_subscription else RunOrigin.SCHEDULE
@@ -807,17 +862,27 @@ class TriggersDispatcher:
                         event_id,
                     )
                     return
-                log.error("[TRIGGERS DISPATCHER] detached invoke failed: %s", e)
+                is_retried = next_try is not None and start_can_be_retried(e)
+                log.error(
+                    "[TRIGGERS DISPATCHER] detached invoke failed: %s",
+                    e,
+                    is_retried=is_retried,
+                    exc_info=True,
+                )
                 await self._complete_delivery(
                     project_id=project_id,
                     delivery_id=delivery_id,
-                    status=Status(code="500", message="failed"),
+                    status=_failed_start_status(e, is_retried=is_retried),
                     data=delivery_data.model_copy(update={"error": str(e)}),
                 )
-                await self._abandon_claimed_session(
-                    project_id=project_id, session_id=session_id
-                )
-                raise
+                # An agent that may be at work keeps its session, so its work shows.
+                if not start_may_have_run(e):
+                    await self._abandon_claimed_session(
+                        project_id=project_id, session_id=session_id
+                    )
+                if is_retried:
+                    await next_try()
+                return
             await self._complete_delivery(
                 project_id=project_id,
                 delivery_id=delivery_id,
@@ -838,16 +903,17 @@ class TriggersDispatcher:
                 user_id=user_id,
                 request=request,
                 envelope=envelope,
+                run_deadline=None,
             )
         except Exception as e:
             log.error("[TRIGGERS DISPATCHER] invoke failed: %s", e, exc_info=True)
             await self._complete_delivery(
                 project_id=project_id,
                 delivery_id=delivery_id,
-                status=Status(code="500", message="failed"),
+                status=_failed_start_status(e, is_retried=False),
                 data=delivery_data.model_copy(update={"error": str(e)}),
             )
-            raise
+            return
 
         status_obj = getattr(response, "status", None)
         status_code = getattr(status_obj, "code", None)
@@ -906,6 +972,43 @@ class TriggersDispatcher:
             entity.id,
             event_id,
         )
+
+    async def _own_schedule_policy(
+        self,
+        *,
+        project_id: UUID,
+        entity: Union[TriggerSubscription, TriggerSchedule],
+        artifact_id: UUID,
+    ) -> Optional[AccessPolicy]:
+        """The policy of the session that a channel binding's own schedule of a private
+        agent starts: private to the agent's owner. None for every other trigger, and
+        when the schedule runs another agent than the one the binding serves. The
+        admission still checks that the agent's owner created the binding and is an
+        active member."""
+        if (
+            not isinstance(entity, TriggerSchedule)
+            or entity.principal.kind != PrincipalKind.INSTALLATION
+            or self.channels_dao is None
+        ):
+            return None
+        policy = await channel_session_policy(
+            project_id=project_id, agent_artifact_id=artifact_id
+        )
+        if policy.visibility != Visibility.PRIVATE:
+            return None
+        binding = await self.channels_dao.fetch_agent(
+            project_id=project_id, agent_id=entity.principal.id
+        )
+        if binding is None:
+            return None
+        try:
+            served_artifact_id = await self.workflows_service.resolve_agent_artifact_id(
+                project_id=project_id,
+                references=channel_agent_references(binding.data.references),
+            )
+        except (AgentReferenceUnresolved, SharedItemNotFound):
+            return None
+        return policy if served_artifact_id == artifact_id else None
 
     async def _waits_for_owner(
         self,

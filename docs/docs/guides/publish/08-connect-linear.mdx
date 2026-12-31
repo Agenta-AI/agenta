@@ -1,0 +1,127 @@
+---
+slug: /guides/connect-linear
+title: "Connect an agent to Linear"
+sidebar_label: "Connect Linear"
+sidebar_position: 5.5
+description: "Put an Agenta agent in your Linear workspace, so people can mention it in an issue or delegate issues to it."
+---
+
+Connect a Linear app to an agent, and people in your Linear workspace can mention the agent in an issue or a comment, or delegate an issue to it. The agent works in Linear and answers there. You set this up in two places: Linear, where an admin creates the app, and Agenta.
+
+The app is your own, and it belongs to one agent. Agenta does not offer a shared Linear app.
+
+## Before you start
+
+You need:
+
+- **A Linear admin.** Only an admin can create the app. If you are not one, you can send an admin a link in step 1.
+- **An Agenta that Linear can reach.** Agenta Cloud needs nothing. For your own deployment, see [Self-hosted Agenta](#self-hosted-agenta).
+
+## 1. Create the app in Linear
+
+1. Open the agent that should answer in Linear and go to its **Channels** section.
+2. Choose **Linear**.
+3. Click **Open the form in Linear**. Linear opens a form with the name, the icon and the webhook address filled in.
+4. Check the values and create the app.
+
+Linear does not accept an app name that contains "Linear" or a web address. In that case Agenta shows the changed name before you open the form.
+
+### If you are not a Linear admin
+
+Copy the **Link to the form** and send it to an admin. The link holds no secret, and the admin does not need an Agenta account. The admin creates the app and gives you three values from the app's page: the client ID, the client secret and the webhook signing secret. Ask for them through a password manager, not in a message.
+
+The admin has nothing else to do. You do not need to install the app.
+
+## 2. Connect the app in Agenta
+
+1. Paste the three values from the app's page in Linear:
+   - **Client ID**
+   - **Client secret**
+   - **Webhook signing secret**
+2. Click **Connect Linear**.
+
+Agenta checks the client ID and the client secret with Linear before it saves anything. If the check fails, nothing is stored. The secrets stay masked after you save them.
+
+Linear cannot check the signing secret. If you paste a wrong one, the agent connects but never answers.
+
+## 3. Send a test message
+
+Mention the agent in a Linear issue, for example `@Support agent what can you do?`. The agent shows **Thinking…** and then answers.
+
+If no answer comes, copy the webhook signing secret again from the app's page in Linear. In Agenta, open the Linear connection and click **Update signing secret**.
+
+## How conversations work
+
+### Mentions and delegated issues
+
+Each mention in a new comment, and each delegated issue, starts its own session in Linear and its own conversation with the agent. The agent gets the issue, its comments and the request. To continue a conversation, reply in the same session.
+
+A second mention on the same issue is a new conversation. The agent does not remember the first one, but it gets the issue's comments again.
+
+### While the agent works
+
+The session shows the name of each tool the agent uses, such as **Using: Search issues**. It does not show what the agent sent to the tool or what came back. The list is a help and can miss a tool. It stops after 20 minutes and at the first approval.
+
+If you write while the agent works, your message waits and becomes the next turn.
+
+### Approvals
+
+When the agent needs approval before it runs a tool, the session shows the request with the choices **Approve** and **Deny**. The person can also type the word.
+
+Linear sends the chosen word without the request it belongs to. Agenta uses it for the request that is open. If you see a new request just after you answered one, read it before you answer again.
+
+If the agent waits for a form, or for two approvals at once, Linear cannot show the question. The session then says that the answer must be given in Agenta.
+
+### Stop
+
+Click **Stop** in the Linear session to stop the agent. The session ends with the text the agent wrote so far, or with **Stopped.** A message that already waited does not run at the stop. It runs after the next turn ends.
+
+## Who can use the agent
+
+Every member of the workspace can use the agent. To limit it, open the Linear connection in Agenta and change **Who can message it**. Only the people you choose can then write to the agent, answer its approvals and stop it.
+
+A Linear admin chooses which teams the agent can see, on the app's page in Linear.
+
+When a Linear automation delegates an issue to the agent, Linear names the person assigned to the issue as the sender.
+
+## Change the secrets
+
+Open the Linear connection and click **Update** next to **App credentials**. You can change one secret alone. The client ID cannot change: another client ID is another app, so connect it as a new connection.
+
+If Linear refuses the client secret, the agent stops answering and Agenta shows **Linear refused the app's credentials**. Enter the new client secret. If someone deleted the app in Linear, connect a new app.
+
+## Disconnect
+
+Click **Disconnect** on the Linear connection. The agent stops answering, and past conversations stay in Agenta. The app still appears in Linear until an admin deletes it in Linear's settings.
+
+If you connect the same app again later, open the app's page in Linear and check that its webhook is on. Linear can turn off a webhook that got no answer for some time.
+
+## Self-hosted Agenta
+
+Linear sends messages only to a public `https` address. Set `AGENTA_API_URL` to the public address of your API and restart Agenta:
+
+```bash
+AGENTA_API_URL=https://agenta.example.com/api
+```
+
+Linear must be able to reach `https://agenta.example.com/api/channels/linear/events/` from the internet. A login page or a firewall in front of this address blocks the events. If the setup shows **Linear cannot reach this Agenta**, the address is not `https` or it is a local one.
+
+If the address changes later, change the webhook address on the app's page in Linear too.
+
+## Troubleshooting
+
+**"Linear rejected this client ID or client secret. Copy both again from the app's page in Linear."** One of the two values is wrong. Copy both again.
+
+**"Turn on client credentials for this app in Linear, then try again."** Open the app's page in Linear and turn on client credentials.
+
+**"Linear did not let this app act as an agent. Ask a Linear admin to approve the app, then try again."** The workspace has a rule for apps. Ask an admin to approve this one.
+
+**"Could not check these values with Linear. Try again."** Agenta could not reach Linear. Wait a moment and connect again.
+
+**The agent does not answer.** The signing secret is probably wrong. Also check on the app's page in Linear that the webhook is on and has the address that Agenta gave.
+
+## Limits
+
+- The agent cannot send or receive files in Linear yet.
+- The agent does not change the issue's status, assignee or delegate. It can only do this with a Linear tool that you add to it.
+- The agent sees Linear only through the text it gets with a message. It has no access to the rest of your workspace.
