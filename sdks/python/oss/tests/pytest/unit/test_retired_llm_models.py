@@ -41,12 +41,6 @@ OPENAI_SHUT_DOWN = [
     "gpt-3.5-turbo-1106",
 ]
 
-# Still served by OpenRouter, after they left its 10 most used models.
-OPENROUTER_LEFT_THE_LIST = [
-    "openrouter/anthropic/claude-opus-5.5",
-    "openrouter/tencent/hy4-flash",
-]
-
 OPENAI_KEY = {
     "kind": "provider_key",
     "slug": "openai",
@@ -147,16 +141,33 @@ def test_a_saved_agent_on_a_retired_model_still_infers_openai(model):
     assert connections.infer_provider_from(ModelRef.coerce(model)) == "openai"
 
 
-@pytest.mark.parametrize("model", OPENROUTER_LEFT_THE_LIST)
-def test_a_model_that_left_the_openrouter_list_still_finds_the_key(model):
+@pytest.mark.parametrize(
+    "provider, model",
+    [
+        (provider, model)
+        for provider in retired_llm_models
+        for model in retired_llm_models[provider]
+    ],
+)
+def test_a_saved_prompt_on_a_retired_model_finds_the_key_of_its_provider(
+    provider, model
+):
     key = {
         "kind": "provider_key",
-        "slug": "openrouter",
-        "data": {"kind": "openrouter", "provider": {"key": "sk-openrouter"}},
+        "slug": provider,
+        "data": {"kind": provider, "provider": {"key": "sk-saved"}},
     }
 
     settings = SecretsManager._resolve_provider_settings(
         secrets=[key], model=model, connection=None
     )
 
-    assert settings == {"model": model, "api_key": "sk-openrouter"}
+    assert settings == {"model": model, "api_key": "sk-saved"}
+
+
+def test_a_retired_model_does_not_hide_the_provider_of_an_offered_one(monkeypatch):
+    with_retired = connections._build_catalog_provider_index()
+    monkeypatch.setattr("agenta.sdk.utils.assets.retired_llm_models", {})
+    offered = connections._build_catalog_provider_index()
+
+    assert {model: with_retired.get(model) for model in offered} == offered
