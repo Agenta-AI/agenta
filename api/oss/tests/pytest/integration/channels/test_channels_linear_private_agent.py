@@ -178,7 +178,8 @@ async def test_a_stop_still_works_after_the_owner_left(session):
 
 
 async def test_a_run_that_loses_its_owner_is_refused_at_its_next_heartbeat(session):
-    """The run then ends, and its last message still closes the session in Linear."""
+    """The runner stops at the refusal, and the platform records the end of the
+    run later. The test writes that end itself: it closes the session in Linear."""
     await session.mention()
     [run] = session.started
     session.shown()
