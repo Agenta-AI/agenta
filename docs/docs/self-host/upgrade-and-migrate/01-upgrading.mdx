@@ -42,6 +42,14 @@ If you must go back to an older version, go back to 0.133.10 only, and keep `AGE
 
 Keep `AGENTA_AUTH_KEY`. It is still required.
 
+## Upgrading past 0.133.10: local agents and secret names {#upgrading-local-agents}
+
+**Secret names.** An agent can no longer use a custom secret with the name `LD_LIBRARY_PATH` or `LD_AUDIT`, or with a name that starts with `AGENTA_SESSION_`. This applies to local agents and to Daytona. A message to such an agent fails with `Failed to send`. Before you upgrade, give the secret another name in Agenta and in the agent. If a program needs `LD_LIBRARY_PATH`, set it in the command that starts the program.
+
+**Local agents.** The runner now hides the files of other sessions from each local agent. The shipped Compose files need no change. After the upgrade, start one local agent and look for `per-session mount isolation` in the log of the runner. If the log says `OFF`, agents still run, but without this protection. See [what local runs share with each other](/self-host/concepts/sandbox-isolation-and-security#what-local-runs-share-with-each-other).
+
+**A runner container that runs as root.** The image does not run as root by default. If you changed that, set `HOME` to a folder that root owns, and keep the `SETPCAP` capability. Otherwise, local agents do not start or cannot write to their home folder.
+
 ## Upgrading past 0.133.9: the API calls the services container inside the network {#upgrading-services-internal-url}
 
 From this release, the API and the workers call the services container at `AGENTA_SERVICES_INTERNAL_URL` (Helm: `agenta.servicesInternalUrl`). Before, they called the public address in `AGENTA_SERVICES_URL`. The Compose files, the Helm chart and the Railway scripts set the new address for you. Browsers and SDK clients still use `AGENTA_SERVICES_URL`.
