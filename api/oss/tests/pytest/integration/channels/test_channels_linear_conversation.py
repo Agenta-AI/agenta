@@ -248,6 +248,22 @@ async def test_a_start_that_is_tried_again_shows_thinking_once(session):
     assert session.shown() == []
 
 
+async def test_a_stop_also_ends_a_message_that_waits_for_its_next_try(session):
+    session.dispatcher._invoke_fn = AsyncMock(
+        side_effect=WorkflowDetachedStartNeverSent()
+    )
+    session.commands.cancel_current_turn.return_value = None
+    await session.mention(next_try=NextTry(retries=SimpleNamespace(add=AsyncMock())))
+    session.shown()
+
+    await session.prompt("stop", signal="stop")
+    assert session.shown() == [("response", "Stopped.")]
+
+    await session.mention(is_retry=True, is_received=True)
+    assert session.dispatcher._invoke_fn.await_count == 1
+    assert session.shown() == []
+
+
 async def test_a_follow_up_continues_the_same_conversation(session):
     await session.mention()
     await session.prompt("and now?")

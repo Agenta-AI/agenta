@@ -620,8 +620,14 @@ class InboxDispatcher:
         resolution: ChannelResolution,
     ) -> None:
         """After a stop, the approval that was open when it arrived can no longer
-        be answered, and the stop command itself never reaches the agent."""
+        be answered, a message that waited for its next try does not start the agent,
+        and the stop command itself never reaches the agent."""
 
+        await self.channels_service.close_waiting_turns(
+            project_id=project_id,
+            event_id=event.id,
+            thread_id=resolution.thread.id,
+        )
         pending = resolution.thread.data.pending_choice
         if pending is not None and pending.posted_at <= event.created_at:
             await self.channels_service.set_pending_choice(

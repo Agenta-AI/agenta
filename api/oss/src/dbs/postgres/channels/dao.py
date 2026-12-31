@@ -2252,13 +2252,22 @@ class ChannelsDAO(ChannelsDAOInterface):
         project_id: UUID,
         #
         event_id: UUID,
+        thread_id: Optional[UUID] = None,
     ) -> None:
+        chosen = (
+            ChannelInboxTriggerDBE.event_id == event_id
+            if thread_id is None
+            else and_(
+                ChannelInboxTriggerDBE.thread_id == thread_id,
+                ChannelInboxTriggerDBE.event_id <= event_id,
+            )
+        )
         async with self.engine.session() as session:
             await session.execute(
                 update(ChannelInboxTriggerDBE)
                 .where(
                     ChannelInboxTriggerDBE.project_id == project_id,
-                    ChannelInboxTriggerDBE.event_id == event_id,
+                    chosen,
                     _WAITS_FOR_NEXT_TRY,
                 )
                 .values(
