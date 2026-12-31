@@ -267,6 +267,22 @@ it("retries an uncertain creation with the original key and exact payload", asyn
     expect(original[0]).toMatchObject({initial_message: "Original request", create_only: true})
 })
 
+it("starts a new request after the API refuses the saved one with a conflict", async () => {
+    const template = AGENT_TEMPLATES.find((item) => item.key === "pr-reviewer")!
+    const params = {revisionId: REVISION_ID, template}
+    const conflict = Object.assign(new Error("conflict"), {statusCode: 409})
+    loadAgentTemplateMock.mockRejectedValueOnce(conflict)
+
+    await expect(
+        store.set(loadAgentTemplateFromEphemeralAtom, {...params, initialMessage: "First try"}),
+    ).rejects.toBe(conflict)
+    await store.set(loadAgentTemplateFromEphemeralAtom, {...params, initialMessage: "Second try"})
+
+    const [refused, retried] = loadAgentTemplateMock.mock.calls
+    expect(retried[0]).toMatchObject({initial_message: "Second try"})
+    expect(retried[1]).not.toBe(refused[1])
+})
+
 it("recovers the saved creation intent after a page reload", async () => {
     const template = AGENT_TEMPLATES.find((item) => item.key === "pr-reviewer")!
     const request = {
