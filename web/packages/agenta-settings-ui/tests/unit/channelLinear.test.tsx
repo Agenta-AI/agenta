@@ -155,7 +155,7 @@ const PRIVATE_SPACE = {id: "space-1", kind: "private"}
 afterEach(cleanup)
 
 describe("Linear in the lists of channels", () => {
-    it("is the last platform on the agent page", async () => {
+    it("is on the agent page, and last in the list of platforms", async () => {
         show(fakeClient())
         await screen.findByText("Linear")
         expect(CHANNEL_PLATFORMS.at(-1)).toBe("linear")
