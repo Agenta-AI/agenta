@@ -22,10 +22,12 @@ from oss.src.core.channels.service import ChannelsService
 from oss.src.core.sessions.commands.service import CancelAdmission
 from oss.src.core.sessions.records.service import RecordsService
 from oss.src.core.sessions.turns.service import SessionTurnsService
+from oss.src.core.workflows.types import WorkflowDetachedStartNeverSent
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
 from oss.src.dbs.postgres.channels.dbes import ChannelConnectionDBE
-from oss.src.tasks.asyncio.channels.inbox import InboxDispatcher
+from oss.src.tasks.asyncio.channels.inbox import RECEIVED_LABEL, InboxDispatcher
 from oss.src.tasks.asyncio.channels.outbox import ChannelsOutboxWorker
+from oss.src.tasks.taskiq.shared.retries import NextTry
 from oss.tests.pytest.unit.channels.discord.socket_fakes import FakeLocks
 from oss.tests.pytest.unit.channels.linear import fake_linear as f
 from oss.tests.pytest.unit.channels.test_channels_outbox_worker import (
@@ -112,8 +114,9 @@ class _Session:
         )
         return self
 
-    async def receive(self, body):
-        """What the ingress does with a signed event."""
+    async def receive(self, body, **attempt):
+        """What the ingress does with a signed event. `attempt`: the arguments of the
+        queue's task for one try."""
         event = await self.adapter.parse_event(body=json.dumps(body).encode())
         await self.service.record_and_enqueue_inbox_event(
             **self.project,
@@ -126,10 +129,11 @@ class _Session:
             connection_id=self.scope["connection_id"],
             channel="linear",
             external_id=event.external_id,
+            **attempt,
         )
 
-    async def mention(self):
-        await self.receive(f.payload("mention"))
+    async def mention(self, **attempt):
+        await self.receive(f.payload("mention"), **attempt)
         [self.thread] = await self.dao.query_threads(**self.project)
 
     async def prompt(self, text, *, signal=None, written_at=None):
@@ -226,6 +230,22 @@ async def test_a_repeated_event_runs_once(session):
     await session.receive(f.payload("mention"))
 
     assert len(session.runs) == 1
+
+
+async def test_a_start_that_is_tried_again_shows_thinking_once(session):
+    session.dispatcher._invoke_fn = AsyncMock(
+        side_effect=[WorkflowDetachedStartNeverSent(), None]
+    )
+    retries = SimpleNamespace(add=AsyncMock())
+    next_try = NextTry(retries=retries)
+
+    await session.mention(next_try=next_try)
+    retries.add.assert_awaited_once_with(labels={RECEIVED_LABEL: "true"})
+    assert session.shown() == [THINKING]
+
+    await session.mention(is_retry=True, is_received=True)
+    assert session.dispatcher._invoke_fn.await_count == 2
+    assert session.shown() == []
 
 
 async def test_a_follow_up_continues_the_same_conversation(session):
