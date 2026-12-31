@@ -84,10 +84,7 @@ export function FilesDrawer({
                                 <ArrowsOutSimpleIcon aria-hidden />
                             )}
                         </PaneIconButton>
-                        <PaneIconButton
-                            label={t("entityUi.driveExplorer.close")}
-                            onClick={onClose}
-                        >
+                        <PaneIconButton label={t("entityUi.driveExplorer.close")} onClick={onClose}>
                             <XIcon aria-hidden />
                         </PaneIconButton>
                     </div>

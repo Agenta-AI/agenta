@@ -1,10 +1,6 @@
 import {useEffect, useState} from "react"
 
-import {
-    getQuotes,
-    type PreviewCommentTarget,
-    useQuoteReveal,
-} from "@agenta/editor/quote-selection"
+import {getQuotes, type PreviewCommentTarget, useQuoteReveal} from "@agenta/editor/quote-selection"
 import {useT} from "@agenta/i18n"
 import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
 import {Tabs, TabsList, TabsTrigger} from "@agenta/ui/ui"

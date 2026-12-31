@@ -142,10 +142,7 @@ export function DriveQuickLookColumn({file, onOpen}: {file: DriveOpenFile; onOpe
                     className="flex-1 text-body font-medium leading-5.5 text-foreground"
                 />
                 <div className="flex shrink-0 items-center gap-1">
-                    <PaneIconButton
-                        label={t("entityUi.drivePreview.download")}
-                        onClick={download}
-                    >
+                    <PaneIconButton label={t("entityUi.drivePreview.download")} onClick={download}>
                         <DownloadSimpleIcon />
                     </PaneIconButton>
                     <Button variant="outline" size="sm" onClick={onOpen}>

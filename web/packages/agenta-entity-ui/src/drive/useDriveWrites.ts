@@ -139,7 +139,8 @@ export function useDriveWrites(drive: SessionDriveData): DriveWrites {
                     if (!old?.mount) throw new Error("The folder has no mount")
                     const from = {mount: old.mount, path: old.path, projectId}
                     // The delete takes what is inside with it.
-                    if ((await mountFolderNames(from)).length) throw new Error("The folder has files")
+                    if ((await mountFolderNames(from)).length)
+                        throw new Error("The folder has files")
                     await checkFree(mount, path)
                     await createMountFolder({mount, path, projectId})
                     await deleteMountPath(from)

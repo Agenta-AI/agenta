@@ -1,12 +1,7 @@
 /** What the list and the grid share of the explorer: one object, so an entry takes no prop chain. */
 import {createContext, useContext} from "react"
 
-import type {
-    DriveDrop,
-    DriveSort,
-    DriveTreeNode,
-    MountUploadItem,
-} from "@agenta/entities/drive"
+import type {DriveDrop, DriveSort, DriveTreeNode, MountUploadItem} from "@agenta/entities/drive"
 
 import type {DriveNameFieldProps} from "./DriveNameField"
 

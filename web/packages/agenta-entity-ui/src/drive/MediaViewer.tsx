@@ -9,6 +9,7 @@ import {Button, Dialog, DialogContent, DialogTitle, Spinner} from "@agenta/ui/ui
 import {CaretLeft, CaretRight, DownloadSimple, X} from "@phosphor-icons/react"
 import {atom, useAtom} from "jotai"
 
+import {DriveFilePreview} from "./DriveFilePreview"
 import {
     DriveFileSourceContext,
     type DriveFileSource,
@@ -17,7 +18,6 @@ import {
     useDriveMediaSrc,
     useObjectUrl,
 } from "./driveFileSource"
-import {DriveFilePreview} from "./DriveFilePreview"
 import {DriveSessionProvider} from "./driveSessionContext"
 import {NoPreview} from "./previews/NoPreview"
 import {isSvgPath, SVG_PREVIEW_CAP, useSvgImage} from "./svgPreview"

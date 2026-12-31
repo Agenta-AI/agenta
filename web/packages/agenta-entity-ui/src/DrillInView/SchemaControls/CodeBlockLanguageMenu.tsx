@@ -6,7 +6,12 @@ import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {cn} from "@agenta/ui/styles"
 import {Combobox} from "@agenta/ui/ui"
-import {$isCodeNode, getCodeLanguageOptions, getLanguageFriendlyName, normalizeCodeLanguage} from "@lexical/code"
+import {
+    $isCodeNode,
+    getCodeLanguageOptions,
+    getLanguageFriendlyName,
+    normalizeCodeLanguage,
+} from "@lexical/code"
 import {$getNodeByKey, $getRoot} from "lexical"
 import {createPortal} from "react-dom"
 

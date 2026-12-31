@@ -272,8 +272,7 @@ export function useLazyDriveTree(
     const fullQs = [cwdFullQ, homeFullQ, ...driveFullQs]
     const searchFetching = fullQs.some((q) => q.isFetching)
     // One volume that answered is enough to search in.
-    const searchFailed =
-        fullQs.some((q) => q.isError) && !fullQs.some((q) => q.data)
+    const searchFailed = fullQs.some((q) => q.isError) && !fullQs.some((q) => q.data)
     const search: DriveSearchState = !searchActive
         ? {kind: "idle"}
         : searchFailed

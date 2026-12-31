@@ -9,9 +9,7 @@ import {FolderOpenIcon, HardDriveIcon} from "@phosphor-icons/react"
 /** Why the explorer draws no entries. */
 export type DriveEmptyReason =
     /** `ofChat`: the volume of a conversation, which the agent fills. */
-    | {kind: "volume"; ofChat: boolean}
-    | {kind: "folder"}
-    | {kind: "search"; query: string}
+    {kind: "volume"; ofChat: boolean} | {kind: "folder"} | {kind: "search"; query: string}
 
 export function DriveEmpty({reason, canAdd}: {reason: DriveEmptyReason; canAdd: boolean}) {
     const t = useT(driveBrowserCatalog)

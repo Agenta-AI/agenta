@@ -72,5 +72,4 @@ export const kindText = (path: string): string => {
     }
 }
 
-export const itemsText = (count: number): string =>
-    tNow("entityUi.driveBrowser.items", {count})
+export const itemsText = (count: number): string => tNow("entityUi.driveBrowser.items", {count})

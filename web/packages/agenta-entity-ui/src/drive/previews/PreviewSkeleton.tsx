@@ -33,7 +33,5 @@ const BLOCK = {
 /** A plain block in the place of an image, a page or a player. */
 export const BlockSkeleton = ({shape}: {shape: keyof typeof BLOCK}) => {
     const shown = useDelayedTrue(true, SKELETON_DELAY_MS)
-    return shown ? (
-        <SkeletonBlock active={false} className={`rounded-sm ${BLOCK[shape]}`} />
-    ) : null
+    return shown ? <SkeletonBlock active={false} className={`rounded-sm ${BLOCK[shape]}`} /> : null
 }

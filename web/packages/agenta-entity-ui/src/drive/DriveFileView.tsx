@@ -30,13 +30,7 @@ const FileBody = (props: DriveFileBodyProps): ReactNode => {
         case "document":
         case "presentation":
         case "other":
-            return (
-                <DriveFilePreview
-                    file={file}
-                    onNavigate={onNavigate}
-                    linkExists={linkExists}
-                />
-            )
+            return <DriveFilePreview file={file} onNavigate={onNavigate} linkExists={linkExists} />
     }
 }
 

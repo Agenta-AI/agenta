@@ -27,9 +27,7 @@ export const ImagePreview = ({file}: {file: DriveOpenFile}) => {
 
     const loaded = src !== null && loadedSrc === src
 
-    const label = zoomed
-        ? t("entityUi.drivePreview.zoomOut")
-        : t("entityUi.drivePreview.zoomIn")
+    const label = zoomed ? t("entityUi.drivePreview.zoomOut") : t("entityUi.drivePreview.zoomIn")
     const actions = useMemo<readonly PaneAction[]>(
         () => [
             {

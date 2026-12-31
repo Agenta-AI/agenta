@@ -91,9 +91,7 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
         if (running.current > 0 || !landed.current.size) return
         const batch = new Map(landed.current)
         landed.current.clear()
-        void refreshListing().then(() =>
-            setItems((prev) => prev.filter((it) => !batch.has(it.id))),
-        )
+        void refreshListing().then(() => setItems((prev) => prev.filter((it) => !batch.has(it.id))))
         onUploadedRef.current?.([...batch.values()])
     }, [refreshListing])
 

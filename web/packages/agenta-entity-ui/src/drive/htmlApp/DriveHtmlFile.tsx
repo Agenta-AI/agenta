@@ -45,8 +45,7 @@ export function DriveHtmlFile(props: DriveFileBodyProps) {
 
     if (code) return <DriveTextFile {...props} menu={codeMenu} />
     // An app needs a drive and its text; the code view says why there is none.
-    if (!mount || (!isPending && typeof text !== "string"))
-        return <DriveTextFile {...props} />
+    if (!mount || (!isPending && typeof text !== "string")) return <DriveTextFile {...props} />
     return (
         <HtmlAppBody
             mount={mount}

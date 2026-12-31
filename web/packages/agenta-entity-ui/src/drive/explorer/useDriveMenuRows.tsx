@@ -69,7 +69,10 @@ export function useDriveMenuRows(verbs: DriveVerbs) {
             },
         ]
     }
-    const entryRows = (node: DriveTreeNode, upload: MountUploadItem | undefined): PaneMenuItem[] => {
+    const entryRows = (
+        node: DriveTreeNode,
+        upload: MountUploadItem | undefined,
+    ): PaneMenuItem[] => {
         if (upload && upload.state.kind !== "done") {
             const remove: PaneMenuItem = {
                 key: "remove",

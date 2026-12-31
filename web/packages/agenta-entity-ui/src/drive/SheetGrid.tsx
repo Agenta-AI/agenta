@@ -189,8 +189,7 @@ const useCutText = (sheet: Sheet): string | null => {
     const values = {rows: formatNumber(shown.rows), columns: formatNumber(shown.columns)}
     const rowsCut = sheet.size.rows > shown.rows
     const columnsCut = sheet.size.columns > shown.columns
-    if (rowsCut && columnsCut)
-        return t("entityUi.drivePreview.showingFirstRowsAndColumns", values)
+    if (rowsCut && columnsCut) return t("entityUi.drivePreview.showingFirstRowsAndColumns", values)
     if (rowsCut) return t("entityUi.drivePreview.showingFirstRows", values)
     if (columnsCut) return t("entityUi.drivePreview.showingFirstColumns", values)
     return null

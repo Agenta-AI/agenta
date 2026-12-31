@@ -35,11 +35,7 @@ export const NoPreview = ({file, reason}: {file: DriveOpenFile; reason: NoPrevie
                 {text}
             </div>
             <div className="px-4 pt-3 pb-1">
-                <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={download}
-                >
+                <Button variant="outline" size="sm" onClick={download}>
                     <DownloadSimpleIcon />
                     {t("entityUi.drivePreview.download")}
                 </Button>

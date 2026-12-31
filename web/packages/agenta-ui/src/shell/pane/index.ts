@@ -13,7 +13,13 @@ export type {
     PaneTabStatus,
 } from "./types"
 export {PaneFeaturesProvider, usePaneFeatures, type PaneFeatures} from "./features"
-export {clampPaneWidth, isNarrowPane, PANE_DEFAULT_WIDTH, paneMode, type PaneModeInput} from "./paneMode"
+export {
+    clampPaneWidth,
+    isNarrowPane,
+    PANE_DEFAULT_WIDTH,
+    paneMode,
+    type PaneModeInput,
+} from "./paneMode"
 export {PaneLayoutProvider, useIsPanePhone, usePaneLayout, usePaneMode} from "./layoutContext"
 export {PaneFrame, type PaneFrameProps} from "./PaneFrame"
 export {isFreeEscape} from "./escape"

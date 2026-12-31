@@ -18,7 +18,8 @@ const cutMiddle = (name: string, fits: (text: string) => boolean): string => {
     for (let kept = name.length - 1; kept > 2; kept--) {
         // The end keeps the extension, so it gets the larger half.
         const start = Math.floor(kept * 0.4)
-        const text = name.slice(0, start).trimEnd() + DOTS + name.slice(name.length - (kept - start))
+        const text =
+            name.slice(0, start).trimEnd() + DOTS + name.slice(name.length - (kept - start))
         if (fits(text)) return text
     }
     return name

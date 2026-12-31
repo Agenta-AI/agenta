@@ -83,7 +83,11 @@ export function DriveExplorerHeader(props: DriveExplorerHeaderProps) {
             width={layout.kind === "page" ? "fill" : "column"}
             onBack={search.open ? (searchTakesBar ? search.onLeave : undefined) : props.onBack}
             trailing={
-                searchTakesBar ? null : isFolder ? <FolderTools {...props} /> : <FileTools {...props} />
+                searchTakesBar ? null : isFolder ? (
+                    <FolderTools {...props} />
+                ) : (
+                    <FileTools {...props} />
+                )
             }
         />
     )
@@ -235,7 +239,11 @@ function FolderTools(props: DriveExplorerHeaderProps) {
                     >
                         <DotsIcon aria-hidden />
                     </PaneIconButton>
-                    <DriveViewSheet open={sheetOpen} onOpenChange={setSheetOpen} options={options} />
+                    <DriveViewSheet
+                        open={sheetOpen}
+                        onOpenChange={setSheetOpen}
+                        options={options}
+                    />
                 </>
             ) : (
                 <DriveMoreMenu

@@ -46,8 +46,7 @@ export type DriveTextFileProps = DriveFileBodyProps & {
 const NO_MENU: readonly PaneMenuItem[] = []
 
 /** The rich editor writes the whole file again, which breaks the JSX of an .mdx file. */
-const isProse = (path: string) =>
-    resolveDriveFileKind(path) === "markdown" && !/\.mdx$/i.test(path)
+const isProse = (path: string) => resolveDriveFileKind(path) === "markdown" && !/\.mdx$/i.test(path)
 
 /** An open markdown, code or plain text file: its editor, or its read view. */
 export function DriveTextFile(props: DriveTextFileProps) {
@@ -58,8 +57,7 @@ export function DriveTextFile(props: DriveTextFileProps) {
     if (opened.fileKey !== fileKey || (opened.size === undefined && file.size !== undefined))
         setOpened({fileKey, size: file.size})
     const size = opened.size ?? 0
-    if (isOverCap(resolveDriveFileKind(file.path), size))
-        return <TooLargeText {...props} />
+    if (isOverCap(resolveDriveFileKind(file.path), size)) return <TooLargeText {...props} />
     if (access === "read" || !file.mount) return <ReadText {...props} />
     if (size > (isProse(file.path) ? DRIVE_MARKDOWN_EDIT_CAP : DRIVE_CODE_EDIT_CAP))
         return <ReadText {...props} tooLargeToEdit />

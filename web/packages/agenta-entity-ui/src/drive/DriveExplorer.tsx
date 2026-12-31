@@ -105,7 +105,9 @@ export interface DriveExplorerProps {
 
 const NO_IDS: readonly DriveId[] = []
 
-type OpenMenu = {kind: "entry"; path: string; at: DriveMenuPoint} | {kind: "blank"; at: DriveMenuPoint}
+type OpenMenu =
+    | {kind: "entry"; path: string; at: DriveMenuPoint}
+    | {kind: "blank"; at: DriveMenuPoint}
 
 export function DriveExplorer(props: DriveExplorerProps) {
     return (
@@ -139,7 +141,8 @@ function Explorer({
     const filePicker = useRef<HTMLInputElement>(null)
 
     const filters = useDriveFilters()
-    const {search, setSearch, deferredSearch, sort, view, setShowHidden, setShowGitignored} = filters
+    const {search, setSearch, deferredSearch, sort, view, setShowHidden, setShowGitignored} =
+        filters
     const {path, open, replace, step, goUp, selected, setSelected} = useDriveLocation({
         mountId: drive.mount?.id ?? "",
         initialPath,
@@ -245,7 +248,8 @@ function Explorer({
         [sort, onTop],
     )
     const nodes = useMemo(
-        () => (searching ? searchDriveTree(tree, deferredSearch, sortNodes) : sortNodes(folderNodes)),
+        () =>
+            searching ? searchDriveTree(tree, deferredSearch, sortNodes) : sortNodes(folderNodes),
         [searching, tree, deferredSearch, sortNodes, folderNodes],
     )
     const rows = useMemo(
@@ -703,16 +707,11 @@ function Explorer({
                 options={options}
                 ids={driveIds}
                 onCopyId={(id) =>
-                    copyText(
-                        id.value,
-                        t("entityUi.driveExplorer.labelCopied", {label: id.label}),
-                    )
+                    copyText(id.value, t("entityUi.driveExplorer.labelCopied", {label: id.label}))
                 }
                 chrome={chrome}
                 fileMenu={isFolder ? [] : itemRows(path, null)}
-                titleField={
-                    naming?.kind === "rename" && naming.path === path ? naming.field : null
-                }
+                titleField={naming?.kind === "rename" && naming.path === path ? naming.field : null}
                 onRenameTitle={canChange(path) ? () => startRename(path, false) : undefined}
             />
             <input
@@ -744,7 +743,9 @@ function Explorer({
                                     event.target.closest("[data-drive-entry], button, input")
                                 if (!entry) setSelected(null)
                             }}
-                            {...(driveLoading || driveFailed ? {} : drop.containerDropProps(folder))}
+                            {...(driveLoading || driveFailed
+                                ? {}
+                                : drop.containerDropProps(folder))}
                         >
                             {partial ? (
                                 <DriveBannerRow>
@@ -758,10 +759,7 @@ function Explorer({
                             ) : null}
                             <div
                                 key={searching ? "search" : path}
-                                className={cn(
-                                    "flex min-h-0 flex-1 flex-col",
-                                    !searching && push,
-                                )}
+                                className={cn("flex min-h-0 flex-1 flex-col", !searching && push)}
                             >
                                 {entries}
                             </div>
@@ -779,7 +777,9 @@ function Explorer({
                             />
                         ) : null}
                     </div>
-                    {drop.target !== null && drop.count > 0 ? <DropChip count={drop.count} /> : null}
+                    {drop.target !== null && drop.count > 0 ? (
+                        <DropChip count={drop.count} />
+                    ) : null}
                 </DriveViewProvider>
             ) : driveLoading && !resolved?.mount ? (
                 // Which volume holds the file is not known yet.
@@ -790,9 +790,7 @@ function Explorer({
                     <div key={fileKey} className={cn("flex min-h-0 flex-1 flex-col", push)}>
                         <DriveFileView
                             file={fileAt(path)}
-                            access={
-                                readOnly || !canWriteAt(drive, folder) ? "read" : "edit"
-                            }
+                            access={readOnly || !canWriteAt(drive, folder) ? "read" : "edit"}
                             onNavigate={openPath}
                             linkExists={(at) => nodeByPath.has(at)}
                         />

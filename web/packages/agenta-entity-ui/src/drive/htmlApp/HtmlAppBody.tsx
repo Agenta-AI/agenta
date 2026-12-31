@@ -124,8 +124,7 @@ export function HtmlAppBody({
     // One host per folder, running at once with the stored answer; a call needing more asks.
     useEffect(() => {
         if (!mountId || !manifestLoaded) return
-        const stored = () =>
-            effectiveAccess(grants.get(mountId, dir)?.level ?? null, canEditMounts)
+        const stored = () => effectiveAccess(grants.get(mountId, dir)?.level ?? null, canEditMounts)
         const createHost = env.createHost ?? createHtmlAppHost
         const next = createHost({
             mountId,

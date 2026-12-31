@@ -28,27 +28,27 @@ folder in localStorage, survive reloads and tabs, and apply to the running app.
 
 ## Stories ↔ acceptance steps
 
-| Story                                 | Stands for                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **HtmlAppBody / AsksOnFirstFileCall** | No access; the first read asks about reading, the first write about changing files; answers apply live.       |
-| **HtmlAppBody / Granted**             | A stored grant applies; no sheet.                                                                             |
-| **HtmlAppBody / Refused**             | A stored "Don't allow": no access, never asked again.                                                         |
-| **HtmlAppBody / ReadOnlyDrive**       | Upload gate off ⇒ asked about reading only; writes fail `read_only`.                                          |
-| **HtmlAppBody / Loading**             | Slow drive ⇒ starting skeleton, never a frozen pane.                                                          |
-| **AppAccessDialogs / ReadQuestion**   | The first read: Allow gives read; Don't allow, or Esc, stores no access.                                      |
-| **AppAccessDialogs / ChangeQuestion** | The first write: Read or Edit; anything short of Edit is remembered, so the app is not asked again.           |
-| **AppAccessDialogs / SettingRead**    | The setting with read stored; downgrades and revokes apply to the running app at once.                        |
-| **AppAccessDialogs / WriteNotPossible**| The app also asks to write in a read-only folder.                                                             |
-| **AppAccessDialogs / SettingPhone**   | A phone: a sheet with No access and Read.                                                                     |
-| **RunView / RunningReadOnly**         | `read` grant: reads land, write refused with `read_only`.                                                     |
-| **RunView / RunningNoAccess**         | No access: every call fails `unavailable`.                                                                    |
-| **RunView / RunningReadWrite**        | `read-write` grant: writes land.                                                                              |
-| **RunView / ErrorStrip**              | A bridge rejection + a script error: one line with the count, expandable list, Copy.                          |
-| **RunView / ConflictRetried**         | `externalWrite` after a read ⇒ `conflict` (with the server's etag); re-read then retry succeeds.              |
-| **RunView / ChangedHintPending**      | Agent edit underneath ⇒ "Files changed." with Reload; the mock queues `changed` for the iframe.               |
-| **RunView / NavigationBackStack**     | `guide.html` inside the dir ⇒ fetched, assembled, Back;   `../notes.md` ⇒ handed to the drive (`onNavigate`). |
-| **RunView / NotFoundData**            | Missing `board.json` ⇒ the app's own empty state + the read reported in the error list.                      |
-| **RunView / TooLarge**                | Read over 4 MB ⇒ `too_large`.                                                                                 |
+| Story                                   | Stands for                                                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **HtmlAppBody / AsksOnFirstFileCall**   | No access; the first read asks about reading, the first write about changing files; answers apply live.     |
+| **HtmlAppBody / Granted**               | A stored grant applies; no sheet.                                                                           |
+| **HtmlAppBody / Refused**               | A stored "Don't allow": no access, never asked again.                                                       |
+| **HtmlAppBody / ReadOnlyDrive**         | Upload gate off ⇒ asked about reading only; writes fail `read_only`.                                        |
+| **HtmlAppBody / Loading**               | Slow drive ⇒ starting skeleton, never a frozen pane.                                                        |
+| **AppAccessDialogs / ReadQuestion**     | The first read: Allow gives read; Don't allow, or Esc, stores no access.                                    |
+| **AppAccessDialogs / ChangeQuestion**   | The first write: Read or Edit; anything short of Edit is remembered, so the app is not asked again.         |
+| **AppAccessDialogs / SettingRead**      | The setting with read stored; downgrades and revokes apply to the running app at once.                      |
+| **AppAccessDialogs / WriteNotPossible** | The app also asks to write in a read-only folder.                                                           |
+| **AppAccessDialogs / SettingPhone**     | A phone: a sheet with No access and Read.                                                                   |
+| **RunView / RunningReadOnly**           | `read` grant: reads land, write refused with `read_only`.                                                   |
+| **RunView / RunningNoAccess**           | No access: every call fails `unavailable`.                                                                  |
+| **RunView / RunningReadWrite**          | `read-write` grant: writes land.                                                                            |
+| **RunView / ErrorStrip**                | A bridge rejection + a script error: one line with the count, expandable list, Copy.                        |
+| **RunView / ConflictRetried**           | `externalWrite` after a read ⇒ `conflict` (with the server's etag); re-read then retry succeeds.            |
+| **RunView / ChangedHintPending**        | Agent edit underneath ⇒ "Files changed." with Reload; the mock queues `changed` for the iframe.             |
+| **RunView / NavigationBackStack**       | `guide.html` inside the dir ⇒ fetched, assembled, Back; `../notes.md` ⇒ handed to the drive (`onNavigate`). |
+| **RunView / NotFoundData**              | Missing `board.json` ⇒ the app's own empty state + the read reported in the error list.                     |
+| **RunView / TooLarge**                  | Read over 4 MB ⇒ `too_large`.                                                                               |
 
 ## What runs for real
 

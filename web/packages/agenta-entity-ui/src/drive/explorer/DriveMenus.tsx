@@ -1,5 +1,4 @@
 import {type ReactNode, useState} from "react"
-import {createPortal} from "react-dom"
 
 import {
     DRIVE_SORT_KEYS,
@@ -31,6 +30,7 @@ import {
     SquaresFourIcon,
     UploadSimpleIcon,
 } from "@phosphor-icons/react"
+import {createPortal} from "react-dom"
 
 import type {DriveMenuPoint} from "./driveView"
 
@@ -55,9 +55,7 @@ const sortDirectionText = ({key, direction}: DriveSort): string => {
     switch (key) {
         case "name":
         case "kind":
-            return natural
-                ? tNow("entityUi.driveBrowser.aToZ")
-                : tNow("entityUi.driveBrowser.zToA")
+            return natural ? tNow("entityUi.driveBrowser.aToZ") : tNow("entityUi.driveBrowser.zToA")
         case "modified":
             return natural
                 ? tNow("entityUi.driveBrowser.newestFirst")
@@ -106,9 +104,7 @@ function CheckRow({
         >
             {children}
             <span className="ml-auto flex shrink-0 items-center gap-2 pl-4">
-                {detail ? (
-                    <span className="text-meta text-muted-foreground">{detail}</span>
-                ) : null}
+                {detail ? <span className="text-meta text-muted-foreground">{detail}</span> : null}
                 <span aria-hidden className="flex size-4 items-center justify-center">
                     {checked ? <CheckIcon className="size-4" /> : null}
                 </span>

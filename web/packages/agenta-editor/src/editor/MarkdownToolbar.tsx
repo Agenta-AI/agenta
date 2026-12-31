@@ -658,7 +658,8 @@ export function MarkdownToolbar({
             className={cn(
                 "ag-scroll-fade-x flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                 align === "end" && "justify-end",
-                tight && "gap-0 [&>span[aria-hidden]]:mx-0.5 [&_[data-size=icon-sm]]:size-6 [&_[data-size=sm]]:pr-0.5",
+                tight &&
+                    "gap-0 [&>span[aria-hidden]]:mx-0.5 [&_[data-size=icon-sm]]:size-6 [&_[data-size=sm]]:pr-0.5",
             )}
         >
             {room === "wide" ? (

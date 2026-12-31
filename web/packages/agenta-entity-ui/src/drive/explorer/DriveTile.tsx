@@ -1,9 +1,4 @@
-import {
-    type DriveTreeNode,
-    nameOf,
-    parentOf,
-    type SessionDriveData,
-} from "@agenta/entities/drive"
+import {type DriveTreeNode, nameOf, parentOf, type SessionDriveData} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
@@ -24,7 +19,13 @@ const PICTURE = "mb-1.5 flex h-14 w-full shrink-0 items-center justify-center"
 const PADDING = 16
 
 /** An entry that is being made: its mark and the name field. */
-export function DriveDraftTile({item, field}: {item: "folder" | "file"; field: DriveNameFieldProps}) {
+export function DriveDraftTile({
+    item,
+    field,
+}: {
+    item: "folder" | "file"
+    field: DriveNameFieldProps
+}) {
     return (
         <div className={TILE}>
             <span className={PICTURE}>

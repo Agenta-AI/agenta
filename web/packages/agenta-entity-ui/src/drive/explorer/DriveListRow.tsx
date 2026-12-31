@@ -7,8 +7,8 @@ import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {FileName} from "@agenta/ui/composed"
 import {CaretRightIcon, DotsIcon} from "@agenta/ui/icons"
 import {PaneIconButton} from "@agenta/ui/pane"
-import {cn} from "@agenta/ui/ui"
 import {LIFT} from "@agenta/ui/styles"
+import {cn} from "@agenta/ui/ui"
 import {ArrowClockwiseIcon, XIcon} from "@phosphor-icons/react"
 
 import {itemsText, kindText, modifiedText, sizeText} from "../driveFormat"
@@ -24,14 +24,16 @@ const META = "shrink-0 text-label font-normal text-muted-foreground"
 const COLUMNS = {kind: "w-22", size: "w-14 text-right", modified: "w-18"} as const
 
 /** An entry that is being made: its mark and the name field. */
-export function DriveDraftRow({item, field}: {item: "folder" | "file"; field: DriveNameFieldProps}) {
+export function DriveDraftRow({
+    item,
+    field,
+}: {
+    item: "folder" | "file"
+    field: DriveNameFieldProps
+}) {
     return (
         <div className={cn(ROW, "gap-2")}>
-            {item === "folder" ? (
-                <DriveFolderIcon size={16} />
-            ) : (
-                driveFileIcon(field.initial, 16)
-            )}
+            {item === "folder" ? <DriveFolderIcon size={16} /> : driveFileIcon(field.initial, 16)}
             <DriveNameField {...field} place="row" />
         </div>
     )
@@ -194,10 +196,7 @@ export function DriveListRow({
                 {naming ? (
                     <DriveNameField {...naming} place="row" />
                 ) : (
-                    <FileName
-                        name={name}
-                        className={cn("text-body text-foreground", LIFT.body)}
-                    />
+                    <FileName name={name} className={cn("text-body text-foreground", LIFT.body)} />
                 )}
                 {folderName && !view.page && !naming ? (
                     <span className="min-w-0 truncate text-label font-normal text-muted-foreground">

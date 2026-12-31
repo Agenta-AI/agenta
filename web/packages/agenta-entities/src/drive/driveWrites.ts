@@ -30,7 +30,11 @@ interface DriveWriteTarget {
 }
 
 /** The names in a folder as the server has them, hidden and git-ignored ones too. */
-export async function mountFolderNames({mount, path, projectId}: DriveWriteTarget): Promise<string[]> {
+export async function mountFolderNames({
+    mount,
+    path,
+    projectId,
+}: DriveWriteTarget): Promise<string[]> {
     const entries = await listMountFolder({mountId: mount.id, projectId, path})
     if (!entries) throw new Error("The folder did not load")
     return entries
