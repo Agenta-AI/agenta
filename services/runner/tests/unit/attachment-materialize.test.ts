@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -14,6 +15,7 @@ import {
   materializeWorkingCopy,
   restoreReferencedWorkingCopies,
 } from "../../src/engines/sandbox_agent/attachments.ts";
+import { attachmentFiles } from "../../src/engines/inprocess/workspace/attachment-files.ts";
 
 const ID_ONE = "019a52c2-14c0-7c14-b874-2f5798f9cd21";
 const ID_TWO = "019a52c2-14c0-7c14-b874-2f5798f9cd22";
@@ -73,6 +75,62 @@ describe("attachment materialization", () => {
       "exists",
     );
     assert.deepEqual(readFileSync(path), Buffer.from([9, 9]));
+  });
+
+  describe("a directory where the working copy belongs is not reported as the copy", () => {
+    const ref = { attachmentId: ID_ONE, filename: "photo.png" };
+    const bytes = new Uint8Array([1]);
+
+    it("on the local filesystem", async () => {
+      const cwd = root();
+      mkdirSync(attachmentWorkingPath(cwd, ref).absolute, { recursive: true });
+      await assert.rejects(
+        materializeWorkingCopy({}, { workspace: { cwd }, isDaytona: false }, ref, bytes),
+        /not a file/,
+      );
+    });
+
+    it("in a Daytona sandbox, where a file is still reused", async () => {
+      let entryType = "directory";
+      let written = 0;
+      const sandbox = {
+        mkdirFs: async () => {},
+        statFs: async () => ({ entryType }),
+        runProcess: async () => ({ exitCode: 1 }),
+        writeFsFile: async () => {
+          written += 1;
+        },
+      };
+      const plan = { workspace: { cwd: "/home/sandbox/cwd" }, isDaytona: true };
+      await assert.rejects(materializeWorkingCopy(sandbox, plan, ref, bytes), /not a file/);
+      entryType = "file";
+      assert.equal(await materializeWorkingCopy(sandbox, plan, ref, bytes), "exists");
+      assert.equal(written, 0);
+    });
+
+    it("on the session drive", async () => {
+      const inside = attachmentWorkingPath("/cwd", ref).relative + "/notes.txt";
+      let written = 0;
+      const files = attachmentFiles({
+        get: async () => undefined,
+        put: async () => {
+          written += 1;
+        },
+        remove: async () => {},
+        list: async (prefix) =>
+          inside.startsWith(prefix + "/") ? [{ rel: inside, size: 1 }] : [],
+      });
+      await assert.rejects(
+        materializeWorkingCopy(
+          { attachmentFiles: files },
+          { workspace: { cwd: "/cwd" }, isDaytona: false },
+          ref,
+          bytes,
+        ),
+        /not a file/,
+      );
+      assert.equal(written, 0);
+    });
   });
 
   it("namespaces equal filenames by attachment id", async () => {

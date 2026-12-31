@@ -1163,7 +1163,8 @@ export function currentUserTurn(request: AgentRunRequest): CurrentUserTurn {
   let hasInlineMedia = false;
   if (Array.isArray(tail.content)) {
     for (const block of tail.content) {
-      hasInlineMedia ||= isLegacyInlineImageBlock(block);
+      hasInlineMedia ||=
+        isLegacyInlineImageBlock(block) || isUnreadableImageBlock(block);
       const attachmentBlock = block as ContentBlock & {
         attachmentId?: unknown;
         filename?: unknown;
@@ -1260,5 +1261,14 @@ export function isLegacyInlineImageBlock(
     block?.type === "image" &&
     ((typeof block.uri === "string" && block.uri.startsWith("data:")) ||
       (typeof block.data === "string" && block.data.length > 0))
+  );
+}
+
+/** An image block with neither data nor a link: the turn reports it as not delivered. */
+export function isUnreadableImageBlock(
+  block: ContentBlock | null | undefined,
+): block is ContentBlock & { type: "image" } {
+  return (
+    block?.type === "image" && !isLegacyInlineImageBlock(block) && !block.uri
   );
 }

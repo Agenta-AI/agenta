@@ -35,7 +35,10 @@ import {
   type KeepaliveEngine,
 } from "../../src/server.ts";
 import { applyCommand } from "../../src/sessions/control-channel.ts";
-import { RUNNER_SHUTDOWN_ABORT_REASON } from "../../src/sessions/stop-signal.ts";
+import {
+  RUNNER_SHUTDOWN_ABORT_REASON,
+  USER_STOP_ABORT_REASON,
+} from "../../src/sessions/stop-signal.ts";
 import { RUNNER_RESTARTING_MESSAGE } from "../../src/engines/sandbox_agent/errors.ts";
 import { resetAppliedCommandsForTest } from "../../src/sessions/applied-commands.ts";
 import { SessionContinuityStore } from "../../src/engines/sandbox_agent/session-continuity.ts";
@@ -2745,6 +2748,93 @@ describe("runTurn: real approval park + respondPermission resume", () => {
     const result = await secondTurn;
     assert.equal(result.ok, true);
     assert.equal(result.stopReason, "complete");
+    await env.destroy();
+  });
+
+  it("a Stop during the fresh message's image write does not release the approved tool", async () => {
+    const { calls, deps, captured } = pausableHarness();
+    const acquired = await acquireEnvironment(engineReq, deps);
+    assert.equal(acquired.ok, true);
+    if (!acquired.ok) return;
+    const env = acquired.env;
+    let writeStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      writeStarted = resolve;
+    });
+    Object.assign(env.sandbox as object, {
+      // The harness answers the cancel by settling the held prompt, as Claude does.
+      cancelSession: async () => {
+        calls.resolvePrompt?.({ stopReason: "cancelled" });
+      },
+      attachmentFiles: {
+        exists: async () => false,
+        materialize: () => {
+          writeStarted();
+          return new Promise(() => {});
+        },
+      },
+    });
+
+    const firstTurn = runTurn(env, engineReq, undefined, undefined, {
+      approvalParkMode: true,
+    });
+    await flush();
+    captured.onPermissionRequest!({
+      id: "perm-1",
+      availableReplies: ["once", "reject"],
+      toolCall: { toolCallId: "tc-gate", name: "commit", rawInput: {} },
+    });
+    await flush();
+    await firstTurn;
+
+    const parked = env.parkedApproval!;
+    env.clearTurn();
+    const controller = new AbortController();
+    const secondTurn = runTurn(
+      env,
+      {
+        ...engineReq,
+        modelCapabilities: { inputModalities: ["text"] },
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "image", uri: "data:image/png;base64,AQID" },
+              { type: "text", text: "and look at this" },
+            ],
+          },
+        ],
+      },
+      undefined,
+      controller.signal,
+      {
+        approvalParkMode: true,
+        continuation: true,
+        settleApprovalsThenPrompt: {
+          decisions: [
+            {
+              permissionId: parked.permissionId,
+              reply: "once",
+              toolCallId: parked.toolCallId,
+              toolName: parked.toolName,
+              args: parked.args,
+              interactionToken: parked.interactionToken,
+              promptPromise: parked.promptPromise,
+            },
+          ],
+        },
+      },
+    );
+    await started;
+    controller.abort(USER_STOP_ABORT_REASON);
+
+    const result = await secondTurn;
+    assert.equal(result.ok, true);
+    assert.equal(result.stopReason, "cancelled");
+    assert.deepEqual(calls.permissionReplies, []);
+    assert.equal(calls.promptCount, 1);
+    // The harness never saw the new message, so its session is not kept.
+    assert.equal(result.cancelSettled, false);
     await env.destroy();
   });
 
