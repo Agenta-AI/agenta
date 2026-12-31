@@ -12,7 +12,7 @@
  * @packageDocumentation
  */
 
-import {getEnabledSandboxProviders} from "@agenta/shared/api"
+import {getEnabledSandboxProviders, isToolsEnabled} from "@agenta/shared/api"
 import {catalogPersister} from "@agenta/shared/api/persist"
 import {projectIdAtom, sessionAtom, userAtom} from "@agenta/shared/state"
 import type {QueryKey} from "@tanstack/react-query"
@@ -34,7 +34,12 @@ import {
     ensureEnabledSandbox,
     selectionFromAgentCreationPrefs,
 } from "./agentCreationPrefs"
+import {
+    reportAgentCreationFailure,
+    type AgentCreationFailureDetails,
+} from "./agentCreationTelemetry"
 import {loadAgentModelCandidates} from "./agentModelCandidates"
+import {ensureDefaultToolConnections, withDefaultAgentTools} from "./defaultAgentTools"
 import {buildServiceUrlFromUri} from "./helpers"
 import {workflowLocalServerDataAtomFamily} from "./store"
 
@@ -91,6 +96,8 @@ export interface CreateEphemeralAppFromTemplateParams {
      * inspect round-trip. @default false — await inspect, seed once, return null if the signal aborts.
      */
     deferInspect?: boolean
+    /** The folder the app is created in. The create sends it as `folder_id`. */
+    folderId?: string | null
 }
 
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
@@ -170,13 +177,26 @@ export async function createEphemeralAppFromTemplate({
     defaultName,
     signal,
     deferInspect = false,
+    folderId = null,
 }: CreateEphemeralAppFromTemplateParams): Promise<string | null> {
-    if (signal?.aborted) return null
-
+    const startedAt = Date.now()
     const store = getDefaultStore()
     const projectId = store.get(projectIdAtom)
 
-    if (!projectId) return null
+    // Every exit below hands the caller the same generic sentence, so record which one it was.
+    const fail = (details: AgentCreationFailureDetails): null => {
+        reportAgentCreationFailure({
+            ...details,
+            type,
+            elapsed_ms: Date.now() - startedAt,
+            ...(projectId ? {project_id: projectId} : {}),
+        })
+        return null
+    }
+
+    if (signal?.aborted) return fail({reason: "aborted", stage: "entry"})
+
+    if (!projectId) return fail({reason: "no_project"})
 
     // Read cached templates first (fast path — atom may already be populated
     // by a mounted dropdown). Fall back to a direct fetch if empty.
@@ -184,17 +204,17 @@ export async function createEphemeralAppFromTemplate({
     if (templates.length === 0) {
         try {
             const response = await fetchWorkflowCatalogTemplates({isApplication: true})
-            if (signal?.aborted) return null
+            if (signal?.aborted) return fail({reason: "aborted", stage: "templates_fetch"})
             templates = response.templates ?? []
         } catch {
-            return null
+            return fail({reason: "templates_fetch_failed"})
         }
     }
 
     const template = matchTemplateForType(templates, type)
-    if (!template) return null
+    if (!template) return fail({reason: "no_template"})
 
-    if (signal?.aborted) return null
+    if (signal?.aborted) return fail({reason: "aborted", stage: "template_match"})
 
     // Fall back to building the URI from the requested `type` (e.g. "chat",
     // "completion") rather than `template.key`. The catalog can return keys
@@ -229,19 +249,30 @@ export async function createEphemeralAppFromTemplate({
     // candidates take precedence in that order.
     if (type === "agent") {
         const userId = await waitForAgentCreationUserId(signal)
-        if (!userId || signal?.aborted) return null
+        if (signal?.aborted) return fail({reason: "aborted", stage: "user_wait"})
+        if (!userId) return fail({reason: "user_timeout"})
         const agentConfig =
             parameters.agent &&
             typeof parameters.agent === "object" &&
             !Array.isArray(parameters.agent)
                 ? (parameters.agent as Record<string, unknown>)
                 : {}
-        const candidateState = await loadAgentModelCandidates({
-            projectId,
-            userId,
-            pairModelSelection: store.get(subscriptionPairModelsAtom),
-        })
-        if (signal?.aborted || candidateState.status !== "ready") return null
+        const [candidateState, defaultConnections] = await Promise.all([
+            loadAgentModelCandidates({
+                projectId,
+                userId,
+                pairModelSelection: store.get(subscriptionPairModelsAtom),
+            }),
+            // Best effort: a failed or slow connect leaves the agent without these tools.
+            isToolsEnabled() ? ensureDefaultToolConnections(projectId) : [],
+        ])
+        if (signal?.aborted) return fail({reason: "aborted", stage: "candidate_load"})
+        if (candidateState.status !== "ready")
+            return fail({
+                reason: "sources_not_ready",
+                candidate_count: candidateState.candidates.length,
+                ...candidateState.sources,
+            })
         const selected = resolveAgentModelSelection({
             candidates: candidateState.candidates,
             last: selectionFromAgentCreationPrefs(store.get(agentCreationPrefsAtom)),
@@ -253,7 +284,10 @@ export async function createEphemeralAppFromTemplate({
         // commit an unrunnable `local` default and then show a phantom Advanced draft on open.
         parameters = {
             ...parameters,
-            agent: ensureEnabledSandbox(resolvedAgent, getEnabledSandboxProviders()),
+            agent: withDefaultAgentTools(
+                ensureEnabledSandbox(resolvedAgent, getEnabledSandboxProviders()),
+                defaultConnections,
+            ),
         }
     }
 
@@ -297,6 +331,7 @@ export async function createEphemeralAppFromTemplate({
                 __ephemeral: true,
                 templateKey: template.key,
                 defaultName: resolvedName,
+                ...(folderId ? {folderId} : {}),
             },
         }) as Workflow
 
@@ -334,7 +369,7 @@ export async function createEphemeralAppFromTemplate({
     try {
         const serviceUrl = buildServiceUrlFromUri(uri)
         const inspectData = await inspectWorkflow(uri, projectId, serviceUrl)
-        if (signal?.aborted) return null
+        if (signal?.aborted) return fail({reason: "aborted", stage: "inspect"})
         const inspectSchemas = inspectData?.revision?.data?.schemas
         if (inspectSchemas) {
             schemas = {
@@ -347,7 +382,7 @@ export async function createEphemeralAppFromTemplate({
         // Inspect failed — proceed with catalog schemas (or empty).
     }
 
-    if (signal?.aborted) return null
+    if (signal?.aborted) return fail({reason: "aborted", stage: "before_seed"})
 
     store.set(workflowLocalServerDataAtomFamily(localId), buildWorkflow(schemas))
 

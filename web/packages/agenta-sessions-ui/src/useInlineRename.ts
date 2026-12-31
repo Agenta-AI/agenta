@@ -1,12 +1,20 @@
 import {useCallback, useRef, useState} from "react"
 
+import {createT} from "@agenta/i18n"
+import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import {message} from "@agenta/ui/app-message"
+
+const tNow = createT(sessionsRowsCatalog)
 
 export interface InlineRenameOptions {
     /** The name as it stands, used to seed the draft and to skip a no-op commit. */
     current: string | null | undefined
     /** Persists the new name. `false` surfaces an error and leaves the row alone. */
     onCommit: (name: string) => Promise<boolean>
+    /** What a failed commit says; null when `onCommit` reports its own failure. */
+    errorText?: string | null
+    /** Let a blank draft commit — for a field that can be cleared, like a description. */
+    allowEmpty?: boolean
 }
 
 export interface InlineRename {
@@ -29,7 +37,12 @@ export interface InlineRename {
  * guarded by a ref, not by state: blur fires before keydown, so Enter would otherwise save a
  * second time against a row that has already left the editing state.
  */
-export const useInlineRename = ({current, onCommit}: InlineRenameOptions): InlineRename => {
+export const useInlineRename = ({
+    current,
+    onCommit,
+    errorText = tNow("sessions.rows.renameFailed"),
+    allowEmpty = false,
+}: InlineRenameOptions): InlineRename => {
     const [renaming, setRenaming] = useState(false)
     const [draft, setDraft] = useState("")
     const committedRef = useRef(false)
@@ -50,9 +63,9 @@ export const useInlineRename = ({current, onCommit}: InlineRenameOptions): Inlin
         committedRef.current = true
         const name = draft.trim()
         setRenaming(false)
-        if (!name || name === (current ?? "")) return
-        if (!(await onCommit(name))) message.error("Couldn't rename this session")
-    }, [current, draft, onCommit])
+        if ((!name && !allowEmpty) || name === (current ?? "")) return
+        if (!(await onCommit(name)) && errorText) message.error(errorText)
+    }, [allowEmpty, current, draft, errorText, onCommit])
 
     return {renaming, draft, setDraft, start, commit, cancel}
 }

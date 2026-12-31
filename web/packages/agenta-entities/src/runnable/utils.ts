@@ -17,7 +17,6 @@ import type {
     RunnableType,
     RunnableData,
     ExecutionResult,
-    InputMapping,
     PlaygroundNode,
     OutputConnection,
 } from "./types"
@@ -27,75 +26,8 @@ import type {
 // ============================================================================
 
 /**
- * Compute topological order for DAG execution
- *
- * @param nodes - Array of nodes with nodeId property
- * @param connections - Output connections between nodes
- * @param startNodeId - Optional starting node ID (ensures it's first)
- * @returns Array of node IDs in execution order
- */
-export function computeTopologicalOrder(
-    nodes: {nodeId: string}[] | PlaygroundNode[],
-    connections: OutputConnection[],
-    startNodeId?: string,
-): string[] {
-    // Normalize nodes to get IDs
-    const nodeIds = nodes.map((n) => ("nodeId" in n ? n.nodeId : n.id))
-
-    const inDegree = new Map<string, number>()
-    const adjacency = new Map<string, string[]>()
-
-    // Initialize
-    for (const nodeId of nodeIds) {
-        inDegree.set(nodeId, 0)
-        adjacency.set(nodeId, [])
-    }
-
-    // Build graph from connections
-    for (const conn of connections) {
-        const targets = adjacency.get(conn.sourceNodeId) ?? []
-        targets.push(conn.targetNodeId)
-        adjacency.set(conn.sourceNodeId, targets)
-
-        const currentInDegree = inDegree.get(conn.targetNodeId) ?? 0
-        inDegree.set(conn.targetNodeId, currentInDegree + 1)
-    }
-
-    // Kahn's algorithm
-    const queue: string[] = []
-    const result: string[] = []
-
-    // If startNodeId provided, ensure it's processed first
-    if (startNodeId && inDegree.get(startNodeId) === 0) {
-        queue.push(startNodeId)
-    }
-
-    for (const [nodeId, degree] of inDegree.entries()) {
-        if (degree === 0 && nodeId !== startNodeId) {
-            queue.push(nodeId)
-        }
-    }
-
-    while (queue.length > 0) {
-        const nodeId = queue.shift()!
-        result.push(nodeId)
-
-        for (const neighbor of adjacency.get(nodeId) ?? []) {
-            const newDegree = (inDegree.get(neighbor) ?? 1) - 1
-            inDegree.set(neighbor, newDegree)
-
-            if (newDegree === 0) {
-                queue.push(neighbor)
-            }
-        }
-    }
-
-    return result
-}
-
-/**
- * Like computeTopologicalOrder but groups nodes into execution batches
- * that respect connection-level parallelism.
+ * Topologically orders nodes into execution batches that respect
+ * connection-level parallelism.
  *
  * Returns `string[][]` where each inner array is a batch of nodes.
  * Nodes within the same batch execute concurrently via `Promise.all`;
@@ -337,44 +269,6 @@ export function resolveChainInputs(
     return result
 }
 
-/**
- * Resolve inputs from mappings directly (simpler overload for modal usage)
- *
- * @param mappings - Input mappings for the node
- * @param upstreamOutputs - Outputs from upstream nodes
- * @param testcaseData - Optional testcase data
- * @returns Resolved input data
- */
-export function resolveInputsFromMappings(
-    mappings: InputMapping[],
-    upstreamOutputs: Record<string, unknown>,
-    testcaseData?: Record<string, unknown>,
-): Record<string, unknown> {
-    const result: Record<string, unknown> = {}
-
-    for (const mapping of mappings) {
-        // Check for valid mapping with source path
-        if (mapping.status === "valid" && mapping.sourcePath) {
-            // Get value from source
-            const sourceType = mapping.sourcePath.split(".")[0]
-            const sourcePath = mapping.sourcePath.split(".").slice(1)
-
-            let value: unknown
-
-            if (sourceType === "testcase" && testcaseData) {
-                value = getValueAtPath(testcaseData, sourcePath)
-            } else {
-                value = getValueAtPath(upstreamOutputs, mapping.sourcePath.split("."))
-            }
-
-            result[mapping.targetKey] = value
-        }
-        // Unmapped inputs are left undefined
-    }
-
-    return result
-}
-
 // ============================================================================
 // AUTO MAPPING
 // ============================================================================
@@ -393,57 +287,6 @@ export interface PathSource {
     pathString?: string
 }
 
-/**
- * Auto-map inputs based on name matching
- *
- * @param targetKeys - Keys to map
- * @param availableSources - Available source paths (PathInfo[] or simpler {path, key}[])
- * @returns Input mappings
- */
-export function autoMapInputs(
-    targetKeys: string[],
-    availableSources: PathSource[],
-): InputMapping[] {
-    const mappings: InputMapping[] = []
-
-    for (const targetKey of targetKeys) {
-        // Try to find a match by key, label, or last segment of path
-        const match = availableSources.find((source) => {
-            // Match by key if available
-            if (source.key && source.key.toLowerCase() === targetKey.toLowerCase()) {
-                return true
-            }
-            // Match by label if available
-            if (source.label && source.label.toLowerCase() === targetKey.toLowerCase()) {
-                return true
-            }
-            // Match by last segment of path (e.g., "testcase.input" -> "input")
-            const pathKey = source.path.split(".").pop()
-            if (pathKey && pathKey.toLowerCase() === targetKey.toLowerCase()) {
-                return true
-            }
-            return false
-        })
-
-        if (match) {
-            mappings.push({
-                targetKey,
-                sourcePath: match.pathString || match.path,
-                status: "valid",
-                isAutoMapped: true,
-            })
-        } else {
-            mappings.push({
-                targetKey,
-                sourcePath: null,
-                status: "unmapped",
-            })
-        }
-    }
-
-    return mappings
-}
-
 // ============================================================================
 // TEMPLATE VARIABLE EXTRACTION
 // ============================================================================
@@ -459,13 +302,414 @@ export function resolveTemplateFormat(raw: string | null | undefined): TemplateF
     return null
 }
 
+/** Jinja2 operators, inline `if`/`else`, and constants. Statement names stay valid variables. */
+const JINJA_KEYWORDS = new Set([
+    "and",
+    "or",
+    "not",
+    "in",
+    "is",
+    "if",
+    "else",
+    "true",
+    "false",
+    "none",
+    "True",
+    "False",
+    "None",
+])
+
+/** Tests that only check whether a name exists. A name used only in them is optional. */
+const JINJA_EXISTENCE_TESTS = new Set(["defined", "undefined"])
+
+/** Jinja2 globals that the runtime provides. A call to them is not a template input. */
+const JINJA_GLOBALS = new Set(["range", "lipsum", "dict", "cycler", "joiner", "namespace"])
+
+// Jinja2 names follow Python identifiers, so they can use Unicode letters.
+const JINJA_NAME = /^[\p{ID_Start}_][\p{ID_Continue}]*$/u
+
+function isJinjaIdentifierStart(char: string | undefined): boolean {
+    return char !== undefined && /[\p{ID_Start}_]/u.test(char)
+}
+
+function isJinjaIdentifierPart(char: string | undefined): boolean {
+    return char !== undefined && /\p{ID_Continue}/u.test(char)
+}
+
+/** Skip a quoted Jinja2 string, including escaped quotes. Returns the index after the closing quote. */
+function skipJinjaString(source: string, start: number): number {
+    const quote = source[start]
+    let i = start + 1
+    while (i < source.length) {
+        if (source[i] === "\\") {
+            i += 2
+            continue
+        }
+        if (source[i] === quote) return i + 1
+        i++
+    }
+    return i
+}
+
+/** Collect the root or dotted variable paths an expression reads, skipping syntax and `is defined` checks. */
+function collectJinjaExpressionPaths(expression: string): string[] {
+    const paths: string[] = []
+    let i = 0
+    let afterIs = false
+
+    const previousSignificantChar = (index: number): string => {
+        let cursor = index - 1
+        while (cursor >= 0 && /\s/.test(expression[cursor])) cursor--
+        return cursor >= 0 ? expression[cursor] : ""
+    }
+    const nextSignificantIndex = (index: number): number => {
+        let cursor = index
+        while (cursor < expression.length && /\s/.test(expression[cursor])) cursor++
+        return cursor
+    }
+
+    while (i < expression.length) {
+        const char = expression[i]
+
+        if (char === '"' || char === "'") {
+            i = skipJinjaString(expression, i)
+            afterIs = false
+            continue
+        }
+
+        // Consume whole number literals, so `1e3` or `0x1F` add no name.
+        if (/[0-9]/.test(char)) {
+            while (i < expression.length && /[0-9A-Za-z_.]/.test(expression[i])) i++
+            continue
+        }
+
+        if (!isJinjaIdentifierStart(char)) {
+            if ("()[],=:".includes(char)) afterIs = false
+            i++
+            continue
+        }
+
+        const start = i
+        i++
+        while (i < expression.length && isJinjaIdentifierPart(expression[i])) i++
+        let path = expression.slice(start, i)
+
+        while (expression[i] === ".") {
+            const segmentStart = i + 1
+            if (!isJinjaIdentifierStart(expression[segmentStart])) break
+            let segmentEnd = segmentStart + 1
+            while (
+                segmentEnd < expression.length &&
+                isJinjaIdentifierPart(expression[segmentEnd])
+            ) {
+                segmentEnd++
+            }
+            path += expression.slice(i, segmentEnd)
+            i = segmentEnd
+        }
+
+        // Filter names are syntax: `name|length`, `name | upper`.
+        if (previousSignificantChar(start) === "|") {
+            afterIs = false
+            continue
+        }
+
+        // An identifier after `.` is an attribute: `items[0].name` reads only `items`.
+        if (previousSignificantChar(start) === ".") {
+            afterIs = false
+            continue
+        }
+
+        // Keyword arguments are syntax: `attr="x"`, but `==` is a comparison.
+        const nextIndex = nextSignificantIndex(i)
+        if (expression[nextIndex] === "=" && expression[nextIndex + 1] !== "=") {
+            afterIs = false
+            continue
+        }
+
+        if (JINJA_KEYWORDS.has(path)) {
+            if (path === "is") afterIs = true
+            else if (!(afterIs && path === "not")) afterIs = false
+            continue
+        }
+
+        // The word after `is` / `is not` is a test name, not a variable.
+        if (afterIs) {
+            afterIs = false
+            continue
+        }
+
+        // A call to a Jinja2 global is not a template input.
+        if (expression[nextIndex] === "(" && JINJA_GLOBALS.has(path)) continue
+
+        // `extra is defined` only checks existence, so it does not make `extra` required.
+        const test = /^\s*is\s+(?:not\s+)?([A-Za-z_]+)/.exec(expression.slice(i))
+        if (test && JINJA_EXISTENCE_TESTS.has(test[1])) continue
+
+        paths.push(expression[nextIndex] === "(" && path.includes(".") ? path.split(".")[0] : path)
+    }
+
+    return paths
+}
+
+/** Return the first index at bracket depth zero, outside strings, where `match` is true, or -1. */
+function findJinjaTopLevel(source: string, match: (index: number) => boolean): number {
+    let depth = 0
+    let i = 0
+    while (i < source.length) {
+        const char = source[i]
+        if (char === '"' || char === "'") {
+            i = skipJinjaString(source, i)
+            continue
+        }
+        if ("([{".includes(char)) depth++
+        else if (")]}".includes(char)) depth--
+        else if (depth === 0 && match(i)) return i
+        i++
+    }
+    return -1
+}
+
+/** Split on a character at bracket depth zero, so `a, f(b, c)` gives `["a", "f(b, c)"]`. */
+function splitJinjaTopLevel(source: string, separator: string): string[] {
+    const parts: string[] = []
+    let start = 0
+    findJinjaTopLevel(source, (i) => {
+        if (source[i] === separator) {
+            parts.push(source.slice(start, i))
+            start = i + 1
+        }
+        return false
+    })
+    parts.push(source.slice(start))
+    return parts
+}
+
+/** Find a character at bracket depth zero. An `=` that is part of `==`, `!=`, `<=`, or `>=` does not count. */
+function findJinjaTopLevelChar(source: string, target: string): number {
+    return findJinjaTopLevel(
+        source,
+        (i) =>
+            source[i] === target &&
+            !(target === "=" && (source[i + 1] === "=" || "=!<>".includes(source[i - 1] ?? ""))),
+    )
+}
+
+/** Find a whole word at bracket depth zero. */
+function findJinjaTopLevelWord(source: string, word: string): number {
+    return findJinjaTopLevel(
+        source,
+        (i) =>
+            source.startsWith(word, i) &&
+            !isJinjaIdentifierPart(source[i - 1]) &&
+            !isJinjaIdentifierPart(source[i + word.length]),
+    )
+}
+
+/** Parse Jinja2 assignment / loop targets. Handles tuples and nested parentheses. */
+function parseJinjaTargets(source: string): string[] {
+    let trimmed = source.trim()
+    // Strip parentheses only when they enclose the whole target; `(a, b), (c, d)` stays two tuples.
+    while (
+        trimmed.startsWith("(") &&
+        trimmed.endsWith(")") &&
+        splitJinjaTopLevel(trimmed, ",").length === 1
+    ) {
+        trimmed = trimmed.slice(1, -1).trim()
+    }
+
+    const targets: string[] = []
+    for (const part of splitJinjaTopLevel(trimmed, ",")) {
+        const value = part.trim()
+        if (!value) continue
+        if (JINJA_NAME.test(value)) {
+            targets.push(value)
+        } else if (value.startsWith("(") && value.endsWith(")")) {
+            // Only nested tuples bind names; `ns.found` and half-typed text bind nothing.
+            targets.push(...parseJinjaTargets(value))
+        }
+    }
+    return targets
+}
+
+/** Strip Jinja2 whitespace-control markers (`{%-` / `-%}`) from tag or expression content. */
+function trimJinjaContent(raw: string): string {
+    return raw
+        .replace(/^[-+]\s*/, "")
+        .replace(/\s*[-+]$/, "")
+        .trim()
+}
+
+/** Names bound inside one open Jinja2 block. `branches` holds the finished `if` branches. */
+interface JinjaScope {
+    block: string
+    names: Set<string>
+    branches: Set<string>[]
+    hasElse: boolean
+    /** For `{% set x | filter %}`: the targets and filter applied at `endset`. */
+    pendingSet?: {targets: string[]; filter: string}
+}
+
+/** Extract the names a Jinja2 template reads, leaving out names the template binds itself. */
+function extractJinja2Variables(input: string): string[] {
+    const variables: string[] = []
+    const seen = new Set<string>()
+    // One scope per open block; a name set in every `if` branch (with `else`) stays bound after `endif`.
+    const scopes: JinjaScope[] = [{block: "", names: new Set(), branches: [], hasElse: false}]
+    const open = (block: string, names: string[] = []): void => {
+        scopes.push({block, names: new Set(names), branches: [], hasElse: false})
+    }
+    const close = (block: string): JinjaScope | undefined => {
+        if (scopes.length > 1 && scopes[scopes.length - 1].block === block) return scopes.pop()
+        return undefined
+    }
+
+    const isBound = (path: string): boolean => {
+        const root = path.split(".")[0]
+        return scopes.some((scope) => scope.names.has(root))
+    }
+    const add = (path: string): void => {
+        if (!path || isBound(path) || seen.has(path)) return
+        seen.add(path)
+        variables.push(path)
+    }
+    const addExpression = (expression: string): void => {
+        for (const path of collectJinjaExpressionPaths(expression)) add(path)
+    }
+    const bind = (targets: string[]): void => {
+        const scope = scopes[scopes.length - 1]
+        for (const target of targets) scope.names.add(target)
+    }
+
+    // Comments are inert, and raw blocks render their contents verbatim.
+    const template = input
+        .replace(/\{#[\s\S]*?#\}/g, "")
+        .replace(/\{%[-+]?\s*raw\s*[-+]?%\}[\s\S]*?\{%[-+]?\s*endraw\s*[-+]?%\}/g, "")
+
+    const tokens = /\{\{([\s\S]*?)\}\}|\{%([\s\S]*?)%\}/g
+    for (const match of template.matchAll(tokens)) {
+        if (match[1] !== undefined) {
+            const expression = trimJinjaContent(match[1])
+            // A mustache-style marker here is an authoring error, not a variable.
+            if (!expression || /^[#^&/!>.$<=]/.test(expression)) continue
+            // Same syntax-aware scan as control blocks.
+            addExpression(expression)
+            continue
+        }
+
+        const tag = trimJinjaContent(match[2])
+        const keywordMatch = /^([A-Za-z_]+)\b([\s\S]*)$/.exec(tag)
+        if (!keywordMatch) continue
+        const keyword = keywordMatch[1]
+        const rest = keywordMatch[2].trim()
+
+        if (keyword === "if") {
+            addExpression(rest)
+            open("if")
+            continue
+        }
+
+        if (keyword === "elif" || keyword === "else") {
+            // A new branch, including `for`-`else`, starts with no names from the previous branch.
+            const top = scopes[scopes.length - 1]
+            if (scopes.length > 1 && (top.block === "if" || top.block === "for")) {
+                if (top.block === "if") top.branches.push(top.names)
+                top.names = new Set()
+                if (keyword === "else" && top.block === "if") top.hasElse = true
+            }
+            addExpression(rest)
+            continue
+        }
+
+        if (keyword === "endif") {
+            const closed = close("if")
+            if (closed?.hasElse) {
+                const [first, ...others] = [...closed.branches, closed.names]
+                bind([...first].filter((name) => others.every((branch) => branch.has(name))))
+            }
+            continue
+        }
+
+        if (keyword === "for") {
+            const inIndex = findJinjaTopLevelWord(rest, "in")
+            if (inIndex === -1) continue
+            const targets = parseJinjaTargets(rest.slice(0, inIndex))
+            let iterable = rest
+                .slice(inIndex + 2)
+                .replace(/\s+recursive$/, "")
+                .trim()
+            const conditionIndex = findJinjaTopLevelWord(iterable, "if")
+            const condition = conditionIndex === -1 ? "" : iterable.slice(conditionIndex + 2)
+            if (conditionIndex !== -1) iterable = iterable.slice(0, conditionIndex)
+            addExpression(iterable)
+            open("for", [...targets, "loop"])
+            addExpression(condition)
+            continue
+        }
+
+        if (keyword === "endfor") {
+            close("for")
+            continue
+        }
+
+        if (keyword === "set") {
+            const equalsIndex = findJinjaTopLevelChar(rest, "=")
+            if (equalsIndex === -1) {
+                // Block `set`: Jinja2 renders the body, applies the filter in its scope, then binds the target at `endset`.
+                const filterIndex = findJinjaTopLevelChar(rest, "|")
+                open("set")
+                scopes[scopes.length - 1].pendingSet = {
+                    targets: parseJinjaTargets(
+                        filterIndex === -1 ? rest : rest.slice(0, filterIndex),
+                    ),
+                    filter: filterIndex === -1 ? "" : rest.slice(filterIndex),
+                }
+                continue
+            }
+            const targets = parseJinjaTargets(rest.slice(0, equalsIndex))
+            addExpression(rest.slice(equalsIndex + 1))
+            bind(targets)
+            continue
+        }
+
+        if (keyword === "endset") {
+            const top = scopes[scopes.length - 1]
+            if (scopes.length > 1 && top.block === "set" && top.pendingSet) {
+                addExpression(top.pendingSet.filter)
+                scopes.pop()
+                bind(top.pendingSet.targets)
+            }
+            continue
+        }
+
+        if (keyword === "with") {
+            // Jinja2 evaluates every right-hand side before it binds the targets.
+            const assignments = splitJinjaTopLevel(rest, ",")
+            const targets: string[] = []
+            for (const assignment of assignments) {
+                const equalsIndex = findJinjaTopLevelChar(assignment, "=")
+                if (equalsIndex === -1) continue
+                addExpression(assignment.slice(equalsIndex + 1))
+                targets.push(...parseJinjaTargets(assignment.slice(0, equalsIndex)))
+            }
+            open("with", targets)
+            continue
+        }
+
+        if (keyword === "endwith") close("with")
+    }
+
+    return variables
+}
+
 /**
  * Extract variables from a template string.
  *
  * Supports multiple template formats:
  * - "curly" (default): {{variableName}}
  * - "mustache": {{variableName}} (shares the {{...}} extraction path with curly)
- * - "jinja2": {{variableName}} (blocks {% %} and comments {# #} are ignored — they are not variables)
+ * - "jinja2": {{variableName}} plus names read by {% if %} / {% elif %} /
+ *   {% for %} / {% set %} / {% with %} blocks
  * - "fstring": {variableName} (single braces; literal braces escaped as {{ / }})
  *
  * @param input - Template string to extract variables from
@@ -507,7 +751,12 @@ export function extractTemplateVariables(
         return variables
     }
 
-    // curly, jinja2, and mustache all use {{variableName}} for variable substitution
+    if (templateFormat === "jinja2") {
+        // Jinja2 also reads names in {% ... %} blocks and binds some names itself.
+        return extractJinja2Variables(input)
+    }
+
+    // curly and mustache all use {{variableName}} for variable substitution
     // Linear scan: find '{{', then find '}}', extract the content between them.
     //
     // For MUSTACHE, normalise / skip block-level syntax AND track section depth:
@@ -538,7 +787,7 @@ export function extractTemplateVariables(
     //   at render time. Full scope-aware discovery is Phase 2 — see
     //   `docs/designs/mustache-section-support.md`.
     //
-    // For CURLY / JINJA2, none of those prefix characters are valid in
+    // For CURLY (and the JINJA2 scan above), none of those prefix characters are valid in
     // identifiers — those formats have no section semantics, no implicit
     // iterator, no inline comments / partials inside `{{...}}`. If the user
     // wrote `{{#items}}` in a curly prompt it's an authoring error (likely
@@ -611,7 +860,7 @@ export function extractTemplateVariables(
         return variables
     }
 
-    // curly / jinja2: linear scan for `{{name}}`. Anything starting with
+    // curly: linear scan for `{{name}}`. Anything starting with
     // mustache-style markers is an authoring error in these formats; skip
     // so the playground doesn't surface a port for the bad token.
     let i = 0
@@ -622,7 +871,7 @@ export function extractTemplateVariables(
             if (end !== -1) {
                 const raw = input.slice(start, end).trim()
                 // Authoring-error guard: include `$<` and `=` so spec-mustache
-                // inheritance tags pasted into a curly/jinja2 prompt don't
+                // inheritance tags pasted into a curly prompt don't
                 // surface as phantom ports.
                 const startsWithMustacheMarker = /^[#^&/!>.$<=]/.test(raw)
                 if (raw && !startsWithMustacheMarker && !variables.includes(raw)) {
@@ -1335,70 +1584,6 @@ function transformTraceKeysInSettings(settings: Record<string, unknown>): Record
         }
     }
     return result
-}
-
-/**
- * Extract template variables from enhanced prompts (draft format).
- *
- * Enhanced prompts use a wrapped value structure:
- *   [{ messages: { value: [{ content: { value: "string" | ContentPart[] } }] } }]
- *
- * This is different from the raw agConfig format where content is a plain string.
- * Used to derive input ports from locally-edited prompts that haven't been saved yet.
- *
- * @param enhancedPrompts - Array of enhanced prompt objects
- * @returns Array of unique variable names
- */
-export function extractVariablesFromEnhancedPrompts(
-    enhancedPrompts: unknown[],
-    templateFormat: TemplateFormat = "curly",
-): string[] {
-    if (!enhancedPrompts || enhancedPrompts.length === 0) return []
-
-    const variables: string[] = []
-
-    for (const prompt of enhancedPrompts) {
-        const promptObj = prompt as Record<string, unknown> | null | undefined
-
-        // Read template_format from the enhanced prompt if available
-        const tfWrapper = (promptObj?.template_format ?? promptObj?.templateFormat) as
-            | Record<string, unknown>
-            | string
-            | undefined
-        const rawTf = typeof tfWrapper === "object" ? (tfWrapper?.value as string) : tfWrapper
-        const effectiveFormat = resolveTemplateFormat(rawTf) ?? templateFormat
-
-        const messagesWrapper = promptObj?.messages as Record<string, unknown> | undefined
-        const messages = messagesWrapper?.value
-        if (!Array.isArray(messages)) continue
-
-        for (const message of messages) {
-            const msgObj = message as Record<string, unknown> | null | undefined
-            const contentWrapper = msgObj?.content as Record<string, unknown> | undefined
-            const content = contentWrapper?.value
-            if (typeof content === "string") {
-                for (const v of extractTemplateVariables(content, effectiveFormat)) {
-                    if (!variables.includes(v)) variables.push(v)
-                }
-            } else if (Array.isArray(content)) {
-                for (const part of content) {
-                    const partObj = part as Record<string, unknown> | null | undefined
-                    const text =
-                        typeof part === "string"
-                            ? part
-                            : ((partObj?.text as Record<string, unknown> | undefined)?.value ??
-                              partObj?.text)
-                    if (typeof text === "string") {
-                        for (const v of extractTemplateVariables(text, effectiveFormat)) {
-                            if (!variables.includes(v)) variables.push(v)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    return variables
 }
 
 // ============================================================================

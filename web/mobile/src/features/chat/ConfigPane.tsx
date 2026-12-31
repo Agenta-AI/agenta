@@ -1,71 +1,55 @@
-import {configPanelCollapsedAtom} from "@agenta/chat/state"
-import {StorageFilesHeader, StorageSection} from "@agenta/entity-ui/drive"
-import {AgentBuildPanel} from "@agenta/playground-ui/agent-build"
-import {AgentConfigHeader} from "@agenta/playground-ui/agent-config-header"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
-import {useSetAtom} from "jotai"
-import {ChevronsLeft} from "lucide-react"
+import {useContext} from "react"
 
-import {DrillInBridgeProvider} from "./DrillInBridgeProvider"
+import {AgentEditorContext, ConfigSectionGroupsContext} from "@agenta/entity-ui/drill-in"
+import {AgentBuildPanel} from "@agenta/playground-ui/agent-build"
 
 /**
- * Build's left pane: the SHARED config panel under the SHARED "Configuration" header, with the
- * SHARED Files region — the same three components the desktop playground renders.
+ * The Agent tab of the panel: the SHARED config panel, the same sections the desktop playground
+ * renders.
  *
- * The drive is session-scoped, so the session is passed straight in: this surface already knows
- * which conversation it is (the desktop has to resolve it from its open tabs instead).
+ * No "Configuration" header bar: the tab already names the content, and the save status and
+ * version show in the session header, as production (auto-save, no Save button). Auto-save does
+ * not depend on this pane: `agentAutoCommit.ts` registers on the draft write when it loads.
  *
- * Deploy and the overflow menu are absent, not reproduced: both still read this app's app-layer
- * state on the desktop side, and the header takes them as slots precisely so a surface that
- * cannot offer them simply does not.
+ * The DrillIn bridge sits above it, around the panel's view stack (`ConfigurationContent`).
  */
-export const ConfigPane = ({entityId, sessionId}: {entityId: string; sessionId: string}) => {
-    const setConfigCollapsed = useSetAtom(configPanelCollapsedAtom)
+export const ConfigPane = ({
+    entityId,
+    column = false,
+    page = false,
+}: {
+    entityId: string
+    /** A wide host (the builder page pane): the sections sit in a centered 760 px column. */
+    column?: boolean
+    /** A page body: the page scrolls, so the sections take their own height. */
+    page?: boolean
+}) => {
+    // The edit right comes from the container (ConfigurationContent), which its open views share.
+    const readOnly = useContext(AgentEditorContext)?.readOnly ?? false
 
     return (
-        <div className="ag-panel-raised ag-scroll-no-bar flex h-full min-h-0 w-full flex-col overflow-y-auto">
-            <DrillInBridgeProvider>
+        // On a phone the size container lets a section screen fill the pane (its primary action at
+        // the bottom). The sections' own 16 px inset is the pane's line.
+        <div
+            className={
+                page
+                    ? "flex w-full flex-col"
+                    : "ag-panel-raised ag-scroll-no-bar flex h-full min-h-0 w-full flex-col overflow-y-auto max-md:[container-type:size]"
+            }
+        >
+            {/* The page titles its sections in groups; a pane keeps one flat list. */}
+            <ConfigSectionGroupsContext.Provider value={page}>
                 <AgentBuildPanel
+                    className={column ? "mx-auto w-full max-w-content-md" : undefined}
                     revisionId={entityId}
-                    stickyHeaderTop={48}
-                    storage={
-                        <StorageSection
-                            revisionId={entityId}
-                            sessionId={sessionId}
-                            // Mobile shows one conversation at a time, so the session IS the
-                            // pane scope (desktop keys it by chat panel, which has tabs).
-                            scope={sessionId}
-                        />
-                    }
-                    storageHeader={
-                        <StorageFilesHeader revisionId={entityId} sessionId={sessionId} />
-                    }
-                    header={
-                        <AgentConfigHeader
-                            revisionId={entityId}
-                            // `/m` mounts the auto-commit engine, so this header shows Save
-                            // rather than Commit. The desktop playground keeps Commit.
-                            autoSave
-                            // The desktop's collapse: the header owns "«", the top bar owns the
-                            // "»" that brings the panel back. Without a way OUT, the restore
-                            // control in the bar could never be reached.
-                            trailing={
-                                <SimpleTooltip title="Hide configuration">
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label="Hide configuration"
-                                        onClick={() => setConfigCollapsed(true)}
-                                        className="h-7 w-7 shrink-0 p-0"
-                                    >
-                                        <ChevronsLeft size={14} />
-                                    </Button>
-                                </SimpleTooltip>
-                            }
-                        />
-                    }
+                    disabled={readOnly}
+                    // Automations and files have their own places in the panel.
+                    operations={false}
+                    stickyHeaderTop={0}
+                    // The operational sections (and their drawers) live in the Automations tab.
+                    automationDrawer={null}
                 />
-            </DrillInBridgeProvider>
+            </ConfigSectionGroupsContext.Provider>
         </div>
     )
 }

@@ -1,0 +1,11 @@
+{
+    "createTitle": "Create volume",
+    "editTitle": "Edit volume",
+    "name": "Name",
+    "nameHelp": "Agents open this volume at drives/{{slug}}/.",
+    "slug": "Slug",
+    "slugTaken": "Another volume uses this slug.",
+    "description": "Description",
+    "descriptionPlaceholder": "Optional",
+    "saveFailed": "Could not save the volume."
+}

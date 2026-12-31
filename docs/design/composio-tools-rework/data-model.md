@@ -166,9 +166,9 @@ The saved model must enforce these rules:
 - `default` is required and is one of `inherit`, `allow`, `ask`, or `deny`.
 - `tools` is an object whose keys are non-empty canonical Agenta tool keys.
 - Every value in `tools` is one of `inherit`, `allow`, `ask`, or `deny`.
-- One agent revision contains at most one `gateway_connection` entry for the same provider
-  and integration. A project may contain several connections for that integration, but the
-  agent selects one of them in V1.
+- One agent revision may contain several `gateway_connection` entries for the same provider
+  and integration, one per account. Each such entry has its own `account` name and its own
+  connection (`contracts.md` section 1). An integration with one entry needs no `account`.
 - Unknown fields are rejected.
 
 Tool descriptions, input schemas, read-only classifications, connection validity, and

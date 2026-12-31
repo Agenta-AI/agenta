@@ -1,8 +1,10 @@
 export type {
     AgentConnectionMode,
+    AgentConnectionNamespace,
     AgentModelCandidate,
     AgentModelSelection,
     BuildAgentModelCandidatesArgs,
+    BuiltinModelEndpoint,
 } from "./agentModelCandidates"
 export {
     agentFamilyFromModelId,
@@ -14,12 +16,22 @@ export {
     effectiveHarnesses,
     firstAgentModelForConnection,
     isAgentDeploymentProviderKind,
+    isBedrockClaudeProfile,
     resolveAgentModelSelection,
+    connectionNamespaceFrom,
+    savedConnectionNamespace,
+    connectionScopeFrom,
+    explicitAgentConnection,
     selectableAgentHarnesses,
-    soleAgentHarnessProviderFamily,
+    HIDDEN_AGENT_HARNESSES,
+    subscriptionConnectionCandidates,
 } from "./agentModelCandidates"
 
+export type {BuiltinModelsRow, ModelProviderList, SubscriptionRow} from "./modelProviderList"
+export {buildModelProviderList, builtinModelsOf} from "./modelProviderList"
+
 export type {
+    AgentSecretBinding,
     CreateSecretDto,
     CustomModelSettingsDto,
     CustomProviderDto,
@@ -30,7 +42,9 @@ export type {
     Header,
     LegacyLifecycleDto,
     NamedSecretRow,
+    ProviderVaultRow,
     SecretDto,
+    SecretOwnerScope,
     SecretResponseDto,
     StandardProviderDto,
     StandardProviderSettingsDto,
@@ -41,6 +55,8 @@ export type {
 export {
     CustomProviderKind,
     CustomSecretFormat,
+    LlmEndpointProtocol,
+    McpStandardProviderKind,
     PROVIDER_KINDS,
     PROVIDER_LABELS,
     STANDARD_PROVIDER_KINDS,
@@ -48,6 +64,7 @@ export {
     SecretManagementPolicy,
     StandardProviderKind,
     VAULT_PERSIST_REDACTED,
+    isUserSecretBinding,
 } from "./types"
 
 export {
@@ -56,19 +73,11 @@ export {
     transformCustomProviderPayloadData,
     transformCustomSecretPayloadData,
     transformStandardProviderPayloadData,
+    toUpdateSecretPayload,
     getEnvNameMap,
 } from "./transforms"
 
-export {
-    activeModelsCount,
-    credentialStatusLine,
-    harnessSummary,
-    manualModelPlaceholderForKind,
-    MODEL_LIST_RENDER_CAP,
-    modelListView,
-    relativeFetchTime,
-    secretNoteForKind,
-} from "./cardCopy"
+export {MODEL_LIST_RENDER_CAP, modelListView} from "./cardCopy"
 
 export {LITELLM_MODEL_PREFIXES, fromLitellmModelId, toLitellmModelId} from "./litellmModelId"
 
@@ -79,6 +88,7 @@ export {
     catalogEntryForKind,
     credentialFieldsForKind,
     deploymentForProviderKind,
+    endpointProtocolFieldForKind,
     providerTitleForKind,
     secretKindForProviderKind,
     toProviderCredentials,
@@ -96,6 +106,10 @@ export type {
 export {
     bareModelId,
     buildConnectionPayload,
+    customRouteFamily,
+    declaredEndpointProtocol,
+    initialEndpointProtocol,
+    soleAgentHarnessProviderFamily,
     buildModelOptions,
     modelDisplayOrder,
     connectionPolicyForSave,
@@ -106,6 +120,10 @@ export {
     doneState,
     harnessSupportsProviderKind,
     hasRequiredCredential,
+    hostedSubscriptionFamilies,
+    isSubscriptionConnection,
+    isOrganizationConnection,
+    httpStatusOf,
     probeFailureMessage,
     probeRequestFor,
     storedCredentialFields,
@@ -115,18 +133,54 @@ export {
     toProviderConnections,
 } from "./connections"
 
-export {activeModelsSummary, connectedRowSubtitle, connectionModelCount} from "./connectionSummary"
+export {activeModelsSummary, connectionModelCount} from "./connectionSummary"
 
 export type {SubscriptionHarnessStatus, SubscriptionPair} from "./subscriptionPairs"
+
+export type {
+    SubscriptionAttemptFailure,
+    SubscriptionAvailability,
+    SubscriptionConnectMethod,
+    SubscriptionLoginState,
+    SubscriptionRowFacts,
+    SubscriptionStatus,
+} from "./subscriptionConnections"
 export {
+    DEFAULT_SUBSCRIPTION_HARNESSES,
+    SUBSCRIPTION_LOGIN_STATES,
+    SUBSCRIPTION_PROVIDER_KIND,
+    subscriptionAttemptFailure,
+    subscriptionAvailability,
+    subscriptionConnectMethod,
+    subscriptionConnectionFor,
+    subscriptionHarnesses,
+    subscriptionIsReady,
+    subscriptionProviderFamily,
+    subscriptionProviderName,
+    subscriptionRunProvider,
+    subscriptionStatus,
+    subscriptionTokenErrorText,
+} from "./subscriptionConnections"
+export {
+    MOUNTED_SUBSCRIPTION_SOURCE,
+    mountedSubscriptionDisplayName,
+    mountedSubscriptionName,
     subscriptionPairModels,
+    subscriptionPairModelRows,
     subscriptionPairsFrom,
     subscriptionPlanName,
 } from "./subscriptionPairs"
 
-export type {ProviderFieldAttributes, ProviderFieldConfig} from "./providerFields"
+export type {
+    ProviderChoiceFieldConfig,
+    ProviderChoiceOption,
+    ProviderFieldAttributes,
+    ProviderFieldConfig,
+} from "./providerFields"
 export {
     CUSTOM_PROVIDER_KIND_FAMILIES,
+    DEFAULT_ENDPOINT_PROTOCOL,
+    ENDPOINT_PROTOCOL_FIELD,
     PROVIDER_AUTH_REQUIREMENTS,
     fieldNoteForKind,
     PROVIDER_FIELDS,

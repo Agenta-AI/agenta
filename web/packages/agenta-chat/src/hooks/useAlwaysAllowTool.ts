@@ -1,167 +1,166 @@
-import {useCallback, useMemo, useRef} from "react"
+import {useCallback, useMemo} from "react"
 
+import {projectPermissionAtomFamily} from "@agenta/entities/access"
 import {workflowMolecule} from "@agenta/entities/workflow"
 import {
-    findGrantableHarnessTool,
-    findGrantableTool,
-    gateRulePattern,
-    withHarnessToolAllow,
-    withToolPermission,
+    findGrantTarget,
+    grantTargetAllowed,
+    grantTargetKey,
+    withGrantTargetAllowed,
+    type ApprovalGateRef,
+    type GrantTarget,
 } from "@agenta/entity-ui/tool-permission"
+import {createT} from "@agenta/i18n"
+import chatSlashCommandsCatalog from "@agenta/i18n/catalogs/chat.slashCommands"
+// The lean subpath: the `state` barrel would pull the whole playground into the chat bundle.
+import {flushAgentAutoCommitAtom} from "@agenta/playground/agent-auto-commit"
 import {draftConfigChangeSignalAtom} from "@agenta/shared/state"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {resolveToolDisplay} from "../skin/registry"
 
 export interface ToolGrantInfo {
-    /** The gate maps to a per-tool-config tool (gateway or custom function) whose permission we can set. */
+    /** The gate maps to a configuration field that holds its own permission, and the viewer may edit it. */
     eligible: boolean
-    /** The matched tool is already `allow` — the affordance would be a no-op, so hide it. */
+    /** That field already lets the tool run unasked — the affordance would be a no-op, so hide it. */
     alreadyAllowed: boolean
 }
 
 const INELIGIBLE: ToolGrantInfo = {eligible: false, alreadyAllowed: false}
 
+/** The edit right the checkbox needs: the grant is a write to the agent's configuration. */
+const EDIT_WORKFLOWS = "edit_workflows"
+
 interface AppliedPermission {
     toolName: string
-    /** Landed on a `tools[]` entry rather than a harness allow-rule — decides which section pulses. */
-    viaToolsEntry: boolean
+    target: GrantTarget
 }
 
 /**
- * Apply one permission flip per tool onto a SINGLE evolving `parameters`, so a batch lands as one
+ * Apply one permission flip per gate onto a SINGLE evolving `parameters`, so a batch lands as one
  * write. Each `with*` helper returns a whole new object, so applying them against the same base
- * would keep only the last tool. Ineligible names (platform ops, client tools, MCP) are skipped.
+ * would keep only the last tool. Gates with no field (client tools, an MCP tool whose approval
+ * does not name its server) are skipped, and two gates that resolve to one field write it once.
  */
 export function foldPermissions(
     parameters: Record<string, unknown> | null,
-    toolNames: string[],
+    gates: ApprovalGateRef[],
     allowed: boolean,
+    isStatic = false,
 ): {next: Record<string, unknown> | null; applied: AppliedPermission[]} {
     let next = parameters
     const applied: AppliedPermission[] = []
-    for (const toolName of [...new Set(toolNames)]) {
-        // Route to the field that matches the gate's tool class (see infoFor). `tools[]` first:
-        // its per-tool permission outranks a rule, and a verbatim pattern would match its slug.
-        const tool = findGrantableTool(next, toolName)
-        const pattern = tool ? null : gateRulePattern(toolName)
-        const step = tool
-            ? withToolPermission(next, toolName, allowed ? "allow" : "ask")
-            : pattern
-              ? withHarnessToolAllow(next, pattern, allowed)
-              : null
+    const seen = new Set<string>()
+    for (const gate of gates) {
+        const target = findWritableTarget(next, gate, isStatic)
+        if (!target) continue
+        const key = grantTargetKey(target)
+        if (seen.has(key)) continue
+        seen.add(key)
+        const step = withGrantTargetAllowed(next, target, allowed)
         if (!step) continue
         next = step
-        applied.push({toolName, viaToolsEntry: Boolean(tool)})
+        applied.push({toolName: gate.toolName, target})
     }
     return {next, applied}
 }
 
 /**
- * "Always allow this tool" for the approval card.
- *
- * Config write-through into the draft agent config; `buildAgentRequest` reads the draft, so a grant
- * takes effect on the paused run's resume and every future run, and a commit carries it to triggers.
- * Two fields, routed by tool class:
- *   - a gateway / custom-function tool has a `tools[]` entry → per-tool `permission: "allow"`
- *     (`specPermission`, the highest-precedence gate). Checked FIRST — it outranks any rule, and a
- *     verbatim rule pattern would otherwise also match its slug.
- *   - any other harness tool (`bash`, `Terminal`, `Write`, …) has no enforceable per-tool permission
- *     → an allow-rule in `harness.permissions.allow`, keyed by the gate name VERBATIM: the runner
- *     matches `pattern === gate.toolName`, and that string is exactly what the card shows (the
- *     runner stamps it as `resolvedName`, which the egress prefers). Never canonicalize it, except
- *     the seven Pi built-ins, which the runner matches case-insensitively (see `gateRulePattern`).
- * Platform ops (`commit_revision`, schedules), client tools, and MCP tools return `eligible: false`
- * and always stay gated (see `gateRulePattern`).
- *
- * On grant we raise a single draft-change signal that desktop's config pane consumes two ways: the
- * section it landed in pulses for attention, and a contained banner offers Undo. Hosts without a
- * config pane (mobile) simply have no consumer — the write itself is the behavior. `revoke` is the
- * exact inverse (`"ask"` for tools, `allowed:false` for harness rules).
+ * The gate's target, when a save keeps it. A static agent (the builder) saves only the fields its
+ * catalog entry lists as editable, and `harness.permissions` is not one: the server would drop the
+ * rule, and the tool would keep asking.
  */
+function findWritableTarget(
+    parameters: unknown,
+    gate: ApprovalGateRef,
+    isStatic: boolean,
+): GrantTarget | null {
+    const target = findGrantTarget(parameters, gate)
+    return target && !(isStatic && target.kind === "harnessRule") ? target : null
+}
+
+/** The config section a target surfaces in, so it can pulse: Integrations, MCP servers, or
+ *  Advanced (Agenta tools and the harness rules both live there). */
+const sectionOf = (target: GrantTarget): "tools" | "mcp" | "advanced" => {
+    if (target.kind === "connectionPolicy" || target.kind === "entryPermission") return "tools"
+    return target.kind === "mcpPolicy" ? "mcp" : "advanced"
+}
+
+/**
+ * "Always allow this tool" for the approval dock.
+ *
+ * Writes `allow` into the configuration field that holds the approved tool's own permission (see
+ * `findGrantTarget`: the `agenta_tools` entry, a gateway connection policy, a tool entry's
+ * `permission`, an MCP server's per-tool policy, or a harness rule), then saves the configuration
+ * at once, so the next session and every trigger use it.
+ *
+ * Offered only to a viewer with `edit_workflows`: anyone else's write would fail to save. The
+ * builder chat uses the same path, with the builder's own revision as `entityId`.
+ *
+ * On grant a draft-change signal marks the config section the change landed in, so it pulses.
+ */
+const tNow = createT(chatSlashCommandsCatalog)
+
 export function useAlwaysAllowTool(entityId?: string) {
     const config = useAtomValue(
         useMemo(() => workflowMolecule.selectors.configuration(entityId ?? ""), [entityId]),
     )
-    // Latest config for the deferred Undo click, so it never reverts against a stale snapshot.
-    const configRef = useRef(config)
-    configRef.current = config
+    const canEdit = useAtomValue(projectPermissionAtomFamily(EDIT_WORKFLOWS))
+    const isStatic = Boolean(
+        useAtomValue(useMemo(() => workflowMolecule.selectors.data(entityId ?? ""), [entityId]))
+            ?.flags?.is_static,
+    )
     const setConfiguration = useSetAtom(workflowMolecule.actions.updateConfiguration)
+    const flushAutoCommit = useSetAtom(flushAgentAutoCommitAtom)
     // Marks the config section this grant lands in so it can pulse for attention — the user
     // acted here in the dock, but the write shows up over in the (maybe off-screen) config pane.
     const raiseDraftSignal = useSetAtom(draftConfigChangeSignalAtom)
 
     const infoFor = useCallback(
-        (toolName: string): ToolGrantInfo => {
-            if (!entityId) return INELIGIBLE
-            // Gateway / custom-function tools carry a per-tool `permission` in `tools[]`. First:
-            // it outranks a rule, and a verbatim rule pattern would also match its slug.
-            const tool = findGrantableTool(config, toolName)
-            if (tool) return {eligible: true, alreadyAllowed: tool.permission === "allow"}
-            // Any other harness tool (bash, Terminal, Write, …) → `harness.permissions.allow`.
-            const harnessTool = findGrantableHarnessTool(config, toolName)
-            if (harnessTool) return {eligible: true, alreadyAllowed: harnessTool.allowed}
-            // Platform ops (commit_revision, schedules), client tools, MCP → never grantable.
-            return INELIGIBLE
+        (gate: ApprovalGateRef): ToolGrantInfo => {
+            if (!entityId || !canEdit) return INELIGIBLE
+            const target = findWritableTarget(config, gate, isStatic)
+            if (!target) return INELIGIBLE
+            return {eligible: true, alreadyAllowed: grantTargetAllowed(config, target)}
         },
-        [entityId, config],
+        [entityId, canEdit, config, isStatic],
     )
 
-    // Inverse of grant: put the tools back to gated. Reads the LATEST config (ref), since Undo fires
-    // seconds after the grant and the draft may have moved on.
-    const revokeMany = useCallback(
-        (toolNames: string[]): string[] => {
-            if (!entityId) return []
-            // One folded write: each `with*` returns a whole new `parameters`, so N separate
-            // `setConfiguration` calls in a tick would each build on the same stale base.
-            const {next, applied} = foldPermissions(configRef.current, toolNames, false)
-            if (!applied.length || !next) return []
-            setConfiguration(entityId, next)
-            return applied.map((entry) => entry.toolName)
+    /** Write `next` and save it now, not after the auto-save pause. */
+    const writeAndSave = useCallback(
+        (revisionId: string, next: Record<string, unknown>) => {
+            setConfiguration(revisionId, next)
+            void flushAutoCommit({revisionId})
         },
-        [entityId, setConfiguration],
-    )
-    const revoke = useCallback(
-        (toolName: string): boolean => revokeMany([toolName]).length > 0,
-        [revokeMany],
+        [setConfiguration, flushAutoCommit],
     )
 
     const grantMany = useCallback(
-        (toolNames: string[]): string[] => {
-            if (!entityId) return []
-            const {next, applied} = foldPermissions(config, toolNames, true)
+        (gates: ApprovalGateRef[]): string[] => {
+            if (!entityId || !canEdit) return []
+            const {next, applied} = foldPermissions(config, gates, true, isStatic)
             if (!applied.length || !next) return []
-            setConfiguration(entityId, next)
+            writeAndSave(entityId, next)
             const granted = applied.map((entry) => entry.toolName)
-            // A harness allow-rule writes `harness.permissions`, which surfaces in the Advanced →
-            // Permissions group (and classifies as an "advanced" draft change); gateway/custom-function
-            // tools write `tools[]`, surfaced in the Tools section. Pulse the section the change lands in.
-            const sectionKeys = [
-                ...new Set(applied.map((entry) => (entry.viaToolsEntry ? "tools" : "advanced"))),
-            ]
             raiseDraftSignal({
                 revisionId: entityId,
-                sectionKeys,
+                sectionKeys: [...new Set(applied.map((entry) => sectionOf(entry.target)))],
                 origin: "approval-dock",
                 summary:
                     granted.length > 1
-                        ? `Always allow ${granted.length} tools`
-                        : `Always allow ${granted[0]}`,
+                        ? tNow("chat.slashCommands.alwaysAllowMany", {count: granted.length})
+                        : tNow("chat.slashCommands.alwaysAllowOne", {name: granted[0]}),
                 // Friendly display (matches the approval card) — a gateway tool's raw name is a slug.
                 label:
                     granted.length > 1
-                        ? `${granted.length} tools`
+                        ? tNow("chat.slashCommands.toolsCount", {count: granted.length})
                         : resolveToolDisplay(granted[0]).activity.running,
                 toolNames: granted,
                 at: Date.now(),
             })
             return granted
         },
-        [entityId, config, setConfiguration, raiseDraftSignal],
+        [entityId, canEdit, config, isStatic, writeAndSave, raiseDraftSignal],
     )
-    const grant = useCallback(
-        (toolName: string): boolean => grantMany([toolName]).length > 0,
-        [grantMany],
-    )
-    return {infoFor, grant, grantMany, revoke, revokeMany}
+    return {infoFor, grantMany}
 }

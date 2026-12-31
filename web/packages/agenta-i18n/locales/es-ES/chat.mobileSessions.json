@@ -1,0 +1,13 @@
+{
+    "exportJson": "Exportar JSON",
+    "exportRecords": "Exportar los registros de la sesión",
+    "inspectSession": "Inspeccionar sesión",
+    "inspectorTitle": "Inspector de sesión",
+    "linkCopied": "Enlace copiado",
+    "loadingRecords": "Cargando registros…",
+    "noRecords": "Esta sesión aún no tiene registros.",
+    "recordsAndTurns": "{{records}} registros · {{turns}} turnos",
+    "recordsFailed": "No se pudieron cargar los registros de la sesión.",
+    "refresh": "Actualizar",
+    "refreshInspector": "Actualizar el inspector de sesión"
+}

@@ -7,6 +7,9 @@
  */
 import type {ReactNode} from "react"
 
+import {useT} from "@agenta/i18n"
+import permissionDrawerCatalog from "@agenta/i18n/catalogs/entityUi.permissionDrawer"
+import {IconTile} from "@agenta/ui/composed"
 import {
     Select,
     SelectContent,
@@ -20,8 +23,8 @@ export interface PermissionPolicyOption {
     value: string
     /** Trigger label (antd's `optionLabelProp="title"`). */
     title: string
-    /** Second line in the dropdown row. */
-    help: string
+    /** Second line in the dropdown row. Omit for a one-line option. */
+    help?: string
     /** Glyph before the label, in the trigger and in the menu row. Omit for a text-only option. */
     icon?: ReactNode
     /** Draw a divider above this option (the integration drawer sets it on "Custom"). */
@@ -46,7 +49,12 @@ export interface PermissionPolicySelectProps {
     triggerClassName?: string
     /** Menu width override. The panel is pinned to the trigger, which wraps a compact chip's rows. */
     contentClassName?: string
-    size?: "sm" | "default"
+    /** Which trigger edge the menu lines up with. A row's trailing chip opens leftward ("end"). */
+    align?: "start" | "end"
+    /** The kit compact field (32 px, up-down icon) with no leading glyph, as the account select. */
+    compact?: boolean
+    /** "filled": a muted fill and no border, for a control that repeats down a list. */
+    variant?: "default" | "filled"
 }
 
 export function PermissionPolicySelect({
@@ -54,14 +62,17 @@ export function PermissionPolicySelect({
     onChange,
     options,
     disabled,
-    "aria-label": ariaLabel = "Permission policy",
+    "aria-label": ariaLabel,
     open,
     onOpenChange,
     container,
     triggerClassName = "w-full",
     contentClassName,
-    size,
+    align,
+    compact,
+    variant,
 }: PermissionPolicySelectProps) {
+    const t = useT(permissionDrawerCatalog)
     const selected = options.find((option) => option.value === value)
     return (
         <Select
@@ -71,26 +82,46 @@ export function PermissionPolicySelect({
             open={open}
             onOpenChange={onOpenChange}
         >
-            <SelectTrigger className={triggerClassName} size={size} aria-label={ariaLabel}>
+            <SelectTrigger
+                className={triggerClassName}
+                size={compact ? "compact" : undefined}
+                variant={variant}
+                aria-label={ariaLabel ?? t("entityUi.permissionDrawer.permissionPolicy")}
+            >
                 <SelectValue>
                     <span className="flex min-w-0 items-center gap-2">
-                        {selected?.icon}
+                        {compact ? null : selected?.icon}
                         <span className="truncate">{selected?.title}</span>
                     </span>
                 </SelectValue>
             </SelectTrigger>
-            <SelectContent container={container} className={contentClassName}>
+            <SelectContent container={container} className={contentClassName} align={align}>
                 {options.map((option) => (
                     <div key={option.value}>
                         {option.separatorBefore ? <SelectSeparator /> : null}
-                        <SelectItem value={option.value} disabled={option.disabled}>
-                            <span className="flex items-center gap-2.5 py-0.5">
-                                {option.icon}
-                                <span className="flex flex-col">
-                                    <span className="whitespace-nowrap">{option.title}</span>
-                                    <span className="text-xs leading-snug text-colorTextTertiary">
-                                        {option.help}
+                        <SelectItem
+                            value={option.value}
+                            disabled={option.disabled}
+                            // Neutral rows: hover and the picked row share the accent wash, and the
+                            // check alone marks the value, centred on the row like the tile.
+                            className="items-center px-2 py-1.5 data-[state=checked]:bg-transparent data-[state=checked]:font-normal data-[highlighted]:data-[state=checked]:bg-accent [&[data-highlighted]:not([data-state=checked])]:bg-accent [&>svg]:size-3.5 [&>svg]:text-foreground"
+                        >
+                            <span className="flex items-center gap-3">
+                                {/* The glyph on a 32 px tile, as two-line rows draw their Mark (SPACE-04). */}
+                                {option.icon ? (
+                                    <IconTile size={32} aria-hidden>
+                                        {option.icon}
+                                    </IconTile>
+                                ) : null}
+                                <span className="flex min-w-0 flex-col">
+                                    <span className="whitespace-nowrap text-label leading-5">
+                                        {option.title}
                                     </span>
+                                    {option.help ? (
+                                        <span className="text-meta text-muted-foreground">
+                                            {option.help}
+                                        </span>
+                                    ) : null}
                                 </span>
                             </span>
                         </SelectItem>

@@ -166,13 +166,14 @@ key-field mistake disappeared.
 
 ### 4.1 Keyed lists
 
-Only these four lists take a selector and item operations.
+Only these lists take a selector and item operations.
 
 | List | Key |
 |---|---|
 | `skills` | `name` |
 | `mcps` | `name` |
 | `files` | `path` |
+| `drives` | `slug` |
 | `tools` | the canonical tool name, section 4.2 |
 
 Any other list has no key. A selector on it gives `unkeyed_collection`.
@@ -698,8 +699,9 @@ operation index, and the tree stays untouched.
 For the legacy form the engine builds targets: it walks the `set` tree to the policy's
 prefix depth and splits each `remove` path on the dot.
 
-`read-config.md` section 11 defines the two policies: `PARAMETERS_ONLY` for a run override,
-and `AGENT_COMMIT_SCOPE` for a platform-tool commit. A refusal is `out_of_scope`, 422, not
+`read-config.md` section 11 defines the policies: `PARAMETERS_ONLY` for a run override,
+`AGENT_COMMIT_SCOPE` for an agent's commit of itself, and `OTHER_AGENT_COMMIT_SCOPE` for an
+agent's edit of another agent. A refusal is `out_of_scope`, 422, not
 retryable.
 
 ## 11. Platform-kind tool entries are rejected
@@ -925,7 +927,7 @@ committed.
 
 TARGET: an array of segments from the configuration root. A string segment names an
 object field. An object segment {"list": L, "key": K} names one entry of list L and
-stands in place of L's name. Keyed lists: skills, mcps, tools (by name), files (by path).
+stands in place of L's name. Keyed lists: skills, mcps, tools (by name), files (by path), drives (by slug).
 
     ["parameters","agent",{"list":"skills","key":"release-qa"},
      {"list":"files","key":"checklist.md"},"content"]

@@ -1,15 +1,18 @@
 from typing import Optional
 from uuid import UUID
-from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Request, Query, HTTPException, status as http_status
 
-from oss.src.utils.common import is_ee
+from oss.src.core.access.dtos import PrincipalRef
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import (
     BadRequestException,
     intercept_exceptions,
     suppress_exceptions,
+)
+from oss.src.utils.refresh_window import (
+    REFRESH_INTERVAL_MINUTES,
+    claim_refresh_window,
 )
 
 from oss.src.apis.fastapi.shared.utils import compute_next_windowing
@@ -118,11 +121,20 @@ from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 
-if is_ee():
-    from ee.src.core.access.entitlements.service import check_entitlements, Counter
+from ee.src.core.access.entitlements.service import check_entitlements, Counter
 
 
 log = get_module_logger(__name__)
+
+
+def _caller(request: Request) -> PrincipalRef:
+    """The principal an evaluation run executes as after a create, start, rerun or
+    edit: the calling request's principal. Never taken from the body."""
+
+    principal = getattr(request.state, "principal", None)
+    if principal is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return principal
 
 
 class EvaluationsRouter:
@@ -137,12 +149,12 @@ class EvaluationsRouter:
 
         self.router = APIRouter()
 
-        self.admin_router = APIRouter()
+        self.maintenance_router = APIRouter()
 
-        # ADMIN EVALUATION REFRESH ---------------------------------------------
+        # MAINTENANCE EVALUATION REFRESH ---------------------------------------
 
-        # POST /api/evaluations/runs/refresh
-        self.admin_router.add_api_route(
+        # POST /api/admin/evaluations/runs/refresh
+        self.maintenance_router.add_api_route(
             path="/runs/refresh",
             methods=["POST"],
             endpoint=self.refresh_runs,
@@ -544,26 +556,19 @@ class EvaluationsRouter:
 
     # POST /evaluations/runs/refresh
     @intercept_exceptions()
-    async def refresh_runs(
-        self,
-        *,
-        trigger_interval: Optional[int] = Query(1, ge=1, le=60),
-        trigger_datetime: Optional[datetime] = Query(None),
-    ):
+    async def refresh_runs(self):
         # ----------------------------------------------------------------------
-        # THIS IS AN ADMIN ENDPOINT
+        # THIS IS A MAINTENANCE ENDPOINT
         # NO CHECK FOR PERMISSIONS / ENTITLEMENTS
         # ----------------------------------------------------------------------
 
-        if not trigger_datetime or not trigger_interval:
-            return {"status": "error"}
-
-        timestamp = trigger_datetime - timedelta(minutes=trigger_interval)
-        interval = trigger_interval
+        timestamp = await claim_refresh_window("runs:refresh")
+        if timestamp is None:
+            return {"status": "skipped"}
 
         check = await self.evaluations_service.refresh_runs(
             timestamp=timestamp,
-            interval=interval,
+            interval=REFRESH_INTERVAL_MINUTES,
         )
 
         if not check:
@@ -586,18 +591,17 @@ class EvaluationsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
-        if is_ee():
-            delta = len(runs_create_request.runs)
-            if delta:
-                allowed, _, _ = await check_entitlements(  # type: ignore
-                    key=Counter.EVALUATIONS_RUN,  # type: ignore
-                    delta=delta,
+        delta = len(runs_create_request.runs)
+        if delta:
+            allowed, _, _ = await check_entitlements(  # type: ignore
+                key=Counter.EVALUATIONS_RUN,  # type: ignore
+                delta=delta,
+            )
+            if not allowed:
+                raise HTTPException(
+                    status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="You have reached your monthly evaluations quota.",
                 )
-                if not allowed:
-                    raise HTTPException(
-                        status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
-                        detail="You have reached your monthly evaluations quota.",
-                    )
 
         try:
             runs = await self.evaluations_service.create_runs(
@@ -605,10 +609,11 @@ class EvaluationsRouter:
                 user_id=UUID(request.state.user_id),
                 #
                 runs=runs_create_request.runs,
+                principal=_caller(request),
             )
         except Exception:
             # Internal error after the quota was charged — refund.
-            if is_ee() and runs_create_request.runs:
+            if runs_create_request.runs:
                 await check_entitlements(  # type: ignore
                     key=Counter.EVALUATIONS_RUN,  # type: ignore
                     delta=-len(runs_create_request.runs),
@@ -618,7 +623,7 @@ class EvaluationsRouter:
         # The DAO suppresses non-conflict exceptions and returns []
         # silently; refund the shortfall between charge and actual
         # creations so the meter only counts runs that landed.
-        if is_ee() and runs_create_request.runs:
+        if runs_create_request.runs:
             shortfall = len(runs_create_request.runs) - len(runs)
             if shortfall > 0:
                 await check_entitlements(  # type: ignore
@@ -654,6 +659,7 @@ class EvaluationsRouter:
             user_id=UUID(request.state.user_id),
             #
             runs=runs_edit_request.runs,
+            principal=_caller(request),
         )
 
         runs_response = EvaluationRunsResponse(
@@ -864,6 +870,7 @@ class EvaluationsRouter:
             user_id=UUID(request.state.user_id),
             #
             run=run_edit_request.run,
+            principal=_caller(request),
         )
 
         run_response = EvaluationRunResponse(
@@ -1990,16 +1997,15 @@ class SimpleEvaluationsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
-        if is_ee():
-            allowed, _, _ = await check_entitlements(  # type: ignore
-                key=Counter.EVALUATIONS_RUN,  # type: ignore
-                delta=1,
+        allowed, _, _ = await check_entitlements(  # type: ignore
+            key=Counter.EVALUATIONS_RUN,  # type: ignore
+            delta=1,
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="You have reached your monthly evaluations quota.",
             )
-            if not allowed:
-                raise HTTPException(
-                    status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="You have reached your monthly evaluations quota.",
-                )
 
         evaluation_create = evaluation_create_request.evaluation
 
@@ -2009,20 +2015,20 @@ class SimpleEvaluationsRouter:
                 user_id=UUID(request.state.user_id),
                 #
                 evaluation=evaluation_create,
+                principal=_caller(request),
             )
         except Exception:
             # Internal error after the quota was charged — refund.
-            if is_ee():
-                await check_entitlements(  # type: ignore
-                    key=Counter.EVALUATIONS_RUN,  # type: ignore
-                    delta=-1,
-                )
+            await check_entitlements(  # type: ignore
+                key=Counter.EVALUATIONS_RUN,  # type: ignore
+                delta=-1,
+            )
             raise
 
         # `create` returns None silently on malformed input (early-guard
         # `return None` paths). Refund the charge so the meter only counts
         # evaluations that actually landed.
-        if is_ee() and evaluation is None:
+        if evaluation is None:
             await check_entitlements(  # type: ignore
                 key=Counter.EVALUATIONS_RUN,  # type: ignore
                 delta=-1,
@@ -2091,6 +2097,7 @@ class SimpleEvaluationsRouter:
             user_id=UUID(request.state.user_id),
             #
             evaluation=evaluation_edit,
+            principal=_caller(request),
         )
 
         response = SimpleEvaluationResponse(
@@ -2177,6 +2184,7 @@ class SimpleEvaluationsRouter:
             user_id=UUID(request.state.user_id),
             #
             evaluation_id=evaluation_id,
+            principal=_caller(request),
         )
 
         response = SimpleEvaluationResponse(
@@ -2360,6 +2368,7 @@ class SimpleEvaluationsRouter:
             step_keys=process_slice_request.step_keys,
             repeat_idxs=process_slice_request.repeat_idxs,
             overwrite=process_slice_request.overwrite,
+            principal=_caller(request),
         )
 
     # POST /api/simple/evaluations/{evaluation_id}/probe
@@ -2551,6 +2560,7 @@ class SimpleEvaluationsRouter:
             user_id=UUID(request.state.user_id),
             #
             run_id=evaluation_id,
+            principal=_caller(request),
             steps=add_request.steps,
         )
 
@@ -2581,6 +2591,7 @@ class SimpleEvaluationsRouter:
             user_id=UUID(request.state.user_id),
             #
             run_id=evaluation_id,
+            principal=_caller(request),
             step_keys=remove_request.step_keys,
         )
 
@@ -2611,6 +2622,7 @@ class SimpleEvaluationsRouter:
             user_id=UUID(request.state.user_id),
             #
             run_id=evaluation_id,
+            principal=_caller(request),
             repeats=repeats_request.repeats,
         )
 
@@ -2720,16 +2732,15 @@ class SimpleQueuesRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
-        if is_ee():
-            allowed, _, _ = await check_entitlements(  # type: ignore
-                key=Counter.EVALUATIONS_RUN,  # type: ignore
-                delta=1,
+        allowed, _, _ = await check_entitlements(  # type: ignore
+            key=Counter.EVALUATIONS_RUN,  # type: ignore
+            delta=1,
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="You have reached your monthly evaluations quota.",
             )
-            if not allowed:
-                raise HTTPException(
-                    status_code=http_status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="You have reached your monthly evaluations quota.",
-                )
 
         try:
             queue = await self.simple_queues_service.create(
@@ -2737,19 +2748,19 @@ class SimpleQueuesRouter:
                 user_id=UUID(request.state.user_id),
                 #
                 queue=queue_create_request.queue,
+                principal=_caller(request),
             )
         except Exception:
             # Internal error after the quota was charged — refund.
-            if is_ee():
-                await check_entitlements(  # type: ignore
-                    key=Counter.EVALUATIONS_RUN,  # type: ignore
-                    delta=-1,
-                )
+            await check_entitlements(  # type: ignore
+                key=Counter.EVALUATIONS_RUN,  # type: ignore
+                delta=-1,
+            )
             raise
 
         # `create` returns None silently on malformed input. Refund the
         # charge so the meter only counts queues that actually landed.
-        if is_ee() and queue is None:
+        if queue is None:
             await check_entitlements(  # type: ignore
                 key=Counter.EVALUATIONS_RUN,  # type: ignore
                 delta=-1,

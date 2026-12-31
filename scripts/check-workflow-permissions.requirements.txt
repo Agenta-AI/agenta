@@ -1,0 +1,3 @@
+# Dependencies of scripts/check-workflow-permissions.py (CI runs it on Python 3.13, Linux x86_64).
+pyyaml==6.0.2 \
+    --hash=sha256:70b189594dbe54f75ab3a1acec5f1e3faa7e8cf2f1e08d9b561cb41b845f69d5

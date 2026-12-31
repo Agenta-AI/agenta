@@ -8,24 +8,44 @@ bottom.
 
 ## Repo map
 
-- `web/` — frontend (Next.js, OSS + EE + shared `@agenta/*` packages). See `web/AGENTS.md`.
+- `web/` — frontend. The app is `web/mobile` (served at `/m`); shared code is the
+  `@agenta/*` packages in `web/packages`. The old desktop app (`web/oss`, `web/ee`) is
+  deleted. See `web/AGENTS.md` and `web/mobile/AGENTS.md`.
 - `api/` — FastAPI backend (OSS + EE + entrypoints). See `api/AGENTS.md`.
 - `hosting/` — docker-compose, railway, local dev stack. See `hosting/AGENTS.md`.
-- `clients/`, `sdk/`, `sdks/` — SDKs and client codegen.
+- `clients/`, `sdks/` — SDKs and client codegen.
 - `docs/` — documentation (Docusaurus).
-- `examples/`, `services/`, `chat-ui/` — example apps and supporting services.
+- `examples/`, `services/` — example apps and supporting services.
+- `skills/` — skills we publish to users. Skills for contributors are in `.agents/skills/`.
 
 ## Where conventions live
 
-- Frontend (imports, state, data fetching, styling, React, Fern client): `web/AGENTS.md`.
+- Frontend (imports, state, data fetching, styling, React, Fern client): `web/AGENTS.md`;
+  the mobile app's own rules: `web/mobile/AGENTS.md`.
 - GitButler stacked branches (lane routing, recovery, PR bases): the `gitbutler-stacks` skill.
 - API architecture (layering, domains, endpoints, exceptions, DTOs): `api/AGENTS.md`.
 - Local dev stack run commands: `hosting/AGENTS.md`.
 - Package vs app placement, `@agenta/*` packages, package unit tests: the
   `agenta-package-practices` skill.
-- Testing: [docs/designs/testing/README.md](docs/designs/testing/README.md).
+- Testing: [docs/design/testing/README.md](docs/design/testing/README.md).
+- Release notes and announcements: the `create-changelog-announcement` skill.
 - Docs writing: the Diátaxis framework digest at `.agents/docs/diataxis/`, and the
   `write-docs` skill for Agenta style, voice, and structure.
+
+## Language in responses
+
+Write responses in ASD-STE100 (Simplified Technical English). Keep every technical
+term the work needs: file names, symbol names, commands, error text, and the words
+of the domain. Simplify the language around them, not the terms themselves.
+
+- Write short sentences. Put one idea in each sentence.
+- Use the active voice. Name who or what does the action.
+- Use simple words. Do not use idioms, metaphors, or slang.
+- Use one word for one thing. Do not change the word to add variety.
+- Write an instruction as a command.
+
+This rule is for responses. Code, comments, commit messages and committed documents
+keep the conventions in their own sections.
 
 ## Branching and PRs with GitButler
 
@@ -35,9 +55,10 @@ If so, use the `but` CLI instead of raw `git branch`/`git commit`:
 - `but status` shows lanes and unassigned changes; `but branch new <name>` creates a
   parallel lane; add `--anchor <parent-branch>` to stack on a parent.
 - `but commit <branch> -m "..."` commits the uncommitted changes to that branch.
-  Pre-commit hooks (ruff, prettier, gitleaks) run; if a hook reformats files the
-  commit aborts — just rerun it. Changes belonging to another lane's commits stay
-  unassigned rather than being folded in.
+  On commit only gitleaks runs. On push, ruff, prettier, ESLint, types, i18n and
+  gitleaks check the changed files as they are on disk, so uncommitted edits count;
+  they do not reformat. Changes belonging to another lane's commits stay unassigned
+  rather than being folded in.
 - `but pr new` needs interactive forge auth; use `but push <branch>` then
   `gh pr create --head <branch> --base <parent-or-main>` instead. For stacked PRs,
   set `--base` to the parent branch so each PR shows only its own diff.
@@ -64,10 +85,9 @@ basics.
 - API or SDK changes: run `ruff format` then `ruff check --fix` within the SDK or API
   folder (from the repo root: `ruff format` then `ruff check`). Fix all errors before
   committing. Details: `api/AGENTS.md`.
-- Theme color changes: edit the source of truth `web/oss/src/styles/theme/palette.ts`,
-  then run `pnpm generate:tailwind-tokens` in the `web` folder and commit the regenerated
-  files (`theme-variables.css`, `theme/antd-overrides.generated.ts`). Do not hand-edit the
-  generated files.
+- Theme changes: every value comes from `web/packages/agenta-ui/src/foundation/design/theme.config.ts`. See
+  `web/DESIGN.md`, "Working with the system". `web/packages/agenta-ui/src/foundation/styles/theme/palette.ts`
+  feeds only legacy generated files (`pnpm generate:tailwind-tokens` in `web`).
 
 ## Local dev loop (deploy + test)
 
@@ -88,8 +108,9 @@ file and the `run.sh` flags always agree:
   (`py-run-tests` = `uv sync --locked && uv run --no-sync python run-tests.py`).
 - Postgres is reachable locally with `username:password`; EE DB name is `agenta_ee_core`.
 - Tests mint ephemeral accounts + API keys via the admin endpoint
-  `POST /admin/simple/accounts/` (with `Authorization: Access AUTH_KEY`,
-  `create_api_keys/return_api_keys: true`). Reuse the fixtures in
+  `POST /admin/simple/accounts/` (with `Authorization: Access AGENTA_ADMIN_KEY`,
+  `create_api_keys/return_api_keys: true`). The dev stacks accept that key on the public
+  port; an image stack (`--gh`) accepts it only on the private port, so test against `--dev`. Reuse the fixtures in
   `api/oss/tests/pytest/utils/accounts.py` (`foo_account`/`cls_account`/`mod_account` →
   `{api_url, credentials: "ApiKey ..."}`); do not hand-roll account creation.
 
@@ -98,11 +119,16 @@ file and the `run.sh` flags always agree:
 - For API configuration, add new environment variables to `api/oss/src/utils/env.py` and
   consume them via the shared `env` object. Do not call `os.getenv(...)` directly for
   application config. Full detail: `api/AGENTS.md`.
+- **Self-hosting changes update the self-host skill.** Users install `skills/self-host-agenta/`
+  to set up Agenta. When a pull request changes how people self-host (an environment variable or
+  its default, a required secret, a port, a compose service, a `run.sh` flag, a startup check, or
+  a page under `docs/docs/self-host/`), search that folder for the old name or behavior and update
+  it in the same pull request. Add a new step or a new startup error if a user will meet one.
 
 ## Testing
 
 For comprehensive testing documentation, see
-[docs/designs/testing/README.md](docs/designs/testing/README.md).
+[docs/design/testing/README.md](docs/design/testing/README.md).
 
 ## Packs
 
@@ -126,13 +152,14 @@ Codex, Cursor) read this structure.
 
 - **Root `AGENTS.md`** (this file): cross-cutting facts only. `CLAUDE.md` re-imports it so
   Claude Code reads the same content.
-- **Nested `<dir>/AGENTS.md`** (`web/`, `api/`, `hosting/`): area conventions, loaded only
-  when working in that directory. Each has a `CLAUDE.md` symlink so Claude loads it too.
+- **Nested `<dir>/AGENTS.md`** (`web/`, `web/mobile/`, `web/website/`, `api/`, `hosting/`, `docs/`):
+  area conventions, loaded only when working in that directory. Each has a `CLAUDE.md`
+  symlink so Claude loads it too.
 - **Skills** (`.agents/skills/`, symlinked into `.claude/skills/`): procedures and heavy
   reference, loaded on demand. Discoverable by Codex (`.agents/skills`) and Claude (the
   symlink); the `SKILL.md` format is shared across tools.
-- **Tool rules** (`.claude/rules/`, `.cursor/rules/`): thin, path-scoped enforcement only.
-  They point to the relevant `AGENTS.md`; they do not duplicate it.
+- **Tool rules** (`.claude/rules/`, `.cursor/rules/`): none are checked in today. If you add
+  one, keep it thin and path-scoped: point to the relevant `AGENTS.md`, do not duplicate it.
 
 When adding a new instruction, put it at the lowest scope that fits and do not grow this
 root file. Splitting a long file into `@import`s does not save context, so move content

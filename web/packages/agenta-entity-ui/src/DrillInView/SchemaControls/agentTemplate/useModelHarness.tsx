@@ -1,40 +1,30 @@
 /**
- * useModelHarness — the Model + Advanced sections (the panel's most stateful part). One
+ * useModelHarness — the Model and Permissions sections, and the Advanced section's row. One
  * hook because the model/connection state feeds both; returns each section's summary + bodies.
+ * The bodies themselves live in `./sections/` (one file per section); this hook owns the state.
+ * Advanced opens its own views (`views/advancedView`).
  */
-import {useCallback, useEffect, useMemo, type ReactNode} from "react"
+import {useCallback, useEffect, useMemo} from "react"
 
-import {
-    customSecretsAtom,
-    standardSecretsAtom,
-    vaultSecretsQueryAtom,
-} from "@agenta/entities/secret"
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {customSecretsAtom, type AgentConnectionNamespace} from "@agenta/entities/secret"
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {
     harnessCapabilitiesAtomFamily,
     harnessCatalogFailedAtom,
     retryHarnessCatalogAtom,
-    type BuildKitUiState,
 } from "@agenta/entities/workflow"
-import {getEnabledSandboxProviders} from "@agenta/shared/api"
-import {normalizeProviderFamily} from "@agenta/shared/utils"
-import {ConfigAccordionSection} from "@agenta/ui/components/presentational"
-import {useDrillInUI} from "@agenta/ui/drill-in"
-import {SelectLLMProviderBase} from "@agenta/ui/select-llm-provider"
-import {Cube, ShieldCheck} from "@phosphor-icons/react"
-import {atom, useAtomValue, useSetAtom} from "jotai"
+import {useT} from "@agenta/i18n"
+import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
+import {useAtomValue, useSetAtom} from "jotai"
 
-import {useHasChangedUnder, useRevertUnder} from "../../../drawers/shared/ChangedPathsContext"
-import {useFocusPaths, useHasFocusUnder} from "../../../drawers/shared/FocusPathsContext"
-import {RailField} from "../../../drawers/shared/RailField"
-import {ClaudePermissionsControl} from "../ClaudePermissionsControl"
+import {useHasFocusUnder, useIsPathVisible} from "../../../drawers/shared/FocusPathsContext"
 import type {PickerSelection} from "../connectionPicker"
 import {
     allowedConnectionModes,
     buildModelOptionGroups,
     composeModelValue,
     connectionFromConfig,
-    harnessAllowsModel,
     harnessSupportsUserMcp,
     modelIdFromConfig,
     bareConnectionModelId,
@@ -44,28 +34,20 @@ import {
     vaultPickedProviderFamily,
     type ConnectionMode,
 } from "../connectionUtils"
-import {EnumSelectControl, getEnumOptions} from "../EnumSelectControl"
-import {GroupedChoiceControl} from "../GroupedChoiceControl"
 import {selectableHarnesses} from "../harnessMeta"
 import {
     isPermissionPolicy,
     permissionPolicyLabel,
     permissionPolicyOptionsForEnum,
 } from "../permissionPolicy"
-import {PiPermissionsControl} from "../PiPermissionsControl"
-import {SandboxPermissionControl} from "../SandboxPermissionControl"
 
+import {useAdvancedParts} from "./advancedParts"
 import {effectiveHarnessValue, enumLabel} from "./agentTemplateUtils"
-import {CatalogUnavailableNotice} from "./CatalogUnavailableNotice"
-import ModelPickerControl from "./ModelPickerControl"
-import {PermissionPolicySelect} from "./PermissionPolicySelect"
-import {RevertGroupButton} from "./RevertGroupButton"
-import {useBuildKit} from "./useBuildKit"
-
-// Only assert "needs a key" once the vault query has resolved (an array). While it's pending,
-// `standardSecretsAtom` returns the static provider catalog with empty keys, so a reload would
-// flash a false "Connect key" warning on the section, rail item, and config-panel row.
-const vaultLoadedAtom = atom((get) => Array.isArray(get(vaultSecretsQueryAtom).data))
+import {PolicyGlyph} from "./PermissionGlyph"
+import {sandboxSummary} from "./sections/AdvancedPartRows"
+import {useAdvancedSectionBody} from "./sections/AdvancedSectionBody"
+import {modelSectionBody} from "./sections/ModelSectionBody"
+import {permissionsSectionBody} from "./sections/PermissionsSectionBody"
 
 // Shared with the chat composer's model palette so a hidden harness stays hidden everywhere.
 
@@ -76,7 +58,8 @@ export function useModelHarness({
     disabled,
     withTooltip,
     revisionId,
-    buildKitOverride,
+    normalizeSandbox = false,
+    onlyCurrentConnection = false,
 }: {
     schema?: SchemaProperty | null
     config: Record<string, unknown>
@@ -84,9 +67,12 @@ export function useModelHarness({
     disabled?: boolean
     withTooltip?: boolean
     revisionId?: string | null
-    /** Draft buffer for the build-kit toggle (used by the section drawer's scoped-edit mode). */
-    buildKitOverride?: {value: BuildKitUiState; onChange: (next: BuildKitUiState) => void}
+    /** Only the live panel owner normalizes; mounting a section body never does. */
+    normalizeSandbox?: boolean
+    /** The picker lists only the stored connection's models (a model it no longer offers). */
+    onlyCurrentConnection?: boolean
 }) {
+    const t = useT(modelHarnessCatalog)
     const props = (schema?.properties ?? {}) as Record<string, SchemaProperty>
     const subProps = useCallback(
         (section: string): Record<string, SchemaProperty> =>
@@ -95,11 +81,6 @@ export function useModelHarness({
     )
     const harnessProps = subProps("harness")
     const runnerProps = subProps("runner")
-    const sandboxProps = subProps("sandbox")
-    const sandboxOptions = useMemo(() => {
-        const enabled = new Set(getEnabledSandboxProviders())
-        return getEnumOptions(sandboxProps.kind).filter((o) => enabled.has(o.value))
-    }, [sandboxProps.kind])
 
     const asObject = useCallback(
         (key: string): Record<string, unknown> =>
@@ -110,7 +91,15 @@ export function useModelHarness({
     )
     const harness = asObject("harness")
     const runner = asObject("runner")
-    const sandbox = asObject("sandbox")
+    const advancedParts = useAdvancedParts(schema, config, revisionId ?? null)
+    const {
+        sandboxProps,
+        sandbox,
+        sandboxKind,
+        shownSandboxKind,
+        sandboxOptions,
+        hasExecutionGroup,
+    } = advancedParts.sandbox
 
     const runnerPermissions =
         runner.permissions && typeof runner.permissions === "object"
@@ -133,15 +122,22 @@ export function useModelHarness({
         (key: string, fieldValue: unknown) => onChange({...config, [key]: fieldValue}),
         [config, onChange],
     )
-    const sandboxValue = typeof sandbox.kind === "string" ? sandbox.kind : null
     useEffect(() => {
-        const availableValue = sandboxOptions.some((option) => option.value === sandboxValue)
-            ? sandboxValue
-            : (sandboxOptions[0]?.value ?? null)
-        if (availableValue && availableValue !== sandboxValue) {
+        if (disabled || !normalizeSandbox) return
+        if (sandboxOptions.some((option) => option.value === shownSandboxKind)) return
+        const availableValue = sandboxOptions[0]?.value ?? null
+        if (availableValue && availableValue !== sandboxKind) {
             setSection("sandbox", {...sandbox, kind: availableValue})
         }
-    }, [sandbox, sandboxOptions, sandboxValue, setSection])
+    }, [
+        disabled,
+        normalizeSandbox,
+        sandbox,
+        sandboxOptions,
+        sandboxKind,
+        shownSandboxKind,
+        setSection,
+    ])
 
     // Model + credential connection (`llm`). It is ALWAYS a structured object (the harness-filtered
     // picker only ever produces one); a legacy bare string is read for display. composeModelValue
@@ -149,8 +145,6 @@ export function useModelHarness({
     // is harness-filtered: selecting a model sets BOTH the model id and its provider, fed by the
     // `/inspect` capability map below.
     const harnessValue = effectiveHarnessValue(harness)
-    // "pi_agenta" is a removed experiment; old stored revisions may still carry it.
-    const isPiHarness = harnessValue === "pi_core" || harnessValue === "pi_agenta"
     const llm = config.llm
     const modelId = useMemo(() => modelIdFromConfig(llm), [llm])
     const connection = useMemo(() => connectionFromConfig(llm), [llm])
@@ -175,10 +169,6 @@ export function useModelHarness({
     const catalogUnavailable = Boolean(harnessRefKey) && !capabilities && catalogFailed
     const mcpSupported = harnessSupportsUserMcp(capabilities, harnessValue)
 
-    // Narrowed to the loaded flag (all this hook reads) — the raw query atom churns identity on
-    // every fetch-state flip during boot.
-    const vaultLoaded = useAtomValue(vaultLoadedAtom)
-
     const modeOptions = useMemo(
         () => allowedConnectionModes(capabilities, harnessValue),
         [capabilities, harnessValue],
@@ -186,36 +176,6 @@ export function useModelHarness({
 
     // Vault custom_provider connections carry their own models; the harness catalog can't reach them.
     const customSecrets = useAtomValue(customSecretsAtom)
-
-    // Inline credential prompt: resolve the selected model's provider family and check whether the
-    // vault already holds its (standard) key. When it doesn't, the drawer surfaces a key field so the
-    // user can connect it here. `providerForModel` is the same catalog lookup the model picker uses.
-    // Also fed to the Provider credentials section, which auto-highlights this family in its rail.
-    const standardSecrets = useAtomValue(standardSecretsAtom)
-    const selectedProviderFamily = useMemo(
-        () => providerForModel(capabilities, harnessValue, modelId) ?? connection.provider ?? null,
-        [capabilities, harnessValue, modelId, connection.provider],
-    )
-    const providerVaultEntry = useMemo(() => {
-        const family = normalizeProviderFamily(selectedProviderFamily)
-        if (!family) return null
-        return (
-            standardSecrets.find(
-                (secret) =>
-                    normalizeProviderFamily((secret.name ?? "").replace(/_api_key$/i, "")) ===
-                        family || normalizeProviderFamily(secret.title) === family,
-            ) ?? null
-        )
-    }, [standardSecrets, selectedProviderFamily])
-    // Self-managed agents never need a vault key — the harness signs itself in. Neither does a
-    // named custom-provider connection (agenta mode with a slug): it carries its own credentials,
-    // so a missing STANDARD vault key for the family is not this connection's problem.
-    const providerNeedsKey =
-        connection.mode !== "self_managed" &&
-        !(connection.mode === "agenta" && !!connection.slug) &&
-        vaultLoaded &&
-        !!providerVaultEntry &&
-        !providerVaultEntry.key
 
     // The "Add custom provider" footer + drawer come from context, same source as the completion picker.
     const {llmProviderConfig} = useDrillInUI()
@@ -240,6 +200,7 @@ export function useModelHarness({
             provider?: string | null
             mode?: ConnectionMode
             slug?: string | null
+            namespace?: AgentConnectionNamespace | null
             /** A vault-hosted option's own connection kind (`metadata.provider` from
              * `vaultModelGroups`) — a fallback family source, see `vaultPickedProviderFamily`. */
             metadataProvider?: string | null
@@ -256,6 +217,13 @@ export function useModelHarness({
                     : patch.modelId !== undefined
                       ? null
                       : connection.slug
+            // The namespace qualifies the slug, so it goes wherever the slug goes.
+            const nextNamespace =
+                patch.namespace !== undefined
+                    ? patch.namespace
+                    : patch.slug !== undefined || patch.modelId !== undefined
+                      ? null
+                      : connection.namespace
             // Provider is always the model FAMILY — a vault connection's own `provider` is its
             // DEPLOYMENT kind (bedrock/…), which would fail the harness provider check, so
             // `vaultPickedProviderFamily` resolves the family from the id, the kind, or the driving
@@ -284,6 +252,12 @@ export function useModelHarness({
                     provider: nextProvider,
                     mode: patch.mode !== undefined ? patch.mode : connection.mode,
                     slug: nextSlug,
+                    namespace: nextNamespace,
+                    // The scope qualifies the slug too: kept only while the slug is kept.
+                    scope:
+                        patch.slug !== undefined || patch.modelId !== undefined
+                            ? null
+                            : connection.scope,
                     existing: llm,
                 }),
             )
@@ -309,6 +283,7 @@ export function useModelHarness({
                     providerForModel(capabilities, nextHarness, selection.modelId),
                 mode: selection.mode,
                 slug: selection.slug,
+                namespace: selection.namespace,
                 existing: llm,
             })
             onChange({
@@ -328,40 +303,25 @@ export function useModelHarness({
     // Reset a connection mode the new harness disallows; guarded on a non-empty option set so a
     // harness publishing no modes stays permissive.
     useEffect(() => {
+        if (disabled) return
         if (modeOptions.length > 0 && !modeOptions.includes(connection.mode)) {
             writeModel({mode: modeOptions[0], slug: null})
         }
-    }, [connection.mode, modeOptions, writeModel])
-
-    // Claude permissions (Layer 1, Claude-only): the Claude harness's own permission knobs, the
-    // first-class `harness.permissions` slice. Shown in Advanced only for the Claude harness.
-    const claudePermissions = useMemo(() => {
-        const perms = harness.permissions
-        return perms && typeof perms === "object" ? (perms as Record<string, unknown>) : null
-    }, [harness])
-    const setClaudePermissions = useCallback(
-        (next: Record<string, unknown>) => setSection("harness", {...harness, permissions: next}),
-        [harness, setSection],
-    )
+    }, [disabled, connection.mode, modeOptions, writeModel])
 
     // Prefer the harness catalog's label ("Sonnet") over the stored id ("sonnet"), so the summary
     // names the model the way the picker did. A connection model key is namespaced
     // ("<connection>/<deployment>/..."), which neither the catalog nor the schema knows it by, so
     // both are also asked about its bare id — the summary must read as a model name either way.
     const bareModel = modelId ? bareConnectionModelId(modelId) : null
-    const modelSummary =
-        [
-            enumLabel(harnessProps.kind, harness.kind),
-            modelLabel(capabilities, harnessValue, modelId) ??
-                modelLabel(capabilities, harnessValue, bareModel) ??
-                enumLabel(props.llm, bareModel),
-        ]
-            .filter(Boolean)
-            .join(" · ") || undefined
+    const harnessName = enumLabel(harnessProps.kind, harness.kind)
+    const modelName =
+        modelLabel(capabilities, harnessValue, modelId) ??
+        modelLabel(capabilities, harnessValue, bareModel) ??
+        enumLabel(props.llm, bareModel)
+    const modelSummary = [harnessName, modelName].filter(Boolean).join(" · ") || undefined
 
     const hasModelOrHarness = Boolean(props.llm || harnessProps.kind)
-    const hasClaudePermissions = harnessValue === "claude"
-    const hasPiPermissions = isPiHarness
     // Shared with the composer's `/permissions` palette, so the two lists cannot drift.
     const runnerPermissionOptions = useMemo(
         () =>
@@ -369,77 +329,31 @@ export function useModelHarness({
                 value: option.value,
                 title: option.label,
                 help: option.help,
+                // The same glyph on a tile as the integration permission options (CONS-02).
+                icon: <PolicyGlyph value={option.value} size={14} />,
             })),
         [runnerPermissionSchema],
     )
     const currentRunnerPermission = runnerPermissionValue ?? "allow_reads"
-    const runnerPermissionSummary = permissionPolicyLabel(currentRunnerPermission)
-
-    // Playground-only "build kit" overlay (read-only) shown at the top of Advanced. It also flags
-    // sandbox-permission keys the overlay overrides for the user's own permission control below.
-    const {hasBuildKitOverlay, buildKitSection, permissionOverrideHint} = useBuildKit({
-        revisionId: revisionId ?? null,
-        sandboxPermissions: (sandbox.permissions as Record<string, unknown> | null) ?? null,
-        disabled,
-        stateOverride: buildKitOverride,
+    // "Policy · Allow all" — the label lives here, so the body's select can run full width.
+    const runnerPermissionLabel =
+        permissionPolicyLabel(currentRunnerPermission) ?? currentRunnerPermission
+    const runnerPermissionSummary = t("entityUi.modelHarness.policySummary", {
+        policy: runnerPermissionLabel,
     })
 
-    // Which Advanced sub-sections own an uncommitted change (see `ChangedPathsProvider`). Drives
-    // `defaultOpen` so a drawer opened from a "something changed" indicator lands with the changed
-    // group ALREADY expanded instead of three closed rows. Mount-time is the right moment:
-    // `SectionDrawer` uses `destroyOnClose`, so this re-evaluates on every open.
-    const sandboxChanged = useHasChangedUnder("sandbox")
-    const runnerChanged = useHasChangedUnder("runner")
-    // Only `harness.permissions` belongs to this group — `harness.kind` is the Model
-    // section's, so a harness selection must not light the Permissions header (or its group-revert).
-    const harnessPermsChanged = useHasChangedUnder("harness.permissions")
-    const permissionsChanged = runnerChanged || harnessPermsChanged
-    const changedIndicator = (changed: boolean) =>
-        changed ? ({tone: "draft", tooltip: "Unsaved changes in this group."} as const) : undefined
-
-    // Section-scoped undo: restore every changed property in this group to its committed value. The
-    // per-row dot reverts ONE property; this is "undo the whole group". Null when nothing changed or
-    // the surface offers no revert, so the header keeps its normal actions.
-    const revertSandbox = useRevertUnder("sandbox")
-    const revertRunner = useRevertUnder("runner")
-    const revertHarnessPerms = useRevertUnder("harness.permissions")
-    const revertPermissions = useCallback(() => {
-        revertRunner?.()
-        revertHarnessPerms?.()
-    }, [revertRunner, revertHarnessPerms])
-
-    // Confirmed — see `RevertGroupButton`, which owns the confirm step.
-    const revertAction = (onRevert: (() => void) | null) =>
-        onRevert ? <RevertGroupButton onConfirm={onRevert} disabled={disabled} /> : undefined
-
     // FOCUS (see FocusPathsContext): when a surface narrows to the properties that matter — e.g. the
-    // config panel showing only what changed — a group renders only if it owns one of them, and the
-    // rows filter themselves. Chrome follows the content: with changes in ONE group there is nothing
-    // to disambiguate, so it renders FLAT (just the controls, like the Connect-key field); spread
-    // across several, the group headers earn their keep by saying which change belongs where.
-    const focus = useFocusPaths()
-    const sandboxInFocus = useHasFocusUnder("sandbox")
-    const runnerInFocus = useHasFocusUnder("runner")
-    // Split like the changed/revert side: harness.kind focuses the Model section,
-    // harness.permissions the Permissions group — so neither pulls the other into focus.
+    // config panel showing only what changed — a body renders only what owns one of them.
+    const policyInFocus = useIsPathVisible("runner.permissions.default")
+    // Hidden harness policies do not focus the model picker.
     const harnessKindInFocus = useHasFocusUnder("harness.kind")
-    const harnessPermsInFocus = useHasFocusUnder("harness.permissions")
-    const permissionsInFocus = runnerInFocus || harnessPermsInFocus
-    const focusedGroupCount = (sandboxInFocus ? 1 : 0) + (permissionsInFocus ? 1 : 0)
-    const flatFocus = focus.active && focusedGroupCount <= 1
 
     // Same, for the Model section body: the connection list owns both `llm.model` and the
     // `harness.kind` a picked row sets, so a change filter keeps it whenever either is in scope.
     const modelInFocus = useHasFocusUnder("llm.model")
 
-    const hasAdvanced = Boolean(
-        sandboxProps.kind ||
-        sandboxProps.permissions ||
-        runnerProps.permissions ||
-        hasClaudePermissions ||
-        hasPiPermissions ||
-        hasBuildKitOverlay,
-    )
+    // Advanced shows only when one of its parts applies to the agent.
+    const hasAdvanced = advancedParts.any
 
     // Harness list, from the inspect capabilities map. Model compatibility is shown per-card
     // (below); the model picker also needs it, to cross each connection with the harnesses that
@@ -455,329 +369,67 @@ export function useModelHarness({
         [capabilities, schemaHarnesses.join(",")],
     )
 
-    // The Model picker (inspect-filtered when available, else the schema catalog), as a rail row —
-    // the info tooltip only applies to the inspect-filtered variant (the fallback is the full catalog).
-    // The bare model control (no label). In the capabilities layout the "Model" section header carries
-    // the label (matching the schedule drawer's "Name" section — title + bare input), so we render this
-    // directly; the flat/no-capabilities branch wraps it in a labelled `RailField` (`modelPicker`).
-    // The pre-connections menu: the harness's own catalog grouped by provider family, plus the
-    // vault's custom-provider models. It stays as the fallback for a backend that publishes no
-    // capabilities, and for a project whose connections yield no rows.
-    const catalogModelControl = props.llm ? (
-        hasInspectModels ? (
-            <SelectLLMProviderBase
-                showGroup
-                providerDropdownWidth={580}
-                options={modelGroups}
-                value={modelId ?? undefined}
-                onChange={(v, option) => {
-                    // A vault-hosted model option carries its own connection slug + kind in
-                    // `metadata` (set by `vaultModelGroups`); a catalog option carries neither.
-                    // Read them straight off the picked option instead of re-guessing the
-                    // connection by model id — duplicate ids across providers/connections would
-                    // resolve to the wrong one. The kind is a fallback provider source only (see
-                    // `vaultPickedProviderFamily`) for ids that encode no family themselves.
-                    const picked = Array.isArray(option) ? option[0] : option
-                    const metadata = (
-                        picked as
-                            | {metadata?: {connectionSlug?: string; provider?: string}}
-                            | undefined
-                    )?.metadata
-                    writeModel({
-                        modelId: (v as string) ?? null,
-                        slug: metadata?.connectionSlug ?? null,
-                        metadataProvider: metadata?.provider ?? null,
-                    })
-                }}
-                disabled={disabled}
-                placeholder="Select a model…"
-                className="w-full"
-                footerContent={llmProviderConfig?.footerContent}
-            />
-        ) : (
-            <GroupedChoiceControl
-                schema={
-                    (props.llm?.properties as Record<string, SchemaProperty> | undefined)?.model ??
-                    props.llm
-                }
-                value={modelId}
-                onChange={(v) => writeModel({modelId: v})}
-                disabled={disabled}
-            />
-        )
-    ) : null
+    const modelHarnessBody = modelSectionBody({
+        t,
+        props,
+        hasInspectModels,
+        modelGroups,
+        modelId,
+        writeModel,
+        disabled,
+        llmProviderConfig,
+        capabilities,
+        harnessList,
+        harnessValue,
+        connection,
+        revisionId,
+        onlyCurrentConnection,
+        applyPickerSelection,
+        retryCatalog,
+        catalogUnavailable,
+        modelInFocus,
+        harnessKindInFocus,
+    })
 
-    // Connection-first cascade: level 1 is one row per connection (and per subscription), level 2
-    // that connection's models flat, one row per model AND harness pair. Picking one writes model,
-    // provider, connection and harness together, which is why this section has no harness control.
-    const modelControl = props.llm ? (
-        <ModelPickerControl
-            capabilities={capabilities}
-            harnessIds={harnessList}
-            harness={harnessValue}
-            modelId={modelId}
-            provider={connection.provider ?? null}
-            mode={connection.mode}
-            slug={connection.slug ?? null}
-            replaceable={revisionId?.startsWith("local-") ?? false}
-            disabled={disabled}
-            // A subscription is a login mounted into the deployment; cloud has nowhere to mount one.
-            // isCloud is really isEE today, which would hide subscriptions on self-hosted EE,
-            // exactly where mounted logins exist. Ungated until a real cloud signal exists.
-            showSubscriptions={true}
-            onSelect={applyPickerSelection}
-            fallback={catalogModelControl}
-        />
-    ) : null
+    const permissionsBody = permissionsSectionBody({
+        t,
+        runnerPermissionSchema,
+        policyInFocus,
+        currentRunnerPermission,
+        setSection,
+        runner,
+        runnerPermissions,
+        runnerPermissionOptions,
+        disabled,
+    })
 
-    // The harness is no longer chosen here — each model row carries its own — so the section shows
-    // no harness control. What survives is the compatibility check behind the section's badge.
-    const selectedCaps = harnessValue ? capabilities?.[harnessValue] : null
-    const selectedProviders = selectedCaps?.providers ?? []
-    // A harness supports the model if it lists the exact id OR the model's PROVIDER family (harnesses use
-    // different id namespaces; the provider is the reliable cross-harness signal on the config).
-    const selectedKeepsModel =
-        !modelId ||
-        harnessAllowsModel(
-            capabilities,
-            harnessValue,
-            modelId,
-            customSecrets,
-            connection.slug || null,
-        ) ||
-        (!!connection.provider && selectedProviders.includes(connection.provider))
-
-    // The Model section's body: the picker, and nothing else. It carries no rail label — that would
-    // only restate the section title and cost the narrow panel its label gutter. A focus filter
-    // keeps it as long as either property it owns is in scope: the model, or the harness a picked
-    // row sets.
-    const catalogUnavailableNotice = <CatalogUnavailableNotice onRetry={() => retryCatalog()} />
-
-    const modelHarnessControls = (
-        <>
-            {!capabilities && catalogUnavailable ? catalogUnavailableNotice : null}
-            {modelInFocus || harnessKindInFocus ? modelControl : null}
-        </>
-    )
-
-    // Single column: the list owns the drawer's full width.
-    const modelHarnessBody = (
-        <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto">
-            {modelHarnessControls}
-        </div>
-    )
-
-    // Advanced header summary: sandbox only — the connection mode now comes with the picked model.
-    const advancedSummary = sandbox.kind ? `Sandbox: ${String(sandbox.kind)}` : undefined
-
-    const hasExecutionGroup = Boolean(sandboxProps.kind || sandboxProps.permissions)
-    const hasPermissionsGroup = Boolean(
-        runnerPermissionSchema || hasClaudePermissions || hasPiPermissions,
-    )
-    // Shared Advanced controls, rendered by both the wide drawer body and the tabs-inline body.
-    // Each group is a `ConfigAccordionSection` (the shared drawer section shell used by the trigger
-    // and tools drawers); inside, configuration reads as the drawer's `[rail | content]` rhythm via
-    // `RailField` (labelled control rows).
-    /**
-     * One Advanced group. Under a focus filter it disappears unless it owns a focused property, and
-     * drops its chrome entirely when it's the only survivor — the body (the real controls) is the
-     * same either way, so nothing is rendered twice.
-     */
-    const advancedGroup = (
-        opts: {
-            inFocus: boolean
-            defaultOpen: boolean
-            indicator: ReturnType<typeof changedIndicator>
-            extra: ReactNode
-            icon: ReactNode
-            title: string
-            summary?: string
-            caption: ReactNode
-        },
-        body: ReactNode,
-    ) => {
-        if (!opts.inFocus) return null
-        // Flat: just the focused control(s) — the group header would only restate the section.
-        if (flatFocus) return <div className="flex flex-col gap-3">{body}</div>
-        return (
-            <ConfigAccordionSection
-                size="compact"
-                defaultOpen={opts.defaultOpen}
-                indicator={opts.indicator}
-                extra={opts.extra}
-                icon={opts.icon}
-                title={opts.title}
-                summary={opts.summary}
-                summaryCollapsedOnly
-            >
-                {opts.caption}
-                {body}
-            </ConfigAccordionSection>
-        )
-    }
-
-    const executionBody = (
-        <>
-            {sandboxProps.kind ? (
-                <RailField label="Sandbox" align="center" path="sandbox.kind">
-                    <EnumSelectControl
-                        schema={sandboxProps.kind}
-                        options={sandboxOptions}
-                        value={(sandbox.kind as string | null) ?? null}
-                        onChange={(v) => setSection("sandbox", {...sandbox, kind: v})}
-                        withTooltip={withTooltip}
-                        disabled={disabled}
-                    />
-                </RailField>
-            ) : null}
-            {sandboxProps.permissions && sandbox.kind !== "local" ? (
-                <>
-                    {focus.active ? null : permissionOverrideHint}
-                    {/* Renders its knobs as peer RailField rows (Network egress / Filesystem
-                        / Enforcement) sharing this section's rail — no nested sub-form. */}
-                    <SandboxPermissionControl
-                        value={(sandbox.permissions as Record<string, unknown> | null) ?? null}
-                        onChange={(v) => setSection("sandbox", {...sandbox, permissions: v})}
-                        disabled={disabled}
-                    />
-                </>
-            ) : null}
-        </>
-    )
-
-    const permissionsBody = (
-        <>
-            {runnerPermissionSchema ? (
-                <RailField label="Policy" align="center" path="runner.permissions.default">
-                    <PermissionPolicySelect
-                        value={currentRunnerPermission}
-                        onChange={(v) =>
-                            setSection("runner", {
-                                ...runner,
-                                permissions: {...runnerPermissions, default: v},
-                            })
-                        }
-                        options={runnerPermissionOptions}
-                        disabled={disabled}
-                        aria-label="Policy"
-                    />
-                </RailField>
-            ) : null}
-            {hasClaudePermissions ? (
-                <>
-                    {/* Caption then peer rail rows (mode / allow / ask / deny) sharing the
-                        section rail — the control renders its own RailField rows. */}
-                    {focus.active ? null : (
-                        <span className="w-fit rounded-full bg-[var(--ant-color-fill-secondary)] px-2 text-[12px] text-[var(--ant-color-primary-text)]">
-                            Claude harness
-                        </span>
-                    )}
-                    <ClaudePermissionsControl
-                        value={claudePermissions}
-                        onChange={setClaudePermissions}
-                        disabled={disabled}
-                        // Mode options + labels come from the harness `permissions`
-                        // sub-schema (`default_mode` enum) so they follow the template.
-                        modeSchema={
-                            (
-                                harnessProps.permissions?.properties as
-                                    | Record<string, SchemaProperty>
-                                    | undefined
-                            )?.default_mode
-                        }
-                    />
-                </>
-            ) : null}
-            {hasPiPermissions ? (
-                <>
-                    {focus.active ? null : (
-                        <span className="w-fit rounded-full bg-[var(--ant-color-fill-secondary)] px-2 text-[12px] text-[var(--ant-color-primary-text)]">
-                            Pi harness
-                        </span>
-                    )}
-                    {/* Peer rail rows (allow / ask / deny) sharing the section rail. Each
-                        declares its config path, so a focus filter keeps the changed row. */}
-                    <PiPermissionsControl
-                        value={(harness.permissions as Record<string, unknown> | null) ?? null}
-                        onChange={(permissions) => setSection("harness", {...harness, permissions})}
-                        disabled={disabled}
-                    />
-                </>
-            ) : null}
-        </>
-    )
-
-    const advancedControls = (
-        <>
-            {/* Playground-only overlay — it owns no committed property, so a focus filter drops it. */}
-            {focus.active ? null : buildKitSection}
-
-            {hasExecutionGroup
-                ? advancedGroup(
-                      {
-                          inFocus: sandboxInFocus,
-                          defaultOpen: sandboxChanged,
-                          indicator: changedIndicator(sandboxChanged),
-                          extra: revertAction(revertSandbox),
-                          icon: <Cube size={15} />,
-                          title: "Execution environment",
-                          summary: sandbox.kind ? `Sandbox: ${String(sandbox.kind)}` : undefined,
-                          caption: (
-                              <span className="text-xs leading-snug text-colorTextDescription">
-                                  Where the agent&apos;s tools and code run, and what that sandbox
-                                  may touch.
-                              </span>
-                          ),
-                      },
-                      executionBody,
-                  )
-                : null}
-
-            {hasPermissionsGroup
-                ? advancedGroup(
-                      {
-                          inFocus: permissionsInFocus,
-                          defaultOpen: permissionsChanged,
-                          indicator: changedIndicator(permissionsChanged),
-                          extra: permissionsChanged ? revertAction(revertPermissions) : undefined,
-                          icon: <ShieldCheck size={15} />,
-                          title: "Permissions",
-                          summary: runnerPermissionSummary,
-                          caption: (
-                              <span className="text-xs leading-snug text-colorTextDescription">
-                                  What the agent may do on its own before it must ask.
-                              </span>
-                          ),
-                      },
-                      permissionsBody,
-                  )
-                : null}
-        </>
-    )
-
-    // The stacked sections carry their own dividers; drop the trailing one on whichever section
-    // renders last (they're conditional, so target the last child rather than a fixed section).
-    const advancedDrawerBody = (
-        <div className="flex h-full flex-col overflow-y-auto [&>*:last-child]:!border-b-0">
-            {advancedControls}
-        </div>
-    )
+    const {advancedChangeBody} = useAdvancedSectionBody({
+        t,
+        disabled,
+        withTooltip,
+        hasExecutionGroup,
+        sandboxProps,
+        sandboxOptions,
+        shownSandboxKind,
+        setSection,
+        sandbox,
+    })
 
     return {
         hasModelOrHarness,
         mcpSupported,
-        // The selected model's provider has a standard vault slot but no key yet — the config panel
-        // highlights the Model section and the chat gates on it until it's connected.
-        needsProviderKey: providerNeedsKey,
-        // A model is selected but its harness can't run it — a *model* problem, so the config panel
-        // flags the Model section as invalid.
-        modelUnsupported: !!modelId && !selectedKeepsModel,
         modelSummary,
         modelHarnessBody,
-        // One column of connection rows; it needs no more room than the plain drawer.
-        modelHarnessDrawerWidth: 560,
         hasAdvanced,
-        advancedSummary,
-        advancedDrawerBody,
+        hasExecutionGroup,
+        hasPermissions: Boolean(runnerPermissionSchema),
+        permissionsBody,
+        runnerPermissionSummary,
+        runnerPermissionLabel,
+        advancedChangeBody,
+        // The Advanced row's summary (canvas F01, M07: "Sandbox: Daytona").
+        sandboxSummary: advancedParts.sandboxShown
+            ? sandboxSummary(advancedParts.sandbox)
+            : undefined,
     }
 }

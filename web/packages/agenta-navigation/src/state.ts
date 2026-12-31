@@ -9,7 +9,8 @@ const SIDEBAR_WIDTH_STORAGE_KEY = "agenta:sidebar:width"
 const LEGACY_SIDEBAR_COLLAPSED_STORAGE_KEY = "sidebarCollapsed"
 
 export const SIDEBAR_COLLAPSED_WIDTH = 48
-export const SIDEBAR_DEFAULT_WIDTH = 255
+// `sidebar-w` in @agenta/ui/design/theme; the rail has no edge line.
+export const SIDEBAR_DEFAULT_WIDTH = 240
 export const SIDEBAR_MIN_WIDTH = 200
 export const SIDEBAR_MAX_WIDTH = 340
 
@@ -142,4 +143,26 @@ export const sidebarOpenGroupsAtomFamily = atomFamily((scopeId: string) =>
             set(sidebarOpenGroupsStorageAtom, {...storage, [storageScope]: nextOpenKeys})
         },
     ),
+)
+
+/**
+ * Filter menus currently on screen for this scope, by the group key they hang off.
+ *
+ * In-memory and per scope, exactly like `sidebarPopupGroupsAtomFamily` above. A menu's facets can
+ * be expensive to populate — the Sessions menu's Agent facet needs the whole agent catalog — and
+ * the Sessions group is `alwaysOpen`, so the group gate cannot defer that work. This one can:
+ * nothing reads the catalog until the menu is actually open.
+ */
+export const sidebarOpenFilterMenusAtomFamily = atomFamily((_scopeId: string) => atom<string[]>([]))
+
+export const setSidebarFilterMenuOpenAtom = atom(
+    null,
+    (get, set, {scopeId, key, open}: {scopeId: string; key: string; open: boolean}) => {
+        const menusAtom = sidebarOpenFilterMenusAtomFamily(scopeId)
+        const current = get(menusAtom)
+        const next = open
+            ? Array.from(new Set([...current, key]))
+            : current.filter((menuKey) => menuKey !== key)
+        set(menusAtom, next)
+    },
 )

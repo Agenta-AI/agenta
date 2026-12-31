@@ -4,6 +4,7 @@ from opentelemetry.trace import SpanKind
 
 import agenta as ag
 
+from agenta.sdk.engines.tracing.server import product_context
 from agenta.sdk.engines.tracing.spans import CustomSpan
 from agenta.sdk.utils.logging import get_module_logger
 
@@ -49,6 +50,25 @@ def _extract_token_usage(response_obj: Any) -> Dict[str, Optional[float]]:
         "total": float(total_tokens) if total_tokens else None,
         "cache_read": float(cache_read_tokens) if cache_read_tokens else None,
     }
+
+
+def _traced_error(kwargs: Dict[str, Any]) -> BaseException:
+    """The error the trace records. For a call to an endpoint that the connection or the
+    host names, its kind and fixed text only, never the endpoint's answer."""
+    from agenta.sdk.litellm.egress import (
+        NamedEndpointError,
+        marked_named_endpoint,
+        public_error_text,
+    )
+
+    import litellm
+
+    exception = kwargs["exception"]
+    if not marked_named_endpoint(kwargs, litellm):
+        return exception
+    return NamedEndpointError(
+        f"{type(exception).__name__}: {public_error_text(exception)}"
+    )
 
 
 def litellm_handler():
@@ -109,7 +129,11 @@ def litellm_handler():
             kind = SpanKind.CLIENT
 
             self.span[litellm_call_id] = CustomSpan(
-                ag.tracer.start_span(name=f"litellm_{kind.name.lower()}", kind=kind)
+                ag.tracer.start_span(
+                    name=f"litellm_{kind.name.lower()}",
+                    kind=kind,
+                    context=product_context(),
+                )
             )
 
             span = self.span[litellm_call_id]
@@ -249,7 +273,7 @@ def litellm_handler():
             if not span.is_recording():
                 return
 
-            span.record_exception(kwargs["exception"])
+            span.record_exception(_traced_error(kwargs))
 
             span.set_status(status="ERROR")
 
@@ -365,7 +389,7 @@ def litellm_handler():
             if not span.is_recording():
                 return
 
-            span.record_exception(kwargs["exception"])
+            span.record_exception(_traced_error(kwargs))
 
             span.set_status(status="ERROR")
 

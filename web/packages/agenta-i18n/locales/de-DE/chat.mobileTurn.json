@@ -1,0 +1,10 @@
+{
+    "agentReply": "Antwort des Agent",
+    "somethingWentWrong": "Etwas ist schiefgelaufen.",
+    "entityOpenAgent": "Agent öffnen",
+    "entityOpenSkill": "Skill öffnen",
+    "entityOpenAutomation": "Automatisierung öffnen",
+    "entityOpenSession": "Sitzung öffnen",
+    "entityDetailsFailed": "Die Details konnten nicht geladen werden",
+    "entityNoDescription": "Keine Beschreibung"
+}

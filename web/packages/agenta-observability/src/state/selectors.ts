@@ -1,6 +1,10 @@
-import {formatCurrency, formatLatency, formatTokenUsage} from "@agenta/shared/utils"
-import {getStringOrJson} from "@agenta/shared/utils"
-import {dayjs} from "@agenta/shared/utils/dateTime"
+import {
+    formatCurrency,
+    formatLatency,
+    formatTokenUsage,
+    splitTokenUsage,
+} from "@agenta/shared/utils"
+import {formatLocalDateTime} from "@agenta/shared/utils/dateTime"
 import {atom} from "jotai"
 import {atomFamily} from "jotai-family"
 
@@ -28,7 +32,11 @@ interface AgAttributes {
         parameters?: unknown
         [key: string]: unknown
     }
-    meta?: {configuration?: unknown; [key: string]: unknown}
+    meta?: {
+        configuration?: unknown
+        usage?: {input_tokens_includes_cache?: boolean | string}
+        [key: string]: unknown
+    }
     node?: {type?: string; [key: string]: unknown}
     [key: string]: unknown
 }
@@ -43,14 +51,33 @@ export const getTokens = (span?: TraceSpanNode) => {
     return tokens?.cumulative?.total ?? tokens?.incremental?.total ?? null
 }
 
-export const getPromptTokens = (span?: TraceSpanNode) => {
+const getPromptTokens = (span?: TraceSpanNode) => {
     const tokens = getTokenMetrics(span)
     return tokens?.cumulative?.prompt ?? tokens?.incremental?.prompt ?? null
 }
 
-export const getCompletionTokens = (span?: TraceSpanNode) => {
+const getCompletionTokens = (span?: TraceSpanNode) => {
     const tokens = getTokenMetrics(span)
     return tokens?.cumulative?.completion ?? tokens?.incremental?.completion ?? null
+}
+
+/**
+ * The span's tokens as input, cache read, cache write and output, or null without cache counts.
+ * Reads one bucket, the roll-up when the span has one, so the parts add up to its total.
+ */
+export const getTokenBreakdown = (span?: TraceSpanNode) => {
+    const tokens = getTokenMetrics(span)
+    const bucket = tokens?.cumulative ?? tokens?.incremental
+    if (!bucket) return null
+    const num = (value: unknown) => (typeof value === "number" ? value : undefined)
+    return splitTokenUsage({
+        prompt: num(bucket.prompt),
+        completion: num(bucket.completion),
+        cacheRead: num(bucket.cache_read),
+        cacheWrite: num(bucket.cache_creation),
+        total: num(bucket.total),
+        inputIncludesCache: getAg(span)?.meta?.usage?.input_tokens_includes_cache,
+    })
 }
 
 export const getCost = (span?: TraceSpanNode) => {
@@ -81,7 +108,7 @@ export const getTraceOutputs = (span?: TraceSpanNode): unknown => {
             const out = spanOutputs(node)
             if (out !== undefined && out !== null) agentOutput = out
         }
-        node.children?.forEach((child) => visit(child as TraceSpanNode))
+        childSpans(node).forEach(visit)
     }
     visit(span)
     if (agentOutput !== undefined) return agentOutput
@@ -90,9 +117,94 @@ export const getTraceOutputs = (span?: TraceSpanNode): unknown => {
     return typeof own === "string" && GENERATOR_REPR.test(own) ? null : own
 }
 
+// A built tree carries `children`; a raw API span nests its children in a `spans` map.
+const childSpans = (node: TraceSpanNode): TraceSpanNode[] => {
+    if (node.children?.length) return node.children as TraceSpanNode[]
+    const nested = node.spans
+    if (!nested) return []
+    return Object.values(nested).flatMap((child) => child) as TraceSpanNode[]
+}
+
+/** The span's own outputs, or, when it has none, the same derived output the traces table shows. */
+export const getSpanDisplayOutputs = (span?: TraceSpanNode): unknown => {
+    if (!span) return null
+    const own = spanOutputs(span)
+    const meaningful =
+        own !== undefined && own !== null && !(typeof own === "string" && GENERATOR_REPR.test(own))
+    return meaningful ? own : getTraceOutputs(span)
+}
+
+// Model info -------------------------------------------------------------------
+/** The model a span ran, with its provider, agent harness id and thinking level when known. */
+export interface SpanModelInfo {
+    model: string
+    provider: string | null
+    /** The raw harness id (`pi_core`, `claude`, `codex`, or `pi` from the runner's agent span). */
+    harness: string | null
+    /** The stored reasoning effort, for example `high`. */
+    thinking: string | null
+}
+
+const readText = (value: unknown, ...path: string[]): string | null => {
+    let node = value
+    for (const key of path) {
+        if (!node || typeof node !== "object") return null
+        node = (node as Record<string, unknown>)[key]
+    }
+    return typeof node === "string" && node.trim() ? node : null
+}
+
+// The runner stamps the harness as `gen_ai.agent.name` on the nested `invoke_agent` span; the
+// workflow root's own config stopped carrying `agent.harness`.
+const agentNameBelow = (span: TraceSpanNode): string | null => {
+    for (const child of childSpans(span)) {
+        const name =
+            (child.span_type === "agent"
+                ? readText(child.attributes, "gen_ai", "agent", "name")
+                : null) ?? agentNameBelow(child)
+        if (name) return name
+    }
+    return null
+}
+
+/**
+ * The span's model info, or null when the span has no model. Reads the LLM call
+ * (`ag.meta.request.model`), then the agent workflow root (`ag.data.parameters.agent.llm`), then a
+ * prompt app. Ingestion moves a prompt app's `ag.meta.configuration` to `ag.data.parameters`, so
+ * its model is stored at `ag.data.parameters.prompt.llm_config.model`; the unmoved
+ * `ag.meta.configuration` is next. An evaluator workflow and its LLM client store a flat
+ * `ag.data.parameters.model`, the last fallback. The provider is `ag.meta.system`, then the
+ * Logfire `ag.meta.provider.name`, then the OpenInference string `ag.meta.provider`.
+ */
+export const getSpanModelInfo = (span?: TraceSpanNode): SpanModelInfo | null => {
+    const ag = getAg(span)
+    if (!span || !ag) return null
+    const parameters = ag.data?.parameters
+    const model =
+        readText(ag.meta, "request", "model") ??
+        readText(parameters, "agent", "llm", "model") ??
+        readText(parameters, "prompt", "llm_config", "model") ??
+        readText(ag.meta, "configuration", "prompt", "llm_config", "model") ??
+        readText(ag.meta, "configuration", "model") ??
+        readText(parameters, "model")
+    if (!model) return null
+    return {
+        model,
+        provider:
+            readText(ag.meta, "system") ??
+            readText(ag.meta, "provider", "name") ??
+            readText(ag.meta, "provider") ??
+            readText(parameters, "agent", "llm", "provider"),
+        harness:
+            readText(parameters, "agent", "harness", "kind") ??
+            readText(span.attributes, "gen_ai", "agent", "name") ??
+            agentNameBelow(span),
+        thinking: readText(parameters, "agent", "llm", "extras", "reasoning_effort"),
+    }
+}
+
 // General attribute helpers ----------------------------------------------------
-export const getAgMetaConfiguration = (span?: TraceSpanNode) =>
-    getAg(span)?.meta?.configuration ?? null
+const getAgMetaConfiguration = (span?: TraceSpanNode) => getAg(span)?.meta?.configuration ?? null
 
 export const getAgData = (span?: TraceSpanNode) => getAg(span)?.data ?? null
 
@@ -100,48 +212,26 @@ export const getAgDataInputs = (span?: TraceSpanNode) => getAgData(span)?.inputs
 
 export const getAgDataOutputs = (span?: TraceSpanNode) => getAgData(span)?.outputs ?? null
 
-export const getAgDataInternals = (span?: TraceSpanNode) => getAgData(span)?.internals ?? null
+const getAgDataInternals = (span?: TraceSpanNode) => getAgData(span)?.internals ?? null
 
-export const getAgDataParameters = (span?: TraceSpanNode) => getAgData(span)?.parameters ?? null
+const getAgDataParameters = (span?: TraceSpanNode) => getAgData(span)?.parameters ?? null
 
-export const getAgNodeType = (span?: TraceSpanNode) => getAg(span)?.node?.type ?? null
+const getAgNodeType = (span?: TraceSpanNode) => getAg(span)?.node?.type ?? null
 
-export const getSpanException = (span?: TraceSpanNode) =>
+const getSpanException = (span?: TraceSpanNode) =>
     span?.events?.find((event) => event.name === "exception") ?? null
 
 // Raw metric selectors ---------------------------------------------------------
-export const spanTokensAtomFamily = atomFamily((span?: TraceSpanNode) =>
-    atom(() => getTokens(span)),
-)
-
-export const spanCostAtomFamily = atomFamily((span?: TraceSpanNode) => atom(() => getCost(span)))
-
-export const spanLatencyAtomFamily = atomFamily((span?: TraceSpanNode) =>
-    atom(() => getLatency(span)),
-)
-
 export const spanStartTimeAtomFamily = atomFamily((span?: TraceSpanNode) =>
-    atom(() => dayjs(span?.start_time).utc().format("DD/MM/YYYY, hh:mm:ss A")),
+    atom(() => formatLocalDateTime(span?.start_time)),
 )
 
 export const spanEndTimeAtomFamily = atomFamily((span?: TraceSpanNode) =>
-    atom(() => dayjs(span?.end_time).utc().format("DD/MM/YYYY, hh:mm:ss A")),
-)
-
-export const spanTraceInputsAtomFamily = atomFamily((span?: TraceSpanNode) =>
-    atom(() => getStringOrJson(getTraceInputs(span))),
-)
-
-export const spanTraceOutputsAtomFamily = atomFamily((span?: TraceSpanNode) =>
-    atom(() => getStringOrJson(getTraceOutputs(span))),
+    atom(() => formatLocalDateTime(span?.end_time)),
 )
 
 export const spanMetaConfigurationAtomFamily = atomFamily((span?: TraceSpanNode) =>
     atom(() => getAgMetaConfiguration(span)),
-)
-
-export const spanAgDataAtomFamily = atomFamily((span?: TraceSpanNode) =>
-    atom(() => getAgData(span)),
 )
 
 export const spanDataInputsAtomFamily = atomFamily((span?: TraceSpanNode) =>

@@ -1,0 +1,4 @@
+{
+    "blocked": "[ブロック済み]",
+    "blockedUrl": "ブロックされた URL: {{url}}"
+}

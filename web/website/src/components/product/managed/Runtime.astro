@@ -1,0 +1,178 @@
+---
+// "Managed runtime": the dark governance band of the landing page (control.css: .ctlx,
+// .nsec, .ngrid, .nc, .ntx, .ncard, .ch2, .acts), two by two, with a small mock of the
+// runtime in each cell. Flows and rows are the shared product ones (product.css).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+
+const sessions = [
+  { t: "09:14", label: "Running", ic: "play" },
+  { t: "09:18", label: "Paused for approval", ic: "pause" },
+  { t: "09:25", label: "Sandbox sleeping", ic: "moon" },
+  { t: "Next day 08:02", label: "Resumed with files intact", ic: "play", ok: true },
+];
+const channels = [
+  ["agenta", "Agenta workspace"],
+  ["slack", "Slack"],
+  ["telegram", "Telegram"],
+  ["whatsapp", "WhatsApp"],
+  ["teams", "Microsoft Teams"],
+  ["discord", "Discord"],
+] as const;
+// The sandbox wakes only for commands: blocks on the "Hands" lane, as fractions of the run.
+const commands = [
+  [0.12, 0.08],
+  [0.38, 0.06],
+  [0.56, 0.1],
+];
+---
+
+<div class="ctlx">
+  <section class="nsec pm-run" data-screen-label="Managed runtime">
+    <header class="nhd">
+      <Badge variant="dark">Managed runtime</Badge>
+      <h2>Built for long-running work without the runtime bill</h2>
+      <p class="pp-sub">
+        Sessions sleep when idle, wake with every S3 file intact, pause for approvals on every
+        channel, and keep model and MCP keys out of sandboxes.
+      </p>
+    </header>
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Stateful sessions that stop, sleep, wake, and stream</b>
+          <p>
+            Long-running jobs continue after disconnects, pause cleanly when human input is
+            needed, and resume days later with full history. Call any agent over HTTP with SSE
+            or NDJSON streaming, or launch detached background runs.
+          </p>
+        </div>
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:146px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>One session</b></div>
+              <ol class="fg-tl">
+                {
+                  sessions.map((s) => (
+                    <li class:list={[s.ok && "on"]}>
+                      <div>
+                        <b>{s.label}</b>
+                        <span>{s.t}</span>
+                      </div>
+                    </li>
+                  ))
+                }
+              </ol>
+              <code class="fg-code pm-code">POST /services/agent/v0/invoke</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Pay for sandboxes only while commands run</b>
+          <p>
+            On Pi agents, the brain stays in the runner while cloud sandboxes ("hands") spin up
+            only for shell commands and stop after five minutes idle. Session folders and up to
+            eight shared volumes mount over S3 so files survive every restart. Run on cloud
+            sandboxes or self-hosted Docker.
+          </p>
+        </div>
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:112px">
+            <span class="fg-ghost l" aria-hidden="true"></span>
+            <span class="fg-ghost r" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>One agent run</b></div>
+              <div class="fg-track" aria-hidden="true">
+                <div><b>Runner</b><span class="fg-lbl">Thinking, MCP and app calls</span><i></i></div>
+                <div>
+                  <b>Cloud sandbox</b><span class="fg-lbl">Bash and code</span>
+                  <i>{commands.map(([l, w]) => <em style={`left:${l * 100}%;width:${w * 100}%`} />)}</i>
+                </div>
+              </div>
+              <div class="fg-act pm-act-l"><span class="fg-pill ink">Stops after 5 minutes idle</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Multi-tenant sharing, approvals, and 7 channels</b>
+          <p>
+            Share agents with teammates or clients using viewer and participant roles, per-person
+            or shared app connections, and isolated sandboxes per user. Approve or deny sensitive
+            actions from the Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams,
+            Discord, or a web embed.
+          </p>
+          <a class="pp-more" href="/product/channels">See Channels <Fragment set:html={arrow} /></a>
+        </div>
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band pm-stack">
+            <div class="pm-tiles" aria-label="Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, web embed">
+              {channels.map(([mark, name]) => <span class="fg-card" title={name}><Mark name={mark} size={20} /></span>)}
+              <span class="fg-card" title="Web embed" set:html={icon("api", 20)} />
+            </div>
+            <div class="fg-card lift">
+              <span class="fg-lbl">Needs approval</span>
+              <p class="pm-q">Update invoice #4812 in NetSuite</p>
+              <div class="fg-act pm-act2">
+                <span class="fg-lbl">Shared with 3 teammates</span>
+                <span class="fg-btn"><Fragment set:html={check} />Approve</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>MCPs, 1,000+ apps, and isolated secrets</b>
+          <p>
+            Wire remote MCP servers and 1,000+ integrations with per-tool Allow, Ask, or Deny
+            rules. Model keys, MCP tokens, and OAuth tokens stay behind placeholders in cloud
+            sandboxes; custom secrets live encrypted in the vault, out of configs, chat, and
+            traces.
+          </p>
+          <a class="pp-more" href="/product/security">See Security and governance <Fragment set:html={arrow} /></a>
+        </div>
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band pm-stack">
+            <div class="fg-card lift">
+              <div class="fg-rows">
+                {
+                  (
+                    [
+                      ["notion", "Notion", "Allow"],
+                      ["hubspot", "HubSpot", "Ask"],
+                      ["calendar", "Calendar", "Deny"],
+                    ] as const
+                  ).map(([mark, name, rule]) => (
+                    <div class="fg-row">
+                      <span class="fg-ic sq"><Mark name={mark} size={14} /></span>
+                      <b>{name}</b>
+                      <span class:list={["fg-pill", "fg-end", rule === "Ask" && "ink"]}>{rule}</span>
+                    </div>
+                  ))
+                }
+              </div>
+            </div>
+            <div class="fg-flow sm pm-sec2">
+              <div class="fg-card"><b>AES-256 vault</b><span>Holds the secret</span></div>
+              <div class="fg-card"><b>Cloud sandbox</b><span>Sees a placeholder</span></div>
+              <div class="fg-card"><b>Target host</b><span>Gets the real header</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

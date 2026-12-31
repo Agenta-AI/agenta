@@ -1,71 +1,81 @@
-import {useEffect, useState, type ReactNode} from "react"
+import {useEffect, type ReactNode} from "react"
 
-import {chatPanelMaximizedAtom, configPanelCollapsedAtom} from "@agenta/chat/state"
-import {DriveSessionProvider, SessionFilesPane, useSessionFilesPane} from "@agenta/entity-ui/drive"
+import {useDriveDirtyGuard} from "@agenta/entities/drive"
+import {DriveSessionProvider} from "@agenta/entity-ui/drive"
 import {registerAgentAutoCommitHandler} from "@agenta/playground/state"
-import {useMediaQuery} from "@agenta/ui/hooks"
-import {SplitPane, usePaneSlide} from "@agenta/ui/ui"
-import {useAtomValue, useSetAtom} from "jotai"
-import dynamic from "next/dynamic"
+import {useSetAtom} from "jotai"
 
+import {AgentLayout} from "../agent-layout/AgentLayout"
+import {SessionHeader} from "../agent-layout/SessionHeader"
+import {useAutomationUrlSync} from "../automations/useAutomationUrlSync"
 import {AppShell} from "../nav/AppShell"
 
 import {selectedRevisionAtomFamily} from "./selectedRevision"
-import {resolveSessionPanes} from "./sessionPanes"
-import {SessionsPane} from "./SessionsPane"
-import {SessionTabs} from "./SessionTabs"
-import {SessionTopBar} from "./SessionTopBar"
-
-// Build's config panel carries the whole schema-form surface (DrillInView + the editor). Chat
-// mode never renders it, so it loads on demand instead of riding in the session page's bundle —
-// the panel is behind an explicit mode switch, so a chunk fetch on that click is invisible.
-const ConfigPane = dynamic(() => import("./ConfigPane").then((m) => m.ConfigPane), {
-    ssr: false,
-})
+import {SessionWorkspaceDrawers} from "./SessionWorkspaceDrawers"
+import {SessionWorkspaceShortcuts} from "./SessionWorkspaceShortcuts"
+import {useTriggerTestRun} from "./useTriggerTestRun"
 
 /**
- * The playground's two-pane frame, on the SAME kit `SplitPane` the desktop drives it with and the
- * SAME `chatPanelMaximizedAtom` that decides the mode: "chat" maximizes the conversation (config
- * collapsed to 0, session rail in its place), "build" is the two-panel edit view.
- *
- * The conversation is ALWAYS mounted EXACTLY ONCE — the mode only decides what sits beside it, and
- * the width only decides the geometry — so neither a mode switch nor a rotation drops a streaming
- * turn. That is why both widths drive the SAME `SplitPane` rather than two sibling containers: a
- * node rendered in two containers mounts twice even when one is CSS-hidden, which ran two chat
- * engines at once.
- *
- * Pane geometry is the desktop's: 440 default and max, 300 min, controlled px so a drag persists
- * for the mount. Below `md` there is no room for two panes (300 pane + 420 fill), so the split
- * collapses to one visible pane and the mode picks which.
+ * The session screen: the session header, the conversation and the one right panel (Files,
+ * Configuration or Builder) of the agent layout. The conversation is mounted exactly once at
+ * every width; the panel decides only what sits beside or over it.
  */
 export const SessionWorkspace = ({
     entityId,
     agentId,
+    agentResolving = false,
+    linkEntityId = entityId,
+    linkAgentId = agentId,
+    autoUpdateRevision = false,
+    agentHidden = false,
     sessionId,
     workspaceId,
     projectId,
     chat,
+    bare = false,
+    deepLinks = false,
 }: {
     /** The revision being configured. Absent = nothing to build yet (a session with no turns). */
     entityId: string | null
     agentId?: string | null
+    /** The session's agent is still being read; a null `agentId` is not yet the answer. */
+    agentResolving?: boolean
+    /**
+     * This session's own revision and agent, without the last session's held across a switch.
+     * A linked automation drawer opens with them. Default: `entityId` and `agentId`.
+     */
+    linkEntityId?: string | null
+    linkAgentId?: string | null
+    /** The header moves to a newer version with no click. Default: it offers the version pill. */
+    autoUpdateRevision?: boolean
+    /** The session's agent is one the reader cannot see (a private agent). */
+    agentHidden?: boolean
     sessionId: string
     workspaceId: string
     projectId: string
     /** The conversation, rendered embedded (it brings its own header, dock and composer). */
     chat: ReactNode
+    /**
+     * Skip the surrounding `AppShell`. A host that already renders one (first run, which swaps
+     * only Home's body) would otherwise stack a second nav rail beside the first.
+     */
+    bare?: boolean
+    /** Mirror the Files pane and the automation drawer in the URL; only where the URL names this session. */
+    deepLinks?: boolean
 }) => {
     const base = `/w/${workspaceId}/p/${projectId}`
-    const chatMaximized = useAtomValue(chatPanelMaximizedAtom)
-    // Collapsing the config panel is separate from the Build/Chat mode: the desktop keeps you in
-    // Build with the panel out of the way, and the top bar's "»" brings it back.
+    useAutomationUrlSync({
+        enabled: deepLinks,
+        ready: !agentResolving && (Boolean(linkEntityId) || !linkAgentId),
+        playgroundEntityId: linkEntityId ?? undefined,
+        scope: sessionId,
+    })
     // Follow the revision an auto-commit produced. Pin it rather than unpinning: unpinning falls
     // back to the latest-revision query, which is stale for a beat, so a commit made FROM an
-    // older revision would land the pane on whatever that query last cached. The desktop gets
-    // this switch from the workflow bridge's onNewRevision; mobile registers none.
+    // older revision would land the pane on whatever that query last cached.
     //
-    // It lives HERE and not in `ConfigPane` because a commit can land while the config pane is
-    // off screen — the pane is swapped out on a phone whenever the conversation has the width.
+    // It lives HERE and not in the Configuration content because a commit can land while that
+    // content is closed.
     const pinRevision = useSetAtom(selectedRevisionAtomFamily(sessionId))
     useEffect(
         () =>
@@ -78,130 +88,61 @@ export const SessionWorkspace = ({
         [entityId, pinRevision, sessionId],
     )
 
-    const configCollapsed = useAtomValue(configPanelCollapsedAtom)
-    // Files dock as a resizable right-edge pane, as they do on the desktop, rather than an
-    // overlay drawer. Scope is the AGENT, not the session: opening files then switching session
-    // must not snap the pane shut.
-    const filesScope = agentId ?? sessionId
-    const {open: filesOpen} = useSessionFilesPane(filesScope, sessionId)
-    // Tailwind's `md`. Client-only, so the first paint is the phone layout — the right guess here.
-    const twoPane = useMediaQuery("(min-width: 768px)")
-    // Which half is on screen. The rule is in `sessionPanes.ts`, with its tests: on a phone the
-    // pane replaces the conversation, so getting it wrong puts the composer out of reach.
-    const {showConfig, showPane} = resolveSessionPanes({
-        chatMaximized,
-        configCollapsed,
-        twoPane,
-        hasEntity: Boolean(entityId),
-    })
-    // Controlled px, as on the desktop: the dragged width persists for the mount; 440 is the
-    // config panel's cap and its default.
-    const [paneSize, setPaneSize] = useState(440)
-    // The files pane needs its own width, for the same reason the config pane does: a hardcoded
-    // `paneSize` means a drag has nowhere to write, so the divider moves under the pointer and the
-    // pane snaps straight back. 380 is its default, within the 320/560 bounds below.
-    const [filesPaneSize, setFilesPaneSize] = useState(380)
+    // An automation row's "Test run" (Configuration) lands in a new session with this agent.
+    useTriggerTestRun({entityId, agentId, base})
+    // Drafts outlive the pane, so the unload guard lives on the host.
+    useDriveDirtyGuard()
+    // Never a configuration for a hidden agent: its configuration is what the reader may not see.
+    const configEntityId = agentHidden ? null : entityId
 
-    // Both panes slide rather than snap, on the same shared mechanism the desktop uses. Without
-    // it the pane's width flipped in one frame and its content unmounted before the flip, so
-    // opening and hiding either panel jumped instead of moving.
-    const configSlide = usePaneSlide(showPane)
-    const filesSlide = usePaneSlide(twoPane && filesOpen)
+    const workspace = (
+        // Drive surfaces need the AGENT here, not just the session: without it the per-agent
+        // mount query stays disabled and `agent-files/…` falls back to the cwd mount (#6270).
+        <DriveSessionProvider
+            sessionId={sessionId}
+            artifactId={agentId ?? null}
+            revisionId={configEntityId}
+        >
+            <div className="ag-app-ground flex h-[calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px))] min-w-0 flex-col pt-[var(--ag-screen-safe-top,env(safe-area-inset-top))]">
+                <AgentLayout
+                    agentId={agentId ?? null}
+                    sessionId={sessionId}
+                    revisionId={configEntityId}
+                    agentHidden={agentHidden}
+                    workspaceId={workspaceId}
+                    projectId={projectId}
+                    deepLinks={deepLinks}
+                    header={
+                        <>
+                            <SessionWorkspaceShortcuts
+                                agentId={agentId ?? null}
+                                sessionId={sessionId}
+                                base={base}
+                                projectId={projectId}
+                            />
+                            <SessionHeader
+                                agentId={agentId ?? null}
+                                entityId={entityId}
+                                sessionId={sessionId}
+                                onUpdate={pinRevision}
+                                autoUpdate={autoUpdateRevision}
+                                agentHidden={agentHidden}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
+                        </>
+                    }
+                    conversation={<div className="min-h-0 flex-1">{chat}</div>}
+                />
+            </div>
+            <SessionWorkspaceDrawers />
+        </DriveSessionProvider>
+    )
 
-    // The same surface treatment the desktop layout applies: the workspace is a recessed ground,
-    // the config panel is raised above it, the conversation is the recessed canvas. Without these
-    // the shared panels render flat — identical components, missing surface ladder.
-    const pane =
-        showConfig && entityId ? (
-            <ConfigPane entityId={entityId} sessionId={sessionId} />
-        ) : (
-            <SessionsPane agentId={agentId} base={base} activeSessionId={sessionId} />
-        )
-
+    if (bare) return workspace
     return (
         <AppShell workspaceId={workspaceId} projectId={projectId}>
-            {/* Drive surfaces need the AGENT here, not just the session: without it the per-agent
-                mount query stays disabled and `agent-files/…` falls back to the cwd mount, 404s,
-                and the row opens nothing (#6270). Desktop mounts this; /m did not. */}
-            <DriveSessionProvider sessionId={sessionId} artifactId={agentId ?? null}>
-                {/* The workspace column: the shared playground top bar, then the panes under it. The
-                    column owns the top safe-area inset (the bar is the topmost chrome). */}
-                <div className="ag-app-ground flex h-[var(--ag-viewport-height,100dvh)] min-w-0 flex-col pt-[env(safe-area-inset-top)]">
-                    <SessionTopBar
-                        entityId={entityId}
-                        agentId={agentId}
-                        workspaceId={workspaceId}
-                        projectId={projectId}
-                    />
-
-                    {/* One split at every width. On a phone the pane it does not show is CSS-hidden
-                        rather than dropped, which is what keeps both halves mounted exactly once. */}
-                    <div className="min-h-0 min-w-0 flex-1">
-                        <SplitPane
-                            paneSide="start"
-                            paneSize={twoPane && showPane ? paneSize : 0}
-                            paneMin={300}
-                            paneMax={440}
-                            fillMin={420}
-                            // Phone: no divider, no drag, and the visible half takes the full width.
-                            animate={configSlide.animate}
-                            barHidden={!twoPane || !showPane}
-                            resizable={twoPane && showPane}
-                            paneGrow={!twoPane && showPane}
-                            paneClassName={!twoPane && !showPane ? "hidden" : undefined}
-                            fillClassName={!twoPane && showPane ? "hidden" : undefined}
-                            // Controlled width: the drag must write through per tick, or the pane only
-                            // snaps at pointer-up.
-                            onResize={(size) => setPaneSize(size)}
-                            onResizeEnd={(size) => setPaneSize(size)}
-                            className="h-full"
-                            pane={configSlide.keepMounted ? pane : null}
-                            fill={
-                                <SplitPane
-                                    paneSide="end"
-                                    paneSize={twoPane && filesOpen ? filesPaneSize : 0}
-                                    paneMin={320}
-                                    paneMax={560}
-                                    fillMin={360}
-                                    animate={filesSlide.animate}
-                                    barHidden={!twoPane || !filesOpen}
-                                    resizable={twoPane && filesOpen}
-                                    // Controlled width, so the drag must write through per tick or the
-                                    // pane only moves at pointer-up.
-                                    onResize={(size) => setFilesPaneSize(size)}
-                                    onResizeEnd={(size) => setFilesPaneSize(size)}
-                                    className="h-full"
-                                    pane={
-                                        filesSlide.keepMounted ? (
-                                            <SessionFilesPane
-                                                scope={filesScope}
-                                                sessionId={sessionId}
-                                            />
-                                        ) : null
-                                    }
-                                    fill={
-                                        <div className="ag-canvas flex h-full min-h-0 flex-col">
-                                            {/* The rail belongs to the WORKSPACE, not to one
-                                                conversation. It used to live inside the conversation's
-                                                pinned header, so keying that per session remounted the
-                                                rail too and reset its scroll to 0 — you would scroll a
-                                                long strip, pick a tab, and the strip snapped back to
-                                                the start. Up here it simply stays put. */}
-                                            <SessionTabs
-                                                sessionId={sessionId}
-                                                projectId={projectId}
-                                                workspaceId={workspaceId}
-                                                agentId={agentId}
-                                            />
-                                            <div className="min-h-0 flex-1">{chat}</div>
-                                        </div>
-                                    }
-                                />
-                            }
-                        />
-                    </div>
-                </div>
-            </DriveSessionProvider>
+            {workspace}
         </AppShell>
     )
 }

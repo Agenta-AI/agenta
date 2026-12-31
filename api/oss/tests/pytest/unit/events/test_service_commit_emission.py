@@ -268,6 +268,8 @@ async def test_evaluators_service_commit_emits_event_once():
     variant_id = uuid4()
 
     workflows_service = SimpleNamespace(
+        fetch_workflow_variant=AsyncMock(return_value=None),
+        is_agent_artifact=AsyncMock(return_value=False),
         commit_workflow_revision=AsyncMock(
             return_value=_make_revision(
                 artifact_id=artifact_id,
@@ -276,7 +278,7 @@ async def test_evaluators_service_commit_emits_event_once():
                 slug="v2",
                 version="v2",
             )
-        )
+        ),
     )
     svc = EvaluatorsService.__new__(EvaluatorsService)
     svc.workflows_service = workflows_service

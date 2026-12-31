@@ -1,5 +1,5 @@
 /**
- * Slice 1 of docs/designs/online-redaction: the known-value pass wired at the runner's two
+ * Slice 1 of docs/design/online-redaction: the known-value pass wired at the runner's two
  * durable/exported sinks — the persisted transcript (WP1.4) and the exported OTel spans (WP1.5),
  * seeded from the per-run deny-set (WP1.1).
  *
@@ -21,6 +21,7 @@ import {
   sandboxVisibleSecretValues,
   seedForRun,
 } from "../../src/redaction.ts";
+import { sandboxKnownValues } from "../../src/engines/sandbox_agent/harness-trace-port.ts";
 import { buildPersistingEmitter } from "../../src/sessions/persist.ts";
 import { createSandboxAgentOtel } from "../../src/tracing/otel.ts";
 
@@ -124,6 +125,55 @@ describe("seedForRun (WP1.1 — the deny-set source)", () => {
     ).not.toContain(PER_RUN_KEY);
   });
 
+  it("seeds an MCP connection's stored header values, but not its format headers", () => {
+    const redactor = seedForRun({
+      mcpServers: [
+        {
+          connection: {
+            headers: {
+              Authorization: "Bearer stored-header-value",
+              "X-Env": "prod",
+              Accept: "application/json",
+            },
+          },
+        },
+      ],
+    });
+
+    const shown = redactor.redactString(
+      "stored-header-value prod application/json",
+      "test",
+    );
+
+    expect(shown).not.toContain("stored-header-value");
+    expect(shown).toContain("prod application/json");
+  });
+
+  it.each([
+    { hidesKeys: false, known: ["stored-header-value"] },
+    // The sandbox holds a placeholder there, so the real value must not be written into it.
+    { hidesKeys: true, known: [] },
+  ])(
+    "hands Pi the stored MCP header values, keys hidden: $hidesKeys",
+    ({ hidesKeys, known }) => {
+      const request = {
+        mcpServers: [
+          {
+            name: "search",
+            connection: {
+              type: "http" as const,
+              url: "https://mcp.example.com/mcp",
+              headers: { "X-Api-Key": "stored-header-value" },
+            },
+            policy: { tools: { mode: "all" as const } },
+          },
+        ],
+      };
+
+      expect(sandboxKnownValues(request, {}, hidesKeys)).toEqual(known);
+    },
+  );
+
   it("a process-env-only seed would MISS the per-run key (the cosmetic-fix failure mode)", async () => {
     const { seedFromEnv } = await import("../../src/redaction.ts");
 
@@ -152,8 +202,7 @@ describe("seedForRun (WP1.1 — the deny-set source)", () => {
 
   it("keeps public model configuration and credential locator paths readable", () => {
     const adcPath = "/run/secrets/service-account";
-    const serviceAccountJson =
-      '{"private_key":"fake-private-key-DO-NOT-USE"}';
+    const serviceAccountJson = '{"private_key":"fake-private-key-DO-NOT-USE"}';
     const redactor = seedForRun({
       modelConnection: {
         environment: {
@@ -214,18 +263,22 @@ describe("seedForRun (WP1.1 — the deny-set source)", () => {
 });
 
 describe("sandbox-visible redaction inputs", () => {
-  it("returns all three credentials from both mount sets", () => {
+  it("returns all three credentials of the session mount and of each drive", () => {
     const values = sandboxVisibleSecretValues({
       mountCreds: {
         accessKey: MOUNT_ACCESS_KEY,
         secretKey: MOUNT_SECRET_KEY,
         sessionToken: MOUNT_SESSION_TOKEN,
       },
-      agentMountCreds: {
-        accessKey: AGENT_MOUNT_ACCESS_KEY,
-        secretKey: AGENT_MOUNT_SECRET_KEY,
-        sessionToken: AGENT_MOUNT_SESSION_TOKEN,
-      },
+      drives: [
+        {
+          credentials: {
+            accessKey: AGENT_MOUNT_ACCESS_KEY,
+            secretKey: AGENT_MOUNT_SECRET_KEY,
+            sessionToken: AGENT_MOUNT_SESSION_TOKEN,
+          },
+        },
+      ],
     });
 
     expect(values).toEqual([

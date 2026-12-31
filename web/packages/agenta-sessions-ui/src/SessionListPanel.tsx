@@ -1,5 +1,7 @@
 import {useCallback, useMemo} from "react"
 
+import {useT} from "@agenta/i18n"
+import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import type {SessionRowVm} from "@agenta/sessions/row"
 import {applySessionScopeAtom, useSessionCardList} from "@agenta/sessions/state"
 import {PANEL_ACTION_CLASS, PanelSection} from "@agenta/ui/components/presentational"
@@ -29,6 +31,8 @@ export interface SessionListPanelProps {
     /** Host verb: the row context menu. Omit on touch surfaces that have no menu. */
     menuFor?: (vm: SessionRowVm) => SessionMenuEntry[]
     onMenuSelect?: (vm: SessionRowVm, key: string) => void
+    /** Supply it and a row renames in place from its menu; omit it and the entry is inert. */
+    onRenameRow?: (vm: SessionRowVm, name: string) => Promise<boolean>
     /** Keep the pin affordance visible without hover — touch has none. */
     alwaysShowPin?: boolean
 }
@@ -50,8 +54,10 @@ export const SessionListPanel = ({
     onOpenRow,
     menuFor,
     onMenuSelect,
+    onRenameRow,
     alwaysShowPin,
 }: SessionListPanelProps) => {
+    const t = useT(sessionsRowsCatalog)
     // Only the header badge reads the list here; the shared card list runs the same hook (one
     // query — the args match, so the fetch is shared through the query cache).
     const list = useSessionCardList({
@@ -85,15 +91,15 @@ export const SessionListPanel = ({
                     <Link
                         href={viewAllHref}
                         onClick={handleWaitingClick}
-                        className="shrink-0 rounded bg-colorWarningBg px-1.5 py-0.5 text-xs leading-none text-colorWarningText"
+                        className="shrink-0 rounded bg-warning/10 px-1.5 py-0.5 text-meta leading-none text-warning"
                     >
-                        {list.waitingTotal} waiting
+                        {t("sessions.rows.waitingBadge", {count: list.waitingTotal})}
                     </Link>
                 ) : null
             }
             extra={
                 <Link href={viewAllHref} onClick={handleViewAll} className={PANEL_ACTION_CLASS}>
-                    View all
+                    {t("sessions.rows.viewAll")}
                     <ArrowRightIcon size={12} />
                 </Link>
             }
@@ -110,6 +116,7 @@ export const SessionListPanel = ({
                 onOpenRow={onOpenRow}
                 menuFor={menuFor}
                 onMenuSelect={onMenuSelect}
+                onRenameRow={onRenameRow}
                 alwaysShowPin={alwaysShowPin}
             />
         </PanelSection>

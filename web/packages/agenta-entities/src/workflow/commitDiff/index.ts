@@ -6,7 +6,13 @@
  * plus an auto commit message. Consumed by the commit modal's changes summary.
  */
 export {readAgentConfig, PARAM_KEYS, stableStringify} from "./accessors"
-export {agentItemIdentity, type AgentItemKind} from "./identity"
+export {
+    agentItemIdentity,
+    gatewayConnectionItemKey,
+    parseGatewayConnectionItemKey,
+    type AgentItemKind,
+} from "./identity"
+export {hasUnnamedGatewayAccount} from "./gatewayAccounts"
 export {classifyAgentChanges} from "./classify"
 export {
     applyRevisionDelta,
@@ -15,7 +21,8 @@ export {
     type RevisionDeltaPreview,
 } from "./revisionDelta"
 export {buildCommitSummaryMessage} from "./summaryMessage"
-export {gatewayPermissionLabel, scalarKeyLabel, scalarValueLabel} from "./scalarLabels"
+export {scalarKeyLabel, scalarValueLabel} from "./scalarLabels"
+export {NO_COMMIT_DIFF_TEXT, type CommitDiffText, type CommitDiffWord} from "./text"
 export {parseGatewayToolName, type ParsedToolName} from "./gatewayName"
 export type {
     AgentConfigView,

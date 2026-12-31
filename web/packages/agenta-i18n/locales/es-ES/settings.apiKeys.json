@@ -1,0 +1,14 @@
+{
+    "apiKey": "Clave de API",
+    "emptyDescription": "Crea una clave para llamar a la API de Agenta como tú, desde tu código, scripts y SDK.",
+    "emptyTitle": "Todavía no hay claves personales",
+    "expired": "Caducada",
+    "expires": "Caduca",
+    "keyActions": "Acciones de la clave",
+    "lastUsed": "Último uso",
+    "never": "Nunca",
+    "neverUsed": "Nunca usada",
+    "createKey": "Crear clave",
+    "loadError": "No se han podido cargar las claves de API",
+    "revokeKey": "Revocar clave"
+}

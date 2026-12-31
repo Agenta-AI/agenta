@@ -7,8 +7,10 @@
  * Every control takes plain `value`/`onChange`/`disabled` so it works both under antd
  * `Form.Item` cloning and as an explicitly controlled leaf.
  */
-import {useId, useRef, useState} from "react"
+import {useEffect, useId, useMemo, useRef, useState} from "react"
 
+import {useT} from "@agenta/i18n"
+import schemaFormCatalog from "@agenta/i18n/catalogs/entityUi.schemaForm"
 import {dayjs} from "@agenta/shared/utils"
 import {
     Badge,
@@ -19,6 +21,9 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
     Input,
+    Popover,
+    PopoverAnchor,
+    PopoverContent,
     Switch,
     Select,
     SelectContent,
@@ -63,6 +68,7 @@ export function SelectControl({
     "aria-label"?: string
     "aria-labelledby"?: string
 }) {
+    const t = useT(schemaFormCatalog)
     const showClear = !!allowClear && value != null && value !== "" && !disabled
     return (
         <span className="group/select relative block w-full">
@@ -92,12 +98,12 @@ export function SelectControl({
             {showClear && (
                 <button
                     type="button"
-                    aria-label="Clear selection"
+                    aria-label={t("entityUi.schemaForm.clearSelection")}
                     onClick={(e) => {
                         e.stopPropagation()
                         onChange?.(undefined)
                     }}
-                    className="absolute right-2 top-1/2 hidden -translate-y-1/2 cursor-pointer border-0 bg-colorBgContainer p-0 text-colorTextTertiary hover:text-colorTextSecondary group-hover/select:block"
+                    className="absolute right-2 top-1/2 hidden -translate-y-1/2 cursor-pointer border-0 bg-background p-0 text-muted-foreground hover:text-muted-foreground group-hover/select:block"
                 >
                     <XCircle size={12} weight="fill" />
                 </button>
@@ -109,11 +115,12 @@ export function SelectControl({
 // antd `.ant-select-selection-item` chip skin, measured (getComputedStyle): h 24,
 // `colorFillSecondary` fill, radius 6 (= control-sm), pad 0 4px 0 8px, block margin 2px.
 const SELECT_CHIP_CLS =
-    "h-6 my-0.5 rounded-control-sm pl-2 pr-1 bg-colorFillSecondary text-xs leading-none"
+    "h-6 my-0.5 rounded-control-sm pl-2 pr-1 bg-secondary text-meta leading-none"
 
 // antd `.ant-select-multiple` box, measured: h 30 (24 chip + 2×2 margin + border),
 // padding 0 11px 0 1px; the arrow is absolutely positioned (it must not wrap).
-const MULTI_BOX_CLS = "relative h-auto min-h-[30px] flex-wrap justify-start gap-x-1 py-0 pl-px pr-6"
+const MULTI_BOX_CLS =
+    "relative h-auto min-h-control flex-wrap justify-start gap-x-1 py-0 pl-px pr-6"
 
 /** Removable chip (antd closable `Tag` / select selection-item). */
 export function Chip({
@@ -127,6 +134,7 @@ export function Chip({
     disabled?: boolean
     className?: string
 }) {
+    const t = useT(schemaFormCatalog)
     return (
         <Badge variant="default" className={cn("max-w-full", className)}>
             <span className="truncate">{label}</span>
@@ -135,12 +143,12 @@ export function Chip({
                 // button and a tabbable control there is an axe nested-interactive violation.
                 <span
                     role="button"
-                    aria-label={`Remove ${label}`}
+                    aria-label={t("entityUi.schemaForm.removeLabel", {label})}
                     onClick={(e) => {
                         e.stopPropagation()
                         onRemove()
                     }}
-                    className="inline-flex cursor-pointer border-0 bg-transparent p-0 text-colorIcon hover:text-colorText"
+                    className="inline-flex cursor-pointer border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
                 >
                     <X size={10} />
                 </span>
@@ -188,7 +196,7 @@ export function MultiSelect({
                     )}
                 >
                     {selected.length === 0 ? (
-                        <span className="pl-2.5 text-placeholder">{placeholder}</span>
+                        <span className="pl-2.5 text-muted-foreground">{placeholder}</span>
                     ) : (
                         selected.map((v) => (
                             <Chip
@@ -202,7 +210,7 @@ export function MultiSelect({
                     )}
                     <CaretDown
                         size={12}
-                        className="absolute right-[11px] top-1/2 -translate-y-1/2 text-placeholder"
+                        className="absolute right-[11px] top-1/2 -translate-y-1/2 text-muted-foreground"
                     />
                 </button>
             </DropdownMenuTrigger>
@@ -234,8 +242,10 @@ export function MultiSelect({
 }
 
 /**
- * Free chip input (antd `Select mode="tags"` with `open={false}`): type + Enter adds a
- * chip, Backspace on an empty input removes the last one.
+ * Free chip input (antd `Select mode="tags"`): type + Enter chips, Backspace on an empty input
+ * removes the last. `options` suggest; any typed value still lands.
+ *
+ * Suggestions use the `Combobox` pattern, not a `<datalist>` the keyboard can't reach.
  */
 export function ChipsInput({
     value,
@@ -250,16 +260,60 @@ export function ChipsInput({
     placeholder?: string
     disabled?: boolean
     id?: string
-    /** Suggested values, offered as native datalist completions (antd tags-mode `options`). */
+    /** Suggested values, offered in a dropdown. Typing a value not in the list still works. */
     options?: string[]
 }) {
+    const t = useT(schemaFormCatalog)
     const [draft, setDraft] = useState("")
-    const listId = useId()
+    const [open, setOpen] = useState(false)
+    const [activeIndex, setActiveIndex] = useState(0)
+    // Did the user move onto a row (arrow keys or hover)? Nothing is highlighted until they do,
+    // and Enter commits a suggestion only then.
+    const [navigated, setNavigated] = useState(false)
+    const highlighted = navigated ? activeIndex : -1
+    const boxRef = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLInputElement>(null)
+    const listRef = useRef<HTMLDivElement>(null)
     const selected = value ?? []
 
-    const commit = () => {
-        const trimmed = draft.trim()
+    // Stable ids for the input's aria-controls/aria-activedescendant (WAI-ARIA combobox).
+    const rid = useId()
+    const listId = `${rid}-listbox`
+    const optionId = (index: number) => `${rid}-opt-${index}`
+
+    // What's left to suggest: never a value already chipped, narrowed by what's typed so far.
+    const matches = useMemo(() => {
+        const taken = value ?? []
+        const q = draft.trim().toLowerCase()
+        return (options ?? []).filter(
+            (o) => !taken.includes(o) && (!q || o.toLowerCase().includes(q)),
+        )
+    }, [options, value, draft])
+
+    const hasSuggestions = Boolean(options?.length)
+    const showList = open && !disabled && matches.length > 0
+
+    /** Did this dismiss attempt come from the field itself (the anchor), rather than off it? */
+    const fromBox = (e: {detail: {originalEvent: Event}}) => {
+        const target = e.detail.originalEvent.target
+        return target instanceof Node && Boolean(boxRef.current?.contains(target))
+    }
+
+    // A fresh query re-aims at the first row; the old index could point past the new list. The
+    // highlight is a PREVIEW until the user arrows onto it: auto-highlighting row 0 and committing
+    // it on Enter meant typing "Bash" chipped "Bash(*)", so no typed value that prefixes an option
+    // could be entered at all.
+    useEffect(() => {
+        setActiveIndex(0)
+        setNavigated(false)
+    }, [draft, open])
+    useEffect(() => {
+        if (showList)
+            listRef.current?.querySelector("[data-active=true]")?.scrollIntoView({block: "nearest"})
+    }, [highlighted, showList])
+
+    const add = (raw: string) => {
+        const trimmed = raw.trim()
         setDraft("")
         if (!trimmed || selected.includes(trimmed)) return
         onChange?.([...selected, trimmed])
@@ -269,13 +323,24 @@ export function ChipsInput({
         onChange?.(next.length ? next : undefined)
     }
 
-    return (
+    const box = (
         <div
+            ref={boxRef}
             data-slot="chips-input"
-            onClick={() => inputRef.current?.focus()}
+            onMouseDown={(e) => {
+                if (disabled) return
+                // Focus by hand: browser focus opens a list the same click dismisses.
+                if (e.target !== inputRef.current) {
+                    e.preventDefault()
+                    inputRef.current?.focus()
+                }
+                if (hasSuggestions) setOpen(true)
+            }}
             className={cn(
                 selectTriggerVariants({variant: "default", size: "default"}),
                 MULTI_BOX_CLS,
+                // The right inset only exists to clear the caret; without suggestions there is none.
+                !hasSuggestions && "pr-1",
                 "cursor-text",
                 disabled &&
                     "cursor-not-allowed bg-disabled-bg text-disabled border-disabled-border",
@@ -296,33 +361,105 @@ export function ChipsInput({
                 variant="ghost"
                 disabled={disabled}
                 aria-label={placeholder}
+                role={hasSuggestions ? "combobox" : undefined}
+                aria-expanded={hasSuggestions ? showList : undefined}
+                aria-controls={hasSuggestions ? listId : undefined}
+                aria-autocomplete={hasSuggestions ? "list" : undefined}
+                aria-activedescendant={
+                    showList && highlighted >= 0 ? optionId(highlighted) : undefined
+                }
                 placeholder={selected.length === 0 ? placeholder : undefined}
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                    setDraft(e.target.value)
+                    if (hasSuggestions) setOpen(true)
+                }}
+                onFocus={() => hasSuggestions && setOpen(true)}
                 onKeyDown={(e) => {
-                    if (e.key === "Enter") {
+                    if (hasSuggestions && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
                         e.preventDefault()
-                        commit()
+                        if (!showList) return setOpen(true)
+                        const dir = e.key === "ArrowDown" ? 1 : -1
+                        setNavigated(true)
+                        setActiveIndex((i) => (i + dir + matches.length) % matches.length)
+                    } else if (e.key === "Enter") {
+                        e.preventDefault()
+                        add(highlighted >= 0 ? (matches[highlighted] ?? draft) : draft)
+                        setOpen(false)
+                    } else if (e.key === "Escape" && showList) {
+                        // Swallowed, or the drawer hosting the field would close along with the list.
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setOpen(false)
                     } else if (e.key === "Backspace" && draft === "" && selected.length > 0) {
                         removeAt(selected[selected.length - 1])
                     }
                 }}
-                onBlur={commit}
-                list={options?.length ? listId : undefined}
-                // antd's tags-mode search input is width-auto; an 80px floor pushed the caret
-                // onto a second line as soon as the chips filled the row.
+                onBlur={() => {
+                    add(draft)
+                    setOpen(false)
+                }}
+                // Width-auto like antd's tags input: a min-width floor wraps the caret.
                 className="h-6 min-w-[4px] flex-1 px-1"
             />
-            {options?.length ? (
-                <datalist id={listId}>
-                    {options
-                        .filter((o) => !selected.includes(o))
-                        .map((o) => (
-                            <option key={o} value={o} />
-                        ))}
-                </datalist>
-            ) : null}
+            {hasSuggestions && (
+                <CaretDown
+                    size={12}
+                    className="absolute right-[11px] top-1/2 -translate-y-1/2 text-muted-foreground"
+                />
+            )}
         </div>
+    )
+
+    if (!hasSuggestions) return box
+
+    return (
+        <Popover open={showList} onOpenChange={setOpen}>
+            <PopoverAnchor asChild>{box}</PopoverAnchor>
+            <PopoverContent
+                align="start"
+                aria-label={t("entityUi.schemaForm.suggestions")}
+                // Focus stays in the input — the list is driven by aria-activedescendant.
+                onOpenAutoFocus={(e) => e.preventDefault()}
+                onCloseAutoFocus={(e) => e.preventDefault()}
+                // The input is in the ANCHOR, so Radix reads clicks in the field as outside.
+                onPointerDownOutside={(e) => fromBox(e) && e.preventDefault()}
+                onFocusOutside={(e) => fromBox(e) && e.preventDefault()}
+                className="w-[var(--radix-popover-trigger-width)] p-1 font-portal"
+            >
+                <div
+                    id={listId}
+                    ref={listRef}
+                    role="listbox"
+                    aria-label={t("entityUi.schemaForm.suggestions")}
+                    className="max-h-75 overflow-y-auto"
+                >
+                    {matches.map((o, index) => (
+                        <div
+                            key={o}
+                            id={optionId(index)}
+                            role="option"
+                            aria-selected={index === highlighted}
+                            data-active={index === highlighted}
+                            onMouseEnter={() => {
+                                setNavigated(true)
+                                setActiveIndex(index)
+                            }}
+                            // Keeps the input focused, so `onBlur` doesn't chip the draft first.
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                                add(o)
+                                setOpen(false)
+                                inputRef.current?.focus()
+                            }}
+                            className="box-border flex min-h-control w-full cursor-pointer select-none items-center rounded-control-sm px-3 py-1 text-field-md data-[active=true]:bg-muted"
+                        >
+                            {o}
+                        </div>
+                    ))}
+                </div>
+            </PopoverContent>
+        </Popover>
     )
 }
 
@@ -363,8 +500,8 @@ export function DateTimeInput({
                 onChange?.(next ? dayjs(next) : undefined)
             }}
             // Native date controls add intrinsic height; clamp to the measured antd
-            // picker box (30px) so the row lines up with the other fields.
-            className="h-[30px] w-full"
+            // picker box (control-md) so the row lines up with the other fields.
+            className="h-control w-full"
         />
     )
 }

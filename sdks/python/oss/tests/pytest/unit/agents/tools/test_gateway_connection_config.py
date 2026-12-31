@@ -99,17 +99,21 @@ def test_tools_defaults_to_an_empty_map():
 # --- C20 to C23: validation --------------------------------------------------------
 
 
-def test_a_missing_default_is_rejected():
-    # C20. Without a default there is no answer for a catalog tool the entry never names.
-    with pytest.raises(ToolConfigurationError):
-        parse_tool_config(_entry(policy={"permissions": {"tools": {}}}))
+def test_a_missing_default_means_inherit():
+    # C20, relaxed. A catalog tool the entry never names still needs an answer, and
+    # `inherit` is one: it defers to the agent-wide runner mode. Refusing the entry instead
+    # failed every invoke of an agent whose saved entry was written without the field. The
+    # tolerance cases live in test_saved_entry_tolerance.py.
+    config = parse_tool_config(_entry(policy={"permissions": {"tools": {}}}))
+    assert config.policy.permissions.default == "inherit"
 
 
-def test_a_missing_policy_is_rejected():
-    with pytest.raises(ToolConfigurationError):
-        parse_tool_config(
-            {key: value for key, value in _ENTRY.items() if key != "policy"}
-        )
+def test_a_missing_policy_means_inherit():
+    config = parse_tool_config(
+        {key: value for key, value in _ENTRY.items() if key != "policy"}
+    )
+    assert config.policy.permissions.default == "inherit"
+    assert config.policy.permissions.tools == {}
 
 
 @pytest.mark.parametrize(
@@ -233,6 +237,64 @@ def test_a_duplicate_entry_is_reported_in_collect_mode():
     result = coerce_tool_configs([_ENTRY, _entry()], on_error="collect")
     assert len(result.tool_configs) == 1
     assert [diagnostic.index for diagnostic in result.diagnostics] == [1]
+
+
+# --- several accounts of one integration --------------------------------------------
+
+
+def _account(account, slug, **connection):
+    return _entry(
+        account=account,
+        connection={**_ENTRY["connection"], "slug": slug, **connection},
+    )
+
+
+def test_two_named_accounts_of_one_integration_are_accepted():
+    result = coerce_tool_configs(
+        [_account("work", "github-work"), _account("personal", "github-personal")]
+    )
+    assert [config.account for config in result.tool_configs] == ["work", "personal"]
+
+
+def test_a_single_entry_keeps_its_saved_shape_without_an_account():
+    config = coerce_tool_configs([_ENTRY]).tool_configs[0]
+    assert config.account is None
+    assert "account" not in config.model_dump(mode="json")
+
+
+def test_a_missing_account_among_several_entries_is_refused():
+    with pytest.raises(ToolConfigurationError, match="needs an `account`") as caught:
+        coerce_tool_configs([_account("work", "github-work"), _ENTRY])
+    assert caught.value.index == 1
+
+
+@pytest.mark.parametrize(
+    "second,message",
+    [
+        (_account("work", "github-personal"), "Duplicate account 'work'"),
+        (_account("personal", "github-work"), "Duplicate connection 'github-work'"),
+    ],
+)
+def test_a_repeated_account_or_connection_is_refused(second, message):
+    with pytest.raises(ToolConfigurationError, match=message):
+        coerce_tool_configs([_account("work", "github-work"), second])
+
+
+def test_two_user_entries_of_one_integration_are_refused():
+    user = {"provider": "composio", "integration": "github", "account_source": "user"}
+    with pytest.raises(ToolConfigurationError, match="at most one"):
+        coerce_tool_configs(
+            [
+                _entry(account="mine", connection=user),
+                _entry(account="yours", connection=user),
+            ]
+        )
+
+
+@pytest.mark.parametrize("account", ["Work", "-work", "a" * 33, "work account", ""])
+def test_an_account_outside_the_pattern_is_refused(account):
+    with pytest.raises(ToolConfigurationError):
+        coerce_tool_configs([_entry(account=account)])
 
 
 # --- C34: catalog drift ------------------------------------------------------------

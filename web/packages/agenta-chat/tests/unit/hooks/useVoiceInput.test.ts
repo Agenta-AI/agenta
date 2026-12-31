@@ -46,6 +46,7 @@ class FakeRecognition {
     interimResults = false
     lang = ""
     onstart: (() => void) | null = null
+    onspeechstart: (() => void) | null = null
     onresult: ((e: FakeResultEvent) => void) | null = null
     onerror: ((e: {error: string}) => void) | null = null
     onend: (() => void) | null = null
@@ -104,6 +105,32 @@ afterEach(() => {
 })
 
 describe("useVoiceInput", () => {
+    it("shows no 'no speech' error after a cancel that came before any words", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => live()[0].onspeechstart?.())
+        act(() => result.current.abort())
+        expect(result.current.active).toBe(false)
+        expect(result.current.error).toBeNull()
+    })
+
+    it("drops a cancelled session's trailing result instead of starting the next one with it", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        const cancelled = live()[0]
+        act(() => void cancelled.say("drop these", false))
+        act(() => result.current.abort())
+        act(() => result.current.start())
+        // The browser can still deliver the cancelled session's final result late.
+        act(() =>
+            cancelled.onresult?.({
+                resultIndex: 0,
+                results: {length: 1, 0: {isFinal: true, 0: {transcript: "drop these"}}},
+            }),
+        )
+        expect(result.current.finalText).toBe("")
+    })
+
     it("transcribes committed words and the volatile tail separately", () => {
         const {result} = renderHook(() => useVoiceInput())
         act(() => result.current.start())
@@ -224,7 +251,9 @@ describe("useVoiceInput", () => {
         act(() => FakeRecognition.instances[0].onerror?.({error: "not-allowed"}))
 
         expect(result.current.recording).toBe(false)
-        expect(result.current.error).toBe("Microphone access denied")
+        expect(result.current.error).toBe(
+            "Microphone blocked. Allow it in the browser’s site settings.",
+        )
     })
 
     it("rides out the errors that punctuate a long dictation", () => {
@@ -252,6 +281,66 @@ describe("useVoiceInput", () => {
         expect(live()).toHaveLength(0)
     })
 
+    it.each(["", "already spoken"])("finishes during a pending relaunch (words: %s)", (words) => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => FakeRecognition.instances[0].onspeechstart?.())
+        if (words) act(() => void live()[0].say(words, true))
+        act(() => FakeRecognition.instances[0].endOnSilence())
+        act(() => result.current.stop())
+        expect(result.current.active).toBe(false)
+        expect(result.current.recording).toBe(false)
+        if (words) expect(result.current.error).toBeNull()
+        else expect(result.current.error).toContain("No speech was recognized")
+        act(() => vi.advanceTimersByTime(1000))
+        expect(FakeRecognition.instances).toHaveLength(1)
+        expect(result.current.finalText).toBe(words)
+    })
+
+    it("explains unrecognized speech after the browser finishes stopping", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => FakeRecognition.instances[0].onspeechstart?.())
+        act(() => result.current.stop())
+        expect(result.current.error).toBeNull()
+        act(() => vi.advanceTimersByTime(TEARDOWN_MS))
+        expect(result.current.error).toContain("No speech was recognized")
+    })
+
+    it("stays quiet when the mic is stopped before anything was said", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => result.current.stop())
+        act(() => vi.advanceTimersByTime(TEARDOWN_MS))
+        expect(result.current.recording).toBe(false)
+        expect(result.current.error).toBeNull()
+    })
+
+    it("accepts words that arrive only after stop without reporting empty dictation", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => result.current.stop())
+        act(() =>
+            FakeRecognition.instances[0].onresult?.({
+                resultIndex: 0,
+                results: {length: 1, 0: {isFinal: true, 0: {transcript: "mobile message"}}},
+            }),
+        )
+        act(() => vi.advanceTimersByTime(TEARDOWN_MS))
+        expect(result.current.finalText).toBe("mobile message")
+        expect(result.current.error).toBeNull()
+    })
+
+    it("preserves the permission error when the empty session ends", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => FakeRecognition.instances[0].onerror?.({error: "not-allowed"}))
+        act(() => FakeRecognition.instances[0].endOnSilence())
+        expect(result.current.error).toBe(
+            "Microphone blocked. Allow it in the browser’s site settings.",
+        )
+    })
+
     it("reports unsupported where the API is absent, and start is inert", () => {
         delete recognitionWindow().SpeechRecognition
         delete recognitionWindow().webkitSpeechRecognition
@@ -259,5 +348,23 @@ describe("useVoiceInput", () => {
         expect(result.current.supported).toBe(false)
         act(() => result.current.start())
         expect(result.current.recording).toBe(false)
+    })
+
+    it("dictates in the chosen language, and in the browser language when none is chosen", () => {
+        const chosen = renderHook(() => useVoiceInput("en-IN"))
+        act(() => chosen.result.current.start())
+        expect(FakeRecognition.instances[0].lang).toBe("en-IN")
+
+        const unset = renderHook(() => useVoiceInput(null))
+        act(() => unset.result.current.start())
+        expect(FakeRecognition.instances[1].lang).toBe(navigator.language)
+    })
+
+    it("names the dictation language when the browser cannot dictate in it", () => {
+        const {result} = renderHook(() => useVoiceInput("ur-PK"))
+        act(() => result.current.start())
+        act(() => FakeRecognition.instances[0].onerror?.({error: "language-not-supported"}))
+        expect(result.current.recording).toBe(false)
+        expect(result.current.error).toContain("dictation language")
     })
 })

@@ -1,0 +1,18 @@
+{
+    "createDrive": "创建存储卷",
+    "searchDrives": "搜索存储卷",
+    "visibility": "可见性",
+    "all": "全部",
+    "private": "私有",
+    "shared": "共享",
+    "usedBy": "使用者",
+    "createdBy": "创建者",
+    "moreAgents": "+{{count}}",
+    "driveActions": "存储卷操作",
+    "emptyTitle": "还没有存储卷",
+    "emptyBody": "创建一个存储卷，存放多个 Agent 共用的文件。",
+    "loadFailed": "无法加载存储卷",
+    "sharedDrives": "共享存储卷",
+    "agentDrives": "智能体存储卷",
+    "agentFiles": "智能体文件"
+}

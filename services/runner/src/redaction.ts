@@ -3,7 +3,7 @@
  * `sdks/python/agenta/sdk/redaction/redactor.py` (+ env seeding in
  * `sdks/python/agenta/sdk/redaction/seed.py`).
  *
- * Slice 1 (docs/designs/online-redaction): exact-match against a per-run deny-set of known live
+ * Slice 1 (docs/design/online-redaction): exact-match against a per-run deny-set of known live
  * secrets, wired at every sink (errors, records, spans, logs). Shape/entropy passes (Slice 2)
  * are declared as no-op extension points (`shapePass` / `entropyPass`) so activating them later
  * is a wiring change, not a redesign.
@@ -444,6 +444,8 @@ export function seedFromEnv(options?: {
 /** The shape `seedForRun` reads off an `AgentRunRequest` (structural, to avoid importing the
  * wire types into the redaction primitive). */
 export interface RunSeedSource {
+  /** Resolved custom credentials injected into the sandbox environment. */
+  sandboxCredentials?: Array<{ value?: string }>;
   /** Resolved model routing. Approved `environment` bindings are public config; unknown legacy
    * bindings remain fail-safe. `credentials` carries secrets and provider-SDK locators. */
   modelConnection?: {
@@ -453,10 +455,14 @@ export interface RunSeedSource {
       binding?: { kind?: string; name?: string };
       usage?: string;
     }>;
+    gatewayCredentials?: { value?: string };
   };
-  /** Resolved MCP servers: each connection's typed secret header credential values. */
+  /** Resolved MCP servers: each connection's headers and typed secret header credentials. */
   mcpServers?: Array<{
-    connection?: { credentials?: Array<{ value?: string }> };
+    connection?: {
+      headers?: Record<string, string>;
+      credentials?: Array<{ value?: string }>;
+    };
   }>;
   telemetry?: {
     exporters?: { otlp?: { headers?: Record<string, string> } };
@@ -464,14 +470,58 @@ export interface RunSeedSource {
 }
 
 /**
+ * Header names whose values describe the request format. This and `storedMcpHeaderValues` mirror
+ * `PUBLIC_HEADER_NAMES` and `stored_values` in `sdks/python/agenta/sdk/utils/header_masking.py`,
+ * the rule the API masks reads with.
+ */
+const PUBLIC_HEADER_NAMES = new Set([
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "cache-control",
+  "content-type",
+  "mcp-protocol-version",
+  "user-agent",
+]);
+
+/** Shorter values match ordinary text by coincidence. */
+const MIN_HEADER_VALUE_LENGTH = 8;
+
+const AUTHORIZATION_HEADERS = new Set(["authorization", "proxy-authorization"]);
+const AUTHORIZATION_SCHEMES = new Set(["apikey", "basic", "bearer", "token"]);
+
+/** An authorization value without its scheme, so the bare token is found too. */
+function searchedText(name: string, value: string): string {
+  const text = value.trim();
+  const space = text.indexOf(" ");
+  if (space < 0) return text;
+  return AUTHORIZATION_HEADERS.has(name.trim().toLowerCase()) ||
+    AUTHORIZATION_SCHEMES.has(text.slice(0, space).toLowerCase())
+    ? text.slice(space + 1).trim()
+    : text;
+}
+
+/** The literal header values of the run's MCP connections that every API read shows masked. */
+export function storedMcpHeaderValues(
+  request: Pick<RunSeedSource, "mcpServers">,
+): string[] {
+  return (request.mcpServers ?? [])
+    .flatMap((server) => Object.entries(server.connection?.headers ?? {}))
+    .filter(([name]) => !PUBLIC_HEADER_NAMES.has(name.trim().toLowerCase()))
+    .map(([name, value]) => searchedText(name, value))
+    .filter((text) => text.length >= MIN_HEADER_VALUE_LENGTH);
+}
+
+/**
  * Every credential-bearing value the request's TYPED shapes carry: unknown legacy model
- * environment values, actual model credential values, and MCP credential values. Approved public
- * model configuration and provider-SDK locators stay readable.
+ * environment values, actual model credential values, and MCP credential and stored header
+ * values. Approved public model configuration and provider-SDK locators stay readable.
  */
 export function requestSecretValues(
   request: RunSeedSource,
 ): Array<string | undefined> {
   return [
+    ...(request.sandboxCredentials ?? []).map((credential) => credential.value),
     ...modelEnvironmentSecretValues(request.modelConnection?.environment),
     ...(request.modelConnection?.credentials ?? [])
       .filter(
@@ -487,11 +537,13 @@ export function requestSecretValues(
           ),
       )
       .map((credential) => credential.value),
+    request.modelConnection?.gatewayCredentials?.value,
     ...(request.mcpServers ?? []).flatMap((server) =>
       (server.connection?.credentials ?? []).map(
         (credential) => credential.value,
       ),
     ),
+    ...storedMcpHeaderValues(request),
   ];
 }
 
@@ -505,17 +557,23 @@ export interface SandboxVisibleSecretSource {
     secretKey?: string | null;
     sessionToken?: string | null;
   } | null;
-  agentMountCreds?: {
-    accessKey?: string | null;
-    secretKey?: string | null;
-    sessionToken?: string | null;
-  } | null;
+  /** Each attached drive holds its own credentials. */
+  drives?: ReadonlyArray<{
+    credentials?: {
+      accessKey?: string | null;
+      secretKey?: string | null;
+      sessionToken?: string | null;
+    } | null;
+  }>;
 }
 
 export function sandboxVisibleSecretValues(
   source: SandboxVisibleSecretSource,
 ): Array<string | null | undefined> {
-  return [source.mountCreds, source.agentMountCreds].flatMap((credential) => [
+  return [
+    source.mountCreds,
+    ...(source.drives ?? []).map((drive) => drive.credentials),
+  ].flatMap((credential) => [
     credential?.accessKey,
     credential?.secretKey,
     credential?.sessionToken,

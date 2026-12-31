@@ -10,13 +10,22 @@ Self-contained so it can run inside its own TaskIQ worker process.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Optional, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Union
 from uuid import UUID, uuid4
 
 import uuid_utils.compat as uuid_compat
 
+from oss.src.core.access.dtos import RunOrigin
+from oss.src.core.access.principals import (
+    access_denied_error,
+    missing_principal_error,
+    stored_work_envelope,
+)
+from oss.src.core.access.service import AccessService, get_access_service
+from oss.src.core.tools.dtos import AgentError
 from oss.src.core.shared.dtos import Status
 from oss.src.core.triggers.dtos import (
+    SCHEDULE_INPUT_KEY_PREFIX,
     TRIGGER_CONTEXT_FIELDS,
     SUBSCRIPTION_CONTEXT_FIELDS,
     TriggerDeliveryCreate,
@@ -25,19 +34,88 @@ from oss.src.core.triggers.dtos import (
     TriggerSubscription,
 )
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
+from oss.src.core.triggers.utils import (
+    UNCONFIRMED_CHANGE_REASON,
+    compose_event_inputs,
+    expect_revision,
+    needs_owner_confirmation,
+    purge_hidden_schedule,
+    resolve_trigger_target,
+    schedule_is_wakeup,
+    wakeup_content,
+)
+from oss.src.core.sessions.inputs.interfaces import SessionInputsDAOInterface
+from oss.src.core.sessions.interactions.references import keyed_references
+from oss.src.core.sessions.inputs.types import SessionInputError
+from oss.src.core.sessions.streams.types import SessionStreamNotFound
 from oss.src.core.sessions.dtos import (
     SessionTriggerAttribution,
     SessionTriggerKind,
 )
-from oss.src.core.sessions.streams.interfaces import TriggerSessionClaimsDAOInterface
+from oss.src.core.sessions.streams.interfaces import (
+    SessionStreamsDAOInterface,
+    TriggerSessionClaimsDAOInterface,
+)
+from oss.src.core.sharing.admission import TRIGGER_DISPATCH_BOUNDARY, RunAdmission
+from oss.src.core.sharing.dtos import SharedItemKind
+from oss.src.core.sharing.service import SharingService, get_sharing_service
+from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.core.workflows.service import WorkflowsService
+from oss.src.core.workflows.types import WorkflowDetachedStartRejected
 from oss.src.utils.logging import get_module_logger
 
+from agenta.sdk.agents.requirements import (
+    AGENT_NEEDS_SETUP,
+    AGENT_NEEDS_SETUP_MESSAGE,
+)
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 from agenta.sdk.models.workflows import WorkflowRequestData
 from agenta.sdk.utils.resolvers import resolve_target_fields
 
+if TYPE_CHECKING:  # pragma: no cover - types only
+    from oss.src.core.sessions.starts.service import SessionStartsService
+
 log = get_module_logger(__name__)
+
+
+# A fire skipped because the agent's model needs setup: recorded once, never retried, and
+# the trigger stays on. Not the retryable "500", so the claim and the dedup treat it as seen.
+SKIPPED_STATUS_CODE = "422"
+SKIPPED_STATUS_MESSAGE = "skipped"
+
+
+def _needs_setup_details(failure_code: Any, details: Any) -> Optional[AgentError]:
+    """The delivery's error envelope when the run start says the model needs setup."""
+    if failure_code != AGENT_NEEDS_SETUP:
+        return None
+    return AgentError(
+        code=AGENT_NEEDS_SETUP,
+        message=AGENT_NEEDS_SETUP_MESSAGE,
+        retryable=False,
+        next_step="Set up the agent's model. The next run starts as usual.",
+        details=details if isinstance(details, dict) else None,
+    )
+
+
+def _agent_deleted_error() -> AgentError:
+    return AgentError(
+        code="agent_deleted",
+        message="The trigger's agent was deleted, so the trigger is paused.",
+        retryable=False,
+        next_step="Point the trigger at another agent, then turn it on again.",
+    )
+
+
+def _unconfirmed_change_error() -> AgentError:
+    return AgentError(
+        code=UNCONFIRMED_CHANGE_REASON,
+        message=(
+            "Someone other than the trigger's owner changed the workflow it runs, "
+            "so the trigger is paused."
+        ),
+        retryable=False,
+        next_step="The trigger's owner checks the change, then turns the trigger on again.",
+    )
 
 
 class TriggersDispatcher:
@@ -49,12 +127,34 @@ class TriggersDispatcher:
         triggers_dao: TriggersDAOInterface,
         session_claims_dao: TriggerSessionClaimsDAOInterface,
         workflows_service: WorkflowsService,
+        run_admission: RunAdmission,
         dispatch_fn: Optional[Callable] = None,
+        access_service: Optional[AccessService] = None,
+        sharing_service: Optional[SharingService] = None,
+        session_starts_service: Optional["SessionStartsService"] = None,
+        session_streams_dao: Optional[SessionStreamsDAOInterface] = None,
+        session_inputs_dao: Optional[SessionInputsDAOInterface] = None,
     ):
         self.triggers_dao = triggers_dao
+        # A schedule with `data.session_id` sends its input into that existing session
+        # through `enqueue_session_input`, which refuses a session that does not exist.
+        self.session_starts_service = session_starts_service
+        # A wake-up reads its target session row and its stored input at fire time.
+        self.session_streams_dao = session_streams_dao
+        self.session_inputs_dao = session_inputs_dao
+        # Admits every fire (the principal and the resolved agent) before the claim.
+        self.run_admission = run_admission
         self.session_claims_dao = session_claims_dao
         self.workflows_service = workflows_service
         self._dispatch_fn = dispatch_fn
+        # None: the process's registered service (bootstrap_access).
+        self._access_service = access_service
+        # Every root builds the dispatcher after bootstrap_access().
+        self.sharing_service = sharing_service or get_sharing_service()
+
+    @property
+    def access_service(self) -> AccessService:
+        return self._access_service or get_access_service()
 
     def _build_context(
         self,
@@ -134,6 +234,11 @@ class TriggersDispatcher:
             inputs = resolve_target_fields(
                 template if template is not None else "$", context
             )
+            inputs = compose_event_inputs(
+                inputs if isinstance(inputs, dict) else {"value": inputs},
+                context=context,
+                include_event=subscription.data.include_event,
+            )
             await self._write_subscription_delivery_if_live(
                 project_id=project_id,
                 user_id=subscription.created_by_id,
@@ -144,7 +249,8 @@ class TriggersDispatcher:
                 status=Status(code="200", message="success"),
                 data=TriggerDeliveryData(
                     event_key=subscription.data.event_key,
-                    inputs=inputs if isinstance(inputs, dict) else {"value": inputs},
+                    inputs=inputs,
+                    event=context["event"],
                     is_test=True,
                 ),
             )
@@ -214,11 +320,245 @@ class TriggersDispatcher:
             )
             return
 
+        if schedule.data.session_id is not None:
+            await self._fire_into_session(
+                project_id=project_id,
+                schedule=schedule,
+                event_id=event_id,
+            )
+            return
+
         await self._run(
             project_id=project_id,
             entity=schedule,
             event_id=event_id,
             event=event,
+        )
+
+    async def _fire_into_session(
+        self,
+        *,
+        project_id: UUID,
+        schedule: TriggerSchedule,
+        event_id: str,
+    ) -> None:
+        """Send a schedule's `session_input` into its existing session.
+
+        Mints no session id. Claims the delivery, then calls `enqueue_session_input`
+        with the input's kind and content, the key `ag:schedule:<event id>` and
+        `TRIGGER_DISPATCH_BOUNDARY`, which checks `RUN_SESSIONS` on the session and
+        `RUN_WORKFLOWS` on the agent that the input's request names when it starts the
+        turn at once. It runs with the stored run envelope, or one built from the
+        stored principal as for any schedule. A hidden schedule is then removed with
+        its delivery, after every outcome except a retryable failure, which the next
+        tick fires again.
+
+        A wake-up fails when its target session is gone (missing, ended or archived).
+        Otherwise its request is built once, when its input is first stored: the
+        target's references and the prefix line. A retry sends the stored request, so
+        the queue key sees the same content. Its delivery outcome and the schedule's
+        delete (admitted) or pause (refused) are written in one transaction."""
+        session_id = schedule.data.session_id
+        session_input = schedule.data.session_input
+        is_wakeup = schedule_is_wakeup(schedule)
+        idempotency_key = f"{SCHEDULE_INPUT_KEY_PREFIX}{event_id}"
+        user_id = schedule.created_by_id
+        delivery_id = uuid_compat.uuid7()
+        delivery_data = TriggerDeliveryData(
+            event_key=schedule.data.event_key, session_id=session_id
+        )
+
+        claimed = await self.triggers_dao.claim_schedule_delivery(
+            project_id=project_id,
+            user_id=user_id,
+            delivery_id=delivery_id,
+            schedule_id=schedule.id,
+            event_id=event_id,
+            data=delivery_data,
+        )
+        if not claimed:
+            log.info(
+                "[TRIGGERS DISPATCHER] claim lost for schedule=%s event=%s — already "
+                "claimed/delivered, skipping",
+                schedule.id,
+                event_id,
+            )
+            return
+
+        status: Status
+        update: Dict[str, Any]
+        envelope = schedule.run_envelope
+        try:
+            # A hidden schedule always stores its envelope: a missing one is an
+            # unreadable column, refused rather than rebuilt with less restriction.
+            if (
+                envelope is None
+                and schedule.principal is not None
+                and not schedule.flags.is_hidden
+            ):
+                envelope = stored_work_envelope(
+                    principal=schedule.principal,
+                    organization_id=await self._organization_id(project_id=project_id),
+                    project_id=project_id,
+                    origin=RunOrigin.SCHEDULE,
+                    origin_id=str(schedule.id),
+                    created_by_id=schedule.created_by_id,
+                )
+            content = (
+                await self._wakeup_content(
+                    project_id=project_id,
+                    schedule=schedule,
+                    idempotency_key=idempotency_key,
+                )
+                if is_wakeup
+                else session_input.content
+            )
+            target = (
+                await resolve_trigger_target(
+                    self.workflows_service,
+                    project_id=project_id,
+                    references=content.get("references"),
+                    selector=content.get("selector"),
+                )
+                if envelope is not None and content is not None
+                else None
+            )
+            if envelope is None:
+                error = missing_principal_error(next_step="Create the schedule again.")
+                status = Status(code="409", message="failed")
+                update = {"error": error.message, "error_details": error}
+            elif content is None:
+                status = Status(code="404", message="failed")
+                update = {"error": "The target session is gone."}
+            elif target is None:
+                status = Status(code="400", message="failed")
+                update = {"error": "The target session has no agent to run."}
+            elif await self._waits_for_owner(
+                project_id=project_id,
+                entity=schedule,
+                envelope=envelope,
+                target=target,
+            ):
+                error = _unconfirmed_change_error()
+                status = Status(code="403", message="failed")
+                update = {"error": error.message, "error_details": error}
+            else:
+                content = expect_revision(content, target)
+                result = await self.session_starts_service.enqueue_session_input(
+                    project_id=project_id,
+                    user_id=user_id,
+                    session_id=session_id,
+                    kind=session_input.kind,
+                    content=content,
+                    idempotency_key=idempotency_key,
+                    run_envelope=envelope,
+                    dispatch_boundary=TRIGGER_DISPATCH_BOUNDARY,
+                )
+                status = Status(code="202", message="dispatched")
+                update = {"result": result.model_dump(mode="json", exclude_none=True)}
+        except SessionStreamNotFound:
+            status = Status(code="404", message="failed")
+            update = {"error": "The target session does not exist."}
+        except AdmissionDenied as denied:
+            error = access_denied_error(
+                decision=denied.decision,
+                principal_kind=envelope.authority.principal.kind,
+                project_id=project_id,
+            )
+            status = Status(code="403", message="failed")
+            update = {"error": error.message, "error_details": error}
+        except (SessionInputError, ValueError) as e:
+            status = Status(code="400", message="failed")
+            update = {"error": str(e)}
+        except Exception as e:
+            skipped = (
+                _needs_setup_details(
+                    e.__cause__.failure_code, e.__cause__.failure_details
+                )
+                if isinstance(e.__cause__, WorkflowDetachedStartRejected)
+                else None
+            )
+            if skipped is None:
+                # Retryable: the schedule stays, and the next tick fires it again.
+                log.error("[TRIGGERS DISPATCHER] fire into session failed: %s", e)
+                await self._complete_delivery(
+                    project_id=project_id,
+                    delivery_id=delivery_id,
+                    status=Status(code="500", message="failed"),
+                    data=delivery_data.model_copy(update={"error": str(e)}),
+                )
+                raise
+            status = Status(code=SKIPPED_STATUS_CODE, message=SKIPPED_STATUS_MESSAGE)
+            update = {"error": skipped.message, "error_details": skipped}
+
+        if is_wakeup:
+            await self.triggers_dao.complete_wakeup_fire(
+                project_id=project_id,
+                user_id=user_id,
+                delivery_id=delivery_id,
+                status=status,
+                data=delivery_data.model_copy(update=update),
+                schedule_id=schedule.id,
+                is_admitted=status.code == "202",
+            )
+        else:
+            await self._complete_delivery(
+                project_id=project_id,
+                delivery_id=delivery_id,
+                status=status,
+                data=delivery_data.model_copy(update=update),
+            )
+        # A hidden schedule's delivery goes with the schedule, so this line is the
+        # only lasting record of the outcome.
+        log.info(
+            "[TRIGGERS DISPATCHER] fire into session schedule=%s event=%s status=%s "
+            "error=%s",
+            schedule.id,
+            event_id,
+            status.code,
+            update.get("error"),
+        )
+        if schedule.flags.is_hidden:
+            await purge_hidden_schedule(
+                dao=self.triggers_dao,
+                project_id=project_id,
+                schedule_id=schedule.id,
+            )
+
+    async def _wakeup_content(
+        self,
+        *,
+        project_id: UUID,
+        schedule: TriggerSchedule,
+        idempotency_key: str,
+    ) -> Optional[Dict[str, Any]]:
+        """The request of a wake-up fire, or None when its target session is gone.
+        A target with no agent references raises `ValueError`: no retry can run it."""
+        session_id = schedule.data.session_id
+        target = await self.session_streams_dao.get_by_session_id_including_archived(
+            project_id=project_id, session_id=session_id
+        )
+        if (
+            target is None
+            or target.deleted_at is not None
+            or target.archived_at is not None
+        ):
+            return None
+        stored = await self.session_inputs_dao.fetch_by_idempotency_key(
+            project_id=project_id,
+            session_id=session_id,
+            idempotency_key=idempotency_key,
+        )
+        if stored is not None:
+            return stored.content
+        references = keyed_references(target.references)
+        if not references:
+            raise ValueError("The target session has no agent to run.")
+        return wakeup_content(
+            session_input=schedule.data.session_input,
+            references=references,
+            set_at=schedule.created_at,
+            sent_at=datetime.now(timezone.utc),
         )
 
     async def _run(
@@ -245,6 +585,20 @@ class TriggersDispatcher:
         """
         is_subscription = isinstance(entity, TriggerSubscription)
 
+        # No principal (created by a pod before M2, or a creatorless row the backfill
+        # paused): refuse and pause. The principal is never rebuilt from created_by_id.
+        if entity.principal is None:
+            await self._refuse(
+                project_id=project_id,
+                entity=entity,
+                event_id=event_id,
+                reason="missing_principal",
+                error=missing_principal_error(
+                    next_step="Save the trigger again, then start it."
+                ),
+            )
+            return
+
         delivery_id = uuid_compat.uuid7()
         session_id = uuid4().hex
         user_id = entity.created_by_id
@@ -254,37 +608,35 @@ class TriggersDispatcher:
             else SessionTriggerKind.schedule
         )
 
-        claimed = await self.session_claims_dao.claim_trigger_delivery(
-            project_id=project_id,
-            user_id=user_id,
-            event_id=event_id,
-            session_id=session_id,
-            attribution=SessionTriggerAttribution(
-                configuration_id=entity.id,
-                kind=kind,
-                delivery_id=delivery_id,
-            ),
-        )
-        if not claimed:
-            log.info(
-                "[TRIGGERS DISPATCHER] claim lost for entity=%s event=%s — already "
-                "claimed/delivered, skipping invoke",
-                entity.id,
-                event_id,
-            )
-            return
-
+        # Build the request and resolve its target BEFORE the claim, so the principal
+        # is checked against the revision that will run. A build or resolution failure
+        # is still recorded on a claimed delivery (400), as before.
         delivery_data = TriggerDeliveryData(session_id=session_id)
+        request: Optional[WorkflowServiceRequest] = None
+        failure: Optional[str] = None
+        target = None
         try:
             context = self._build_context(
                 event=event,
                 entity=entity,
                 project_id=project_id,
             )
+            # Schedules have a synthetic event; only subscriptions record it.
+            recorded_event = context["event"] if is_subscription else None
+            delivery_data = TriggerDeliveryData(
+                session_id=session_id, event=recorded_event
+            )
             template = entity.data.inputs_fields
             inputs = resolve_target_fields(
                 template if template is not None else "$", context
             )
+            inputs = inputs if isinstance(inputs, dict) else {"value": inputs}
+            if is_subscription:
+                inputs = compose_event_inputs(
+                    inputs,
+                    context=context,
+                    include_event=entity.data.include_event,
+                )
             references = (
                 {
                     k: ref.model_dump(mode="json", exclude_none=True)
@@ -304,22 +656,121 @@ class TriggersDispatcher:
                 session_id=session_id,
                 event_key=entity.data.event_key,
                 references=entity.data.references,
-                inputs=inputs if isinstance(inputs, dict) else {"value": inputs},
+                inputs=inputs,
+                event=recorded_event,
             )
             request = WorkflowServiceRequest(
                 references=references,
                 selector=selector,
                 session_id=session_id,
-                data=WorkflowRequestData(
-                    inputs=inputs if isinstance(inputs, dict) else {"value": inputs},
-                ),
+                data=WorkflowRequestData(inputs=inputs),
             )
+            target = await self.workflows_service.resolve_request_target(
+                project_id=project_id,
+                request=request,
+            )
+            if target is None:
+                raise ValueError("The bound workflow reference resolves to no revision")
         except Exception as e:
+            failure = str(e)
+
+        if failure is None and target is not None and target.archived:
+            await self._refuse(
+                project_id=project_id,
+                entity=entity,
+                event_id=event_id,
+                reason="agent_deleted",
+                error=_agent_deleted_error(),
+                recorded_event=delivery_data.event,
+            )
+            return
+
+        envelope = None
+        if failure is None:
+            envelope = stored_work_envelope(
+                principal=entity.principal,
+                organization_id=await self._organization_id(project_id=project_id),
+                project_id=project_id,
+                origin=(
+                    RunOrigin.SUBSCRIPTION if is_subscription else RunOrigin.SCHEDULE
+                ),
+                origin_id=str(entity.id),
+                created_by_id=entity.created_by_id,
+            )
+            # The target resolved above is the one checked and the one that runs
+            # (the stored `artifact_id` is a pause index, never read here). The
+            # admission logs a refusal with the run context (origin, trigger id).
+            try:
+                await self.run_admission.admit(
+                    envelope=envelope,
+                    session_id=None,
+                    agent_artifact_id=target.artifact_id,
+                    boundary=TRIGGER_DISPATCH_BOUNDARY,
+                )
+            except AdmissionDenied as denied:
+                decision = denied.decision
+                await self._refuse(
+                    project_id=project_id,
+                    entity=entity,
+                    event_id=event_id,
+                    reason="access_denied",
+                    error=access_denied_error(
+                        decision=decision,
+                        principal_kind=entity.principal.kind,
+                        project_id=project_id,
+                    ),
+                    recorded_event=delivery_data.event,
+                )
+                return
+
+            if await self._waits_for_owner(
+                project_id=project_id, entity=entity, envelope=envelope, target=target
+            ):
+                await self._refuse(
+                    project_id=project_id,
+                    entity=entity,
+                    event_id=event_id,
+                    reason=UNCONFIRMED_CHANGE_REASON,
+                    error=_unconfirmed_change_error(),
+                    recorded_event=delivery_data.event,
+                )
+                return
+
+        claimed = await self.session_claims_dao.claim_trigger_delivery(
+            project_id=project_id,
+            user_id=user_id,
+            event_id=event_id,
+            session_id=session_id,
+            attribution=SessionTriggerAttribution(
+                configuration_id=entity.id,
+                kind=kind,
+                delivery_id=delivery_id,
+            ),
+            envelope=envelope,
+            access=self.sharing_service.initial_policy(
+                principal=entity.principal,
+                origin=(
+                    RunOrigin.SUBSCRIPTION if is_subscription else RunOrigin.SCHEDULE
+                ),
+                sender_user_id=None,
+                kind=SharedItemKind.SESSION,
+            ),
+        )
+        if not claimed:
+            log.info(
+                "[TRIGGERS DISPATCHER] claim lost for entity=%s event=%s — already "
+                "claimed/delivered, skipping invoke",
+                entity.id,
+                event_id,
+            )
+            return
+
+        if failure is not None:
             await self._complete_delivery(
                 project_id=project_id,
                 delivery_id=delivery_id,
                 status=Status(code="400", message="failed"),
-                data=delivery_data.model_copy(update={"error": str(e)}),
+                data=delivery_data.model_copy(update={"error": failure}),
             )
             await self._abandon_claimed_session(
                 project_id=project_id, session_id=session_id
@@ -334,8 +785,28 @@ class TriggersDispatcher:
                     project_id=project_id,
                     user_id=user_id,
                     request=request,
+                    envelope=envelope,
                 )
             except Exception as e:
+                skipped = (
+                    _needs_setup_details(e.failure_code, e.failure_details)
+                    if isinstance(e, WorkflowDetachedStartRejected)
+                    else None
+                )
+                if skipped is not None:
+                    await self._skip_delivery(
+                        project_id=project_id,
+                        delivery_id=delivery_id,
+                        session_id=session_id,
+                        delivery_data=delivery_data,
+                        error=skipped,
+                    )
+                    log.info(
+                        "[TRIGGERS DISPATCHER] skipped entity=%s event=%s: agent needs setup",
+                        entity.id,
+                        event_id,
+                    )
+                    return
                 log.error("[TRIGGERS DISPATCHER] detached invoke failed: %s", e)
                 await self._complete_delivery(
                     project_id=project_id,
@@ -366,6 +837,7 @@ class TriggersDispatcher:
                 project_id=project_id,
                 user_id=user_id,
                 request=request,
+                envelope=envelope,
             )
         except Exception as e:
             log.error("[TRIGGERS DISPATCHER] invoke failed: %s", e, exc_info=True)
@@ -382,6 +854,20 @@ class TriggersDispatcher:
         outputs = getattr(response, "outputs", None) or getattr(
             getattr(response, "data", None), "outputs", None
         )
+
+        skipped = _needs_setup_details(
+            getattr(status_obj, "failure_code", None),
+            getattr(status_obj, "details", None),
+        )
+        if skipped is not None:
+            await self._skip_delivery(
+                project_id=project_id,
+                delivery_id=delivery_id,
+                session_id=session_id,
+                delivery_data=delivery_data,
+                error=skipped,
+            )
+            return
 
         if status_code not in (None, 200):
             await self._complete_delivery(
@@ -419,6 +905,106 @@ class TriggersDispatcher:
             "[TRIGGERS DISPATCHER] dispatch complete entity=%s event=%s status=200",
             entity.id,
             event_id,
+        )
+
+    async def _waits_for_owner(
+        self,
+        *,
+        project_id: UUID,
+        entity: Union[TriggerSubscription, TriggerSchedule],
+        envelope: Any,
+        target: Any,
+    ) -> bool:
+        """True when `target` was committed by someone other than the user the
+        trigger's owner acts as, and the owner has not confirmed it."""
+        owner_id = await self.access_service.acting_user_id(
+            authority=envelope.authority
+        )
+        if not needs_owner_confirmation(
+            owner_id=owner_id, meta=entity.meta, target=target
+        ):
+            return False
+        log.info(
+            "[triggers] revision waits for the owner",
+            trigger_id=str(entity.id),
+            project_id=str(project_id),
+            revision_id=str(target.revision_id),
+            author_id=str(target.author) if target.author else None,
+        )
+        return True
+
+    async def _skip_delivery(
+        self,
+        *,
+        project_id: UUID,
+        delivery_id: Any,
+        session_id: Any,
+        delivery_data: Any,
+        error: AgentError,
+    ) -> None:
+        """Record a fire the agent could not run (needs setup) and keep the trigger on."""
+        await self._complete_delivery(
+            project_id=project_id,
+            delivery_id=delivery_id,
+            status=Status(code=SKIPPED_STATUS_CODE, message=SKIPPED_STATUS_MESSAGE),
+            data=delivery_data.model_copy(
+                update={"error": error.message, "error_details": error}
+            ),
+        )
+        await self._abandon_claimed_session(
+            project_id=project_id, session_id=session_id
+        )
+
+    async def _organization_id(self, *, project_id: UUID) -> UUID:
+        organization_id = await self.access_service.project_organization_id(
+            project_id=project_id
+        )
+        if organization_id is None:
+            raise ValueError(f"project {project_id} has no organization")
+        return organization_id
+
+    async def _refuse(
+        self,
+        *,
+        project_id: UUID,
+        entity: Union[TriggerSubscription, TriggerSchedule],
+        event_id: str,
+        reason: str,
+        error: AgentError,
+        recorded_event: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """A refused delivery (status failed, `error` the message, `error_details` the
+        envelope) and the trigger paused, in one DAO transaction. A repeated event
+        writes nothing."""
+
+        is_subscription = isinstance(entity, TriggerSubscription)
+        await self.triggers_dao.refuse_delivery(
+            project_id=project_id,
+            user_id=entity.created_by_id,
+            delivery=TriggerDeliveryCreate(
+                id=uuid_compat.uuid7(),
+                subscription_id=entity.id if is_subscription else None,
+                schedule_id=None if is_subscription else entity.id,
+                event_id=event_id,
+                status=Status(code="403", message="failed"),
+                data=TriggerDeliveryData(
+                    event_key=entity.data.event_key,
+                    references=entity.data.references,
+                    error=error.message,
+                    error_details=error,
+                    event=recorded_event,
+                ),
+            ),
+            reason=reason,
+        )
+        log.info(
+            "[triggers] paused",
+            trigger_kind="subscription" if is_subscription else "schedule",
+            trigger_id=str(entity.id),
+            project_id=str(project_id),
+            principal_kind=entity.principal.kind.value if entity.principal else None,
+            principal_id=str(entity.principal.id) if entity.principal else None,
+            reason=reason,
         )
 
     async def _write_subscription_delivery_if_live(

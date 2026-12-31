@@ -92,6 +92,8 @@ class FakePlatformResolver:
     async def resolve(
         self,
         tools: Sequence[PlatformToolConfig],
+        *,
+        permission_default: str = "allow_reads",
     ) -> GatewayToolResolution:
         return GatewayToolResolution(
             tool_specs=[
@@ -455,3 +457,42 @@ async def test_reference_and_gateway_share_one_callback():
     call_refs = {spec.call_ref for spec in resolved.tool_specs}
     assert "workflow.variant.wf" in call_refs
     assert resolved.tool_callback is not None
+
+
+async def test_identical_reserved_client_tools_collapse_to_one():
+    # A revision saved before `request_secret` joined the build kit may carry its own copy of
+    # the tool, and the playground overlay merges by embed slug or by name, so an inline copy
+    # survives beside the kit's entry. Two identical copies are one tool, not a name clash.
+    spec = ClientToolConfig(
+        name="request_secret",
+        description="Pause the run and ask the user to configure a custom secret.",
+        input_schema={"type": "object", "properties": {"name": {"type": "string"}}},
+    )
+    resolved = await ToolResolver().resolve([spec, spec.model_copy()])
+    names = [tool.name for tool in resolved.tool_specs]
+    assert names == ["request_secret"]
+
+
+async def test_the_agent_own_form_of_a_reserved_client_tool_wins_over_the_kit_copy():
+    # The builder lists `request_secret` with an `agent` field; the build kit appends the
+    # plain one after the agent's tools. The first copy, the agent's, is the one the run gets.
+    own = ClientToolConfig(
+        name="request_secret",
+        description="own",
+        input_schema={"type": "object", "properties": {"agent": {"type": "string"}}},
+    )
+    kit = ClientToolConfig(name="request_secret", description="kit")
+    resolved = await ToolResolver().resolve([own, kit])
+    assert [(tool.name, tool.description) for tool in resolved.tool_specs] == [
+        ("request_secret", "own")
+    ]
+
+
+async def test_two_tools_sharing_a_name_that_is_not_reserved_are_still_refused():
+    with pytest.raises(DuplicateToolNameError):
+        await ToolResolver().resolve(
+            [
+                ClientToolConfig(name="ask_person", description="one"),
+                ClientToolConfig(name="ask_person", description="two"),
+            ]
+        )

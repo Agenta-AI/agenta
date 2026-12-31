@@ -1,0 +1,14 @@
+{
+    "anAgent": "un agente",
+    "createAgentSchedule": "Crear una programación para el agente {{agent}}: {{when}}. La programación inicia una sesión de ese agente cada vez que se ejecuta.",
+    "createAgentSubscription": "Crear un disparador para el agente {{agent}}: {{name}}. El disparador inicia una sesión de ese agente cada vez que se activa.",
+    "itemContent": "Contenido",
+    "itemEvent": "Evento",
+    "itemName": "Nombre",
+    "startSession": "Iniciar una sesión de {{agent}}. La nueva sesión se ejecuta por su cuenta.",
+    "startSessionMessage": "Primer mensaje",
+    "startSessionName": "Nombre de la sesión",
+    "writeAgentFile": "Escribir el archivo {{path}} en el volumen del agente {{agent}}. Si el archivo existe, se reemplaza.",
+    "writeVolumeFile": "Guardar el archivo {{path}} en un volumen. Si el archivo existe, se reemplaza.",
+    "deleteVolumeFile": "Eliminar {{path}} de un volumen."
+}

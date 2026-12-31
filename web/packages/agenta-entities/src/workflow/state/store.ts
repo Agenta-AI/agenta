@@ -21,13 +21,14 @@ import {getDefaultStore} from "jotai/vanilla"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery, queryClientAtom} from "jotai-tanstack-query"
 
+import {projectPermissionAtomFamily, projectPermissionPendingAtomFamily} from "../../access/state"
 import {nestEvaluatorConfiguration, nestEvaluatorSchema} from "../../runnable/evaluatorTransforms"
 import {syncPromptInputKeysInParameters} from "../../runnable/utils"
 import type {StoreOptions, ListQueryState} from "../../shared"
 import {generateLocalId, isLocalDraftId, isPlaceholderId} from "../../shared"
+import {withAgentaToolsEntry} from "../agentaTools"
 import type {
     InspectWorkflowResponse,
-    InterfaceSchemasResponse,
     AppOpenApiSchemas,
     SimpleApplicationFetchResponse,
     AgentBuildKitOverlay,
@@ -38,6 +39,7 @@ import {
     fetchWorkflowRevisionsByIdsBatch,
     inspectWorkflow,
     fetchAgentBuildKitOverlay,
+    fetchAgentaToolsAccess,
     fetchSimpleApplication,
     fetchWorkflowAppOpenApiSchema,
     fetchAgTypeSchema,
@@ -47,13 +49,14 @@ import {
     queryWorkflowRevisionsByWorkflow,
     queryWorkflowRevisions,
 } from "../api"
+import {normalizeBuildKitState, type BuildKitUiState} from "../buildKitPolicy"
 import type {
     Workflow,
     WorkflowVariant,
     WorkflowVariantsResponse,
     WorkflowRevisionsResponse,
 } from "../core"
-import {buildWorkflowUri, parseWorkflowKeyFromUri} from "../core/schema"
+import {buildWorkflowUri, isAgentUri, parseWorkflowKeyFromUri} from "../core/schema"
 
 import {evaluatorTemplateByKeyAtomFamily} from "./evaluatorTemplateAtoms"
 import {
@@ -61,7 +64,8 @@ import {
     buildServiceUrlFromUri,
     isManagedServiceUrl,
     deriveWorkflowTypeFromRevision,
-    withLatestAgentFlags,
+    agentFlagsQueryOptions,
+    withAgentFlags,
 } from "./helpers"
 import {writePersistedAgentType} from "./persistedAgentType"
 
@@ -78,7 +82,14 @@ type QueryClient = import("@tanstack/react-query").QueryClient
 interface WorkflowRevisionRequest {
     projectId: string
     revisionId: string
+    includeArchived?: boolean
 }
+
+/**
+ * Set by a screen that lists archived items (the /m archived evaluators page) so a revision opened
+ * from it resolves even though its workflow is archived. Off everywhere else.
+ */
+export const workflowIncludeArchivedAtom = atom(false)
 
 interface WorkflowLatestRevisionRequest {
     projectId: string
@@ -107,8 +118,7 @@ const workflowRecencyScore = (workflow: Workflow | null | undefined): number => 
  * VERSION decides, not the timestamp. `version` is server-assigned and monotonic; `created_at` is
  * not a reliable ordering — revisions committed by the agent land in bursts that tie to the second,
  * and a tie used to fall through to array order and pick an arbitrary revision as "latest". That
- * wrong pick then persisted: it is written to the `latestRevision` key, mirrored to IndexedDB, and
- * that query is disabled whenever the key is already populated, so nothing ever revalidated it.
+ * wrong pick then persisted: it is written to the `latestRevision` key and mirrored to IndexedDB.
  *
  * Timestamps stay as the tie-break for revisions that share a version.
  */
@@ -146,9 +156,11 @@ function primeWorkflowRevisionDetailCache(
 ): void {
     if (!workflow?.id) return
     const queryKey = ["workflows", "revision", workflow.id, projectId]
+    const alreadyCached = !!queryClient.getQueryData<Workflow>(queryKey)?.data
     queryClient.setQueryData(queryKey, workflow)
     // setQueryData bypasses the persister — mirror full bodies (only revisions carry `data`) to IDB.
-    if (workflow.data) {
+    // A body already cached under this id is the same one: revisions are immutable.
+    if (workflow.data && !alreadyCached) {
         void immutablePersister.persistQueryByKey(queryKey, queryClient).catch(() => undefined)
     }
 }
@@ -164,11 +176,11 @@ function primeWorkflowRevisionDetailCache(
  */
 export function primeWorkflowRevisionDetailCacheImperative(
     workflow: Workflow | null | undefined,
-    options?: StoreOptions,
+    options?: StoreOptions & {projectId?: string},
 ): void {
     if (!workflow?.id) return
     const store = getStore(options)
-    const projectId = store.get(workflowProjectIdAtom)
+    const projectId = options?.projectId ?? store.get(workflowProjectIdAtom)
     if (!projectId) return
     try {
         const qc = store.get(queryClientAtom)
@@ -215,6 +227,15 @@ export function primeCommittedRevisionRefLists(
         if (variantId) seed(["workflows", "revisions", variantId, projectId])
         const workflowId = workflow.workflow_id
         if (workflowId) seed(["workflows", "revisionsByWorkflow", workflowId, projectId])
+        // The app's latest revision moves to the new one, so "Last modified" needs no reload.
+        if (workflowId && Number(workflow.version ?? 0) > 0) {
+            const qc = store.get(queryClientAtom)
+            const latestKey = ["workflows", "latestRevision", workflowId, projectId]
+            if (isLaterWorkflowRevision(workflow, qc.getQueryData<Workflow>(latestKey))) {
+                qc.setQueryData(latestKey, workflow)
+                void catalogPersister.persistQueryByKey(latestKey, qc).catch(() => undefined)
+            }
+        }
     } catch {
         // queryClientAtom may not be initialized yet (rare)
     }
@@ -276,36 +297,11 @@ function findWorkflowRevisionInCache(
     )
 }
 
-function findLatestWorkflowRevisionInCache(
-    queryClient: QueryClient,
-    projectId: string,
-    workflowId: string,
-): Workflow | undefined {
-    const direct = queryClient.getQueryData<Workflow>([
-        "workflows",
-        "latestRevision",
-        workflowId,
-        projectId,
-    ])
-    if (direct) return direct
-
-    const revisionsByWorkflow = queryClient.getQueryData<WorkflowRevisionsResponse>([
-        "workflows",
-        "revisionsByWorkflow",
-        workflowId,
-        projectId,
-    ])
-    const revisions = revisionsByWorkflow?.workflow_revisions ?? []
-    if (revisions.length === 0) return undefined
-
-    const latestByRecency = pickMostRecentWorkflowRevision(revisions)
-    return latestByRecency ?? undefined
-}
-
 const workflowRevisionBatchFetcher = createBatchFetcher<WorkflowRevisionRequest, Workflow | null>({
     maxBatchSize: 50,
     flushDelay: 10,
-    serializeKey: (req) => `${req.projectId}:${req.revisionId}`,
+    serializeKey: (req) =>
+        `${req.projectId}:${req.revisionId}${req.includeArchived ? ":archived" : ""}`,
     batchFn: async (requests, serializedKeys) => {
         const results = new Map<string, Workflow | null>()
         serializedKeys.forEach((key) => results.set(key, null))
@@ -320,7 +316,9 @@ const workflowRevisionBatchFetcher = createBatchFetcher<WorkflowRevisionRequest,
         const revisionIds = [...new Set(requests.map((req) => req.revisionId).filter(Boolean))]
         if (revisionIds.length === 0) return results
 
-        const revisionMap = await fetchWorkflowRevisionsByIdsBatch(projectId, revisionIds)
+        const revisionMap = await fetchWorkflowRevisionsByIdsBatch(projectId, revisionIds, {
+            includeArchived: requests.some((req) => req.includeArchived),
+        })
         requests.forEach((req, index) => {
             results.set(serializedKeys[index], revisionMap.get(req.revisionId) ?? null)
         })
@@ -353,20 +351,7 @@ const workflowLatestRevisionBatchFetcher = createBatchFetcher<
         requests.forEach((req, index) => {
             const key = serializedKeys[index]
             if (!req.workflowId) return
-
-            if (req.queryClient) {
-                const cached = findLatestWorkflowRevisionInCache(
-                    req.queryClient,
-                    projectId,
-                    req.workflowId,
-                )
-                if (cached) {
-                    results.set(key, cached)
-                    return
-                }
-                queryClients.add(req.queryClient)
-            }
-
+            if (req.queryClient) queryClients.add(req.queryClient)
             pending.push({workflowId: req.workflowId, key})
         })
 
@@ -396,6 +381,8 @@ const workflowLatestRevisionBatchFetcher = createBatchFetcher<
                 "[workflowLatestRevisionBatchFetcher] Failed to fetch latest revisions:",
                 error,
             )
+            // Fail the queries so a refetch keeps the cached revision instead of storing null.
+            throw error
         }
 
         return results
@@ -434,9 +421,18 @@ export interface WorkflowListRef {
     slug: string | null
     description: string | null
     flags: Workflow["flags"]
+    /** Artifact tags — `@ag.icon` is where an agent's chosen icon lives. */
+    tags: Workflow["tags"]
     deleted_at: string | null
     created_at: string | null
     updated_at: string | null
+    /** Creator user id. */
+    created_by_id: string | null
+    /** The agent's access policy (owner and visibility): the Owner column and the private
+     *  marker on the agents roster. */
+    access: Workflow["access"]
+    /** The folder the workflow sits in (the Prompts page). */
+    folder_id: string | null
 }
 
 /**
@@ -457,9 +453,13 @@ export function toWorkflowListRef(w: Workflow): WorkflowListRef {
         slug: w.slug ?? null,
         description: w.description ?? null,
         flags: w.flags,
+        tags: w.tags ?? null,
         deleted_at: w.deleted_at ?? null,
         created_at: w.created_at ?? null,
         updated_at: w.updated_at ?? null,
+        created_by_id: w.created_by_id ?? null,
+        access: w.access ?? null,
+        folder_id: w.folder_id ?? null,
     }
 }
 
@@ -567,29 +567,29 @@ export const nonArchivedAppWorkflowsAtom = atom<Workflow[]>((get) => {
     return refs.filter((ref) => !ref.deleted_at) as Workflow[]
 })
 
-const appWorkflowsWithAgentFlagsQueryAtom = atomWithQuery((get) => {
+/**
+ * The project's agent / not-agent classification — the SHARED map, not a per-list fetch.
+ *
+ * Runs independently of the artifact list above rather than after it. It used to be gated on that
+ * list resolving, which made two serial round trips of what is one question, and its key embedded
+ * every workflow's `updated_at`, so a single playground commit re-fetched the classification of
+ * every app in the project.
+ */
+export const appWorkflowsAgentFlagsQueryAtom = atomWithQuery((get) => {
     const projectId = get(workflowProjectIdAtom)
-    const appQuery = get(appWorkflowsListQueryAtom)
-    const workflows = (appQuery.data?.refs ?? []) as Workflow[]
-    const workflowVersionKey = workflows.map((workflow) => [workflow.id, workflow.updated_at])
-
     return {
-        queryKey: ["workflows", "apps", "agentFlags", projectId, workflowVersionKey],
-        queryFn: async (): Promise<Workflow[]> => {
-            if (!projectId || workflows.length === 0) return workflows
-            // Sidebar prompt/agent split needs every app's latest revision just for the is_agent
-            // badge — heavy and not on the playground critical path, so demote it. It still primes the
-            // per-app latest-revision + detail caches, so the critical current-app fetch can share it.
-            const latestRevisions = await fetchWorkflowsBatch(
-                projectId,
-                workflows.map((workflow) => workflow.id),
-                {lowPriority: true},
-            )
-            return withLatestAgentFlags(workflows, latestRevisions)
-        },
-        enabled: get(sessionAtom) && !!projectId && !appQuery.isPending,
-        staleTime: 30_000,
+        ...agentFlagsQueryOptions(projectId),
+        enabled: get(sessionAtom) && !!projectId,
     }
+})
+
+const EMPTY_AGENT_FLAGS: ReadonlyMap<string, boolean> = new Map()
+
+/** The app artifact list with `flags.is_agent` stamped on from the shared map. */
+export const appWorkflowsWithAgentFlagsAtom = atom<Workflow[]>((get) => {
+    const workflows = (get(appWorkflowsListQueryAtom).data?.refs ?? []) as Workflow[]
+    const agentFlags = get(appWorkflowsAgentFlagsQueryAtom).data ?? EMPTY_AGENT_FLAGS
+    return withAgentFlags(workflows, agentFlags)
 })
 
 // ============================================================================
@@ -716,13 +716,13 @@ export const workflowRevisionsByWorkflowQueryAtomFamily = atomFamily((workflowId
                     const latestKey = ["workflows", "latestRevision", workflowId, projectId]
                     queryClient.setQueryData(latestKey, latestByRecency)
                     // setQueryData bypasses the persister; mirror to IDB so a warm reload paints the
-                    // latest from disk even when this prime keeps the dedicated query disabled.
+                    // latest from disk.
                     void catalogPersister
                         .persistQueryByKey(latestKey, queryClient)
                         .catch(() => undefined)
                     // Persist agent-ness for the next cold load (playgroundEarlyAgentStateAtom).
-                    // This priming DISABLES the dedicated latest-revision query (its only other
-                    // writer), so without writing here the map starves and every cold load
+                    // This prime keeps the fresh latest-revision query (its only other writer) from
+                    // fetching, so without writing here the map starves and every cold load
                     // mounts the prompt 50% split before snapping to the agent geometry.
                     writePersistedAgentType(
                         workflowId,
@@ -865,6 +865,36 @@ export const workflowRevisionRefsByVariantAtomFamily = atomFamily((variantId: st
     }),
 )
 
+const workflowVariantNewestVersionQueryAtomFamily = atomFamily((variantId: string) =>
+    atomWithQuery((get) => {
+        const projectId = get(workflowProjectIdAtom)
+        return {
+            queryKey: ["workflows", "variantNewestVersion", variantId, projectId],
+            queryFn: async (): Promise<number | null> => {
+                if (!projectId) return null
+                const response = await queryWorkflowRevisions(variantId, projectId, undefined, {
+                    includeArchived: true,
+                    windowing: {limit: 1},
+                })
+                return response.workflow_revisions[0]?.version ?? null
+            },
+            enabled: get(sessionAtom) && !!projectId && !!variantId,
+        }
+    }),
+)
+
+/**
+ * The version of a variant's newest revision, archived revisions included. The revision lists
+ * hide archived revisions, but the server numbers a new commit after all of them, so the commit
+ * dialog reads its next version from this. `undefined` while it loads.
+ */
+export const workflowVariantNewestVersionAtomFamily = atomFamily((variantId: string) =>
+    atom<number | null | undefined>((get) => {
+        const query = get(workflowVariantNewestVersionQueryAtomFamily(variantId))
+        return query.data
+    }),
+)
+
 /**
  * Derived atom family for resolved revision list by variant ID.
  * Resolves thin refs through the molecule entity atom for full data.
@@ -936,12 +966,18 @@ export const appWorkflowsListQueryStateAtom = atom<ListQueryState<Workflow>>((ge
     }
 })
 
+const recencyOf = (workflow: Workflow) =>
+    Date.parse(workflow.updated_at ?? workflow.created_at ?? "") || 0
+
+/** Newest edit first, so a capped list (the sidebar's five) shows the recent prompts. */
+export const byMostRecentlyUpdated = (a: Workflow, b: Workflow) => recencyOf(b) - recencyOf(a)
+
 export const promptWorkflowsListQueryStateAtom = atom<ListQueryState<Workflow>>((get) => {
     const appQuery = get(appWorkflowsListQueryAtom)
-    const agentFlagsQuery = get(appWorkflowsWithAgentFlagsQueryAtom)
-    const data = (agentFlagsQuery.data ?? []).filter(
-        (workflow) => !workflow.deleted_at && !workflow.flags?.is_agent,
-    )
+    const agentFlagsQuery = get(appWorkflowsAgentFlagsQueryAtom)
+    const data = get(appWorkflowsWithAgentFlagsAtom)
+        .filter((workflow) => !workflow.deleted_at && !workflow.flags?.is_agent)
+        .sort(byMostRecentlyUpdated)
     return {
         data,
         isPending: (appQuery.isPending || agentFlagsQuery.isPending) ?? false,
@@ -952,15 +988,16 @@ export const promptWorkflowsListQueryStateAtom = atom<ListQueryState<Workflow>>(
 
 export const agentWorkflowsListQueryStateAtom = atom<ListQueryState<Workflow>>((get) => {
     const appQuery = get(appWorkflowsListQueryAtom)
-    const agentFlagsQuery = get(appWorkflowsWithAgentFlagsQueryAtom)
+    const agentFlagsQuery = get(appWorkflowsAgentFlagsQueryAtom)
     // `deleted_at` too, like the prompts list above: an archived agent kept listing in the rail
     // and in the session filter's agent facet, where picking it emptied a list it could not fill.
-    const data = (agentFlagsQuery.data ?? []).filter(
+    const data = get(appWorkflowsWithAgentFlagsAtom).filter(
         (workflow) => !workflow.deleted_at && workflow.flags?.is_agent === true,
     )
     return {
         data,
         isPending: (appQuery.isPending || agentFlagsQuery.isPending) ?? false,
+        isFetching: appQuery.isFetching || agentFlagsQuery.isFetching,
         isError: appQuery.isError || agentFlagsQuery.isError,
         error: appQuery.error ?? agentFlagsQuery.error ?? null,
     }
@@ -970,6 +1007,9 @@ export const agentWorkflowsListQueryStateAtom = atom<ListQueryState<Workflow>>((
 // LATEST REVISION (lightweight dedicated query)
 // ============================================================================
 
+/** Bumped by `reloadWorkflowLatestRevisionAtom` so the query below reads its options again. */
+const workflowLatestRevisionGenerationAtomFamily = atomFamily((_workflowId: string) => atom(0))
+
 /**
  * Query atom family for fetching the latest revision of a workflow.
  * Uses cache-aware batch fetching by workflow ID, avoiding N+1 calls when
@@ -977,48 +1017,26 @@ export const agentWorkflowsListQueryStateAtom = atom<ListQueryState<Workflow>>((
  */
 export const workflowLatestRevisionQueryAtomFamily = atomFamily((workflowId: string) =>
     atomWithQuery((get) => {
+        get(workflowLatestRevisionGenerationAtomFamily(workflowId))
         const projectId = get(workflowProjectIdAtom)
         const queryClient = get(queryClientAtom)
-        const detailCached = projectId
-            ? queryClient.getQueryData<Workflow>([
-                  "workflows",
-                  "latestRevision",
-                  workflowId,
-                  projectId,
-              ])
-            : undefined
         return {
             queryKey: ["workflows", "latestRevision", workflowId, projectId],
             queryFn: async (): Promise<Workflow | null> => {
                 if (!projectId || !workflowId) return null
-                try {
-                    const cached = findLatestWorkflowRevisionInCache(
-                        queryClient,
-                        projectId,
-                        workflowId,
-                    )
-                    const revision =
-                        cached ??
-                        (await workflowLatestRevisionBatchFetcher({
-                            projectId,
-                            workflowId,
-                            queryClient,
-                        }))
-                    // Remember the workflow type so the next cold reload knows agent-ness instantly
-                    // (see playgroundEarlyAgentStateAtom) instead of waiting on this round-trip.
-                    if (revision) {
-                        writePersistedAgentType(
-                            workflowId,
-                            deriveWorkflowTypeFromRevision(revision),
-                        )
-                    }
-                    return revision
-                } catch {
-                    return null
+                const revision = await workflowLatestRevisionBatchFetcher({
+                    projectId,
+                    workflowId,
+                    queryClient,
+                })
+                // Remember the workflow type so the next cold reload knows agent-ness instantly
+                // (see playgroundEarlyAgentStateAtom) instead of waiting on this round-trip.
+                if (revision) {
+                    writePersistedAgentType(workflowId, deriveWorkflowTypeFromRevision(revision))
                 }
+                return revision
             },
-            initialData: detailCached ?? undefined,
-            enabled: get(sessionAtom) && !!projectId && !!workflowId && !detailCached,
+            enabled: get(sessionAtom) && !!projectId && !!workflowId,
             staleTime: 30_000,
             // Class B paint-fast: a warm reload resolves the fallback selector + "latest" tag from
             // disk instead of blocking on the (backend-slow) revisions round-trip; the restored
@@ -1028,6 +1046,33 @@ export const workflowLatestRevisionQueryAtomFamily = atomFamily((workflowId: str
             persister: catalogPersister.persisterFn<Workflow | null, (string | null)[]>,
         }
     }),
+)
+
+/**
+ * Loads a workflow's latest revision again, as on first open. It is for a change that no commit
+ * announces, such as a deleted revision. Invalidating the query is not enough: it answers from its
+ * own cached entry before it asks the server, and it stays disabled while an entry was cached
+ * when it was built. So the entry goes from memory and from disk first, and then the query is
+ * built again.
+ *
+ * A revision list that nothing shows goes too: `workflowLatestRevisionIdAtomFamily` reads it
+ * while the query loads, and an invalidated list that nothing shows is not fetched again.
+ */
+export const reloadWorkflowLatestRevisionAtom = atom(
+    null,
+    async (get, set, workflowId: string): Promise<void> => {
+        const projectId = get(workflowProjectIdAtom)
+        const queryClient = get(queryClientAtom)
+        const queryKey = ["workflows", "latestRevision", workflowId, projectId]
+        queryClient.removeQueries({queryKey, exact: true})
+        queryClient.removeQueries({
+            queryKey: ["workflows", "revisionsByWorkflow", workflowId, projectId],
+            exact: true,
+            type: "inactive",
+        })
+        await catalogPersister.removeQueries({queryKey, exact: true}).catch(() => undefined)
+        set(workflowLatestRevisionGenerationAtomFamily(workflowId), (generation) => generation + 1)
+    },
 )
 
 /**
@@ -1067,13 +1112,17 @@ export const workflowLatestRevisionIdAtomFamily = atomFamily((workflowId: string
         ])
         const refs = listData?.refs
         if (refs && refs.length > 0) {
+            // Version first, timestamp only as a tie-break — the same rule as
+            // `isLaterWorkflowRevision`. Timestamps first picked an arbitrary revision out of a
+            // burst of commits that tie to the second.
             const sorted = [...refs]
                 .filter((r) => (r.version ?? 0) !== 0)
                 .sort((a, b) => {
+                    const byVersion = (b.version ?? 0) - (a.version ?? 0)
+                    if (byVersion !== 0) return byVersion
                     const aTime = a.created_at ? new Date(a.created_at).getTime() : 0
                     const bTime = b.created_at ? new Date(b.created_at).getTime() : 0
-                    if (bTime !== aTime) return bTime - aTime
-                    return (b.version ?? 0) - (a.version ?? 0)
+                    return bTime - aTime
                 })
             return sorted[0]?.id ?? null
         }
@@ -1226,6 +1275,33 @@ export function primeWorkflowArtifactCacheImperative(
     }
 }
 
+/**
+ * Apply a metadata edit to every cache that holds the artifact — the apps list ref, the artifact
+ * and the detail entries. No refetch: the server's `workflow-changed` watch event already
+ * invalidates these, and the patch only covers the gap until that lands.
+ */
+export function patchWorkflowArtifactCaches(
+    queryClient: QueryClient,
+    projectId: string,
+    workflowId: string,
+    patch: <T extends {id?: string | null}>(workflow: T) => T,
+): void {
+    const listKey = ["workflows", "apps", "list", projectId]
+    const entryKeys = [
+        ["workflows", "artifact", workflowId, projectId],
+        ["workflows", "detail", projectId, workflowId],
+    ]
+    const apply = <T extends {id?: string | null}>(workflow: T): T =>
+        workflow.id === workflowId ? patch(workflow) : workflow
+
+    const list = queryClient.getQueryData<WorkflowListRefsResponse>(listKey)
+    if (list) queryClient.setQueryData(listKey, {...list, refs: list.refs.map(apply)})
+    for (const key of entryKeys) {
+        const workflow = queryClient.getQueryData<Workflow | null>(key)
+        if (workflow) queryClient.setQueryData(key, apply(workflow))
+    }
+}
+
 // ============================================================================
 // SINGLE ENTITY QUERY
 // ============================================================================
@@ -1241,13 +1317,18 @@ export const workflowQueryAtomFamily = atomFamily((revisionId: string) =>
     atomWithQuery<Workflow | null>((get) => {
         const projectId = get(workflowProjectIdAtom)
         const queryClient = get(queryClientAtom)
+        const includeArchived = get(workflowIncludeArchivedAtom)
         const detailCached =
             projectId && revisionId
                 ? findWorkflowRevisionInDetailCache(queryClient, projectId, revisionId)
                 : undefined
 
         return {
-            queryKey: ["workflows", "revision", revisionId, projectId],
+            // The archived lookup is a different answer, so it gets its own entry. The default key
+            // stays as it was, because the detail cache is primed and read under it.
+            queryKey: includeArchived
+                ? ["workflows", "revision", revisionId, projectId, "archived"]
+                : ["workflows", "revision", revisionId, projectId],
             queryFn: async (): Promise<Workflow | null> => {
                 if (!projectId || !revisionId) return null
                 // Persist agent-ness wherever a revision is learned, keyed by its WORKFLOW id
@@ -1289,9 +1370,13 @@ export const workflowQueryAtomFamily = atomFamily((revisionId: string) =>
                 } catch {
                     // fall through to the direct fetch below
                 }
-                return persistType(await workflowRevisionBatchFetcher({projectId, revisionId}))
+                return persistType(
+                    await workflowRevisionBatchFetcher({projectId, revisionId, includeArchived}),
+                )
             },
             initialData: detailCached ?? undefined,
+            // Every result of this query, cache hits and initialData included, passes through here.
+            select: withAgentaToolsEntry,
             // detailCached/enabled evaluate synchronously; the persister restores only inside a fetch they allowed, so no race.
             persister: immutablePersister.persisterFn,
             enabled:
@@ -1400,11 +1485,6 @@ export const workflowInspectAtomFamily = atomFamily((revisionId: string) =>
 
 export type AgentTemplate = Record<string, unknown>
 
-const AGENT_BUILTIN_URI_PREFIX = "agenta:builtin:agent"
-
-const isAgentBuiltinUri = (uri: unknown): boolean =>
-    typeof uri === "string" && uri.startsWith(AGENT_BUILTIN_URI_PREFIX)
-
 const isAgentTemplateOverlay = (
     overlay: AgentBuildKitOverlay | AgentTemplate | null | undefined,
 ): overlay is AgentTemplate => !!overlay && typeof overlay === "object" && !Array.isArray(overlay)
@@ -1448,14 +1528,30 @@ export const agentBuildKitOverlayAtom = atomWithQuery<AgentBuildKitOverlay | nul
     }
 })
 
+export const agentaToolsAccessAtom = atomWithQuery<Record<string, "read" | "write">>((get) => {
+    const projectId = get(workflowProjectIdAtom)
+    return {
+        queryKey: ["agentaToolsAccess", projectId],
+        queryFn: async () => (projectId ? fetchAgentaToolsAccess(projectId) : {}),
+        enabled: get(sessionAtom) && !!projectId,
+        staleTime: 5 * 60_000,
+        refetchOnWindowFocus: false,
+        persister: catalogPersister.persisterFn,
+    }
+})
+
 export const workflowAgentTemplateOverlayAtomFamily = atomFamily((revisionId: string) =>
     atom<AgentTemplate | null>((get) => {
         const revisionData = get(workflowQueryAtomFamily(revisionId)).data ?? null
         const baseEntity = get(workflowBaseEntityAtomFamily(revisionId))
         const explicitIsAgent = revisionData?.flags?.is_agent ?? baseEntity?.flags?.is_agent
         const targetUri = revisionData?.data?.uri ?? baseEntity?.data?.uri
-        const isAgent = explicitIsAgent ?? isAgentBuiltinUri(targetUri)
+        const isAgent = explicitIsAgent ?? isAgentUri(targetUri)
         if (!isAgent || !get(sessionAtom)) return null
+        // The build kit adds tools and runner permissions to the run, which makes it an edit.
+        // A reader who may not edit workflows gets no build kit, so a run of a saved revision
+        // goes by reference and is not refused.
+        if (!get(projectPermissionAtomFamily("edit_workflows"))) return null
 
         const slugQuery = get(agentBuildKitOverlayAtom)
         if (isAgentTemplateOverlay(slugQuery.data)) {
@@ -1471,82 +1567,121 @@ export const workflowAgentTemplateOverlayAtomFamily = atomFamily((revisionId: st
         const appData = get(simpleApplicationQueryAtomFamily(applicationId)).data ?? null
         const overlay =
             appData?.additional_context?.playground_build_kit?.agent_template_overlay ?? null
-        return isAgentTemplateOverlay(overlay) ? overlay : null
+        return isAgentTemplateOverlay(overlay)
+            ? {
+                  ...overlay,
+                  op_access: appData?.additional_context?.playground_build_kit?.op_access ?? {},
+              }
+            : null
     }),
 )
 
-/** The build kit's UI state: the master on/off plus the platform ops the user switched off. */
-export interface BuildKitUiState {
-    enabled: boolean
-    disabledOps: string[]
-}
+export type {BuildKitUiState} from "../buildKitPolicy"
 
-const DEFAULT_BUILD_KIT_UI_STATE: BuildKitUiState = {enabled: true, disabledOps: []}
-
-/**
- * The build-kit UI state per revision, persisted so an individually switched-off tool (or the
- * master off) survives a page reload (#6493). One localStorage record keyed by revision id, the
- * scoped-persistence pattern; the two atom families below expose per-revision read/write access.
- */
-const buildKitUiStateByRevisionAtom = atomWithStorage<Record<string, BuildKitUiState>>(
+const legacyBuildKitStateAtom = atomWithStorage<Record<string, BuildKitUiState>>(
     "agenta:playground:build-kit",
     {},
     undefined,
     {getOnInit: true},
 )
+const buildKitStateByAgentAtom = atomWithStorage<Record<string, BuildKitUiState>>(
+    "agenta:playground:build-kit:agents",
+    {},
+    undefined,
+    {getOnInit: true},
+)
 
-/**
- * Read one revision's UI state, normalizing whatever localStorage held. jotai already falls back to
- * the default record on invalid JSON, but valid-JSON-of-the-wrong-shape (tampering, a future shape
- * change) still passes through, so guard each field: a non-array `disabledOps` would otherwise throw
- * in the switches' `.filter`.
- */
-const readBuildKitUiState = (get: Getter, revisionId: string): BuildKitUiState => {
-    const entry: unknown = get(buildKitUiStateByRevisionAtom)[revisionId]
-    if (!entry || typeof entry !== "object") return DEFAULT_BUILD_KIT_UI_STATE
-    const {enabled, disabledOps} = entry as Partial<BuildKitUiState>
-    return {
-        enabled: typeof enabled === "boolean" ? enabled : true,
-        disabledOps: Array.isArray(disabledOps)
-            ? disabledOps.filter((op): op is string => typeof op === "string")
-            : [],
-    }
-}
+export const workflowBuildKitScopeAtomFamily = atomFamily((revisionId: string) =>
+    atom((get) => {
+        const project = get(workflowProjectIdAtom)
+        if (!revisionId || !project) return null
+        const entity =
+            get(workflowQueryAtomFamily(revisionId)).data ??
+            get(workflowBaseEntityAtomFamily(revisionId))
+        return `${project}:${entity?.workflow_id ? `agent:${entity.workflow_id}` : `staging:${revisionId}`}`
+    }),
+)
 
-const writeBuildKitUiState = (
-    get: Getter,
-    set: (next: Record<string, BuildKitUiState>) => void,
-    revisionId: string,
-    patch: Partial<BuildKitUiState>,
-) => {
-    const all = get(buildKitUiStateByRevisionAtom)
-    set({...all, [revisionId]: {...readBuildKitUiState(get, revisionId), ...patch}})
-}
-
-export const workflowBuildKitEnabledAtomFamily = atomFamily((revisionId: string) =>
+export const workflowBuildKitUiStateAtomFamily = atomFamily((revisionId: string) =>
     atom(
-        (get) => readBuildKitUiState(get, revisionId).enabled,
-        (get, set, next: boolean) =>
-            writeBuildKitUiState(
-                get,
-                (value) => set(buildKitUiStateByRevisionAtom, value),
-                revisionId,
-                {enabled: next},
-            ),
+        (get): BuildKitUiState => {
+            const scope = get(workflowBuildKitScopeAtomFamily(revisionId))
+            const all = get(buildKitStateByAgentAtom)
+            const staged = `${get(workflowProjectIdAtom)}:staging:${revisionId}`
+            return normalizeBuildKitState(
+                (scope ? all?.[scope] : undefined) ??
+                    all?.[staged] ??
+                    get(legacyBuildKitStateAtom)?.[revisionId],
+            )
+        },
+        (get, set, next: BuildKitUiState) => {
+            const scope = get(workflowBuildKitScopeAtomFamily(revisionId))
+            if (!scope) return
+            set(buildKitStateByAgentAtom, {
+                ...get(buildKitStateByAgentAtom),
+                [scope]: normalizeBuildKitState(next),
+            })
+        },
     ),
 )
 
-/** Platform ops switched off individually, by `op`. Empty = all on. Persisted like the master flag. */
+// Promote legacy/staged choices before a run or commit can move to another revision.
+export const migrateBuildKitStateAtom = atom(null, (get, set, revisionId: string) => {
+    const scope = get(workflowBuildKitScopeAtomFamily(revisionId))
+    const all = get(buildKitStateByAgentAtom)
+    if (!scope || all?.[scope]) return
+    const staged = `${get(workflowProjectIdAtom)}:staging:${revisionId}`
+    const saved = all?.[staged] ?? get(legacyBuildKitStateAtom)?.[revisionId]
+    if (saved == null) return
+    set(workflowBuildKitUiStateAtomFamily(revisionId), normalizeBuildKitState(saved))
+})
+
+export const transferBuildKitStateAtom = atom(
+    null,
+    (
+        get,
+        set,
+        {
+            revisionId,
+            workflowId,
+            state,
+        }: {
+            revisionId: string
+            workflowId: string
+            state?: BuildKitUiState
+        },
+    ) => {
+        const project = get(workflowProjectIdAtom)
+        if (!project || !workflowId) return
+        const scope = `${project}:agent:${workflowId}`
+        const all = get(buildKitStateByAgentAtom)
+        if (all?.[scope]) return
+        set(buildKitStateByAgentAtom, {
+            ...all,
+            [scope]: state ?? get(workflowBuildKitUiStateAtomFamily(revisionId)),
+        })
+    },
+)
+
+export const workflowBuildKitEnabledAtomFamily = atomFamily((revisionId: string) =>
+    atom(
+        (get) => get(workflowBuildKitUiStateAtomFamily(revisionId)).enabled,
+        (get, set, enabled: boolean) =>
+            set(workflowBuildKitUiStateAtomFamily(revisionId), {
+                ...get(workflowBuildKitUiStateAtomFamily(revisionId)),
+                enabled,
+            }),
+    ),
+)
+
 export const workflowBuildKitDisabledOpsAtomFamily = atomFamily((revisionId: string) =>
     atom(
-        (get) => readBuildKitUiState(get, revisionId).disabledOps,
-        (get, set, next: string[]) =>
-            writeBuildKitUiState(
-                get,
-                (value) => set(buildKitUiStateByRevisionAtom, value),
-                revisionId,
-                {disabledOps: next},
-            ),
+        (get) => get(workflowBuildKitUiStateAtomFamily(revisionId)).disabledOps,
+        (get, set, disabledOps: string[]) =>
+            set(workflowBuildKitUiStateAtomFamily(revisionId), {
+                ...get(workflowBuildKitUiStateAtomFamily(revisionId)),
+                disabledOps,
+            }),
     ),
 )
 
@@ -1558,13 +1693,20 @@ export const workflowBuildKitDisabledOpsAtomFamily = atomFamily((revisionId: str
  */
 export const workflowBuildKitOverlayReadyAtomFamily = atomFamily((revisionId: string) =>
     atom<boolean>((get) => {
-        const revisionData = get(workflowQueryAtomFamily(revisionId)).data ?? null
+        const revisionQuery = get(workflowQueryAtomFamily(revisionId))
+        const revisionData = revisionQuery.data ?? null
         const baseEntity = get(workflowBaseEntityAtomFamily(revisionId))
+        // Agent-ness is unknown until the revision loads; without a local entity, keep waiting.
+        if (!baseEntity && revisionQuery.isLoading) return false
         const explicitIsAgent = revisionData?.flags?.is_agent ?? baseEntity?.flags?.is_agent
         const targetUri = revisionData?.data?.uri ?? baseEntity?.data?.uri
-        const isAgent = explicitIsAgent ?? isAgentBuiltinUri(targetUri)
+        const isAgent = explicitIsAgent ?? isAgentUri(targetUri)
         // Not an agent, or no session to fetch under — nothing to wait for.
         if (!isAgent || !get(sessionAtom)) return true
+        // The overlay depends on the edit check: wait for it, and a reader who may not edit
+        // gets no overlay, so there is nothing more to wait for.
+        if (get(projectPermissionPendingAtomFamily("edit_workflows"))) return false
+        if (!get(projectPermissionAtomFamily("edit_workflows"))) return true
 
         const slugQuery = get(agentBuildKitOverlayAtom)
         if (isAgentTemplateOverlay(slugQuery.data)) return true
@@ -1663,40 +1805,6 @@ export const workflowAppSchemaAtomFamily = atomFamily((revisionId: string) =>
             },
             enabled,
             staleTime: 60_000,
-        }
-    }),
-)
-
-// ============================================================================
-// INTERFACE SCHEMAS QUERY (builtin workflow fallback)
-// ============================================================================
-
-// NOTE: Disabled — re-enable when `/workflows/interfaces/schemas` is available.
-// function isBuiltinUri(uri: string | null | undefined): boolean {
-//     if (!uri) return false
-//     return uri.startsWith("agenta:builtin:")
-// }
-
-/**
- * Interface schemas query atom family.
- * For builtin workflows, fetches the interface schemas from the
- * `/workflows/interfaces/schemas` endpoint.
- *
- * This is a lightweight fallback that returns static schema definitions
- * for builtin evaluators without requiring the handler to be running.
- *
- * **Only fires for builtin workflows** (URI starts with "agenta:builtin:").
- *
- * NOTE: Currently disabled — the backend endpoint is not yet implemented.
- * Re-enable `enabled` when `/workflows/interfaces/schemas` is available.
- */
-export const workflowInterfaceSchemasAtomFamily = atomFamily((revisionId: string) =>
-    atomWithQuery((_get) => {
-        return {
-            queryKey: ["workflows", "interfaceSchemas", revisionId],
-            queryFn: async (): Promise<InterfaceSchemasResponse | null> => null,
-            enabled: false,
-            staleTime: Infinity,
         }
     }),
 )
@@ -2543,6 +2651,33 @@ export const discardWorkflowDraftAtom = atom(null, (_get, set, workflowId: strin
     set(workflowDraftAtomFamily(workflowId), null)
 })
 
+/**
+ * How many times a COMMIT has consumed this revision's draft.
+ *
+ * A draft going empty means two different things, and the value alone cannot tell them apart:
+ * the person discarded their edits, or a commit turned them into a new revision. Only the first
+ * is a discard. Surfaces that reset themselves on a discard — the configuration form remounts,
+ * to clear editor state that props do not reach — must not reset on a commit, and on a host that
+ * switches to the new revision AFTER the commit rather than during it, the clearing lands while
+ * the old revision is still the one on screen. The form then remounted under whatever was open
+ * over it, seconds after an auto-commit nobody asked for (D94).
+ */
+export const workflowDraftConsumedAtomFamily = atomFamily((_workflowId: string) => atom(0))
+
+/**
+ * Clear a draft that a commit has just turned into a revision.
+ *
+ * Same write as a discard, plus the fact that distinguishes it. Use this from a commit; use
+ * `discardWorkflowDraftAtom` when the person threw the edits away.
+ */
+export const consumeWorkflowDraftAtom = atom(null, (get, set, workflowId: string) => {
+    set(workflowDraftAtomFamily(workflowId), null)
+    set(
+        workflowDraftConsumedAtomFamily(workflowId),
+        get(workflowDraftConsumedAtomFamily(workflowId)) + 1,
+    )
+})
+
 // ============================================================================
 // LOCAL DRAFTS (browser-only clones of server revisions)
 // ============================================================================
@@ -2859,9 +2994,15 @@ export function seedCreatedWorkflowCache(
         slug: revision.slug ?? null,
         description: revision.description ?? null,
         flags: revision.flags,
+        // Artifact tags, not the revision's: a just-created app has none.
+        tags: null,
         deleted_at: revision.deleted_at ?? null,
         created_at: revision.created_at ?? null,
         updated_at: revision.updated_at ?? null,
+        created_by_id: revision.created_by_id ?? null,
+        // A revision carries no access policy; the list refetch fills it.
+        access: revision.access ?? null,
+        folder_id: revision.folder_id ?? null,
     }
 
     store.set(workflowLocalServerDataAtomFamily(revision.id), revision)
@@ -2933,6 +3074,7 @@ export function invalidateWorkflowCache(workflowId: string, options?: StoreOptio
         })
         qc.invalidateQueries({queryKey: ["workflows", "revision", workflowId], exact: false})
         qc.invalidateQueries({queryKey: ["workflows", "artifact", workflowId], exact: false})
+        qc.invalidateQueries({queryKey: ["workflows", "latestRevision", workflowId], exact: false})
     } catch {
         // queryClientAtom may not be initialized yet
     }
@@ -3009,6 +3151,40 @@ export function invalidateWorkflowRevisionsByVariantCache(
     store.set(workflowRevisionsQueryAtomFamily(variantId))
 }
 
+const invalidateRevisionReads = (qc: QueryClient, workflowId: string | null | undefined) => {
+    qc.invalidateQueries({
+        queryKey: ["workflows", "latestRevision"],
+        exact: false,
+        predicate: workflowId
+            ? (query) => {
+                  // A host-owned key under this prefix names the workflow in its data.
+                  const data = query.state.data as {workflowId?: string | null} | null
+                  return query.queryKey.includes(workflowId) || data?.workflowId === workflowId
+              }
+            : undefined,
+    })
+    qc.invalidateQueries({queryKey: ["workflows", "inspect"], exact: false})
+    // The version SELECTOR reads the revisions list, not the latest-revision tag, so leaving
+    // it out left the freshly committed version missing from the picker until a reload
+    // (#6380) — the config had already moved on to a version you could not name.
+    qc.invalidateQueries({queryKey: ["workflows", "revisionsByWorkflow"], exact: false})
+    qc.invalidateQueries({queryKey: ["workflows", "revisions"], exact: false})
+}
+
+/**
+ * Re-read an agent's revisions when a surface that names one opens: a commit may have landed
+ * while it was closed (#6380). Not a commit itself, so the project-wide agent/prompt split stays
+ * cached.
+ */
+export function revalidateAgentRevisionReads(workflowId?: string | null, options?: StoreOptions) {
+    const store = getStore(options)
+    try {
+        invalidateRevisionReads(store.get(queryClientAtom), workflowId)
+    } catch {
+        // queryClientAtom may not be initialized yet
+    }
+}
+
 /**
  * Refresh the playground's read-only views after the agent commits a new revision of itself
  * (#4920 — Application 1). A commit lands a new revision, so this invalidates both the
@@ -3017,20 +3193,21 @@ export function invalidateWorkflowRevisionsByVariantCache(
  *
  * Fired on the one-way `data-committed-revision` stream signal (which the backend emits after
  * committed revisions whether the tool asked first or ran directly), not on approval — so a
- * single emit point covers both. The payload's ids aren't needed: a prefix invalidation refetches every
- * active observer, which is exactly the set the playground has mounted.
+ * single emit point covers both.
+ *
+ * A `workflowId` narrows only the latest-revision keys; the other keys' data names no workflow.
  */
-export function invalidateAgentCommittedRevisionCache(options?: StoreOptions) {
+export function invalidateAgentCommittedRevisionCache(
+    workflowId?: string | null,
+    options?: StoreOptions,
+) {
     const store = getStore(options)
     try {
         const qc = store.get(queryClientAtom)
-        qc.invalidateQueries({queryKey: ["workflows", "latestRevision"], exact: false})
-        qc.invalidateQueries({queryKey: ["workflows", "inspect"], exact: false})
-        // The version SELECTOR reads the revisions list, not the latest-revision tag, so leaving
-        // it out left the freshly committed version missing from the picker until a reload
-        // (#6380) — the config had already moved on to a version you could not name.
-        qc.invalidateQueries({queryKey: ["workflows", "revisionsByWorkflow"], exact: false})
-        qc.invalidateQueries({queryKey: ["workflows", "revisions"], exact: false})
+        invalidateRevisionReads(qc, workflowId)
+        // The agent/prompt split is read off the latest revision's flags, and a commit can flip
+        // it. Its key no longer carries per-workflow timestamps, so it needs saying explicitly.
+        qc.invalidateQueries({queryKey: ["workflows", "apps", "agentFlags"], exact: false})
     } catch {
         // queryClientAtom may not be initialized yet
     }

@@ -8,7 +8,20 @@
  * prop the app supplies, never an antd import here (eslint-enforced, see eslint.config.mjs).
  */
 export {SessionRow, type SessionRowProps} from "./SessionRow"
-export {SessionCardList, type SessionCardListProps} from "./SessionCardList"
+export {SESSION_MENU_TREE_LIST, SessionCardList, type SessionCardListProps} from "./SessionCardList"
+export {
+    SESSION_TREE_GEOMETRY,
+    SessionTreeGuides,
+    sessionTreeIndent,
+    type SessionTreeGeometry,
+} from "./SessionTreeGuides"
+export {
+    SessionTreeRowFrame,
+    useSessionTreeStartedBy,
+    type SessionTreeFrameRow,
+} from "./SessionTreeRowFrame"
+export {SessionTreeToggle} from "./SessionTreeToggle"
+export {useSessionTree, type SessionTree, type UseSessionTreeArgs} from "./useSessionTree"
 export {SessionAgentName} from "./SessionAgentName"
 export {SessionPinButton} from "./SessionPinButton"
 export {SessionStatusIcon} from "./SessionStatusIcon"
@@ -17,6 +30,7 @@ export {type SessionMenuEntry, isMenuDivider} from "./menu"
 export {SessionRowContextMenu, type SessionRowContextMenuProps} from "./SessionRowContextMenu"
 export {
     isSessionAutomationAction,
+    mergeSessionMenuEntries,
     OPEN_SESSION_AUTOMATION_ACTION,
     sessionAutomationMenuEntries,
     VIEW_SESSION_DELIVERY_ACTION,
@@ -25,7 +39,6 @@ export {
 export {
     SessionListSkeleton,
     SessionListEmpty,
-    SessionListError,
     SessionListLoadMore,
     SessionGroupHeader,
 } from "./SessionListStates"
@@ -48,10 +61,17 @@ export {SessionListPanel, type SessionListPanelProps} from "./SessionListPanel"
 export {SessionTab, type SessionTabProps} from "./SessionTab"
 export {SessionTabStrip, type SessionTabStripProps} from "./SessionTabStrip"
 export {SessionTabDragItem, type SessionTabDragItemProps} from "./SessionTabDragItem"
-export {SessionTabRail, type SessionTabRailProps} from "./SessionTabRail"
+export {
+    SessionTabRail,
+    useRequestSessionTabRename,
+    type SessionTabRailProps,
+} from "./SessionTabRail"
+export {withSessionShortcutKeys, withShortcutKey} from "./menuShortcut"
 export {
     useSessionActions,
+    sessionMenuAccess,
     type SessionActionTarget,
+    type SessionMenuAccess,
     type SessionLocalCache,
     type UseSessionActionsOptions,
 } from "./useSessionActions"
@@ -62,4 +82,7 @@ export {
 export {default as SessionRowActions, type SessionRowTarget} from "./SessionRowActions"
 export {default as InlineRenameInput} from "./InlineRenameInput"
 export {useInlineRename, type InlineRename} from "./useInlineRename"
+export {useDeferredMenuSelect, type MenuSelect} from "./useDeferredMenuSelect"
 export {useSessionRowChrome, type SessionRowChrome} from "./useSessionRowChrome"
+// Chat sharing: the Share dialog, its button and chip, and the shared sharing parts.
+export * from "./sharing"

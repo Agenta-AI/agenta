@@ -1,0 +1,13 @@
+{
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "discard": "Verwerfen",
+    "keepEditing": "Weiter bearbeiten",
+    "save": "Speichern",
+    "saveChanges": "Änderungen speichern",
+    "saveFailed": "Die Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "saving": "Speichern…",
+    "expandFull": "Auf ganze Seite erweitern",
+    "exitFull": "Ganze Seite verlassen",
+    "unsavedChanges": "Sie haben nicht gespeicherte Änderungen"
+}

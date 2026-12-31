@@ -1,4 +1,4 @@
-import type {ReactElement, ReactNode} from "react"
+import type {MouseEvent, ReactElement, ReactNode} from "react"
 
 import type {ListQueryState} from "@agenta/entities/shared"
 import type {Atom, WritableAtom} from "jotai"
@@ -20,6 +20,8 @@ export interface SidebarEntityRef {
     id: string
     name?: string | null
     slug?: string | null
+    /** Drawn under another row of its heading: it never drags, and the heading's cap skips it. */
+    nested?: boolean
 }
 
 /**
@@ -41,6 +43,8 @@ export interface SidebarEntitySource<TRef extends SidebarEntityRef = SidebarEnti
     emptyLabel?: string
     /** Which of this source's rows and headings the user may hand-arrange. Absent = none. */
     reorder?: SidebarEntityReorder
+    /** A heading whose rows failed in part: it says so under its rows, with Retry. */
+    groupError?: {groupKey: string; onRetry: () => void}
 }
 
 /**
@@ -51,8 +55,7 @@ export interface SidebarEntityReorder {
     /** Zone the HEADINGS arrange in; absent leaves them fixed. */
     groupZone?: string
     /** The id a heading is SAVED under, or `undefined` to leave that heading fixed. Defaults to
-     * the group key — agent headings map `agent:<id>` to the bare agent id, so they share the
-     * Agents group's zone, and headings that are not agents opt out entirely. */
+     * the group key; headings that are not agents opt out entirely. */
     groupId?: (groupKey: string) => string | undefined
     /** Zone a heading's rows arrange in; `undefined` leaves that heading's rows fixed. */
     rowZone?: (groupKey: string) => string | undefined
@@ -62,6 +65,27 @@ export interface SidebarEntityReorder {
 export interface SidebarEntityGroup {
     key: string
     label: string
+    /** Set when the heading IS an agent (agent grouping) — what its "+" starts a session with. */
+    agentId?: string
+}
+
+/** A heading's open button: what it reads as, its glyph, and what it does. */
+export interface SidebarGroupEnter {
+    /** Accessible name and tooltip, e.g. "Open Demo shoot". */
+    label: string
+    /** The app's glyph: the mirror of the Back control that leaves the sidebar it opens. */
+    icon: ReactNode
+    onClick: () => void
+}
+
+/** A heading's "+": where it goes, what it reads as, and any extra click work. */
+export interface SidebarGroupAdd {
+    /** Followed on a plain click unless `onClick` prevents it; a modified click opens it as is. */
+    link: string
+    /** Accessible name, e.g. "New session with Demo shoot". */
+    label: string
+    /** Extra click work, outside React — it may `preventDefault` and navigate on its own. */
+    onClick?: (event: MouseEvent) => void
 }
 
 /**
@@ -83,6 +107,10 @@ export interface SidebarEntityConfig<TRef extends SidebarEntityRef = SidebarEnti
     childMatchPaths?: (ref: TRef) => string[]
     /** Shown (muted, disabled) when the group is open but has no items. */
     emptyLabel?: string
+    /** Render NOTHING once the source is READY with no rows AND names no empty label of its own
+     * (a filter that matched nothing names one). Only safe for a group with no collapse control.
+     * Idle, loading and error still show a row. */
+    hideWhenEmpty?: boolean
     /** Cap on rendered rows; overflow adds a "Show all" row. Defaults to 5. */
     maxItems?: number
     /** Zone this entity's rows arrange in, for an UNGROUPED list. Absent leaves them fixed. */
@@ -91,7 +119,7 @@ export interface SidebarEntityConfig<TRef extends SidebarEntityRef = SidebarEnti
     showAllPath?: string
     /** Per-row icon, overriding the shared kind icon — for rows whose state differs from each
      * other (a session's liveness dot, say), where one icon for the whole group says nothing. */
-    getIcon?: (ref: TRef) => ReactElement
+    getIcon?: (ref: TRef) => ReactElement | null
     /** Optional row tooltip for context not shown by the label. */
     getTooltip?: (ref: TRef) => string | undefined
     /** Per-row classes, for state the label cannot carry (an archived session fades). */
@@ -113,6 +141,15 @@ export interface SidebarEntityConfig<TRef extends SidebarEntityRef = SidebarEnti
     }>
     /** Toggles a heading's collapse state. */
     toggleGroupAtom?: WritableAtom<string[], [string], void>
+    /** A heading's "+", or nothing for a heading that gets none. Given the project URL, since
+     * the add's own click may need to build a route. */
+    groupAdd?: (group: SidebarEntityGroup, projectURL: string) => SidebarGroupAdd | undefined
+    /** A heading's open button, beside the "+", or nothing for a heading that gets none. Given
+     * the project URL, since the click may need to build a route. */
+    groupEnter?: (group: SidebarEntityGroup, projectURL: string) => SidebarGroupEnter | undefined
+    /** How many rows a heading shows at most, or undefined for no cap of its own. The entity's
+     * `maxItems` still bounds the whole list. */
+    groupMaxItems?: (group: SidebarEntityGroup) => number | undefined
     /** `ref.id -> last used, in ms`. Ranked rows lead newest-first; the rest keep source order. */
     ranksAtom?: Atom<ReadonlyMap<string, number>>
 }
@@ -131,10 +168,11 @@ export interface SidebarEntity {
     childLink: (ref: SidebarEntityRef, projectURL: string) => string
     childMatchLinks?: (ref: SidebarEntityRef, projectURL: string) => string[]
     emptyLabel?: string
+    hideWhenEmpty?: boolean
     maxItems: number
     dragZone?: string
     showAllLink?: (projectURL: string) => string
-    getIcon?: (ref: SidebarEntityRef) => ReactElement
+    getIcon?: (ref: SidebarEntityRef) => ReactElement | null
     getTooltip?: (ref: SidebarEntityRef) => string | undefined
     getRowClassName?: (ref: SidebarEntityRef) => string | undefined
     getOnClick?: (ref: SidebarEntityRef) => () => void
@@ -148,4 +186,7 @@ export interface SidebarEntity {
         reorder?: SidebarEntityReorder
     }>
     toggleGroupAtom?: WritableAtom<string[], [string], void>
+    groupAddLink?: (group: SidebarEntityGroup, projectURL: string) => SidebarGroupAdd | undefined
+    groupEnter?: (group: SidebarEntityGroup, projectURL: string) => SidebarGroupEnter | undefined
+    groupMaxItems?: (group: SidebarEntityGroup) => number | undefined
 }

@@ -31,13 +31,22 @@ export type TeardownReason =
   | "kill"
   | "failed-turn"
   | "aborted"
+  /** A user Stop whose harness cancel SETTLED. The daemon is idle and sound, so park it. */
+  | "cancelled"
   /** @deprecated Name the failing layer instead. Kept so an unclassified call site fails safe. */
   | "compatibility-mismatch"
   | "session-incompatible"
   | "runtime-incompatible"
   | "sandbox-incompatible"
   | "continuity-invalid"
+  /** A mounted project drive no longer signs; the sandbox holds its credentials, so it is deleted on every backend. */
+  | "drive-revoked"
   | "clean-resumable"
+  /**
+   * A turn that ran outside the keep-alive pool. No pool entry owns the sandbox, so nothing would
+   * reconnect it, sweep it at shutdown, or delete its Daytona Secrets. Delete it.
+   */
+  | "unpooled"
   | "idle-expiry"
   | "capacity-eviction"
   | "shutdown-in-flight"
@@ -45,8 +54,7 @@ export type TeardownReason =
 
 export type TeardownDisposition = "delete" | "stop";
 
-// Clean resumable Daytona turns now stop (park) instead of delete, as does idle shutdown.
-// Slice 5's E3 live verification gates this default in the merged feature.
+// Clean resumable Daytona turns stop (park) instead of delete.
 export const PARK_CLEAN_RESUMABLE_TURNS = true;
 
 /**
@@ -60,7 +68,13 @@ const PARKABLE_REASONS: ReadonlySet<TeardownReason> = new Set<TeardownReason>([
   "clean-resumable",
   "idle-expiry",
   "capacity-eviction",
-  "shutdown-idle",
+  // `shutdown-idle` is absent on purpose. A process reconnects only to sandboxes it created
+  // itself, so once this process exits nothing can resume a stopped one: it would only wait for
+  // Daytona's autodelete. Shutdown deletes every sandbox the process holds.
+  // A settled Stop. The harness answered its cancelled prompt, so nothing inside the daemon is
+  // mid-flight and nothing baked into it is stale. An UNSETTLED Stop never reaches this reason:
+  // it stays `aborted`, which deletes.
+  "cancelled",
   // The two incompatibilities whose daemon is still sound. See the module comment.
   "session-incompatible",
   "continuity-invalid",
@@ -74,4 +88,21 @@ export function teardownDisposition(
     return "stop";
   }
   return "delete";
+}
+
+/**
+ * The disposition of a command-only sandbox, whose harness runs in the runner. It holds no harness
+ * state a failed turn could have wedged, so every ending keeps its disk for the next turn, except
+ * a kill, a shutdown (after it no process reconnects to it), and a revoked drive (the sandbox held
+ * that drive's credentials).
+ */
+export function commandSandboxDisposition(
+  reason: TeardownReason | undefined,
+): TeardownDisposition {
+  return reason === "kill" ||
+    reason === "drive-revoked" ||
+    reason === "shutdown-idle" ||
+    reason === "shutdown-in-flight"
+    ? "delete"
+    : "stop";
 }

@@ -98,6 +98,42 @@ const OPENROUTER: HarnessOptions = {
 };
 
 describe("awaitCredentialSubstitution", () => {
+  it("cancels a slow probe promptly when the turn is Stopped", async () => {
+    const controller = new AbortController();
+    let probeStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      probeStarted = resolve;
+    });
+    const run = awaitCredentialSubstitution({
+      sandbox: {
+        runProcess: async () => {
+          probeStarted();
+          return new Promise(() => {});
+        },
+      },
+      baseUrl: "https://gateway.example/",
+      apiKeyVar: "OPENAI_API_KEY",
+      log: () => {},
+      signal: controller.signal,
+    });
+
+    await started;
+    controller.abort();
+    await assert.rejects(
+      () =>
+        Promise.race([
+          run,
+          new Promise((_, reject) =>
+            setTimeout(
+              () => reject(new Error("preflight did not cancel")),
+              4_000,
+            ),
+          ),
+        ]),
+      /acquisition was aborted/,
+    );
+  });
+
   it("returns ok immediately when the first probe substitutes", async () => {
     const { run, logs, commands } = harness([
       '{"error":{"message":"you must provide a model parameter"}}',
@@ -431,6 +467,40 @@ describe("provider shapes", () => {
     assert.equal(controlRequests[0].headers["x-api-key"], secret);
     assert.equal(controlRequests[0].headers["anthropic-version"], "2023-06-01");
     assert.equal(controlRequests[0].headers.Authorization, undefined);
+  });
+
+  it("sends a Claude setup-token as an OAuth bearer and convicts a stuck sandbox", async () => {
+    const token = "the claude setup-token under test";
+    const { run, commands, controlRequests } = harness([BARE_401], 3_000, {
+      provider: "anthropic",
+      deployment: "direct",
+      baseUrl: "https://api.anthropic.com",
+      apiKeyVar: "CLAUDE_CODE_OAUTH_TOKEN",
+      controlKey: token,
+      control: { status: 200 },
+    });
+    assert.equal(await run, "stuck");
+    assert.match(
+      commands[0],
+      /'https:\/\/api\.anthropic\.com\/v1\/models\?limit=1'/,
+    );
+    assert.match(
+      commands[0],
+      /Authorization: Bearer \$CLAUDE_CODE_OAUTH_TOKEN/,
+    );
+    assert.match(commands[0], /anthropic-beta: oauth-2025-04-20/);
+    assert.ok(!commands[0].includes("x-api-key"));
+    assert.ok(
+      !commands[0].includes(token),
+      "the token never enters the sandbox command",
+    );
+    assert.equal(controlRequests[0].headers.Authorization, `Bearer ${token}`);
+    assert.equal(
+      controlRequests[0].headers["anthropic-beta"],
+      "oauth-2025-04-20",
+    );
+    assert.equal(controlRequests[0].headers["anthropic-version"], "2023-06-01");
+    assert.equal(controlRequests[0].headers["x-api-key"], undefined);
   });
 
   it("uses OpenAI's model list on a direct connection", async () => {

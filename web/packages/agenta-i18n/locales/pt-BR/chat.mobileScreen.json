@@ -1,0 +1,9 @@
+{
+    "agent": "Agente",
+    "loadingConversation": "Carregando a conversa",
+    "readOnlyNoAgent": "Somente leitura: esta sessão ainda não tem um agente para receber mensagens.",
+    "readOnlyNoRevision": "Somente leitura: este agente ainda não tem uma revisão para receber mensagens.",
+    "tryAgain": "Tentar de novo",
+    "unreachableDescription": "O servidor não respondeu. Verifique sua conexão e tente de novo.",
+    "unreachableTitle": "Não foi possível carregar esta sessão"
+}

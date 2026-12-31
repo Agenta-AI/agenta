@@ -1,15 +1,19 @@
-import {useEffect, useState} from "react"
+import {useEffect, useState, type ReactNode} from "react"
 
-import {Button} from "@/components/ui/button"
-import {Input} from "@/components/ui/input"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import createProjectCatalog from "@agenta/i18n/catalogs/shell.createProject"
 import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetFooter,
-    SheetHeader,
-    SheetTitle,
-} from "@/components/ui/sheet"
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Field,
+    Input,
+} from "@agenta/ui/ui"
 
 /** Create-project prompt. Not the shared `NamePromptModal`: that renders antd, which /m bans. */
 export const CreateProjectSheet = ({
@@ -17,12 +21,22 @@ export const CreateProjectSheet = ({
     onOpenChange,
     onSubmit,
     isPending,
+    notice,
+    submitDisabled,
+    error,
 }: {
     open: boolean
     onOpenChange: (open: boolean) => void
     onSubmit: (name: string) => void
     isPending?: boolean
+    /** Shown under the field, for a refusal the reader can act on. */
+    notice?: ReactNode
+    /** The plan allows no more projects: Create stays off. */
+    submitDisabled?: boolean
+    /** Why the last create failed, shown under the field (KIT-05). */
+    error?: string | null
 }) => {
+    const t = useT(createProjectCatalog, commonCatalog)
     const [name, setName] = useState("")
 
     useEffect(() => {
@@ -31,42 +45,47 @@ export const CreateProjectSheet = ({
 
     const submit = () => {
         const trimmed = name.trim()
-        if (trimmed && !isPending) onSubmit(trimmed)
+        if (trimmed && !isPending && !submitDisabled) onSubmit(trimmed)
     }
 
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="responsive">
-                <SheetHeader>
-                    <SheetTitle>Create project</SheetTitle>
-                    <SheetDescription>Projects keep agents and sessions apart.</SheetDescription>
-                </SheetHeader>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t("shell.createProject.title")}</DialogTitle>
+                    <DialogDescription>{t("shell.createProject.description")}</DialogDescription>
+                </DialogHeader>
                 <form
-                    className="flex flex-col gap-3 px-4"
+                    className="flex flex-col gap-3"
                     onSubmit={(event) => {
                         event.preventDefault()
                         submit()
                     }}
                 >
-                    <Input
-                        autoFocus
-                        value={name}
-                        placeholder="Project name"
-                        onChange={(event) => setName(event.target.value)}
-                    />
+                    <Field label={t("shell.createProject.namePlaceholder")} error={error}>
+                        <Input
+                            autoFocus
+                            value={name}
+                            aria-invalid={error ? true : undefined}
+                            onChange={(event) => setName(event.target.value)}
+                        />
+                    </Field>
                     {/* Enter submits; the visible Create sits in the footer, outside this form. */}
                     <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
                 </form>
-                <SheetFooter>
+                {notice}
+                <DialogFooter>
                     {/* Pending blocks submitting only: a dismissed create still lands and refetches. */}
-                    <Button disabled={!name.trim() || isPending} onClick={submit}>
-                        {isPending ? "Creating…" : "Create"}
-                    </Button>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Cancel
+                        {t("common.cancel")}
                     </Button>
-                </SheetFooter>
-            </SheetContent>
-        </Sheet>
+                    <Button disabled={!name.trim() || isPending || submitDisabled} onClick={submit}>
+                        {isPending
+                            ? t("shell.createProject.creating")
+                            : t("shell.createProject.title")}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     )
 }

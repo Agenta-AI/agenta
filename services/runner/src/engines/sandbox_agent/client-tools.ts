@@ -14,9 +14,12 @@
  * ladder), the single `client_tool` payload shape, the pause bookkeeping, and the
  * ACP-tool-call correlation live in ONE place instead of being re-derived per path.
  */
+import { acpToolName } from "../../acp-tool-name.ts";
 import type { AgentEvent, RenderHint } from "../../protocol.ts";
 import type { GateDescriptor } from "../../permission-plan.ts";
 import { approvedCallKey, type Responder } from "../../responder.ts";
+import type { ParkRun } from "./seam-approval.ts";
+import { INTERNAL_TOOL_MCP_SERVER_NAME } from "./mcp.ts";
 import type {
   ClientToolRelay,
   ClientToolRelayRequest,
@@ -68,8 +71,9 @@ export function relayWritesPausedAnswer(
  * tool-call id Claude surfaced on the event stream, so the paused `client_tool` interaction
  * attaches to Claude's actual tool-call bubble (and `markPausedToolCall` suppresses that
  * bubble's late teardown frames, the F-024 lineage). Populated from `session.onEvent`
- * `tool_call` updates. Claude's ACP adapter titles an internal-MCP tool
- * `mcp__agenta-tools__<name>` while `lookup()` is called with the bare spec name, so `record()`
+ * `tool_call` updates. Claude's ACP adapter names an internal-MCP tool
+ * `mcp__agenta-tools__<name>` in `_meta.claudeCode.toolName` (its `title` is display text,
+ * `agenta-tools: <name>`) while `lookup()` is called with the bare spec name, so `record()`
  * strips that prefix and indexes under the bare name. A `lookup()` match CONSUMES the id
  * (per-key FIFO): a duplicate identical call correlates to its OWN recorded id, never re-homing
  * a first, already-settled call's id. Best-effort; the MCP-minted id / name+args is the
@@ -77,12 +81,21 @@ export function relayWritesPausedAnswer(
  */
 export interface ToolCallCorrelationIndex {
   record(update: unknown): void;
-  lookup(toolName: string | undefined, input: unknown): string | undefined;
+  /**
+   * The ACP id to attach a card to. `toolCallId` is the caller's own id for the call; when the
+   * index recorded it, it wins, because a name match takes the OLDEST unconsumed call of that
+   * name, and a call that ran without parking (a replayed approval) never consumes its entry.
+   */
+  lookup(
+    toolName: string | undefined,
+    input: unknown,
+    toolCallId?: string,
+  ): string | undefined;
 }
 
 /**
  * Strip the harness's MCP tool prefix (`mcp__<server>__` for Claude or `mcp.<server>.` for
- * Codex) so an ACP title indexes under the bare spec name `lookup()` receives. Each match ends
+ * Codex) so an ACP tool name indexes under the bare spec name `lookup()` receives. Each match ends
  * at the first separator after the server name, so separators in the tool name survive intact.
  * The `agenta-tools` server name contains neither separator.
  *
@@ -93,13 +106,29 @@ export function bareToolName(title: string): string {
   return title.replace(/^(?:mcp__.+?__|mcp\.[^.]+\.)/, "");
 }
 
+/**
+ * The bare spec name of a tool the runner itself serves: an `agenta-tools` MCP tool
+ * (`mcp__agenta-tools__<name>` or `mcp.agenta-tools.<name>`) or a Pi custom tool (its bare
+ * name). Undefined for a tool on any other MCP server, so a user server's tool can never be
+ * read as a runner spec of the same name. The `agenta-tools` name is reserved for the runner.
+ */
+export function internalToolName(title: string): string | undefined {
+  for (const prefix of [
+    `mcp__${INTERNAL_TOOL_MCP_SERVER_NAME}__`,
+    `mcp.${INTERNAL_TOOL_MCP_SERVER_NAME}.`,
+  ]) {
+    if (title.startsWith(prefix)) return title.slice(prefix.length);
+  }
+  return /^mcp(?:__|\.)/.test(title) ? undefined : title;
+}
+
 export function createToolCallCorrelationIndex(): ToolCallCorrelationIndex {
   // One entry object is shared by both maps, so consuming a match via either key retires it
   // everywhere at once (no stale id left behind in the other queue).
   type Entry = { id: string; consumed: boolean };
   const byArgsKey = new Map<string, Entry[]>();
   const byName = new Map<string, Entry[]>();
-  const recordedIds = new Set<string>();
+  const byId = new Map<string, Entry>();
   const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
     const queue = map.get(key);
     if (queue) queue.push(entry);
@@ -126,29 +155,47 @@ export function createToolCallCorrelationIndex(): ToolCallCorrelationIndex {
             toolCallId?: unknown;
             title?: unknown;
             rawInput?: unknown;
+            status?: unknown;
           }
         | undefined;
+      // A finished call can never be the one a card attaches to. Retire it, so a name match
+      // cannot pick a call that ran without parking (a replayed approval) for a later call.
+      if (
+        u?.sessionUpdate === "tool_call_update" &&
+        (u.status === "completed" || u.status === "failed") &&
+        typeof u.toolCallId === "string"
+      ) {
+        const finished = byId.get(u.toolCallId);
+        if (finished) finished.consumed = true;
+        return;
+      }
       if (!u || u.sessionUpdate !== "tool_call") return;
       const toolCallId =
         typeof u.toolCallId === "string" && u.toolCallId
           ? u.toolCallId
           : undefined;
       // Each ACP call is recorded once (a re-sent frame for the same id must not enqueue twice).
-      if (!toolCallId || recordedIds.has(toolCallId)) return;
-      // The name comes from the ACP `title` only. ACP `kind` is a CATEGORY (read/fetch/execute/
-      // other), not a name — indexing under it could mis-correlate unrelated calls.
-      const name =
-        typeof u.title === "string" && u.title
-          ? bareToolName(u.title)
-          : undefined;
-      if (!name) return;
-      recordedIds.add(toolCallId);
+      if (!toolCallId || byId.has(toolCallId)) return;
+      // The harness's own tool name when the frame carries one, else the ACP `title`. ACP `kind`
+      // is a CATEGORY (read/fetch/execute/other), not a name — indexing under it could
+      // mis-correlate unrelated calls.
+      const rawName =
+        acpToolName(u) ??
+        (typeof u.title === "string" && u.title ? u.title : undefined);
+      if (!rawName) return;
+      const name = bareToolName(rawName);
       const entry: Entry = { id: toolCallId, consumed: false };
+      byId.set(toolCallId, entry);
       const argsKey = approvedCallKey(name, u.rawInput);
       if (argsKey) push(byArgsKey, argsKey, entry);
       push(byName, name, entry);
     },
-    lookup(toolName, input) {
+    lookup(toolName, input, toolCallId) {
+      const exact = toolCallId ? byId.get(toolCallId) : undefined;
+      if (exact && !exact.consumed) {
+        exact.consumed = true;
+        return exact.id;
+      }
       return (
         take(byArgsKey, approvedCallKey(toolName, input)) ??
         take(byName, toolName ? toolName : undefined)
@@ -208,7 +255,7 @@ interface PauseLike {
 
 export interface BuildClientToolRelayInput {
   responder: Responder;
-  run: EmitRun;
+  run: ParkRun;
   /** The turn-ender: `pause()` cancels the prompt; `markPausedToolCall` suppresses late frames. */
   pause: PauseLike;
   /**
@@ -269,7 +316,7 @@ export function buildClientToolRelay({
       if (process.env.AGENTA_RUNNER_DEBUG_TOOLS) {
         log(
           `[client-tool] ${request.toolName} id=${request.toolCallId} kind=${request.spec.kind} ` +
-            `decision=${JSON.stringify(verdict).slice(0, 200)}`,
+            `decision=${verdict.kind}`,
         );
       }
       if (verdict.kind === "deny") return "deny";
@@ -278,8 +325,19 @@ export function buildClientToolRelay({
       // an index is wired (Claude MCP) so the widget attaches to Claude's tool bubble and its
       // late teardown frames are suppressed; Pi's relay-minted id is already exact.
       const correlatedId =
-        toolCallIndex?.lookup(request.toolName, request.input) ??
-        request.toolCallId;
+        toolCallIndex?.lookup(
+          request.toolName,
+          request.input,
+          request.toolCallId,
+        ) ?? request.toolCallId;
+      // Already closed as not executed: skip it (see `ParkRun`).
+      if (run.wasForceSettled(correlatedId)) {
+        onNonParkablePause?.();
+        log(
+          `[client-tool] ${request.toolName} id=${correlatedId} already closed by the pause; not parked`,
+        );
+        return "pendingApproval";
+      }
       // Every pending client tool parks its OWN widget: browser-fulfilled client tools are
       // independent surfaces — an agent may request several connections in one turn, and each must
       // render. Approval gates now behave the same way (no per-turn cap). The turn still ends

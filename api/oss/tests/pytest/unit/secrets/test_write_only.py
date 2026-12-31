@@ -6,6 +6,7 @@ value stripping and value_status), and the postgres mappings (the flag rides ins
 JSON and never leaks into the payload DTOs).
 """
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,7 @@ from agenta.sdk.agents.connections.credentials import secret_value_configured
 
 import oss.src.core.secrets.services as secrets_services_module
 from oss.src.core.secrets.dtos import (
+    CachedEffectiveSecrets,
     CreateSecretDTO,
     SecretResponseDTO,
     SecretValueRequiredError,
@@ -21,6 +23,7 @@ from oss.src.core.secrets.dtos import (
 )
 from oss.src.core.secrets.redaction import (
     mask_secret_value,
+    project_secret_response,
     redact_secret_response,
 )
 from oss.src.core.secrets.services import VaultService
@@ -28,6 +31,11 @@ from oss.src.dbs.postgres.secrets.mappings import (
     map_secrets_dbe_to_dto,
     map_secrets_dto_to_dbe,
     map_secrets_dto_to_dbe_update,
+)
+from oss.tests.pytest.utils.organization_secrets import (
+    load_effective_from_list,
+    open_plain_effective,
+    owner_scope,
 )
 
 
@@ -37,10 +45,20 @@ PROJECT_ID = uuid4()
 class _FakeSecretsDAO:
     """In-memory DAO: stores what the service hands it, like the real mapping would."""
 
+    load_effective = load_effective_from_list
+    open_effective = open_plain_effective
+
     def __init__(self):
         self.records: dict = {}
 
-    async def create(self, project_id, organization_id, create_secret_dto):
+    async def create(
+        self,
+        *,
+        owner,
+        create_secret_dto,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         record = SecretResponseDTO(
             id=uuid4(),
             slug=create_secret_dto.slug,
@@ -52,21 +70,36 @@ class _FakeSecretsDAO:
         self.records[record.id] = record
         return record
 
-    async def list(self, project_id, organization_id):
+    async def list(
+        self,
+        *,
+        owner,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         return list(self.records.values())
 
-    async def get_by_id(self, secret_id, project_id, organization_id):
+    async def get_by_id(
+        self,
+        *,
+        owner,
+        secret_id,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         return self.records.get(secret_id)
 
     async def update(
         self,
+        *,
+        owner,
         secret_id,
         update_secret_dto,
-        project_id,
-        organization_id,
         user_id=None,
         resolve_update=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         stored = self.records.get(secret_id)
         if stored is None:
             return None
@@ -89,8 +122,14 @@ class _FakeSecretsDAO:
         return updated
 
     async def delete(
-        self, secret_id, project_id, organization_id, authorize_delete=None
+        self,
+        *,
+        owner,
+        secret_id,
+        authorize_delete=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         stored = self.records.get(secret_id)
         if stored is not None and authorize_delete is not None:
             authorize_delete(stored)
@@ -113,6 +152,17 @@ def _provider_key_create(key="sk-test-openai-key-bc", write_only=True):
     )
 
 
+def _custom_secret_create(content="readable-secret-value", write_only=True):
+    return CreateSecretDTO(
+        header={"name": "Custom Secret"},
+        secret={
+            "kind": "custom_secret",
+            "data": {"secret": {"format": "text", "content": content}},
+        },
+        write_only=write_only,
+    )
+
+
 # --- service: create ------------------------------------------------------------------
 
 
@@ -130,7 +180,7 @@ async def test_create_defaults_to_write_only(service):
 async def test_an_explicit_create_value_is_preserved(service, explicit):
     created = await service.create_secret(
         project_id=PROJECT_ID,
-        create_secret_dto=_provider_key_create(write_only=explicit),
+        create_secret_dto=_custom_secret_create(write_only=explicit),
     )
 
     assert created.write_only is explicit
@@ -154,18 +204,19 @@ async def test_project_list_cache_stores_the_canonical_plaintext_dto(
         return await original_list(*args, **kwargs)
 
     async def fake_get_cache(**kwargs):
-        assert kwargs["namespace"] == "list_secrets"
+        # One entry per project (M5): the full project id in the key, the project's rows
+        # inside, and the real cached model.
+        assert kwargs["namespace"] == "effective_secrets"
         assert kwargs["project_id"] == str(PROJECT_ID)
-        assert kwargs["key"] == {}
-        assert kwargs["model"] is SecretResponseDTO
-        assert kwargs["is_list"] is True
+        assert kwargs["key"] == {"p": str(PROJECT_ID)}
+        assert kwargs["model"] is CachedEffectiveSecrets
         return cached
 
     async def fake_set_cache(**kwargs):
         nonlocal cached
-        assert kwargs["namespace"] == "list_secrets"
+        assert kwargs["namespace"] == "effective_secrets"
         assert kwargs["project_id"] == str(PROJECT_ID)
-        assert kwargs["key"] == {}
+        assert kwargs["key"] == {"p": str(PROJECT_ID)}
         cached = kwargs["value"]
         return True
 
@@ -182,7 +233,7 @@ async def test_project_list_cache_stores_the_canonical_plaintext_dto(
 
     assert dao_calls == 1
     assert first == second
-    assert cached[0].data.provider.key == "sk-test-openai-key-bc"
+    assert cached.secrets[0].data.provider.key == "sk-test-openai-key-bc"
 
 
 @pytest.mark.asyncio
@@ -228,13 +279,15 @@ class _RotatingDAO(_FakeSecretsDAO):
 
     async def update(
         self,
+        *,
+        owner,
         secret_id,
         update_secret_dto,
-        project_id,
-        organization_id,
         user_id=None,
         resolve_update=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         stored = self.records.get(secret_id)
         if stored is not None:
             rotated = stored.model_dump()
@@ -242,10 +295,9 @@ class _RotatingDAO(_FakeSecretsDAO):
             self.records[secret_id] = SecretResponseDTO(**rotated)
 
         return await super().update(
+            owner=owner,
             secret_id=secret_id,
             update_secret_dto=update_secret_dto,
-            project_id=project_id,
-            organization_id=organization_id,
             user_id=user_id,
             resolve_update=resolve_update,
         )
@@ -374,7 +426,7 @@ async def test_update_without_custom_provider_key_and_extras_keeps_stored_values
             "kind": "custom_provider",
             "data": {
                 "kind": "openai",
-                "provider": {"url": "https://gateway.example.com/v2"},
+                "provider": {"url": "https://gateway.example.com/v1/"},
                 "models": [{"slug": "gpt-5"}],
             },
         },
@@ -383,11 +435,193 @@ async def test_update_without_custom_provider_key_and_extras_keeps_stored_values
         secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
     )
 
-    assert updated.data.provider.url == "https://gateway.example.com/v2"
+    # A trailing "/" names the same URL, so the stored key stays.
+    assert updated.data.provider.url == "https://gateway.example.com/v1/"
     assert updated.data.provider.key == "gw-test-key"
     # Omitted extras carry over whole: replace-only forms must not wipe them.
     assert updated.data.provider.extras["api_key"] == "extra-key-123456"
     assert updated.data.provider.extras["region"] == "eu-west-1"
+
+
+async def _create_gateway(service):
+    return await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "my-gateway"},
+            secret={
+                "kind": "custom_provider",
+                "data": {
+                    "kind": "custom",
+                    "provider": {
+                        "url": "https://gateway.example.com/v1",
+                        "key": "gw-test-key",
+                        "extras": {
+                            "api_key": "extra-key-123456",
+                            "aws_region_name": "eu-west-1",
+                            "note": "not on the configuration list",
+                        },
+                    },
+                    "models": [{"slug": "gpt-5"}],
+                },
+            },
+        ),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", [None, "", "https://other.example.net/v1"])
+async def test_a_url_change_without_a_new_key_is_rejected(service, url):
+    # The stored key is never sent to a URL other than the one it was saved with.
+    created = await _create_gateway(service)
+
+    update = UpdateSecretDTO(
+        secret={
+            "kind": "custom_provider",
+            "data": {
+                "kind": "custom",
+                "provider": {"url": url},
+                "models": [{"slug": "gpt-5"}],
+            },
+        },
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+        )
+    stored = await service.get_secret_by_id(secret_id=created.id, project_id=PROJECT_ID)
+    assert stored.data.provider.url == "https://gateway.example.com/v1"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_url_change_names_the_caller_and_the_secret(
+    service, monkeypatch
+):
+    created = await _create_gateway(service)
+    caller = uuid4()
+    lines = []
+    monkeypatch.setattr(
+        secrets_services_module,
+        "get_request_access",
+        lambda: SimpleNamespace(acting_user_id=caller, credential_kind="ApiKey"),
+    )
+    monkeypatch.setattr(
+        secrets_services_module.log,
+        "warning",
+        lambda message, **fields: lines.append((message, fields)),
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id,
+            project_id=PROJECT_ID,
+            update_secret_dto=UpdateSecretDTO(
+                secret={
+                    "kind": "custom_provider",
+                    "data": {
+                        "kind": "custom",
+                        "provider": {"url": "https://other.example.net/v1"},
+                        "models": [{"slug": "gpt-5"}],
+                    },
+                },
+            ),
+        )
+
+    ((message, fields),) = lines
+    assert fields["rule"] == "url_change_needs_key"
+    assert fields["secret_id"] == str(created.id)
+    assert fields["user_id"] == str(caller)
+    assert fields["credential_kind"] == "ApiKey"
+    assert "gw-test-key" not in repr(lines)
+
+
+@pytest.mark.asyncio
+async def test_a_url_change_with_a_new_key_carries_no_stored_credential(service):
+    created = await _create_gateway(service)
+
+    update = UpdateSecretDTO(
+        secret={
+            "kind": "custom_provider",
+            "data": {
+                "kind": "custom",
+                "provider": {
+                    "url": "https://gateway2.example.com/v1",
+                    "key": "gw-new-key",
+                },
+                "models": [{"slug": "gpt-5"}],
+            },
+        },
+    )
+    updated = await service.update_secret(
+        secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+    )
+
+    assert updated.data.provider.url == "https://gateway2.example.com/v1"
+    assert updated.data.provider.key == "gw-new-key"
+    # Only configuration extras on the allow-list carry over.
+    assert updated.data.provider.extras == {"aws_region_name": "eu-west-1"}
+
+
+@pytest.mark.asyncio
+async def test_a_url_change_on_a_connection_without_a_key_needs_no_key(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "local-model"},
+            secret={
+                "kind": "custom_provider",
+                "data": {
+                    "kind": "custom",
+                    "provider": {"url": "https://models.example.com/v1"},
+                    "models": [{"slug": "m"}],
+                },
+            },
+        ),
+    )
+
+    update = UpdateSecretDTO(
+        secret={
+            "kind": "custom_provider",
+            "data": {
+                "kind": "custom",
+                "provider": {"url": "https://models2.example.com/v1"},
+                "models": [{"slug": "m"}],
+            },
+        },
+    )
+    updated = await service.update_secret(
+        secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+    )
+
+    assert updated.data.provider.url == "https://models2.example.com/v1"
+
+
+@pytest.mark.asyncio
+async def test_an_issuer_change_without_a_new_client_secret_is_rejected(service):
+    provider = {
+        "client_id": "client-1",
+        "client_secret": "oauth-client-secret-123456",
+        "issuer_url": "https://issuer.example.com",
+        "scopes": ["openid"],
+    }
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "oauth"},
+            secret={"kind": "oauth_provider", "data": {"provider": provider}},
+        ),
+    )
+
+    moved = {**provider, "issuer_url": "https://issuer2.example.net"}
+    del moved["client_secret"]
+    update = UpdateSecretDTO(
+        secret={"kind": "oauth_provider", "data": {"provider": moved}},
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+        )
 
 
 @pytest.mark.asyncio
@@ -482,6 +716,205 @@ async def test_explicit_empty_custom_provider_credential_extra_is_rejected(servi
             project_id=PROJECT_ID,
             update_secret_dto=update,
         )
+
+
+def _bedrock(extras):
+    return {
+        "kind": "custom_provider",
+        "data": {
+            "kind": "bedrock",
+            "provider": {"extras": extras},
+            "models": [{"slug": "claude"}],
+        },
+    }
+
+
+_ACCESS_KEYS = {
+    "aws_access_key_id": "AKIA123",
+    "aws_secret_access_key": "stored-secret",
+    "aws_session_token": "stored-session",
+    "aws_region_name": "eu-west-1",
+}
+
+
+@pytest.mark.asyncio
+async def test_bedrock_switch_to_api_key_drops_the_stored_access_keys(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"}, secret=_bedrock(dict(_ACCESS_KEYS))
+        ),
+    )
+
+    updated = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_bedrock(
+                {
+                    "aws_bearer_token_bedrock": "new-bearer",
+                    "aws_region_name": "eu-west-1",
+                }
+            )
+        ),
+    )
+
+    assert updated.data.provider.extras == {
+        "aws_bearer_token_bedrock": "new-bearer",
+        "aws_region_name": "eu-west-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_bedrock_switch_to_api_key_drops_a_session_token_sent_back(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"}, secret=_bedrock(dict(_ACCESS_KEYS))
+        ),
+    )
+
+    updated = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_bedrock(
+                {
+                    "aws_bearer_token_bedrock": "new-bearer",
+                    "aws_session_token": "stored-session",
+                    "aws_region_name": "eu-west-1",
+                }
+            )
+        ),
+    )
+
+    assert updated.data.provider.extras == {
+        "aws_bearer_token_bedrock": "new-bearer",
+        "aws_region_name": "eu-west-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_bedrock_switch_to_access_keys_drops_the_stored_api_key(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"},
+            secret=_bedrock(
+                {
+                    "AWS_BEARER_TOKEN_BEDROCK": "stored-bearer",
+                    "aws_region_name": "eu-west-1",
+                }
+            ),
+        ),
+    )
+
+    updated = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_bedrock(
+                {
+                    "aws_access_key_id": "AKIA456",
+                    "aws_secret_access_key": "new-secret",
+                    "aws_region_name": "eu-west-1",
+                }
+            )
+        ),
+    )
+
+    assert updated.data.provider.extras == {
+        "aws_access_key_id": "AKIA456",
+        "aws_secret_access_key": "new-secret",
+        "aws_region_name": "eu-west-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_bedrock_update_within_one_way_keeps_its_omitted_keys(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"}, secret=_bedrock(dict(_ACCESS_KEYS))
+        ),
+    )
+
+    region_only = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_bedrock({"aws_region_name": "eu-west-1"})
+        ),
+    )
+    assert region_only.data.provider.extras == _ACCESS_KEYS
+
+    new_key_id = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_bedrock(
+                {"aws_access_key_id": "AKIA789", "aws_region_name": "eu-west-1"}
+            )
+        ),
+    )
+    assert new_key_id.data.provider.extras == {
+        **_ACCESS_KEYS,
+        "aws_access_key_id": "AKIA789",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "extras",
+    [
+        {"aws_region_name": "us-east-1"},
+        {"aws_region_name": "eu-west-1", "vertex_ai_location": "europe-west4"},
+        {"aws_region_name": "eu-west-1", "AWS_REGION": "us-east-1"},
+        {"aws_region_name": "eu-west-1", "aws_region": "us-east-1"},
+        {"aws_region_name": "eu-west-1", "aws_default_region": "us-east-1"},
+    ],
+)
+async def test_a_new_region_needs_the_key_again(service, extras):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"}, secret=_bedrock(dict(_ACCESS_KEYS))
+        ),
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id,
+            project_id=PROJECT_ID,
+            update_secret_dto=UpdateSecretDTO(secret=_bedrock(extras)),
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_new_region_with_new_keys_is_saved(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"}, secret=_bedrock(dict(_ACCESS_KEYS))
+        ),
+    )
+
+    moved = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_bedrock(
+                {
+                    "aws_access_key_id": "AKIA789",
+                    "aws_secret_access_key": "new-secret",
+                    "aws_region_name": "us-east-1",
+                }
+            )
+        ),
+    )
+
+    assert moved.data.provider.extras["aws_region_name"] == "us-east-1"
+    assert moved.data.provider.extras["aws_secret_access_key"] == "new-secret"
 
 
 @pytest.mark.asyncio
@@ -900,6 +1333,28 @@ def test_aws_only_secret_reports_configured_true():
     assert redacted.data.provider.extras["aws_region_name"] == "eu-west-1"
 
 
+def test_value_status_names_the_configured_credential_keys_only():
+    secret = _response("custom_provider", _bedrock(dict(_ACCESS_KEYS))["data"])
+
+    redacted = redact_secret_response(secret)
+
+    assert redacted.value_status.configured_keys == [
+        "aws_access_key_id",
+        "aws_secret_access_key",
+        "aws_session_token",
+    ]
+    assert "AKIA123" not in redacted.model_dump_json()
+
+
+def test_value_status_has_no_configured_keys_without_credential_extras():
+    secret = _response(
+        "provider_key",
+        {"kind": "openai", "provider": {"key": "sk-test-openai-key-bc"}},
+    )
+
+    assert redact_secret_response(secret).value_status.configured_keys is None
+
+
 def test_redacts_sso_client_secret():
     secret = _response(
         "sso_provider",
@@ -947,19 +1402,68 @@ def test_redacts_json_custom_secret_without_a_preview():
     assert redacted.value_status.preview is None
 
 
-def test_readable_secret_passes_through_unchanged():
+def test_readable_secret_is_masked_for_users():
     secret = _response(
-        "provider_key",
-        {"kind": "openai", "provider": {"key": "sk-test-openai-key-bc"}},
+        "custom_secret",
+        {"secret": {"format": "text", "content": "readable-secret-value"}},
         write_only=False,
     )
 
     redacted = redact_secret_response(secret)
 
     assert redacted is not secret
-    assert redacted.data.provider.key == "sk-test-openai-key-bc"
+    assert redacted.data.secret.content is None
+    assert redacted.write_only is True
     assert redacted.value_status.configured is True
-    assert redacted.value_status.preview is None
+    assert redacted.value_status.preview == "rea****ue"
+    assert "readable-secret-value" not in redacted.model_dump_json()
+    # The stored row is untouched; only the response is masked.
+    assert secret.write_only is False
+    assert secret.data.secret.content == "readable-secret-value"
+
+
+def test_readable_secret_reaches_the_runtime_as_stored():
+    secret = _response(
+        "custom_secret",
+        {"secret": {"format": "text", "content": "readable-secret-value"}},
+        write_only=False,
+    )
+
+    released = project_secret_response(secret, reveal_write_only=True)
+
+    assert released.data.secret.content == "readable-secret-value"
+    assert released.write_only is False
+
+
+@pytest.mark.parametrize(
+    "kind,data,values",
+    [
+        (
+            "webhook_provider",
+            {"provider": {"key": "webhook-signing-secret-value-0001"}},
+            ("webhook-signing-secret-value-0001",),
+        ),
+        (
+            "channel_secret",
+            {
+                "kind": "slack",
+                "channel": {
+                    "bot_token": "xoxb-readable-bot-token-value",
+                    "signing_secret": "readable-signing-secret-value",
+                },
+            },
+            ("xoxb-readable-bot-token-value", "readable-signing-secret-value"),
+        ),
+    ],
+)
+def test_readable_rows_of_every_kind_are_masked_for_users(kind, data, values):
+    secret = _response(kind, data, write_only=False)
+
+    redacted = redact_secret_response(secret)
+
+    for value in values:
+        assert value not in redacted.model_dump_json()
+    assert redacted.value_status.configured is True
 
 
 def test_write_only_without_a_value_reports_configured_false():
@@ -1007,7 +1511,7 @@ def test_mapping_reads_legacy_rows_as_readable():
     dbe = map_secrets_dto_to_dbe(
         project_id=PROJECT_ID,
         organization_id=None,
-        secret_dto=_provider_key_create(write_only=False),
+        secret_dto=_custom_secret_create(write_only=False),
     )
     dbe.id = uuid4()
 
@@ -1090,14 +1594,163 @@ def test_update_call_sites_build_the_update_path_payload():
 
 
 def test_primary_credential_fields_cover_every_secret_kind():
-    # The redaction, the presence report, and the carry-over all key off this map, so a
-    # kind missing from it silently stops being redacted.
-    from oss.src.core.secrets.redaction import PRIMARY_CREDENTIAL_FIELDS
+    # The redaction, the presence report, and the carry-over all key off these maps, so a
+    # kind missing from both silently stops being redacted. Named here rather than derived,
+    # so adding a kind is a decision about where its credential lives.
+    from oss.src.core.secrets.redaction import (
+        DATA_CREDENTIAL_FIELDS,
+        PRIMARY_CREDENTIAL_FIELDS,
+    )
 
     assert set(PRIMARY_CREDENTIAL_FIELDS) == {
         "provider_key",
         "custom_provider",
+        "mcp_token",
         "webhook_provider",
         "sso_provider",
         "custom_secret",
+        "channel_secret",
+        "oauth_provider",
+        "oauth_grant",
+    }
+    # A subscription keeps its credential on the data object, not in a nested container,
+    # and it has no readable form at all: both fields are stripped whatever write_only says.
+    assert set(DATA_CREDENTIAL_FIELDS) == {"subscription_provider"}
+    assert DATA_CREDENTIAL_FIELDS["subscription_provider"] == ("login", "login_attempt")
+
+
+# --- channel secret redaction + rotation (Codex review P1 fixes) ------------------------
+
+
+def _channel_secret_response(write_only=True):
+    return SecretResponseDTO(
+        id=uuid4(),
+        slug="tg-bot",
+        kind="channel_secret",
+        data={
+            "kind": "telegram",
+            "channel": {
+                "bot_token": "123:abc",
+                "signing_secret": "sign-xyz",
+                "webhook_secret": "whk-xyz",
+            },
+        },
+        header={"name": "Telegram"},
+        write_only=write_only,
+    )
+
+
+def test_channel_secret_redacts_every_credential_field():
+    # bot_token is the primary; signing_secret and webhook_secret are secondary
+    # secrets on the same container that authenticate inbound platform requests.
+    # All three must be stripped from a public response.
+    public = redact_secret_response(_channel_secret_response())
+    channel = public.data.channel
+    assert channel.bot_token is None
+    assert channel.signing_secret is None
+    assert channel.webhook_secret is None
+
+
+def test_teams_channel_secret_redacts_the_client_secret():
+    # A Teams connection stores only `client_secret`. A caller who can view
+    # secrets but not resolve them must not read it back.
+    response = SecretResponseDTO(
+        id=uuid4(),
+        slug="teams-bot",
+        kind="channel_secret",
+        data={"kind": "teams", "channel": {"client_secret": "teams-secret"}},
+        header={"name": "Teams"},
+        write_only=True,
+    )
+    public = redact_secret_response(response)
+    assert public.data.channel.client_secret is None
+
+
+def test_channel_secret_rotation_keeps_omitted_secondary_secrets():
+    from oss.src.core.secrets.dtos import ChannelSecretDTO
+    from oss.src.core.secrets.services import _carry_over_saved_value
+
+    stored = ChannelSecretDTO.model_validate(
+        {
+            "kind": "telegram",
+            "channel": {
+                "bot_token": "old-token",
+                "signing_secret": "old-sign",
+                "webhook_secret": "whk-keep",
+            },
+        }
+    )
+    # A token-only rotation: the secondary secrets are omitted.
+    update = ChannelSecretDTO.model_validate(
+        {"kind": "telegram", "channel": {"bot_token": "new-token"}}
+    )
+    _carry_over_saved_value(
+        kind="channel_secret", stored_data=stored, update_data=update
+    )
+    assert update.channel.bot_token == "new-token"
+    assert update.channel.webhook_secret == "whk-keep"
+    assert update.channel.signing_secret == "old-sign"
+
+
+def test_channel_secret_rotation_rejects_a_blank_secondary_secret():
+    # An explicit "" for a secondary field (webhook_secret) must be rejected,
+    # the same rule as the primary. A blank webhook_secret would break inbound
+    # verification, so it must never persist.
+    from oss.src.core.secrets.dtos import ChannelSecretDTO
+    from oss.src.core.secrets.services import _carry_over_saved_value
+
+    stored = ChannelSecretDTO.model_validate(
+        {
+            "kind": "telegram",
+            "channel": {"bot_token": "old-token", "webhook_secret": "whk-keep"},
+        }
+    )
+    update = ChannelSecretDTO.model_validate(
+        {
+            "kind": "telegram",
+            "channel": {"bot_token": "new-token", "webhook_secret": ""},
+        }
+    )
+    with pytest.raises(SecretValueRequiredError):
+        _carry_over_saved_value(
+            kind="channel_secret", stored_data=stored, update_data=update
+        )
+
+
+def _vertex(extras):
+    secret = _bedrock(extras)
+    secret["data"]["kind"] = "vertex_ai"
+    return secret
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stored, brought",
+    [
+        ("vertex_credentials", "vertex_ai_credentials"),
+        ("vertex_ai_credentials", "vertex_credentials"),
+    ],
+)
+async def test_a_vertex_credential_under_one_name_replaces_the_other(
+    service, stored, brought
+):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Vertex"},
+            secret=_vertex({stored: '{"old": 1}', "vertex_ai_project": "p"}),
+        ),
+    )
+
+    updated = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_vertex({brought: '{"new": 1}', "vertex_ai_project": "p"})
+        ),
+    )
+
+    assert updated.data.provider.extras == {
+        brought: '{"new": 1}',
+        "vertex_ai_project": "p",
     }

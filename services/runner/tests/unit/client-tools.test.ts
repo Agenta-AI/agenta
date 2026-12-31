@@ -14,13 +14,14 @@ import type { ClientToolVerdict, Responder } from "../../src/responder.ts";
 import {
   ApprovalResponder,
   ConversationDecisions,
-  extractApprovalDecisions,
   extractClientToolOutputs,
 } from "../../src/responder.ts";
+import { answeredDecisions } from "../utils/answered-decisions.ts";
 import type { ClientToolRelayRequest } from "../../src/tools/client-tool-relay.ts";
 import {
   bareToolName,
   buildClientToolRelay,
+  internalToolName,
   createToolCallCorrelationIndex,
   emitClientToolInteraction,
   relayWritesPausedAnswer,
@@ -30,6 +31,16 @@ describe("bareToolName", () => {
   it("strips Claude and Codex MCP prefixes at the first server boundary", () => {
     assert.equal(bareToolName("mcp__agenta-tools__foo"), "foo");
     assert.equal(bareToolName("mcp.agenta-tools.foo"), "foo");
+  });
+});
+
+describe("internalToolName", () => {
+  it("names a tool the runner serves, and nothing for another MCP server's tool", () => {
+    assert.equal(internalToolName("mcp__agenta-tools__foo"), "foo");
+    assert.equal(internalToolName("mcp.agenta-tools.foo"), "foo");
+    assert.equal(internalToolName("foo"), "foo"); // a Pi custom tool
+    assert.equal(internalToolName("mcp__external__foo"), undefined);
+    assert.equal(internalToolName("mcp.external.foo"), undefined);
   });
 });
 
@@ -55,7 +66,10 @@ function responderReturning(verdict: ClientToolVerdict): Responder {
 }
 
 /** A seam harness: fake pause controller + captured events/interactions. */
-function seam(verdict: ClientToolVerdict, opts: { index?: boolean } = {}) {
+function seam(
+  verdict: ClientToolVerdict,
+  opts: { index?: boolean; forceSettled?: string[] } = {},
+) {
   const events: AgentEvent[] = [];
   const pausedToolCalls: string[] = [];
   const recorded: Array<{
@@ -65,10 +79,14 @@ function seam(verdict: ClientToolVerdict, opts: { index?: boolean } = {}) {
     toolCallId?: string;
   }> = [];
   let pauses = 0;
+  let nonParkable = 0;
   const index = opts.index ? createToolCallCorrelationIndex() : undefined;
   const relay = buildClientToolRelay({
     responder: responderReturning(verdict),
-    run: { emitEvent: (e) => events.push(e) },
+    run: {
+      emitEvent: (e) => events.push(e),
+      wasForceSettled: (id) => (opts.forceSettled ?? []).includes(id),
+    },
     pause: {
       markPausedToolCall: (id) => pausedToolCalls.push(id),
       pause: () => {
@@ -79,8 +97,19 @@ function seam(verdict: ClientToolVerdict, opts: { index?: boolean } = {}) {
       recorded.push({ token, toolName, kind, toolCallId });
     },
     toolCallIndex: index,
+    onNonParkablePause: () => {
+      nonParkable += 1;
+    },
   });
-  return { relay, events, pausedToolCalls, recorded, index, pauses: () => pauses };
+  return {
+    relay,
+    events,
+    pausedToolCalls,
+    recorded,
+    index,
+    pauses: () => pauses,
+    nonParkable: () => nonParkable,
+  };
 }
 
 const req: ClientToolRelayRequest = {
@@ -122,6 +151,23 @@ describe("createToolCallCorrelationIndex", () => {
       index.lookup("request_connection", { integration: "slack" }),
       "acp-real-1",
       "the prefixed title indexes under the bare name (args match)",
+    );
+  });
+
+  it("indexes under the frame's own tool name when the title is display text", () => {
+    // claude-agent-acp 0.119.2 titles an MCP call `<server>: <tool>` and names it in `_meta`.
+    const index = createToolCallCorrelationIndex();
+    index.record({
+      sessionUpdate: "tool_call",
+      toolCallId: "acp-real-1",
+      title: "agenta-tools: request_connection",
+      rawInput: { integration: "slack" },
+      _meta: { claudeCode: { toolName: "mcp__agenta-tools__request_connection" } },
+    });
+    assert.equal(
+      index.lookup("request_connection", { integration: "slack" }),
+      "acp-real-1",
+      "the lookup uses the harness's tool name, not the title",
     );
   });
 
@@ -193,6 +239,39 @@ describe("createToolCallCorrelationIndex", () => {
     assert.equal(index.lookup("t", {}), undefined, "a re-sent frame does not enqueue twice");
   });
 
+  it("prefers the caller's recorded tool-call id over the oldest call of the same name", () => {
+    // A resumed turn replays an approved `run_tool` call; allowed calls never consume their
+    // entry. The next `run_tool` that parks must attach its card to ITS OWN call, not to the
+    // finished replay, or the chat never shows the card.
+    const index = createToolCallCorrelationIndex();
+    index.record({ sessionUpdate: "tool_call", toolCallId: "replayed", title: "run_tool" });
+    index.record({ sessionUpdate: "tool_call", toolCallId: "parking", title: "run_tool" });
+    assert.equal(
+      index.lookup("run_tool", { tool: "GET_ITEM" }, "parking"),
+      "parking",
+    );
+    assert.equal(
+      index.lookup("run_tool", { tool: "GET_ITEM" }),
+      "replayed",
+      "the exact id was consumed, so the name fallback moves on",
+    );
+  });
+
+  it("never resolves to a call that already finished, even without a recorded caller id", () => {
+    // MCP handlers mint a random id when the harness sends none, so the exact-id path misses.
+    const index = createToolCallCorrelationIndex();
+    index.record({ sessionUpdate: "tool_call", toolCallId: "replayed", title: "run_tool" });
+    index.record({ sessionUpdate: "tool_call_update", toolCallId: "replayed", status: "completed" });
+    index.record({ sessionUpdate: "tool_call", toolCallId: "parking", title: "run_tool" });
+    assert.equal(index.lookup("run_tool", { tool: "GET_ITEM" }, "minted-uuid"), "parking");
+  });
+
+  it("falls back to name matching when the caller's id was never recorded (Pi relay ids)", () => {
+    const index = createToolCallCorrelationIndex();
+    index.record({ sessionUpdate: "tool_call", toolCallId: "acp-1", title: "t" });
+    assert.equal(index.lookup("t", {}, "relay-minted"), "acp-1");
+  });
+
   it("does NOT index under the ACP kind (a category, not a name)", () => {
     // `kind` is read/fetch/execute/other; indexing under it mis-correlated unrelated calls.
     const index = createToolCallCorrelationIndex();
@@ -249,6 +328,19 @@ describe("emitClientToolInteraction", () => {
 });
 
 describe("buildClientToolRelay", () => {
+  it("does not park a call the pause already closed as not executed", async () => {
+    // Two connections in one step: the first parks and pauses the turn, the runner closes the
+    // second as not executed, and only then does the second reach the relay. Parking it would
+    // leave a pending durable row that no card answers, and the turn would never continue.
+    const s = seam({ kind: "pendingApproval" }, { forceSettled: ["tc-1"] });
+    const outcome = await s.relay.onClientTool(req);
+    assert.equal(outcome, "pendingApproval");
+    assert.deepEqual(s.events, []);
+    assert.deepEqual(s.pausedToolCalls, []);
+    assert.deepEqual(s.recorded, []);
+    assert.equal(s.nonParkable(), 1, "the skipped call ends the turn cold");
+  });
+
   it("on pendingApproval: emits the interaction, marks the paused call, records it, returns pendingApproval", async () => {
     const s = seam({ kind: "pendingApproval" });
     const outcome = await s.relay.onClientTool(req);
@@ -343,7 +435,7 @@ describe("buildClientToolRelay", () => {
           return { kind: "deny" } as const;
         },
       },
-      run: { emitEvent: () => {} },
+      run: { emitEvent: () => {}, wasForceSettled: () => false },
       pause: { markPausedToolCall: () => {}, pause: () => {} },
       recordPendingInteraction: () => {},
     });
@@ -402,13 +494,13 @@ describe("buildClientToolRelay with the real responder (history-driven)", () => 
     const responder = new ApprovalResponder(
       { default: "allow", rules: [] },
       new ConversationDecisions(
-        extractApprovalDecisions(request),
+        answeredDecisions(request),
         extractClientToolOutputs(request),
       ),
     );
     const relay = buildClientToolRelay({
       responder,
-      run: { emitEvent: (e) => events.push(e) },
+      run: { emitEvent: (e) => events.push(e), wasForceSettled: () => false },
       pause: { markPausedToolCall: (id) => paused.push(id), pause: () => {} },
       recordPendingInteraction: () => {},
     });

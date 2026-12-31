@@ -1,0 +1,11 @@
+{
+    "createTitle": "Crear volumen",
+    "editTitle": "Editar volumen",
+    "name": "Nombre",
+    "nameHelp": "Los agentes abren este volumen en drives/{{slug}}/.",
+    "slug": "Slug",
+    "slugTaken": "Otro volumen usa este slug.",
+    "description": "Descripción",
+    "descriptionPlaceholder": "Opcional",
+    "saveFailed": "No se pudo guardar el volumen."
+}

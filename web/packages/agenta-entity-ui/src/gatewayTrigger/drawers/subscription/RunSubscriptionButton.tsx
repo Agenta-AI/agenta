@@ -2,9 +2,11 @@
 import {useCallback} from "react"
 
 import {getScheduleMessagePreview} from "@agenta/entities/gatewayTrigger"
+import {useT} from "@agenta/i18n"
+import triggerSharedCatalog from "@agenta/i18n/catalogs/entityUi.triggerShared"
 import {simulatedAgentRunAtomFamily} from "@agenta/shared/state"
 import {Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {Lightning} from "@phosphor-icons/react"
+import {Play} from "@phosphor-icons/react"
 import {useSetAtom} from "jotai"
 
 import {EventSourcePicker, type SampledEvent} from "../shared/EventSourcePicker"
@@ -28,6 +30,7 @@ export function RunSubscriptionButton({
     disabled?: boolean
     onClose: () => void
 }) {
+    const t = useT(triggerSharedCatalog)
     const setPendingRun = useSetAtom(simulatedAgentRunAtomFamily(playgroundEntityId))
 
     const run = useCallback(
@@ -50,12 +53,14 @@ export function RunSubscriptionButton({
                     <TooltipTrigger asChild>
                         <span>
                             <Button variant="outline" disabled>
-                                <Lightning size={14} />
-                                Run in playground
+                                <Play size={14} />
+                                {t("entityUi.triggerShared.runInPlayground")}
                             </Button>
                         </span>
                     </TooltipTrigger>
-                    <TooltipContent>Create the trigger first to run it</TooltipContent>
+                    <TooltipContent>
+                        {t("entityUi.triggerShared.createTriggerFirst")}
+                    </TooltipContent>
                 </Tooltip>
             </TooltipProvider>
         )
@@ -66,8 +71,8 @@ export function RunSubscriptionButton({
             placement="topRight"
             trigger={
                 <Button variant="outline">
-                    <Lightning size={14} />
-                    Run in playground
+                    <Play size={14} />
+                    {t("entityUi.triggerShared.runInPlayground")}
                 </Button>
             }
             recentEvents={[]}

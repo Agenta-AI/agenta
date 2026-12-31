@@ -1,0 +1,22 @@
+{
+    "titleEmpty": "接続するアカウントはありますか？",
+    "titleAllSet": "構築の準備ができました",
+    "titleDefault": "必要なものを接続",
+    "leadEmpty": "説明から特定のサービスは見つかりませんでした。今すぐ追加するか、必要になったときにエージェントに尋ねさせてください。",
+    "leadTemplate": "このテンプレートにはこれらのアカウントが必要です。今すぐ接続すると、エージェントは作成後すぐに実行できます。",
+    "leadDescription": "説明から検出しました。今すぐ接続すると、エージェントは作成後すぐに実行できます。スキップした場合は、必要になったときにエージェントが尋ねます。",
+    "footnoteEmpty": "必須項目はありません。",
+    "connectNowOrLater": "今すぐ接続してください。接続しない場合は、後でエージェントが尋ねます。",
+    "required": "必須",
+    "allSet": "準備完了",
+    "foundCount_other": "{{count}} 件見つかりました",
+    "alsoAdd": "追加候補",
+    "searchAll": "すべて検索",
+    "createAgent": "エージェントを作成",
+    "cancelSetup": "設定をキャンセル",
+    "optional": "任意",
+    "connect": "接続",
+    "connected": "接続済み",
+    "orProviders": "または {{providers}}",
+    "orSeparator": " または "
+}

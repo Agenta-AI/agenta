@@ -3,14 +3,17 @@
  *
  * Mirrors web/packages/eslint.config.mjs (flat config: tseslint + import
  * order + prettier, strict no-explicit-any) and adds the mobile hard bans:
- * no antd, no @ant-design/*, no Lexical, no app-layer imports (@/oss/*,
- * @agenta/oss, @agenta/ee). See web/mobile/AGENTS.md.
+ * no antd, no @ant-design/*, no Lexical, no @agenta/annotation-ui (antd; use
+ * @agenta/annotation).
+ * See web/mobile/AGENTS.md.
  */
 import eslint from "@eslint/js"
 import importPlugin from "eslint-plugin-import"
 import eslintPluginPrettier from "eslint-plugin-prettier/recommended"
 import reactHooks from "eslint-plugin-react-hooks"
 import tseslint from "typescript-eslint"
+
+import {i18nGuardConfigs} from "../packages/eslint-i18n-guard.mjs"
 
 const includePrettierRule = process.env.DISABLE_PRETTIER !== "true"
 
@@ -27,6 +30,19 @@ const config = [
             "no-restricted-imports": [
                 "error",
                 {
+                    paths: [
+                        {
+                            name: "@phosphor-icons/react",
+                            importNames: [
+                                "DotsThree",
+                                "DotsThreeIcon",
+                                "DotsThreeVertical",
+                                "DotsThreeVerticalIcon",
+                            ],
+                            message:
+                                "Use DotsIcon or DotsVerticalIcon from '@agenta/ui/icons' (ICON-01 exception: bold, 16px).",
+                        },
+                    ],
                     patterns: [
                         {
                             group: ["antd", "antd/*"],
@@ -36,25 +52,28 @@ const config = [
                         {
                             group: ["@ant-design/*"],
                             message:
-                                "@ant-design/* is banned in web/mobile. Use shadcn/ui + lucide-react instead.",
+                                "@ant-design/* is banned in web/mobile. Use the shadcn kit in @agenta/ui/ui and @phosphor-icons/react instead.",
                         },
                         {
                             group: ["lexical", "lexical/*", "@lexical/*"],
                             message:
-                                "Lexical is banned in web/mobile. The mobile composer uses AI Elements PromptInput (WP3b).",
+                                "Lexical is banned in web/mobile. Use the shared composer input from @agenta/editor/rich-chat-input.",
                         },
                         {
-                            group: [
-                                "@/oss/*",
-                                "@agenta/oss",
-                                "@agenta/oss/*",
-                                "@agenta/ee",
-                                "@agenta/ee/*",
-                            ],
+                            group: ["@agenta/annotation-ui", "@agenta/annotation-ui/*"],
                             message:
-                                "web/mobile never imports app-layer code. Consume @agenta/* packages only.",
+                                "@agenta/annotation-ui is built on antd and is banned in web/mobile. Import the annotation state and helpers from @agenta/annotation.",
                         },
                     ],
+                },
+            ],
+            // `no-restricted-imports` does not see `import(...)`, which `next/dynamic` uses.
+            "no-restricted-syntax": [
+                "error",
+                {
+                    selector: "ImportExpression > Literal[value=/^@agenta\\/annotation-ui(\\/|$)/]",
+                    message:
+                        "@agenta/annotation-ui is built on antd and is banned in web/mobile. Import the annotation state and helpers from @agenta/annotation.",
                 },
             ],
             "react-hooks/rules-of-hooks": "error",
@@ -112,7 +131,14 @@ const config = [
                 : {}),
         },
     },
+    {
+        files: ["tests/**/*.{js,jsx,ts,tsx}"],
+        rules: {
+            "@typescript-eslint/no-empty-function": "off",
+        },
+    },
     ...(includePrettierRule ? [eslintPluginPrettier] : []),
+    ...i18nGuardConfigs(process.cwd()),
     {
         ignores: [".next/**", "node_modules/**", "next-env.d.ts"],
     },

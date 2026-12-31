@@ -27,3 +27,5 @@ certificatesResolvers:
 providers:
   docker:
     constraints: "Label(`com.docker.compose.project`,`agenta-gh-ssl`)"
+    # Only services with the label traefik.enable=true get a router.
+    exposedByDefault: false

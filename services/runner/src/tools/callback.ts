@@ -10,12 +10,46 @@
  * one place means a change to the /tools/call contract is a one-line edit, not several.
  */
 export type { ResolvedToolSpec, ToolCallbackContext } from "../protocol.ts";
+import type { Agent } from "undici";
+
+import { ToolAnswerError, describeFailedAnswer } from "./failure-log.ts";
 import type { GatewayCallContext } from "./gateway-policy.ts";
+import {
+  RunCredentialExpiredError,
+  isExpiredSignatureResponse,
+} from "./run-credential.ts";
 
 /** Per-tool budget (ms) for the /tools/call round-trip. Surfaced as a tool error on timeout. */
 export const TOOL_CALL_TIMEOUT_MS = Number(
   process.env.AGENTA_AGENT_TOOLS_TIMEOUT ?? 30000,
 );
+
+/**
+ * The harness's limit for one tool call, in milliseconds. The API's session waits end inside it
+ * (`api/oss/src/core/tools/session_writes.py`), because a harness that gave up never reads a
+ * later answer.
+ */
+export const TOOL_CALL_BUDGET_HEADER = "x-agenta-tool-call-budget-ms";
+
+/** The platform refused a tool call with 429: a rate or a usage limit. */
+export const TOOL_CALL_LIMITED_ERROR = {
+  code: "rate_limited",
+  message: "The platform did not run this tool call because a usage limit is reached.",
+  retryable: true,
+  next_step:
+    "Wait, then retry once. If it fails again, tell the user that a usage limit is reached.",
+} as const;
+
+/**
+ * The platform refused a tool call with 503. Not retryable: the status also covers a provider
+ * that is not configured, which no retry fixes.
+ */
+export const TOOL_CALL_UNAVAILABLE_ERROR = {
+  code: "tool_call_unavailable",
+  message: "The platform cannot run this tool call right now.",
+  retryable: false,
+  next_step: "Tell the user that this tool is not available right now, and stop retrying.",
+} as const;
 
 /** Permissive default when a resolved tool has no input schema. */
 export const EMPTY_OBJECT_SCHEMA = {
@@ -185,6 +219,8 @@ export interface CallAgentaToolOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   runKind?: string;
+  /** The harness's own limit for this tool call, sent as `TOOL_CALL_BUDGET_HEADER`. */
+  toolCallBudgetMs?: number;
   /**
    * Private routing sent beside `data` for the two gateway call references (contracts section
    * 6): the provider, the integration, the selected connection, and the tool key. The runner
@@ -198,6 +234,35 @@ export interface CallAgentaToolOptions {
    * agent may not run. Deliberately not a general result hook — it never sees a success body.
    */
   sanitizeErrorContent?: (content: string) => string;
+}
+
+/**
+ * Node's `fetch` gives up when response headers take longer than undici's default
+ * `headersTimeout` (300 s), whatever the call's own signal allows. A reference tool waits up to
+ * 30 minutes for a child agent and the API sends no headers until the child answers, so a call
+ * whose budget is longer than that goes through a dispatcher with the transport limits off. The
+ * call's signal (its budget, combined with the turn's stop) is then the only limit. Shorter calls
+ * keep the global `fetch`.
+ */
+const UNDICI_DEFAULT_HEADERS_TIMEOUT_MS = 300_000;
+let longWait:
+  | Promise<{ dispatcher: Agent; fetch: typeof import("undici").fetch }>
+  | undefined;
+
+async function fetchForBudget(budgetMs: number): Promise<typeof fetch> {
+  if (budgetMs <= UNDICI_DEFAULT_HEADERS_TIMEOUT_MS) return fetch;
+  // Loaded on first use, so the Pi extension that bundles this module pays for undici only on a
+  // long call.
+  longWait ??= import("undici").then(({ Agent, fetch: undiciFetch }) => ({
+    dispatcher: new Agent({ headersTimeout: 0, bodyTimeout: 0 }),
+    fetch: undiciFetch,
+  }));
+  const { dispatcher, fetch: undiciFetch } = await longWait;
+  return ((input: string, init?: RequestInit) =>
+    undiciFetch(input, {
+      ...(init as Parameters<typeof undiciFetch>[1]),
+      dispatcher,
+    })) as unknown as typeof fetch;
 }
 
 function callbackFetchTimeoutMs(timeoutMs: number | undefined): number {
@@ -225,10 +290,14 @@ export async function callAgentaTool(
   };
   if (authorization) headers["authorization"] = authorization;
   if (options.runKind) headers["x-agenta-run-kind"] = options.runKind;
+  if (options.toolCallBudgetMs && options.toolCallBudgetMs > 0) {
+    headers[TOOL_CALL_BUDGET_HEADER] = String(
+      Math.floor(options.toolCallBudgetMs),
+    );
+  }
 
-  const timeoutSignal = AbortSignal.timeout(
-    callbackFetchTimeoutMs(options.timeoutMs),
-  );
+  const budgetMs = callbackFetchTimeoutMs(options.timeoutMs);
+  const timeoutSignal = AbortSignal.timeout(budgetMs);
   const anyOf = (AbortSignal as any).any;
   const combined =
     options.signal && typeof anyOf === "function"
@@ -242,7 +311,9 @@ export async function callAgentaTool(
 
   let response: Response;
   try {
-    response = await fetch(endpoint, {
+    response = await (
+      await fetchForBudget(budgetMs)
+    )(endpoint, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -267,15 +338,28 @@ export async function callAgentaTool(
 
   const { text: bodyText } = await readBoundedResponseText(response);
   dbg?.(
-    `[tool-call] <- ${callRef} HTTP ${response.status} body=${bodyText.slice(0, 300)}`,
+    `[tool-call] <- ${callRef} HTTP ${response.status} bytes=${Buffer.byteLength(bodyText, "utf-8")}`,
   );
   if (!response.ok) {
-    // Keep the upstream response body server-side; the model gets only the status code
+    // The response body goes neither to the model nor to the log; the model gets the status code
     // (mirrors tools/direct.ts). A non-2xx here is an infrastructure/config fault — a
     // correctable tool failure arrives as 200 + STATUS_CODE_ERROR and is surfaced below.
     console.error(
-      `tool call ${callRef} returned HTTP ${response.status}: ${bodyText.slice(0, 500)}`,
+      `tool call ${callRef} returned ${describeFailedAnswer(response.status, bodyText)}`,
     );
+    if (isExpiredSignatureResponse(response.status, bodyText)) {
+      throw new RunCredentialExpiredError();
+    }
+    // The platform refused to run the call now: the model must know what to do next.
+    if (response.status === 429 || response.status === 503) {
+      throw new Error(
+        JSON.stringify(
+          response.status === 429
+            ? TOOL_CALL_LIMITED_ERROR
+            : TOOL_CALL_UNAVAILABLE_ERROR,
+        ),
+      );
+    }
     throw new Error(`tool call ${callRef} failed: HTTP ${response.status}`);
   }
 
@@ -352,12 +436,13 @@ export async function callAgentaTool(
       detail && options.sanitizeErrorContent
         ? options.sanitizeErrorContent(detail)
         : detail;
-    throw new Error(
+    throw new ToolAnswerError(
       capToolResultText(
         safeDetail ? `${reason}\n${safeDetail}` : reason,
         MAX_GATEWAY_RESULT_BYTES,
         GATEWAY_RESULT_STEERING_MESSAGE,
       ),
+      detail,
     );
   }
 

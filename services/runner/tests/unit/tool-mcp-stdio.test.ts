@@ -47,6 +47,7 @@ import {
 import { localRelayHost, startToolRelay } from "../../src/tools/relay.ts";
 import { publishRelayRequest } from "../../src/tools/relay-client.ts";
 import type { ResolvedToolSpec } from "../../src/protocol.ts";
+import { fixedToolCallback } from "../utils/tool-callback.ts";
 
 const specs: AdvertisedToolSpec[] = [
   {
@@ -332,10 +333,15 @@ describe("shim -> real relay loop round trip (semantic writer/reader contract)",
 
     // The REAL runner-side loop over the REAL local host — the same reader Pi's writer talks
     // to — with the executor mocked at the network boundary (the callback POST).
-    const relay = startToolRelay(localRelayHost(), dir, [resolvedSpec], {
-      endpoint: "https://agenta.example/api/tools/call",
-      authorization: "ApiKey k",
-    });
+    const relay = startToolRelay(
+      localRelayHost(),
+      dir,
+      [resolvedSpec],
+      fixedToolCallback({
+        endpoint: "https://agenta.example/api/tools/call",
+        authorization: "ApiKey k",
+      }),
+    );
     await relay.ready;
     try {
       const res: any = await handleToolMcpMessage(
@@ -378,10 +384,15 @@ describe("shim -> real relay loop round trip (semantic writer/reader contract)",
     const dir = tempDir("agenta-tool-mcp-crash-");
     const fetchCalls = stubFetch((args) => `RELAY-OK ${JSON.stringify(args)}`);
 
-    const relay = startToolRelay(localRelayHost(), dir, [resolvedSpec], {
-      endpoint: "https://agenta.example/api/tools/call",
-      authorization: "ApiKey k",
-    });
+    const relay = startToolRelay(
+      localRelayHost(),
+      dir,
+      [resolvedSpec],
+      fixedToolCallback({
+        endpoint: "https://agenta.example/api/tools/call",
+        authorization: "ApiKey k",
+      }),
+    );
     await relay.ready;
     try {
       // Publish through the REAL relay client (the same writer the shim and the Pi extension
@@ -432,6 +443,73 @@ describe("shim -> real relay loop round trip (semantic writer/reader contract)",
     } finally {
       await relay.stop();
     }
+  });
+
+  it("tools/call keeps Claude Code's own tool-use id from _meta as the relayed call id", async () => {
+    // The server keys records on the call id (a child session's `calling_session.tool_call_id`),
+    // and the chat shows the harness's id, so the relayed call must carry that one.
+    const dir = tempDir("agenta-tool-mcp-meta-");
+    const pending = handleToolMcpMessage(
+      {
+        jsonrpc: "2.0",
+        id: 31,
+        method: "tools/call",
+        params: {
+          name: "get_weather",
+          arguments: { city: "Berlin" },
+          _meta: { "claudecode/toolUseId": "toolu_01UMvsMyUZs3KMniV7toi6JD" },
+        },
+      },
+      specs,
+      dir,
+    );
+    await waitFor(() =>
+      readdirSync(dir).some((f) => f.endsWith(RELAY_REQ_SUFFIX)),
+    );
+    const reqName = readdirSync(dir).find((f) => f.endsWith(RELAY_REQ_SUFFIX))!;
+    assert.equal(reqName, `toolu_01UMvsMyUZs3KMniV7toi6JD${RELAY_REQ_SUFFIX}`);
+    const req = JSON.parse(readFileSync(join(dir, reqName), "utf-8"));
+    assert.equal(req.toolCallId, "toolu_01UMvsMyUZs3KMniV7toi6JD");
+    writeFileSync(
+      join(dir, `toolu_01UMvsMyUZs3KMniV7toi6JD${RELAY_RES_SUFFIX}`),
+      JSON.stringify({ ok: true, text: "sunny" }),
+      "utf-8",
+    );
+    const res: any = await pending;
+    assert.equal(res.result.content[0].text, "sunny");
+  });
+
+  it("tools/call without a harness id in _meta keeps a fresh uuid", async () => {
+    const dir = tempDir("agenta-tool-mcp-nometa-");
+    const pending = handleToolMcpMessage(
+      {
+        jsonrpc: "2.0",
+        id: 32,
+        method: "tools/call",
+        params: {
+          name: "get_weather",
+          arguments: {},
+          _meta: { "claudecode/toolUseId": 42 },
+        },
+      },
+      specs,
+      dir,
+    );
+    await waitFor(() =>
+      readdirSync(dir).some((f) => f.endsWith(RELAY_REQ_SUFFIX)),
+    );
+    const reqName = readdirSync(dir).find((f) => f.endsWith(RELAY_REQ_SUFFIX))!;
+    assert.match(
+      reqName.slice(0, -RELAY_REQ_SUFFIX.length),
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    writeFileSync(
+      join(dir, reqName.replace(RELAY_REQ_SUFFIX, RELAY_RES_SUFFIX)),
+      JSON.stringify({ ok: true, text: "ok" }),
+      "utf-8",
+    );
+    const res: any = await pending;
+    assert.equal(res.result.content[0].text, "ok");
   });
 
   it("two concurrent tools/call get DISTINCT request files and their own responses", async () => {

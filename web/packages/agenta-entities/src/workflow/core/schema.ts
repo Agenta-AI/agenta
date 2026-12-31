@@ -31,6 +31,7 @@
 import {z} from "zod"
 
 import {createEntitySchemaSet, timestampFieldsSchema, auditFieldsSchema} from "../../shared"
+import {accessPolicySchema} from "../../sharing/core/schema"
 
 // ============================================================================
 // JSON SCHEMAS SUB-SCHEMA
@@ -48,8 +49,6 @@ export const jsonSchemasSchema = z
     })
     .nullable()
     .optional()
-
-export type JsonSchemas = z.infer<typeof jsonSchemasSchema>
 
 // ============================================================================
 // WORKFLOW FLAGS
@@ -148,6 +147,8 @@ export interface WorkflowQueryFlags {
     is_evaluator?: boolean
     is_agent?: boolean
     is_snippet?: boolean
+    // Revision-level role flag (matched against head revisions server-side)
+    is_skill?: boolean
 }
 
 // ============================================================================
@@ -329,6 +330,10 @@ export const workflowSchema = z
         // Alias IDs (backward compat)
         variant_id: z.string().nullable().optional(),
         revision_id: z.string().nullable().optional(),
+
+        // The agent's access policy: on list queries (`POST /workflows/query`) and on create;
+        // direct reads leave it out. No `agent_access` row reads as project-visible, no owner.
+        access: accessPolicySchema.nullable().optional(),
     })
     .merge(timestampFieldsSchema)
     .merge(auditFieldsSchema)
@@ -349,6 +354,7 @@ export const workflowSchemas = createEntitySchemaSet({
         "deleted_by_id",
         "variant_id",
         "revision_id",
+        "access",
     ],
     localDefaults: {
         slug: null,
@@ -383,10 +389,6 @@ export const workflowSchemas = createEntitySchemaSet({
         data: null,
     },
 })
-
-export type CreateWorkflow = typeof workflowSchemas.types.Create
-export type UpdateWorkflow = typeof workflowSchemas.types.Update
-export type LocalWorkflow = typeof workflowSchemas.types.Local
 
 // ============================================================================
 // WORKFLOW VARIANT SCHEMA (for 3-level selection hierarchy)
@@ -458,8 +460,6 @@ export const windowingResponseSchema = z
     .nullable()
     .optional()
 
-export type WindowingResponse = z.infer<typeof windowingResponseSchema>
-
 /**
  * Multiple workflows response wrapper.
  * Matches backend `WorkflowsResponse`.
@@ -512,6 +512,23 @@ export function parseWorkflowKeyFromUri(uri: string | null | undefined): string 
         return parts[2]
     }
     return null
+}
+
+/**
+ * Does the URI name the managed agent? The services also accept the short forms `agent`,
+ * `builtin:agent` and `agenta:builtin:agent`, so this reads the same parts as their `parse_uri`.
+ */
+export function isAgentUri(uri: unknown): boolean {
+    if (typeof uri !== "string") return false
+    const parts = uri.split(":")
+    if (parts.length > 4) return false
+    const [provider, kind, key] =
+        parts.length === 1
+            ? ["agenta", "builtin", parts[0]]
+            : parts.length === 2
+              ? ["agenta", ...parts]
+              : parts
+    return provider === "agenta" && kind === "builtin" && key === "agent"
 }
 
 /**
@@ -670,6 +687,7 @@ const WORKFLOW_TYPE_PRESET_MAP = {
     human: "green",
     feedback: "green",
     rag: "lime",
+    agent: "geekblue",
 } as const satisfies Record<string, PresetColorName>
 
 export const WORKFLOW_TYPE_COLOR_MAP: Record<
@@ -717,6 +735,7 @@ const WORKFLOW_TYPE_LABEL_MAP: Record<keyof typeof WORKFLOW_TYPE_PRESET_MAP, str
     human: "Human",
     feedback: "Human",
     rag: "RAG",
+    agent: "Agent",
 }
 
 export function normalizeWorkflowTypeKey(typeKey: string | null | undefined): string | null {
@@ -753,11 +772,6 @@ export function getWorkflowTypeLabel(typeKey: string | null | undefined): string
  * @deprecated Use `parseWorkflowKeyFromUri` instead.
  */
 export const parseEvaluatorKeyFromUri = parseWorkflowKeyFromUri
-
-/**
- * @deprecated Use `buildWorkflowUri` instead.
- */
-export const buildEvaluatorUri = buildWorkflowUri
 
 // ============================================================================
 // EVALUATOR KEY NORMALIZATION

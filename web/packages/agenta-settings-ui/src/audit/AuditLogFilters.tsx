@@ -6,7 +6,7 @@
  * page-1 fetch.
  */
 
-import {useCallback, useEffect, useState, type ReactNode} from "react"
+import {useCallback, useEffect, useMemo, useState, type ReactNode} from "react"
 
 import {
     EventType,
@@ -18,8 +18,20 @@ import {
     requestIdFilterAtom,
     requestTypeFilterAtom,
 } from "@agenta/entities/event"
-import {Cascader, Input, type CascaderOption} from "@agenta/ui/ui"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsAuditCatalog from "@agenta/i18n/catalogs/settings.audit"
+import settingsAuditEventTypesCatalog from "@agenta/i18n/catalogs/settings.auditEventTypes"
+import {SearchInput} from "@agenta/ui/composed"
+import {Button, Combobox, type ComboboxOptionGroup} from "@agenta/ui/ui"
 import {useAtom, useSetAtom} from "jotai"
+
+import {
+    eventTypeGroup,
+    eventTypeGroupRank,
+    eventTypeLabel,
+    type EventTypeT,
+} from "./eventTypeLabels"
 
 const HIDDEN_EVENT_TYPE_PREFIXES = ["applications.revisions.", "evaluators.revisions."]
 const HIDDEN_EVENT_TYPES = ["unknown"]
@@ -30,37 +42,42 @@ const VISIBLE_EVENT_TYPES = Object.values(EventType).filter(
         !HIDDEN_EVENT_TYPE_PREFIXES.some((prefix) => value.startsWith(prefix)),
 )
 
-const EVENT_TYPE_OPTIONS = VISIBLE_EVENT_TYPES.reduce<CascaderOption[]>((options, eventType) => {
-    const segments = eventType.split(".")
-    let level = options
-
-    segments.forEach((segment, index) => {
-        const value = segments.slice(0, index + 1).join(".")
-        let option = level.find((item) => item.value === value)
-
-        if (!option) {
-            option = {label: segment, value}
-            level.push(option)
-        }
-
-        if (index < segments.length - 1) {
-            option.children ??= []
-            level = option.children
-        }
-    })
-
-    return options
-}, [])
-
-const eventTypeToCascaderValue = (eventType: EventTypeValue | null): string[] | undefined => {
-    if (!eventType) return undefined
-    const segments = eventType.split(".")
-    return segments.map((_, index) => segments.slice(0, index + 1).join("."))
-}
-
-const renderEventTypePath = (labels: string[]) => (
-    <span className="font-mono">{labels.join(".")}</span>
+/** The label first, the raw type under it; the trigger hides the raw line. */
+const EventOptionLabel = ({eventType, label}: {eventType: string; label: string}) => (
+    <span className="flex min-w-0 flex-col py-0.5">
+        <span className="truncate">{label}</span>
+        <span
+            data-event-raw
+            className="truncate font-mono text-caption font-normal text-muted-foreground"
+        >
+            {eventType}
+        </span>
+    </span>
 )
+
+const eventTypeOptions = (t: EventTypeT): ComboboxOptionGroup[] =>
+    [...VISIBLE_EVENT_TYPES]
+        .sort(
+            (a, b) =>
+                eventTypeGroupRank(a) - eventTypeGroupRank(b) ||
+                eventTypeGroup(a, t).localeCompare(eventTypeGroup(b, t)) ||
+                eventTypeLabel(a, t).localeCompare(eventTypeLabel(b, t)),
+        )
+        .reduce<ComboboxOptionGroup[]>((groups, eventType) => {
+            const label = eventTypeGroup(eventType, t)
+            const text = eventTypeLabel(eventType, t)
+            let group = groups.find((item) => item.label === label)
+            if (!group) {
+                group = {label, options: []}
+                groups.push(group)
+            }
+            group.options.push({
+                value: eventType,
+                label: <EventOptionLabel eventType={eventType} label={text} />,
+                searchValue: `${text} ${label} ${eventType}`,
+            })
+            return groups
+        }, [])
 
 /** Debounce (ms) before committing the free-text id filter. */
 const ID_DEBOUNCE_MS = 400
@@ -84,6 +101,7 @@ export interface AuditLogFiltersProps {
 }
 
 export const AuditLogFilters = ({registerRefresh, renderDateRange}: AuditLogFiltersProps) => {
+    const t = useT(commonCatalog, settingsAuditCatalog, settingsAuditEventTypesCatalog)
     const [timestampRange, setTimestampRange] = useAtom(eventTimestampRangeFilterAtom)
     const [eventType, setEventType] = useAtom(eventTypeFilterAtom)
     const [eventId, setEventId] = useAtom(eventIdFilterAtom)
@@ -116,31 +134,43 @@ export const AuditLogFilters = ({registerRefresh, renderDateRange}: AuditLogFilt
         registerRefresh(commitEventId)
     }, [commitEventId, registerRefresh])
 
+    // Pure derived list: it is rebuilt when the language or a catalog load changes `t`.
+    const options = useMemo(() => eventTypeOptions(t), [t])
+
+    const hasFilters = Boolean(eventType || eventIdDraft.trim())
+    const clearFilters = () => {
+        setEventType(null)
+        setEventIdDraft("")
+        setEventId(null)
+    }
+
     return (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             {renderDateRange?.({value: timestampRange, onChange: setTimestampRange})}
-            <Cascader
+            <Combobox
                 allowClear
-                showSearch
-                aria-label="Event type"
-                // `[data-slot=cascader-value]` is the @agenta/ui trigger's selected-value node —
-                // the replacement for antd's `.ant-select-selection-item`.
-                className="w-[280px] [&_[data-slot=cascader-value]]:font-mono"
-                displayRender={renderEventTypePath}
-                placeholder="Event"
-                value={eventTypeToCascaderValue(eventType)}
-                onChange={(value) => {
-                    const selected = value?.[value.length - 1]
-                    setEventType((selected as EventTypeValue | undefined) ?? null)
-                }}
-                options={EVENT_TYPE_OPTIONS}
+                aria-label={t("settings.audit.eventType")}
+                placeholder={t("settings.audit.allEvents")}
+                emptyText={t("settings.audit.noMatchingEvents")}
+                // The trigger shows the label alone; the raw type is for the list.
+                className="w-full sm:w-[240px] [&_[data-event-raw]]:hidden"
+                contentClassName="w-[min(320px,calc(100vw-32px))]"
+                value={eventType ?? undefined}
+                onChange={(value) => setEventType((value as EventTypeValue | undefined) ?? null)}
+                options={options}
             />
-            <Input
-                className="w-[290px] font-mono"
-                placeholder="ID"
+            <SearchInput
+                aria-label={t("settings.audit.eventId")}
+                className="w-full sm:w-[260px]"
+                placeholder={t("settings.audit.filterByEventId")}
                 value={eventIdDraft}
-                onChange={(event) => setEventIdDraft(event.target.value)}
+                onValueChange={setEventIdDraft}
             />
+            {hasFilters ? (
+                <Button variant="ghost" onClick={clearFilters}>
+                    {t("common.clear")}
+                </Button>
+            ) : null}
         </div>
     )
 }

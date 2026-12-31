@@ -17,10 +17,115 @@
 # ================================================================== #
 
 # ================================================================== #
+# heartbeat — liveness for cron and the two workers.
+#
+# Each of those three runs its process as PID 1, so the container lifecycle
+# already restarts a process that exits. What nothing caught was a process that
+# is alive and no longer making progress. The probes that used to be here ran
+# `pgrep` against that same PID 1, and `pgrep` is not in the image (agenta#7334).
+#
+# Now the application records the time on every turn, and the probe fails when
+# the file goes stale. One value sets the path the application writes and the
+# path the probe reads, so the two cannot disagree.
+#
+# What each workload proves is NOT the same, and it is worth knowing which:
+#   * workerStreams writes once per loop turn, so a wedged loop is caught.
+#   * workerQueues hands its loop to taskiq, so a sibling task writes on an
+#     interval. That catches a blocked event loop. It does not catch a receiver
+#     that polls and consumes nothing.
+#   * cron writes from a crontab entry, so it proves schedules still fire, which
+#     is the cron failure that matters.
+#
+# heartbeat:
+#   enabled: true          # false removes the variable and all three probes
+#   path: /tmp/agenta-heartbeat
+#   staleSeconds: 120      # also the probe's initial delay, so a slow start is
+#                          # not mistaken for a wedged loop
+#
+# Setting `<workload>.livenessProbe` still replaces the generated probe for that
+# workload.
+# ================================================================== #
+
+# ================================================================== #
 # Agenta — License (https://agenta.ai/pricing)
 # ================================================================== #
 agenta:
+  # Picks the default database names (agenta_<license>_*). The api, services,
+  # runner and web-mobile images are the same public images for both values.
+  # With ee, the services ignore provider keys from the environment (llm.*) unless
+  # AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true.
+  # Changing it on an existing install points it at other, empty databases.
   license: oss
+
+  # People may store their own accounts (custom secrets, Composio connections,
+  # MCP sign-ins), and an agent's `user` items use them. On by default
+  # (AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED). Set false to turn it off. During
+  # an upgrade, keep it false until every API, services and runner pod runs a
+  # release that supports personal accounts. Rendered into the API, workers,
+  # cron, services and alembic containers.
+  access:
+    personalAccountsEnabled: true
+
+  # User code (code evaluators, agent commands, an agent's setup.sh) may run
+  # inside the services and runner containers: the `local` or `restricted` code
+  # runner (agenta.services.code.sandboxRunner) and the `local` runner provider
+  # (agentRunner.providers). That code can read those containers' environment
+  # and reach the cluster network. This is allowed by default, which suits an
+  # install where everyone who can create evaluators or agents is trusted.
+  #
+  # unsandboxedCodeAllowed: false makes the services container refuse to start
+  # with such a code runner, and the runner with such a provider, so user code
+  # runs only in Daytona. Rendered as AGENTA_UNSANDBOXED_CODE_ALLOWED when set;
+  # read by the API, services and runner containers.
+  # unsandboxedCodeAllowed: false
+  #
+  # sandboxRequired: true is the strict form for an install that must never run
+  # user code outside a sandbox (Agenta Cloud sets it). The chart then renders
+  # AGENTA_UNSANDBOXED_CODE_ALLOWED=false into every container and refuses
+  # unsandboxedCodeAllowed: true. It reaches only the containers this chart
+  # renders: a runner behind agentRunner.externalUrl needs the same variable
+  # set to false in its own environment.
+  sandboxRequired: false
+
+  # A Google Cloud KMS key that wraps the data keys of the stored secrets, as
+  # projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>
+  # (AGENTA_SECRETS_KMS_KEY_NAME). Unset, a key derived from AGENTA_CRYPT_KEY does it.
+  # The identities of the API, the workers and the alembic job need the right to encrypt
+  # and decrypt with the key.
+  # secretsKmsKeyName: ""
+  # True only while stored secrets move to or from KMS
+  # (AGENTA_SECRETS_LOCAL_KEY_ALLOWED): secrets that depend on AGENTA_CRYPT_KEY are then
+  # accepted next to KMS. Without it, an install that has such secrets refuses to start
+  # with secretsKmsKeyName set. Both are rendered into the API, workers, cron and alembic
+  # containers.
+  # secretsLocalKeyAllowed: false
+
+  # Sign-up and sign-in rate limits across the deployment, and the run credential
+  # deadline. The values below are the API's own defaults. They are commented out on
+  # purpose: the chart writes a key as an explicit env entry only when you set it, and
+  # an explicit entry wins over the same name loaded with api.envFrom.
+  #
+  # authTotalLimit:
+  #   enabled: true                      # AGENTA_AUTH_TOTAL_LIMIT_ENABLED
+  #   routeWindowSeconds: 60             # AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS
+  #   discoverPerWindow: 60              # AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW
+  #   codeRequestsPerWindow: 30          # AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW
+  #   codeEntriesPerWindow: 60           # AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW
+  #   signupWindowSeconds: 3600          # AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS
+  #   signupsEmailOtpPerWindow: 20       # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW
+  #   signupsEmailPasswordPerWindow: 20  # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW
+  #   signupsSocialPerWindow: 20         # AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW
+  #   signupsSsoPerWindow: 50            # AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW
+  #   signupsInvitationPerWindow: 30     # AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW
+  #   signupsAdminPerWindow: 1000        # AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW
+  #   signupsOpenPerDay: 200             # AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY
+  #
+  # The API does not start if the deadline is shorter than the runner's total run time,
+  # which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. If you change that
+  # variable on the runner, set the same value on the API with api.env, as a quoted string.
+  #
+  # runCredential:
+  #   deadlineSeconds: 43200             # AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS
 
   # ================================================================ #
   # Agenta — Core endpoints
@@ -32,14 +137,119 @@ agenta:
   # fails the install if any of the three resolves to empty — that catches
   # the common "ingress disabled, URLs not set" misconfiguration as well as
   # partial overrides (e.g. setting only webUrl with ingress disabled).
+  #
+  # servicesInternalUrl: ""              # AGENTA_SERVICES_INTERNAL_URL; empty uses the services Service
 
   # ================================================================ #
   # Agenta — Secrets (REPLACE in production!)
   # ================================================================ #
   authKey: "replace-me"
+  # The two keys of the API's private port, which serves the admin and maintenance
+  # routes (api.privatePort, default 8001). adminKey opens the admin routes (accounts,
+  # billing). It lives in its own Secret, and only the api Deployment reads it.
+  # maintenanceKey opens the routes of the scheduled jobs. Each needs at least 32
+  # characters and a value that no other key uses: openssl rand -hex 32
+  # With secrets.existingSecret, that Secret holds AGENTA_MAINTENANCE_KEY, and
+  # secrets.existingAdminKeySecret names a second Secret that holds AGENTA_ADMIN_KEY.
+  adminKey: "replace-me"
+  maintenanceKey: "replace-me"
+  # Optional now, required in a later version. The API accepts the internal tokens of
+  # agent runs that are signed with this key, and a later version signs them with it.
+  # Set it now, so that runs in progress continue when you upgrade to that version. Only
+  # the api and the two workers read it. It needs at least 32 characters and a value that
+  # no other key uses: openssl rand -hex 32
+  # With secrets.existingSecret, add the key AGENTA_SECRET_TOKEN_KEY to that Secret and
+  # restart the api and the two workers.
+  secretTokenKey: ""
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
+
+# ================================================================== #
+# secrets — use a Secret that you create, not the chart-managed one.
+# Docs: https://docs.agenta.ai/self-host/deploy/deploy-to-kubernetes#secrets
+#
+# With `existingSecret` and the bundled SuperTokens core, `helm install` and
+# `helm upgrade` read that Secret from the cluster to check its
+# SUPERTOKENS_API_KEY. The identity that runs helm needs "get" on Secrets for
+# that. The chart also reads the other Secrets that hold a required key, and a
+# ConfigMap that holds a connection string. Set `lookupEnabled: false` when the
+# identity cannot read them, or when a tool such as Argo CD renders the chart
+# without access to the cluster: the chart then reads none of them, and the
+# SuperTokens core pod checks its key when it starts. The docs page above has
+# the details.
+# ================================================================== #
+# secrets:
+#   existingSecret: ""
+#   lookupEnabled: true
+
+# ================================================================== #
+# Agenta — Gateways
+#
+# Values mirror hosting/docker-compose/{oss,ee}/env.*.gh.example, which
+# is the reference for a self-hosted install. Every key below is real:
+# the chart renders it into the containers that read it, and only those.
+#
+#   llmGateway.enabled            -> AGENTA_LLM_GATEWAY_ENABLED
+#   mcpGateway.enabled            -> AGENTA_MCP_GATEWAY_ENABLED
+#   mcpGateway.hostAllowlist      -> AGENTA_MCP_GATEWAY_HOST_ALLOWLIST
+#   gatewayEgress.insecureAllowed -> AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED
+#   gatewayCredentials.ttlSeconds -> AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS
+#
+# Docs: https://docs.agenta.ai/self-host/reference/configuration#agenta-gateways
+# ================================================================== #
+
+# The MCP gateway lets an agent reach an MCP server through Agenta, so the
+# server's credential stays on your deployment instead of travelling into
+# the sandbox. On by default. Off, the API refuses every MCP gateway route,
+# the web container hides the MCP settings tab, and an agent dials its
+# declared MCP servers directly.
+mcpGateway:
+  enabled: true
+  # Hosts the gateway's outbound guard admits even when they would otherwise
+  # be refused (a private address, a name that is not public), both when a URL
+  # is saved and when the relay calls it. This only narrows anything while
+  # gatewayEgress.insecureAllowed is false; with it true, every target is
+  # admitted already. A list here, rendered as the comma-separated string the
+  # application parses; a plain string works too. Empty by default, so nothing
+  # extra is admitted.
+  hostAllowlist: []
+  # hostAllowlist:
+  #   - mcp.internal
+  #   - 10.0.0.5
+
+# The LLM gateway does the same for model calls, keeping your provider key
+# out of the sandbox. On by default. Off, a model call resolves the
+# project's stored provider key and injects it into the run.
+llmGateway:
+  enabled: true
+
+# The guard on the gateway's outbound boundary, the hop out of Agenta to an
+# MCP server, a custom model provider or a custom workflow URL. Left unset on
+# purpose, so the application's own default (false) applies: the gateway
+# refuses plain http and private, loopback and link-local addresses. True
+# lifts the https requirement and the address check for every gateway target
+# at call time, and for an MCP server URL at save time. That lets any user who
+# can create a custom provider or an MCP connection make the API call an
+# address inside your network and read the answer. Set it to true only when
+# everyone who can create those connections is trusted, for example to use a
+# custom provider such as Ollama on a private address. To admit one server
+# only, name it in mcpGateway.hostAllowlist instead. The example values files
+# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to false. The
+# connection test of a custom provider in Settings follows
+# agenta.insecureEgressAllowed instead. Workflow URLs under
+# AGENTA_SERVICES_URL are your own services and are not affected.
+# gatewayEgress:
+#   insecureAllowed: true
+
+# How long the sandbox-scoped gateway credential a run carries stays valid,
+# in seconds. Left unset on purpose so the application's own default (43200,
+# 12 hours) applies; that default sits above the longest run Agenta lets
+# finish. Lower it for a shorter-lived credential, and keep it above the
+# longest turn you expect: a turn still running when the credential expires
+# starts failing its gateway calls.
+# gatewayCredentials:
+#   ttlSeconds: 43200
 
 # ================================================================== #
 # docker (compose-only — no-op on Kubernetes, kept commented so the
@@ -64,12 +274,34 @@ posthog:
   apiKey: "phc_hmVSxIjTW1REBHXgj2aw4HW9X6CXb6FzerBgP9XenC7"
 
 # ================================================================== #
+# telemetry: what this instance sends to Agenta.
+# See https://docs.agenta.ai/self-host/telemetry
+# ================================================================== #
+telemetry:
+  enabled: true
+  # production, development, ci or test. Empty lets the API detect it.
+  # Set test on an instance that only runs tests, so its events can be left out.
+  instanceKind: ""
+
+# ================================================================== #
+# releases: the update check that reads Agenta's public release list.
+# ================================================================== #
+releases:
+  updateCheckEnabled: true
+
+# ================================================================== #
 # postgresql (Bitnami subchart) — bundled deployment.
 #  - enabled: required for the subchart's Chart.yaml condition to fire
 #  - auth.username: lines up with what the chart-managed pgauth Secret
 #    and the Agenta connection URIs expect
 #  - primary.persistence.size: pinned so the Bitnami default never
 #    floats (volumeClaimTemplates is immutable on a StatefulSet)
+#  - primary.resourcesPreset: the Bitnami default, `nano`, stops the server at
+#    192Mi. PostgreSQL holds 128MB of shared_buffers plus several MB per
+#    connection, so a small install runs out of memory. `small` requests 500m
+#    CPU and 512Mi, and limits at 750m and 768Mi. Keep the default here a
+#    preset: a default in `primary.resources` would override a preset that the
+#    operator sets, and would merge with a partial `resources` block.
 #  - primary.initdb.scriptsConfigMap: points Bitnami at the chart-
 #    managed initdb ConfigMap that creates agenta_{core,tracing,supertokens}.
 #    The single-quoted tpl expression is rendered by the Bitnami subchart
@@ -77,12 +309,25 @@ posthog:
 #  - global.postgresql.auth.{existingSecret,secretKeys}: tell Bitnami to
 #    read POSTGRES_PASSWORD from the chart-managed `<release>-pgauth`
 #    Secret instead of generating its own
+#  - image: pinned by digest. The subchart default is `bitnami/postgresql:latest`,
+#    and docker.io/bitnami keeps no versioned tags, so `latest` can move to a
+#    new Postgres major version on any pod restart. A new major version cannot
+#    start on the old data directory. This digest is the multi-arch `latest`
+#    of 2026-11-26, PostgreSQL 18.7.0, the major version that installs already
+#    run. Do not change the major version without a dump and restore.
+#    The digest has priority over `image.tag`. To use another tag or a mirror,
+#    set `image.digest` to your own digest or to "".
 # ================================================================== #
 postgresql:
   enabled: true
+  image:
+    registry: registry-1.docker.io
+    repository: bitnami/postgresql
+    digest: "sha256:17db3b66b9701262c495a5463605e75e8de1909c9c7e6c2b3cfe6b4c6958542a"
   auth:
     username: "agenta"
   primary:
+    resourcesPreset: "small"
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
     persistence:
@@ -102,16 +347,70 @@ global:
 #    a floating default would break upgrades because volumeClaimTemplates
 #    is immutable on a StatefulSet.
 # ================================================================== #
+# redisVolatile / redisDurable / supertokens each run a single replica and hold state, so
+# losing the pod takes the component down. Each carries
+# `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"` so a cluster autoscaler does not
+# remove its node during consolidation. Set `safeToEvict: true` on a component to opt out, or
+# set `podAnnotations` to override the annotation outright. Neither key affects an operator
+# drain. On GKE Autopilot the annotation also delays automatic node upgrades for that node,
+# and GKE may evict the pod anyway after about seven days: treat it as a strong preference,
+# not a guarantee, and keep the single-replica data stores backed up regardless.
+#   redisVolatile:
+#     safeToEvict: false        # default; true lets the autoscaler consolidate the node
+#     podAnnotations: {}        # merged over the default, so a key set here wins
+# Both bundled Redis instances probe startup every five seconds and restart after
+# 60 failures by default (about five minutes). The durable instance must replay its
+# append-only file before ping succeeds. Measure recovery with your CPU/storage limits
+# and allow enough time, or restarts can repeat the same unfinished replay.
+# Increase the threshold per instance without changing the error-aware ping command:
+#   redisDurable:
+#     startupProbe:
+#       failureThreshold: 360  # example: about 30 minutes, not a recovery guarantee
+# The same key works on redisVolatile; it leaves the other instance's threshold alone.
 redisDurable:
   persistence:
     size: "5Gi"
+
+# An external durable Redis over TLS.
+#
+# Set `caCert` only when the service presents a certificate from an authority the
+# client does not already trust. Then `rediss://` fails with
+# CERTIFICATE_VERIFY_FAILED until you supply that authority. Google Cloud
+# Memorystore is the case we measured: it signs with a per-instance authority, and
+# the connection is refused without it. Managed services that present a publicly
+# trusted certificate need nothing here, so do not go looking for a CA you do not
+# need. Check your provider's documentation, or try the connection first and add
+# the authority only if it is refused.
+#
+# Put the authority in `redisDurable.external.caCert` and the chart mounts it at
+# /etc/agenta/redis-durable/ca.pem on every workload that talks to the durable
+# Redis: api, services, cron, the two workers and the alembic job. Then point the
+# connection string at that path. `ssl_ca_certs` is a redis-py query parameter.
+#
+# redisDurable:
+#   enabled: false
+#   password: from-existing-secret   # defines REDIS_DURABLE_PASSWORD from the Secret
+#   external:
+#     uri: "rediss://:$(REDIS_DURABLE_PASSWORD)@redis.internal.example.com:6378/0?ssl_ca_certs=/etc/agenta/redis-durable/ca.pem"
+#     caCert: |
+#       -----BEGIN CERTIFICATE-----
+#       ...
+#       -----END CERTIFICATE-----
+#
+# With `secrets.existingSecret` the chart writes no Secret, so put the PEM in
+# that Secret yourself under the key REDIS_DURABLE_CA_CERT and set
+# `caCert: from-existing-secret` so the chart still mounts it.
+#
+# Do NOT reach for `?ssl_cert_reqs=none` instead. The traffic stays encrypted,
+# but nothing then proves the server is the server, and the AUTH password is
+# handed to whatever answers that address.
 
 # ================================================================== #
 # store — object store (AGENTA_STORE_*).
 # Docs: https://docs.agenta.ai/self-host/configuration#store-durable-object-store
 # ================================================================== #
 # store:
-#   endpointUrl:
+#   endpointUrl: https://store.example.com
 #   stsEndpointUrl:
 #   accessKey:
 #   secretKey:
@@ -124,9 +423,16 @@ redisDurable:
 #   seaweedfs:
 #     enabled: false
 #     port: 8333
+#     ingress:         # optional public route to the bundled S3 gateway; off by default.
+#       enabled: false # Set store.endpointUrl to this HTTPS host so clients outside the cluster
+#       host: store.example.com   # (a Daytona sandbox) can reach the store.
+#       tls:
+#         - hosts: [store.example.com]
+#           secretName: agenta-store-tls
 #     image:
 #       repository: chrislusf/seaweedfs
-#       tag: "4.37"  # pin a 4.37-era image — IAM regressed in other releases
+#       tag: "4.47"  # pinned — IAM regressed in other releases; 4.42 is the floor for
+#                    # versioned deletes (older builds leave deleted files listed but unreadable)
 #       pullPolicy: IfNotPresent
 #     persistence:
 #       enabled: true
@@ -138,6 +444,37 @@ redisDurable:
 # ================================================================== #
 # agentRunner:
 #   enabled: true
+#   host: "0.0.0.0"            # AGENTA_RUNNER_HOST, the bind address. Leave it alone: the runner
+#                              # itself defaults to 127.0.0.1, which the kubelet cannot reach, so
+#                              # the health probes fail forever and the pod never becomes ready.
+#   liveFrames: true           # AGENTA_RUNNER_LIVE_FRAMES; set false to disable live-frame relay
+#   replicas: 1                # default 1. More than 1 needs remote sandbox providers only: the
+#                              # render fails when providers.enabled lists local. With only remote
+#                              # providers the runner rolls out RollingUpdate (maxSurge 1,
+#                              # maxUnavailable 0); with local it uses Recreate.
+#   shutdownWaitSeconds: 200   # AGENTA_RUNNER_SHUTDOWN_WAIT_SECONDS. On SIGTERM the pod refuses
+#                              # new turns, lets running ones finish for this long, cancels the
+#                              # rest and deletes its sandboxes. Default with RollingUpdate: the
+#                              # grace period minus 100 (never below 0), which leaves room for the
+#                              # preStop delay, the cancel and the teardown. Default with Recreate
+#                              # (the local provider): 0, because no new pod starts until the old
+#                              # one exits. The render fails for a larger value. The
+#                              # 100 assumes the default AGENTA_RUNNER_HARNESS_CANCEL_SETTLE_MS
+#                              # (10 s); a larger settle time needs a shorter wait, by twice the
+#                              # increase.
+#   env:                       # The chart owns AGENTA_RUNNER_REPLICA_ID (always the pod name,
+#                              # because pods that share an id can take the same turn) and
+#                              # AGENTA_RUNNER_SHUTDOWN_WAIT_SECONDS (set it with
+#                              # shutdownWaitSeconds), AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS
+#                              # and AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER (set them with
+#                              # providers.enabled and providers.default). The render fails when
+#                              # env or extraEnv sets any of them.
+#     AGENTA_RUNNER_REPLICA_ADDRESS: ""  # chart default http://$(POD_IP):<port>, where the api
+#                              # sends Stop for this pod's turns and Services sends the
+#                              # session's follow-up messages. A NetworkPolicy that blocks api or
+#                              # Services traffic to runner pod IPs breaks Stop and follow-up
+#                              # routing. On an IPv6 single-stack cluster the pod IP needs
+#                              # brackets in a URL: set "http://[$(POD_IP)]:8765" here.
 #   providers:
 #     enabled: [local]        # AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS (rendered comma-joined)
 #     default: local          # AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER (must be one of enabled)
@@ -147,7 +484,6 @@ redisDurable:
 #         key: api-key
 #       apiUrl: https://app.daytona.io/api
 #       target: eu
-#       snapshot: agenta-agent-sandbox-v1
 #       autostopMinutes: 15
 #       autodeleteMinutes: 30
 #       sessionIdleTtlMs: ""
@@ -161,9 +497,489 @@ redisDurable:
 #     tokenSecretRef:          # AGENTA_RUNNER_TOKEN; Services sends it, the runner verifies it
 #       name: agenta-runner
 #       key: token
+#   fuse:
+#     enabled: true            # default true. With store.enabled=true the runner container gets
+#                              # the SYS_ADMIN capability and a hostPath mount of /dev/fuse, which
+#                              # geesefs needs for a local sandbox.
+#                              # GKE Autopilot rejects both, so set this to false there and run
+#                              # sandboxes on the Daytona provider:
+#                              #   agentRunner.fuse.enabled: false
+#                              #   agentRunner.providers.enabled: [daytona]
+#                              #   agentRunner.providers.default: daytona
+#   lifecycle:                 # default: a preStop exec hook that runs `sleep 10`. The default
+#                              # image (node:24-slim) has `sleep`. A custom image without it must
+#                              # set its own hook here, or the drain delay is skipped on shutdown.
 
 # ================================================================== #
-# workers — topology A (workers-sprawl); see docs/designs/workers-sprawl/specs.md
+# Graceful rollouts — per-workload.
+# A managed load balancer keeps sending requests to a pod for a few
+# seconds after Kubernetes removes it from the endpoints, so a pod that
+# exits at once answers them with 502. Hold the pod open with a preStop
+# hook, give it room with a grace period, and keep a spare pod during
+# the rollout with a strategy. See hosting/kubernetes/README.md.
+# Chart defaults when a key is unset:
+#   strategy: Recreate on cron and redisVolatile, and on agentRunner when its
+#     providers include local; RollingUpdate with maxUnavailable 0, maxSurge 1
+#     on services, webMobile, workerStreams, workerQueues, supertokens,
+#     api, and agentRunner with remote providers only.
+#   terminationGracePeriodSeconds: 300 on agentRunner, 120 on the two
+#     workers, 60 on services and webMobile. On api it is
+#     api.gunicorn.gracefulTimeout plus 30 (930 by default), so a long LLM
+#     gateway stream can finish; see "api.gunicorn" below.
+#   lifecycle: a preStop exec `sleep 10` on agentRunner, api, services and
+#     webMobile. Setting a key replaces its default.
+# Liveness probes on cron, workerStreams and workerQueues come from the heartbeat file.
+# See the `heartbeat` section near the top of this file for what each one proves. Setting
+# `<workload>.livenessProbe` replaces the generated probe for that workload:
+#
+#   workerQueues:
+#     livenessProbe:
+#       httpGet:
+#         path: /healthz
+#         port: 8080
+#
+# The keys work on api, services, webMobile, cron, workerStreams,
+# workerQueues, agentRunner, supertokens, redisVolatile, redisDurable,
+# store.seaweedfs and alembic. `strategy` is for Deployments only.
+# ================================================================== #
+# api:
+#   gunicorn:                  # the api's gunicorn worker lifecycle (defaults shown)
+#     gracefulTimeout: 900     # seconds a recycled or stopped worker gets to finish its
+#                              # open requests. Must cover the longest LLM gateway stream.
+#                              # GKE Autopilot caps the pod grace period at 600 s: there,
+#                              # use 560 and terminationGracePeriodSeconds 600.
+#     maxRequests: 100000      # recycle a worker after this many requests (leak guard)
+#     maxRequestsJitter: 10000 # spread the recycles so workers do not drain together
+#     timeout: 60              # hung-worker check, not a request limit
+#     keepAlive: 620           # seconds a worker holds an idle connection open. Must exceed
+#                              # the idle timeout of the load balancer in front of the api, or
+#                              # a request sent on a closing connection fails with 502. 620 is
+#                              # above the defaults of AWS ALB and ingress-nginx (60 s), Traefik
+#                              # (90 s) and the Google Cloud external load balancer (600 s).
+#   safeToEvict: false         # add the autoscaler annotation safe-to-evict=false to api pods.
+#                              # Stops the loop where a new api pod lands on a near-empty node
+#                              # and the autoscaler removes that node minutes later (seen on GKE
+#                              # Autopilot). Default: unset, evictable (no annotation).
+#   podAnnotations: {}         # extra annotations on api pods; they override safeToEvict's key
+#   terminationGracePeriodSeconds: 45   # default: gunicorn.gracefulTimeout + 30
+#   lifecycle:
+#     preStop:
+#       sleep:
+#         seconds: 10   # needs Kubernetes 1.30+; use an exec hook below 1.30
+#   strategy:
+#     rollingUpdate:
+#       maxUnavailable: 0
+# services:
+#   gunicorn:
+#     keepAlive: 620           # same meaning and default as api.gunicorn.keepAlive
+# alembic:
+#   activeDeadlineSeconds: 3600  # seconds the migration Job may run before Kubernetes
+#                                # stops it and the upgrade fails. A data migration on a
+#                                # database with tens of thousands of organizations can
+#                                # take ten minutes or more.
+
+# ================================================================== #
+# networkPolicy: which connections the pods accept and open.
+# Off by default. When on, each pod that other pods of this release call
+# accepts connections only from those pods. The three ports that the Ingress serves
+# (api, services, web-mobile) stay open until ingressControllerFrom is set.
+# egress.enabled also limits what the services pods and the runner pods may
+# open. The bundled PostgreSQL is not covered; the Bitnami subchart owns its
+# own policy. The table of callers and the limits are in
+# hosting/kubernetes/README.md, "Restricting connections between the pods".
+# ================================================================== #
+# networkPolicy:
+#   enabled: false
+#   extraIngressFrom:            # more sources for the bundled stores only
+#     - ipBlock:
+#         cidr: 130.211.0.0/22   # Google Cloud load balancers and their health checks
+#     - ipBlock:
+#         cidr: 35.191.0.0/16
+#   ingressControllerFrom:       # where the Ingress controller or load balancer connects
+#                                # from. One entry closes the three ports to all others.
+#     - namespaceSelector:       # both selectors in one entry
+#         matchLabels:
+#           kubernetes.io/metadata.name: traefik
+#       podSelector:
+#         matchLabels:
+#           app.kubernetes.io/name: traefik
+#   egress:
+#     enabled: false             # needs networkPolicy.enabled and an internal api address on
+#                                # the services pods, which the chart sets by default
+#     dnsRules:                  # replaces the default below
+#       - to:
+#           - namespaceSelector:
+#               matchLabels:
+#                 kubernetes.io/metadata.name: kube-system
+#             podSelector:
+#               matchExpressions:
+#                 - {key: k8s-app, operator: In, values: [kube-dns, node-local-dns]}
+#         ports:
+#           - {port: 53, protocol: UDP}
+#           - {port: 53, protocol: TCP}
+#     extraRules:                # complete egress rules, for private destinations
+#       services: []
+#       runner:
+#         - to:
+#             - ipBlock:
+#                 cidr: 10.20.0.15/32
+#           ports:
+#             - {port: 9000, protocol: TCP}
+#     extraBlockedCidrs: []      # more IPv4 ranges that the internet rule refuses
+
+# ================================================================== #
+# Availability under disruption
+#
+# Kubernetes moves pods off a node whenever the platform needs that node: an
+# upgrade, a repair, or a scale-down that packs pods onto fewer nodes. On GKE
+# Autopilot that happens with no warning and is not a fault. A workload with
+# one replica is unreachable while its pod starts somewhere else, which took
+# about three minutes on a stage cluster on 2026-10-03.
+#
+# The chart answers that with two objects, both on by default:
+#
+#   * a PodDisruptionBudget per workload, `maxUnavailable: 1` for all of them.
+#     Two or more replicas lose one pod at a time. One replica gets the same
+#     budget, which permits the eviction: a budget over a single pod that
+#     allows zero disruptions (`minAvailable: 1`) protects nothing, stops the
+#     platform from draining that node for its whole grace period, and loses
+#     the pod at the end of it anyway. Autopilot honours a budget for one hour
+#     during a node upgrade and never for a node that fails outright.
+#   * topologySpreadConstraints for every workload with two or more replicas:
+#     one pod per node (hard) and an even spread over zones (soft), scoped to
+#     one revision so a rolling update is not blocked by the pods it replaces.
+#
+# NOTHING here makes a single replica highly available. Give any workload that
+# must stay reachable `replicas: 2`.
+#
+#   podDisruptionBudgets:
+#     enabled: true          # false removes every budget
+#   topologySpread:
+#     enabled: true          # false removes every generated constraint
+#
+#   api:
+#     replicas: 2
+#     pdb:
+#       maxUnavailable: 1    # or minAvailable; overrides the default
+#   agentRunner:
+#     pdb:
+#       minAvailable: 1               # refuse every voluntary eviction of the
+#                                     # only runner pod, for the grace period
+#     topologySpreadConstraints: []   # replace the generated list entirely
+#
+# `pdb.protectSingleton` was removed in 0.122.5. It rendered `minAvailable: 1`
+# over a single pod, which is the shape described above. Write that shape with
+# `pdb.minAvailable: 1` if you want it.
+#
+# Cron and the volatile redis default to `strategy: Recreate`. Cron, because
+# supercronic fires every schedule in every pod. Redis, because two caches serve
+# different answers. The runner uses Recreate only with the local provider,
+# whose sandboxes run inside the runner pod.
+# ================================================================== #
+
+# ================================================================== #
+# Pod priority and spare capacity
+#
+# When a pod cannot fit on any node, the scheduler can make room by evicting
+# pods with a lower priority. This is called preemption. Every pod of this chart
+# runs at priority 0 unless you set a PriorityClass. System pods run at up to
+# 2000001000, and a PriorityClass you create can be at most 1000000000, so no
+# priority you set keeps a system pod from evicting your pod on a full node.
+# Two settings, both off by default, make that eviction land somewhere safe.
+#
+#   * `<workload>.priorityClassName` sets the PriorityClass of one workload.
+#     The class must already exist; create it yourself or with `extraObjects`.
+#     Give it to the workloads that run one pod and hold state, e.g. the
+#     bundled Redis instances, SuperTokens and SeaweedFS, so the scheduler
+#     evicts other pods before them. The key works on api, webMobile,
+#     services, agentRunner, supertokens, cron, workerStreams, workerQueues,
+#     redisVolatile, redisDurable, store.seaweedfs and alembic.
+#   * `spareCapacity` runs placeholder pods at priority -10 that only hold room.
+#     The scheduler evicts them before any real pod, so a system pod or a
+#     moved pod of this chart starts at once in their room. The evicted
+#     placeholder then waits for a new node, which the autoscaler adds. Size
+#     the requests to fit the largest pod you want to start at once. The
+#     placeholders cost what any pod with the same requests costs; on GKE
+#     Autopilot you pay for their requests.
+#
+#   spareCapacity:
+#     enabled: true
+#     replicas: 1
+#     resources:
+#       requests: {cpu: 500m, memory: 512Mi}
+#     priorityClass:
+#       name: ""      # default <namespace>-<release fullname>-spare-capacity
+#       value: -10    # keep at -10 or above, or GKE does not add a node for it
+#                     # Kubernetes does not let a PriorityClass value change, so to
+#                     # change it, also change the name
+#     image: registry.k8s.io/pause:3.10
+#     nodeSelector: {}
+#     tolerations: []
+#     affinity: {}
+#
+#   redisVolatile:
+#     priorityClassName: agenta-stateful
+#   extraObjects:
+#     - apiVersion: scheduling.k8s.io/v1
+#       kind: PriorityClass
+#       metadata:
+#         name: agenta-stateful
+#       value: 1000000
+#       globalDefault: false
+#       description: "Single-replica stateful pods of Agenta."
+#
+# The chart creates the spare capacity PriorityClass, which is a cluster-wide
+# object, so the account that runs helm needs permission to create one.
+# ================================================================== #
+
+# ================================================================== #
+# serviceAccount: the Kubernetes identity of the pods
+#
+# By default every workload runs as one shared ServiceAccount. A cloud right
+# that you bind to it, such as an IAM role, then reaches every workload.
+#
+# perWorkload: true gives each workload a ServiceAccount of its own, named
+# <shared name>-<component>, for example agenta-api or agenta-worker-streams.
+# It is off by default because a cloud provider binds a right to the
+# ServiceAccount name: with new names, a right bound to the shared one stops
+# working. Bind the rights to the new names first, then turn it on.
+#
+# With create: false you create the ServiceAccounts yourself, under these same
+# names, before you turn perWorkload on.
+#
+# serviceAccount:
+#   create: true
+#   name: ""               # default: the full release name
+#   annotations: {}        # on the shared ServiceAccount only
+#   automountServiceAccountToken: false
+#   perWorkload: false
+#   workloads:             # needs perWorkload: true and create: true
+#     api:                 # also agentRunner, alembic, cron, redisDurable,
+#                          # redisVolatile, seaweedfs, services, supertokens,
+#                          # webMobile, workerQueues, workerStreams
+#       annotations: {}
+# ================================================================== #
+
+# ================================================================== #
+# secretAccess — the platform Secret keys each workload may read.
+#
+# The platform Secret is the chart's own Secret, or secrets.existingSecret.
+# Each workload gets only the keys on its list. A key that the chart would
+# add and that is not on the list is left out of that workload.
+# The Docker Compose files use the same lists:
+# tests/test_compose_secret_lists.py checks each Compose container against
+# its workload's list.
+#
+# A connection string follows its password key: a workload gets POSTGRES_URI,
+# POSTGRES_URI_CORE, POSTGRES_URI_TRACING and POSTGRES_URI_SUPERTOKENS only
+# when its list has POSTGRES_PASSWORD, REDIS_URI and REDIS_URI_VOLATILE only
+# when it has REDIS_VOLATILE_PASSWORD, and REDIS_URI_DURABLE only when it has
+# REDIS_DURABLE_PASSWORD. This holds also when the database or Redis has no
+# password, and for a URI you set yourself (postgresql.external.uriCore and
+# the others), which can hold the password as plain text.
+#
+# With enforce: true (the default) the render fails when:
+#   - <workload>.extraEnv reads a platform Secret key that is not on the list,
+#   - <workload>.envFrom pulls the whole platform Secret,
+#   - <workload>.env or extraEnv sets a connection string above and the list
+#     does not have its password key, or
+#   - agentRunner.providers.daytona.apiKeySecretRef points at a platform
+#     Secret key that is not on the runner's list.
+# The bundled database's own Secret (<release>-pgauth) holds the same
+# POSTGRES_PASSWORD, so a read of it counts as a read of that key.
+#
+# templates/required-inputs.yaml checks the required keys for each enabled
+# workload even when enforcement is off. Keep the runner token on both workers,
+# api, services and the runner. With Daytona enabled, set apiKeySecretRef and
+# list its key on agentRunner if it uses the platform Secret. Turnstile needs
+# both settings and the secret on api and webMobile. The bundled SuperTokens
+# core requires supertokens.apiKey or SUPERTOKENS_API_KEY in the existing Secret.
+# To give a workload one more key, add it to the list here, in your own
+# values file. A list you set replaces the default list as a whole, so copy
+# the default and add to it.
+#
+# enforce: false turns only the first group of render failures off, for one
+# release while you move keys from envFrom to lists. It does not widen the
+# lists: the chart still leaves out each key it would add and that is not on
+# the list, and the connection-string rule above still applies.
+#
+# "secrets.oauth" and "secrets.llmProviders" stand for all keys of those
+# legacy maps, except a map key named like a key the chart writes for another
+# purpose: secrets.oauth never stands for a platform or model provider key,
+# secrets.llmProviders never for a platform or sign-in key.
+#
+# Not under these lists: the bundled data stores (redis-volatile,
+# redis-durable, seaweedfs), which read only their own fixed keys, and the
+# durable Redis CA certificate volume (redisDurable.external.caCert).
+#
+# tests/test_secret_lists.py checks the rendered result against these lists.
+# ================================================================== #
+secretAccess:
+  enforce: true
+  keys:
+    # The API makes no model call with a key from its environment: services runs
+    # those calls. So the API list has no model provider key.
+    api:
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - REDIS_DURABLE_PASSWORD
+      - AGENTA_AUTH_KEY
+      - AGENTA_ADMIN_KEY
+      - AGENTA_MAINTENANCE_KEY
+      - AGENTA_SECRET_TOKEN_KEY
+      - AGENTA_CRYPT_KEY
+      - AGENTA_SERVICES_INTERNAL_KEY
+      - AGENTA_RUNNER_TOKEN
+      - SUPERTOKENS_API_KEY
+      - AGENTA_STORE_ACCESS_KEY
+      - AGENTA_STORE_SECRET_KEY
+      - AGENTA_STORE_SIGNING_KEY
+      - AGENTA_STORE_JWT_PRIVATE_KEY
+      - AGENTA_AI_SERVICES_API_KEY
+      - AGENTA_AI_SERVICES_REFINE_PROMPT_KEY
+      - SENDGRID_API_KEY
+      - SMTP_PASSWORD
+      - LOOPS_API_KEY
+      - COMPOSIO_API_KEY
+      - CLOUDFLARE_TURNSTILE_SECRET_KEY
+      - APPLE_OAUTH_CLIENT_ID
+      - APPLE_OAUTH_CLIENT_SECRET
+      - APPLE_KEY_ID
+      - APPLE_PRIVATE_KEY
+      - APPLE_TEAM_ID
+      - AZURE_AD_OAUTH_CLIENT_ID
+      - AZURE_AD_OAUTH_CLIENT_SECRET
+      - AZURE_AD_DIRECTORY_ID
+      - BITBUCKET_OAUTH_CLIENT_ID
+      - BITBUCKET_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_OAUTH_CLIENT_ID
+      - BOXY_SAML_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_URL
+      - DISCORD_OAUTH_CLIENT_ID
+      - DISCORD_OAUTH_CLIENT_SECRET
+      - FACEBOOK_OAUTH_CLIENT_ID
+      - FACEBOOK_OAUTH_CLIENT_SECRET
+      - GITHUB_OAUTH_CLIENT_ID
+      - GITHUB_OAUTH_CLIENT_SECRET
+      - GITLAB_BASE_URL
+      - GITLAB_OAUTH_CLIENT_ID
+      - GITLAB_OAUTH_CLIENT_SECRET
+      - GOOGLE_OAUTH_CLIENT_ID
+      - GOOGLE_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_HD
+      - LINKEDIN_OAUTH_CLIENT_ID
+      - LINKEDIN_OAUTH_CLIENT_SECRET
+      - OKTA_OAUTH_CLIENT_ID
+      - OKTA_OAUTH_CLIENT_SECRET
+      - OKTA_DOMAIN
+      - TWITTER_OAUTH_CLIENT_ID
+      - TWITTER_OAUTH_CLIENT_SECRET
+      - secrets.oauth
+      - DAYTONA_API_KEY
+    # The workers check AGENTA_AUTH_KEY at start and use it to sign internal
+    # tokens. They decrypt stored secrets, read and write session files in the
+    # store, and send e-mail.
+    workerStreams: &workerKeys
+      - AGENTA_RUNNER_TOKEN
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - REDIS_DURABLE_PASSWORD
+      - AGENTA_AUTH_KEY
+      - AGENTA_SECRET_TOKEN_KEY
+      - AGENTA_CRYPT_KEY
+      - AGENTA_STORE_ACCESS_KEY
+      - AGENTA_STORE_SECRET_KEY
+      - AGENTA_STORE_SIGNING_KEY
+      - AGENTA_STORE_JWT_PRIVATE_KEY
+      - SENDGRID_API_KEY
+      - SMTP_PASSWORD
+    workerQueues: *workerKeys
+    # The scheduled jobs only call the maintenance routes on the API's private port.
+    cron:
+      - AGENTA_MAINTENANCE_KEY
+    # Data migrations re-encrypt stored secrets. An EE data migration
+    # (ee0000000007) holds the usage report's lock in the volatile Redis.
+    alembic:
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - AGENTA_CRYPT_KEY
+    # Services runs the model calls. With the OSS license (and with EE when
+    # AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true) it uses the model
+    # provider keys of llm.* and secrets.llmProviders from its environment,
+    # so they must stay on this list.
+    services:
+      - AGENTA_RUNNER_TOKEN
+      - AGENTA_SERVICES_INTERNAL_KEY
+      - DAYTONA_API_KEY
+      - ALEPHALPHA_API_KEY
+      - ANTHROPIC_API_KEY
+      - ANYSCALE_API_KEY
+      - COHERE_API_KEY
+      - DEEPINFRA_API_KEY
+      - GEMINI_API_KEY
+      - GROQ_API_KEY
+      - MINIMAX_API_KEY
+      - MISTRAL_API_KEY
+      - OPENAI_API_KEY
+      - OPENROUTER_API_KEY
+      - PERPLEXITYAI_API_KEY
+      - TOGETHERAI_API_KEY
+      - XAI_API_KEY
+      - secrets.llmProviders
+    # The web entrypoint only tests whether SENDGRID_API_KEY, COMPOSIO_API_KEY,
+    # CLOUDFLARE_TURNSTILE_SECRET_KEY and the sign-in provider secrets are set, to
+    # turn features on. It puts the sign-in client ids into the page. The chart
+    # gives the web app the sign-in keys of secrets.oauth. To give it a key of
+    # identity.*, read that key with webMobile.extraEnv.
+    webMobile:
+      - SENDGRID_API_KEY
+      - COMPOSIO_API_KEY
+      - CLOUDFLARE_TURNSTILE_SECRET_KEY
+      - APPLE_OAUTH_CLIENT_ID
+      - APPLE_OAUTH_CLIENT_SECRET
+      - APPLE_KEY_ID
+      - APPLE_PRIVATE_KEY
+      - APPLE_TEAM_ID
+      - AZURE_AD_OAUTH_CLIENT_ID
+      - AZURE_AD_OAUTH_CLIENT_SECRET
+      - AZURE_AD_DIRECTORY_ID
+      - BITBUCKET_OAUTH_CLIENT_ID
+      - BITBUCKET_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_OAUTH_CLIENT_ID
+      - BOXY_SAML_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_URL
+      - DISCORD_OAUTH_CLIENT_ID
+      - DISCORD_OAUTH_CLIENT_SECRET
+      - FACEBOOK_OAUTH_CLIENT_ID
+      - FACEBOOK_OAUTH_CLIENT_SECRET
+      - GITHUB_OAUTH_CLIENT_ID
+      - GITHUB_OAUTH_CLIENT_SECRET
+      - GITLAB_OAUTH_CLIENT_ID
+      - GITLAB_OAUTH_CLIENT_SECRET
+      - GOOGLE_OAUTH_CLIENT_ID
+      - GOOGLE_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
+      - LINKEDIN_OAUTH_CLIENT_ID
+      - LINKEDIN_OAUTH_CLIENT_SECRET
+      - OKTA_OAUTH_CLIENT_ID
+      - OKTA_OAUTH_CLIENT_SECRET
+      - OKTA_DOMAIN
+      - TWITTER_OAUTH_CLIENT_ID
+      - TWITTER_OAUTH_CLIENT_SECRET
+      - secrets.oauth
+    # When agentRunner.providers.daytona.apiKeySecretRef points at a key of
+    # the platform Secret, add that key here.
+    agentRunner:
+      - AGENTA_RUNNER_TOKEN
+    supertokens:
+      - POSTGRES_PASSWORD
+      - SUPERTOKENS_API_KEY
+
+# ================================================================== #
+# workers — topology A (workers-sprawl); see docs/design/workers-sprawl/specs.md
 # `streams`/`queues` = selector lists; empty ⇒ all loops in that kind.
 # ================================================================== #
 workerStreams:

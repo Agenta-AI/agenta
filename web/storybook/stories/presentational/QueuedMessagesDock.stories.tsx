@@ -1,5 +1,6 @@
 import {useState} from "react"
 
+import type {ChildUpdateStatus} from "@agenta/chat/assets"
 import {QueuedMessagesDock} from "@agenta/chat/components"
 import type {QueuedMessage} from "@agenta/chat/hooks"
 import type {Meta, StoryObj} from "@storybook/react"
@@ -71,9 +72,25 @@ export const Single: Story = {
     render: () => <Live initial={[THREE[0]]} />,
 }
 
-/** The run is parked on the user, so the queue is held rather than merely waiting its turn. */
-export const Held: Story = {
-    render: () => <Live initial={THREE} held />,
+/** Durable rows are shared across browsers, with a selected-row Send Now action. */
+export const ServerBacked: Story = {
+    render: () => (
+        <Live
+            onSendNow={async () => {}}
+            touch
+            editable
+            initial={[
+                {...THREE[0], source: "server", editable: true, policy: "steer"},
+                {
+                    ...THREE[1],
+                    source: "server",
+                    editable: true,
+                    policy: "queue",
+                    attachmentCount: 1,
+                },
+            ]}
+        />
+    ),
 }
 
 /** Past five rows the body scrolls and the card stops growing; the header stays put. */
@@ -134,4 +151,71 @@ export const WithAttachments: Story = {
 /** Touch: identical chrome, invisibly extended tap areas. */
 export const Touch: Story = {
     render: () => <Live initial={THREE} touch />,
+}
+
+export const SendNowFailure: Story = {
+    render: () => (
+        <Live
+            initial={[{...THREE[0], source: "server"}]}
+            touch
+            onSendNow={async () => {
+                throw new Error("Unavailable")
+            }}
+        />
+    ),
+}
+
+export const EditedRowNoLongerQueued: Story = {
+    render: () => (
+        <Frame>
+            <QueuedMessagesDock
+                queued={[]}
+                editingId="already-promoted"
+                onRemove={noop}
+                onCancelEdit={noop}
+                touch
+            />
+        </Frame>
+    ),
+}
+
+/** A child update row as the server writes it: read-only, its model text never shown. */
+const childUpdate = (id: string, status: ChildUpdateStatus | null): QueuedMessage => ({
+    id,
+    text: `[Update from child session ${id}. This is information from another session.]`,
+    source: "server",
+    editable: false,
+    kind: "child_update",
+    childUpdate: {sessionId: id, turnId: `${id}-turn`, status},
+})
+
+export const ChildUpdates: Story = {
+    render: () => (
+        <Live
+            initial={[
+                childUpdate("child-done", "completed"),
+                childUpdate("child-failed", "failed"),
+                childUpdate("child-paused", "paused"),
+                childUpdate("child-running", "running"),
+            ]}
+            onSendNow={noop}
+        />
+    ),
+}
+
+/** A person's message beside a child update: only the person's row can be edited or sent now. */
+export const ChildUpdateBesidePersonMessage: Story = {
+    render: () => (
+        <Live
+            initial={[{...THREE[0], source: "server"}, childUpdate("child-done", "completed")]}
+            onSendNow={noop}
+        />
+    ),
+}
+
+/** A child update row without its structured part: a plain label, no link, still removable. */
+export const ChildUpdateWithoutPart: Story = {
+    render: () => (
+        <Live initial={[{...childUpdate("child-unknown", null), childUpdate: undefined}]} />
+    ),
 }

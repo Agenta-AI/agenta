@@ -4,6 +4,7 @@ import type { BaseClientOptions, BaseRequestOptions } from "../../../../BaseClie
 import { type NormalizedClientOptionsWithAuth, normalizeClientOptionsWithAuth } from "../../../../BaseClient.js";
 import { mergeHeaders } from "../../../../core/headers.js";
 import * as core from "../../../../core/index.js";
+import { toJson } from "../../../../core/json.js";
 import * as environments from "../../../../environments.js";
 import { handleNonStatusCodeError } from "../../../../errors/handleNonStatusCodeError.js";
 import * as errors from "../../../../errors/index.js";
@@ -152,7 +153,7 @@ export class AccessClient {
             switch (_response.error.statusCode) {
                 case 422:
                     throw new AgentaApi.UnprocessableEntityError(
-                        _response.error.body as AgentaApi.HttpValidationError,
+                        _response.error.body as unknown,
                         _response.rawResponse,
                     );
                 default:
@@ -228,7 +229,7 @@ export class AccessClient {
             switch (_response.error.statusCode) {
                 case 422:
                     throw new AgentaApi.UnprocessableEntityError(
-                        _response.error.body as AgentaApi.HttpValidationError,
+                        _response.error.body as unknown,
                         _response.rawResponse,
                     );
                 default:
@@ -299,7 +300,7 @@ export class AccessClient {
             switch (_response.error.statusCode) {
                 case 422:
                     throw new AgentaApi.UnprocessableEntityError(
-                        _response.error.body as AgentaApi.HttpValidationError,
+                        _response.error.body as unknown,
                         _response.rawResponse,
                     );
                 default:
@@ -315,95 +316,14 @@ export class AccessClient {
     }
 
     /**
-     * Custom SSO callback endpoint that redirects to SuperTokens.
+     * Evaluate a permission against the AUTHENTICATED scope.
      *
-     * This endpoint:
-     * 1. Accepts clean URL path: /auth/sso/callback/{organization_slug}/{provider_slug}
-     * 2. Validates the organization and provider exist
-     * 3. Builds SuperTokens thirdPartyId: sso:{organization_slug}:{provider_slug}
-     * 4. Redirects to SuperTokens callback: /auth/callback/{thirdPartyId}
+     * `scope_id` asserts that the request was authenticated for that scope; it never
+     * selects it. A caller asking about a specific project must also send the
+     * `project_id` query param the auth middleware reads — a session with no explicit
+     * `project_id` is scoped to the default project, and any other `scope_id` is denied
+     * regardless of the caller's role there.
      *
-     * SuperTokens then handles:
-     * 1. Exchange code for tokens (using our dynamic provider config)
-     * 2. Get user info
-     * 3. Call our sign_in_up override (creates user_identity, adds user_identities to session)
-     * 4. Redirect to frontend with session cookie
-     *
-     * @param {AgentaApi.SsoCallbackRedirectRequest} request
-     * @param {AccessClient.RequestOptions} requestOptions - Request-specific configuration.
-     *
-     * @throws {@link AgentaApi.UnprocessableEntityError}
-     *
-     * @example
-     *     await client.access.ssoCallbackRedirect({
-     *         organization_slug: "organization_slug",
-     *         provider_slug: "provider_slug"
-     *     })
-     */
-    public ssoCallbackRedirect(
-        request: AgentaApi.SsoCallbackRedirectRequest,
-        requestOptions?: AccessClient.RequestOptions,
-    ): core.HttpResponsePromise<unknown> {
-        return core.HttpResponsePromise.fromPromise(this.__ssoCallbackRedirect(request, requestOptions));
-    }
-
-    private async __ssoCallbackRedirect(
-        request: AgentaApi.SsoCallbackRedirectRequest,
-        requestOptions?: AccessClient.RequestOptions,
-    ): Promise<core.WithRawResponse<unknown>> {
-        const { organization_slug: organizationSlug, provider_slug: providerSlug } = request;
-        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
-        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
-            _authRequest.headers,
-            this._options?.headers,
-            requestOptions?.headers,
-        );
-        const _response = await core.fetcher({
-            url: core.url.join(
-                (await core.Supplier.get(this._options.baseUrl)) ??
-                    (await core.Supplier.get(this._options.environment)) ??
-                    environments.AgentaApiEnvironment.Default,
-                `auth/sso/callback/${core.url.encodePathParam(organizationSlug)}/${core.url.encodePathParam(providerSlug)}`,
-            ),
-            method: "GET",
-            headers: _headers,
-            queryParameters: requestOptions?.queryParams,
-            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 30) * 1000,
-            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
-            withCredentials: true,
-            abortSignal: requestOptions?.abortSignal,
-            fetchFn: this._options?.fetch,
-            logging: this._options.logging,
-        });
-        if (_response.ok) {
-            return { data: _response.body, rawResponse: _response.rawResponse };
-        }
-
-        if (_response.error.reason === "status-code") {
-            switch (_response.error.statusCode) {
-                case 422:
-                    throw new AgentaApi.UnprocessableEntityError(
-                        _response.error.body as AgentaApi.HttpValidationError,
-                        _response.rawResponse,
-                    );
-                default:
-                    throw new errors.AgentaApiError({
-                        statusCode: _response.error.statusCode,
-                        body: _response.error.body,
-                        rawResponse: _response.rawResponse,
-                    });
-            }
-        }
-
-        return handleNonStatusCodeError(
-            _response.error,
-            _response.rawResponse,
-            "GET",
-            "/auth/sso/callback/{organization_slug}/{provider_slug}",
-        );
-    }
-
-    /**
      * @param {AgentaApi.CheckPermissionsRequest} request
      * @param {AccessClient.RequestOptions} requestOptions - Request-specific configuration.
      *
@@ -429,6 +349,9 @@ export class AccessClient {
             scope_id: scopeId,
             resource_type: resourceType,
             resource_id: resourceId,
+            without_grants: withoutGrants,
+            workflow_id: workflowId,
+            item_keys: itemKeys,
         } = request;
         const _queryParams: Record<string, unknown> = {
             action,
@@ -436,6 +359,9 @@ export class AccessClient {
             scope_id: scopeId,
             resource_type: resourceType,
             resource_id: resourceId,
+            without_grants: withoutGrants,
+            workflow_id: workflowId,
+            item_keys: itemKeys !== undefined ? toJson(itemKeys) : undefined,
         };
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
@@ -468,7 +394,7 @@ export class AccessClient {
             switch (_response.error.statusCode) {
                 case 422:
                     throw new AgentaApi.UnprocessableEntityError(
-                        _response.error.body as AgentaApi.HttpValidationError,
+                        _response.error.body as unknown,
                         _response.rawResponse,
                     );
                 default:
@@ -484,9 +410,11 @@ export class AccessClient {
     }
 
     /**
-     * Return the effective role catalog per scope (organization,
-     * workspace, project). RBAC is an OSS feature, so this is served in both
-     * editions; the frontend reads the `workspace` scope for the members UI.
+     * Return the effective role catalog per scope (organization, workspace,
+     * project), and the offered roles of the caller's organization (`offered`): the
+     * roles its invites and role changes may set, and its floor role. The catalog
+     * keeps every role, so a stored role that is not offered still has a description
+     * and permissions.
      *
      * @param {AccessClient.RequestOptions} requestOptions - Request-specific configuration.
      *
@@ -495,13 +423,13 @@ export class AccessClient {
      */
     public fetchAccessRoles(
         requestOptions?: AccessClient.RequestOptions,
-    ): core.HttpResponsePromise<Record<string, Record<string, unknown>[]>> {
+    ): core.HttpResponsePromise<AgentaApi.AccessRolesResponse> {
         return core.HttpResponsePromise.fromPromise(this.__fetchAccessRoles(requestOptions));
     }
 
     private async __fetchAccessRoles(
         requestOptions?: AccessClient.RequestOptions,
-    ): Promise<core.WithRawResponse<Record<string, Record<string, unknown>[]>>> {
+    ): Promise<core.WithRawResponse<AgentaApi.AccessRolesResponse>> {
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
             _authRequest.headers,
@@ -526,10 +454,7 @@ export class AccessClient {
             logging: this._options.logging,
         });
         if (_response.ok) {
-            return {
-                data: _response.body as Record<string, Record<string, unknown>[]>,
-                rawResponse: _response.rawResponse,
-            };
+            return { data: _response.body as AgentaApi.AccessRolesResponse, rawResponse: _response.rawResponse };
         }
 
         if (_response.error.reason === "status-code") {

@@ -14,9 +14,16 @@ from starlette.requests import Request
 
 from oss.src.middlewares import auth
 from oss.src.utils.exceptions import InternalServerErrorException, UnauthorizedException
+from oss.tests.pytest.utils.principals import envelope_for_claims
 
 
 SECRET_KEY = "unit-test-secret-key-with-32-bytes"
+
+# Scope ids are UUIDs: a minted token carries a run envelope whose authority must
+# name the same organization and project.
+U = "00000000-0000-4000-8000-0000000000a1"
+P = "00000000-0000-4000-8000-0000000000b2"
+O = "00000000-0000-4000-8000-0000000000c3"  # noqa: E741
 
 
 class _RecordingLog:
@@ -46,6 +53,14 @@ def _log(monkeypatch):
     return recorder
 
 
+def _envelope_claims() -> dict:
+    from oss.src.core.access.principals import envelope_to_claims
+
+    return envelope_to_claims(
+        envelope=envelope_for_claims(user_id=U, project_id=P, organization_id=O)
+    )
+
+
 def _request() -> Request:
     return Request(
         {
@@ -67,8 +82,10 @@ def _token(expires_in_seconds: int, issued_in_seconds: int = 0) -> str:
     issued_at = now + timedelta(seconds=issued_in_seconds)
     return encode(
         payload={
-            "user_id": "u",
-            "project_id": "p",
+            "user_id": U,
+            "project_id": P,
+            "organization_id": O,
+            **_envelope_claims(),
             "iat": int(issued_at.timestamp()),
             "exp": int(expiry.timestamp()),
         },
@@ -116,8 +133,8 @@ async def test_live_token_authenticates_and_logs_nothing(log):
         secret_token=_token(expires_in_seconds=600),
     )
 
-    assert request.state.user_id == "u"
-    assert request.state.project_id == "p"
+    assert request.state.user_id == U
+    assert request.state.project_id == P
     assert log.calls == []
 
 
@@ -151,13 +168,19 @@ async def test_small_clock_skew_still_authenticates(log):
         secret_token=_token(expires_in_seconds=600, issued_in_seconds=10),
     )
 
-    assert request.state.user_id == "u"
+    assert request.state.user_id == U
     assert log.calls == []
 
 
 @pytest.mark.asyncio
 async def test_signed_token_records_exact_issued_at_lifetime(log):
-    token = await auth.sign_secret_token(user_id="u", project_id="p")
+    token = await auth.sign_secret_token(
+        run_deadline_at=None,
+        user_id=U,
+        project_id=P,
+        organization_id=O,
+        envelope=envelope_for_claims(user_id=U, project_id=P, organization_id=O),
+    )
 
     claims = decode(
         jwt=token,
@@ -180,7 +203,9 @@ async def test_intentional_http_exception_survives_verification(log, monkeypatch
     monkeypatch.setattr(auth, "decode", reject)
 
     with pytest.raises(HTTPException) as raised:
-        await auth.verify_secret_token(request=_request(), secret_token="unused")
+        await auth.verify_secret_token(
+            request=_request(), secret_token=_token(expires_in_seconds=60)
+        )
 
     assert raised.value is expected
 
@@ -193,7 +218,9 @@ async def test_unexpected_verification_error_stays_internal(log, monkeypatch):
     monkeypatch.setattr(auth, "decode", fail)
 
     with pytest.raises(InternalServerErrorException) as raised:
-        await auth.verify_secret_token(request=_request(), secret_token="unused")
+        await auth.verify_secret_token(
+            request=_request(), secret_token=_token(expires_in_seconds=60)
+        )
 
     assert raised.value.status_code == 500
 
@@ -205,3 +232,89 @@ def test_unauthorized_reason_reads_the_raiser_s_reason():
         == "expired_signature"
     )
     assert auth._unauthorized_reason(HTTPException(401, "Unauthorized")) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("configured_key", "presented_token"),
+    [
+        ("replace-me", "replace-me"),
+        (" replace-me ", " replace-me "),
+        (" replace-me ", "replace-me"),
+        ("", ""),
+        ("   ", "   "),
+    ],
+)
+async def test_verify_access_token_rejects_unset_or_placeholder_key(
+    monkeypatch, configured_key, presented_token
+):
+    monkeypatch.setattr(auth, "_SECRET_KEY", configured_key)
+    request = _request()
+
+    with pytest.raises(UnauthorizedException):
+        await auth.verify_access_token(request=request, access_token=presented_token)
+
+    assert not getattr(request.state, "admin", False)
+
+
+@pytest.mark.asyncio
+async def test_verify_access_token_accepts_matching_real_key_and_rejects_mismatch(
+    monkeypatch,
+):
+    monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
+
+    ok_request = _request()
+    await auth.verify_access_token(request=ok_request, access_token=SECRET_KEY)
+    assert ok_request.state.admin is True
+
+    bad_request = _request()
+    with pytest.raises(UnauthorizedException):
+        await auth.verify_access_token(request=bad_request, access_token="wrong-key")
+    assert not getattr(bad_request.state, "admin", False)
+
+    non_ascii_request = _request()
+    with pytest.raises(UnauthorizedException):
+        await auth.verify_access_token(
+            request=non_ascii_request, access_token="cl\u00e9"
+        )
+    assert not getattr(non_ascii_request.state, "admin", False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_key", ["", "   ", "replace-me", " replace-me "])
+async def test_verify_secret_token_rejects_token_signed_with_placeholder_or_empty_key(
+    monkeypatch, bad_key
+):
+    monkeypatch.setattr(auth, "_SECRET_KEY", bad_key)
+    now = datetime.now(timezone.utc)
+    signing_key = bad_key if bad_key else SECRET_KEY
+    forged = encode(
+        payload={
+            "user_id": U,
+            "project_id": P,
+            "organization_id": O,
+            **_envelope_claims(),
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(seconds=600)).timestamp()),
+        },
+        key=signing_key,
+        algorithm="HS256",
+    )
+
+    with pytest.raises(UnauthorizedException):
+        await auth.verify_secret_token(request=_request(), secret_token=forged)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_key", ["", "   ", "replace-me", " replace-me "])
+async def test_sign_secret_token_refuses_placeholder_or_empty_key(monkeypatch, bad_key):
+    monkeypatch.setattr(auth, "_SECRET_KEY", bad_key)
+
+    with pytest.raises(InternalServerErrorException):
+        await auth.sign_secret_token(
+            run_deadline_at=None,
+            user_id=U,
+            project_id=P,
+            organization_id=O,
+            envelope=envelope_for_claims(user_id=U, project_id=P, organization_id=O),
+        )

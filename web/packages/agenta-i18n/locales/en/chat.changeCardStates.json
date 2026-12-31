@@ -1,0 +1,19 @@
+{
+    "filesCount_one": "{{count}} file",
+    "filesCount_other": "{{count}} files",
+    "linesAdded_one": "{{count}} line added",
+    "linesAdded_other": "{{count}} lines added",
+    "linesAddedRemoved": "{{added}}, {{removed}} removed",
+    "linesRemoved_one": "{{count}} line removed",
+    "linesRemoved_other": "{{count}} lines removed",
+    "readOnly": "Only the owner can approve",
+    "readOnlyDetail": "You can read this chat.",
+    "reasonAccessDenied": "You may not change this agent.",
+    "reasonFailed": "The change could not be saved.",
+    "reasonInvalidConfiguration": "The new configuration cannot run.",
+    "reasonNoChange": "The agent already has these values.",
+    "valueFromTo": "{{old}} to {{new}}",
+    "createdSchedule": "Created the schedule {{name}}",
+    "createdTrigger": "Created the trigger {{name}}",
+    "wroteFile": "Wrote {{path}}"
+}

@@ -21,4 +21,6 @@ export interface SessionMount {
     flags?: AgentaApi.MountFlags | undefined;
     tags?: (Record<string, unknown> | null) | undefined;
     meta?: (Record<string, unknown> | null) | undefined;
+    access?: (AgentaApi.AccessPolicy | null) | undefined;
+    used_by?: (AgentaApi.Reference[] | null) | undefined;
 }

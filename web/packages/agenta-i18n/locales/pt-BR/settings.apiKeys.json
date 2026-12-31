@@ -1,0 +1,14 @@
+{
+    "apiKey": "Chave de API",
+    "emptyDescription": "Crie uma chave para chamar a API da Agenta como você, a partir do seu código, scripts e SDKs.",
+    "emptyTitle": "Nenhuma chave pessoal ainda",
+    "expired": "Expirada",
+    "expires": "Expira",
+    "keyActions": "Ações da chave",
+    "lastUsed": "Último uso",
+    "never": "Nunca",
+    "neverUsed": "Nunca usada",
+    "createKey": "Criar chave",
+    "loadError": "Não foi possível carregar as chaves de API",
+    "revokeKey": "Revogar chave"
+}

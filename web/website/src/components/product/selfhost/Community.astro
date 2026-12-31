@@ -1,0 +1,82 @@
+---
+// "Community and changelog": the repository numbers with the GitHub and Slack buttons,
+// and the newest releases from the docs changelog (lib/latestReleases.ts).
+import Badge from "../../Badge.astro";
+import Button from "../../Button.astro";
+import { GITHUB_REPO, SLACK_INVITE } from "../../../lib/productSelfHost";
+import { CHANGELOG_URL, type ReleaseRow } from "../../../lib/latestReleases";
+
+interface Props {
+  stars: string;
+  contributors: string;
+  releases: ReleaseRow[];
+}
+const { stars, contributors, releases } = Astro.props;
+const arrow = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>`;
+const stats = [
+  [stars, "GitHub stars"],
+  [contributors, "Contributors"],
+  ["2023", "Building since"],
+];
+---
+
+<section class="nsec sh-comm" data-screen-label="Community and changelog">
+  <header class="nhd">
+    <Badge>Community and changelog</Badge>
+    <h2>Built in the open since 2023. Shipping every week.</h2>
+    <p class="pp-sub">
+      Inspect the code, open issues, submit pull requests, or talk with us in Slack. Every
+      release is public.
+    </p>
+  </header>
+  <div class="sh-comm-g">
+    <div class="ncard sh-repo">
+      <div class="sh-repo-stats">
+        {
+          stats.map(([value, label]) => (
+            <div>
+              <b>{value}</b>
+              <span>{label}</span>
+            </div>
+          ))
+        }
+      </div>
+      <div class="sh-repo-tx">
+        <h3>Open repository, active Slack community</h3>
+        <p>
+          Agenta is developed in public on GitHub. File issues, request features, contribute
+          pull requests, or join our Slack channel to connect directly with our engineers and
+          other teams self-hosting Agenta.
+        </p>
+      </div>
+      <div class="sh-repo-acts">
+        <Button variant="dark" href={GITHUB_REPO} external>Explore on GitHub</Button>
+        <Button variant="outline" href={SLACK_INVITE} external>Join Slack community</Button>
+      </div>
+    </div>
+    <div class="ncard sh-log">
+      <div class="ch2">
+        <b>Latest releases</b>
+        <a href={CHANGELOG_URL} target="_blank" rel="noopener">
+          View full changelog <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <ol class="sh-log-l">
+        {
+          releases.map((r) => (
+            <li>
+              <div class="sh-log-v">
+                <code>{r.version}</code>
+                <span>{r.date}</span>
+              </div>
+              <div class="sh-log-t">
+                <b>{r.title}</b>
+                <p>{r.summary}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </div>
+</section>

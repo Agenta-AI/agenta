@@ -1,0 +1,18 @@
+{
+    "createDrive": "Créer un volume",
+    "searchDrives": "Rechercher des volumes",
+    "visibility": "Visibilité",
+    "all": "Tous",
+    "private": "Privé",
+    "shared": "Partagé",
+    "usedBy": "Utilisé par",
+    "createdBy": "Créé par",
+    "moreAgents": "+{{count}}",
+    "driveActions": "Actions du volume",
+    "emptyTitle": "Aucun volume pour l’instant",
+    "emptyBody": "Créez un volume pour conserver les fichiers que plusieurs agents utilisent.",
+    "loadFailed": "Impossible de charger les volumes",
+    "sharedDrives": "Volumes partagés",
+    "agentDrives": "Volumes des agents",
+    "agentFiles": "Fichiers de l'agent"
+}

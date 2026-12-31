@@ -1,0 +1,6 @@
+# Test dependency of test_find_release.py. Workflow 23 installs it with
+# --require-hashes --only-binary :all: on ubuntu-24.04 (Python 3.12).
+# Hashes from PyPI for the PyYAML 6.0.2 CPython 3.12 and 3.13 Linux x86_64 wheels.
+pyyaml==6.0.2 \
+    --hash=sha256:80bab7bfc629882493af4aa31a4cfa43a4c57c83813253626916b8c7ada83476 \
+    --hash=sha256:70b189594dbe54f75ab3a1acec5f1e3faa7e8cf2f1e08d9b561cb41b845f69d5

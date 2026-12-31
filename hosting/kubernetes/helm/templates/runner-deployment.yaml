@@ -2,8 +2,11 @@
 {{- $providers := default dict $runner.providers -}}
 {{- $enabledProviders := default (list "local") $providers.enabled -}}
 {{- $daytona := default dict $providers.daytona -}}
-{{- $auth := default dict $runner.auth -}}
-{{- if eq (include "agenta.agentRunner.enabled" .) "true" }}
+{{- $runnerEnabled := eq (include "agenta.agentRunner.enabled" .) "true" -}}
+{{- if $runnerEnabled -}}
+{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.providers.daytona.apiKeySecretRef" "ref" $daytona.apiKeySecretRef "component" "agentRunner") -}}
+{{- end -}}
+{{- if $runnerEnabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,6 +16,25 @@ metadata:
     app.kubernetes.io/component: runner
 spec:
   replicas: {{ include "agenta.agentRunner.replicas" . }}
+  {{- if $runner.strategy }}
+  strategy:
+    {{- toYaml $runner.strategy | nindent 4 }}
+  {{- else if eq (include "agenta.agentRunner.localProviderEnabled" .) "true" }}
+  {{- /* A local sandbox is a process inside the pod that started it, so the
+         local provider runs one runner pod at a time: the old pod stops
+         before the new one starts. */}}
+  strategy:
+    type: Recreate
+  {{- else }}
+  {{- /* Each turn is bound to its pod and Stop goes to that pod, so a new pod
+         can take new turns while an old one finishes its own: start the new
+         pod, wait until it is ready, then drain the old one. */}}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  {{- end }}
   selector:
     matchLabels:
       {{- include "agenta.selectorLabels" . | nindent 6 }}
@@ -23,8 +45,11 @@ spec:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: runner
     spec:
+      enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ include "agenta.serviceAccountName" . }}
+      serviceAccountName: {{ include "agenta.workloadServiceAccountName" (dict "ctx" . "component" "runner") }}
+      {{- /* Default 300 s: in-flight agent turns need room to finish. */}}
+      terminationGracePeriodSeconds: {{ include "agenta.agentRunner.terminationGracePeriodSeconds" . }}
       {{- with $runner.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -34,12 +59,14 @@ spec:
           image: {{ include "agenta.agentRunnerImage" . }}
           imagePullPolicy: {{ include "agenta.agentRunner.pullPolicy" . }}
           {{- /* FUSE for the durable session cwd: geesefs mounts the store prefix on-host for
-                 local sandboxes, which needs SYS_ADMIN + /dev/fuse. Only granted when mounts is
-                 on; an explicit runner.securityContext (if set) overrides this default. */ -}}
+                 local sandboxes, which needs SYS_ADMIN + /dev/fuse. Only granted when the store
+                 is on AND agentRunner.fuse.enabled is true; an explicit runner.securityContext
+                 (if set) overrides this default. Set agentRunner.fuse.enabled=false on a cluster
+                 that rejects SYS_ADMIN or a hostPath, such as GKE Autopilot. */ -}}
           {{- if $runner.securityContext }}
           securityContext:
             {{- toYaml $runner.securityContext | nindent 12 }}
-          {{- else if eq (include "agenta.store.enabled" .) "true" }}
+          {{- else if and (eq (include "agenta.store.enabled" .) "true") (eq (include "agenta.agentRunner.fuse.enabled" .) "true") }}
           securityContext:
             capabilities:
               add: ["SYS_ADMIN"]
@@ -48,6 +75,7 @@ spec:
             - name: http
               containerPort: {{ include "agenta.agentRunner.port" . }}
               protocol: TCP
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "agentRunner" "section" "agentRunner" "extraEnv" $runner.extraEnv "envFrom" $runner.envFrom) }}
           env:
             {{- /* Narrow by design (runner-selfhosting-cleanup): a local harness process shares
                    this container, so anything here is readable from /proc. Only the runner's own
@@ -56,28 +84,84 @@ spec:
                    tests/test_runner_secret_absence.py. */}}
             - name: AGENTA_API_URL
               value: {{ include "agenta.apiUrlEffective" . | quote }}
-            {{- $agentaVals := include "agenta.values" . | fromYaml -}}
-            {{- if (default dict $agentaVals.agenta).apiInternalUrl }}
-            - name: AGENTA_API_INTERNAL_URL
-              value: {{ $agentaVals.agenta.apiInternalUrl | quote }}
+            {{- /* The in-cluster API address. A harness on the local sandbox runs in this pod and
+                   calls the model gateway there: the public address may be `localhost`, which
+                   is this pod. */}}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "agentRunner" "env" (include "agenta.apiInternalUrlEnv" .)) | nindent 12 }}
+            {{- /* The runner binds 127.0.0.1 by default, which is right for a laptop and wrong
+                   in a pod: kubelet reaches the container over the pod IP, so every probe on
+                   :<port>/health got connection refused and the pod never became ready.
+                   Bind all interfaces. Override with agentRunner.host, or through the
+                   agentRunner.env map below, which suppresses this entry the same way
+                   PI_CODING_AGENT_DIR does. */}}
+            {{- if not (hasKey (default dict $runner.env) "AGENTA_RUNNER_HOST") }}
+            - name: AGENTA_RUNNER_HOST
+              value: {{ include "agenta.agentRunner.host" . | quote }}
             {{- end }}
             - name: AGENTA_RUNNER_PORT
               value: {{ include "agenta.agentRunner.port" . | quote }}
+            {{- /* The runner's outbound address guard (user MCP servers) reads the same value as
+                   the API (agenta.insecureEgressAllowed, or its deprecated keys), so one value
+                   opens or closes both. Left unset, nothing is rendered and the runner's own
+                   default applies: the guard is on. An agentRunner.env or extraEnv entry of the
+                   same name wins. */}}
+            {{- $runnerInsecureEgress := include "agenta.insecureEgressAllowed" . }}
+            {{- $runnerInsecureEgressSet := hasKey (default dict $runner.env) "AGENTA_INSECURE_EGRESS_ALLOWED" -}}
+            {{- range $runner.extraEnv -}}
+              {{- if eq .name "AGENTA_INSECURE_EGRESS_ALLOWED" -}}
+                {{- $runnerInsecureEgressSet = true -}}
+              {{- end -}}
+            {{- end -}}
+            {{- if and $runnerInsecureEgress (not $runnerInsecureEgressSet) }}
+            - name: AGENTA_INSECURE_EGRESS_ALLOWED
+              value: {{ $runnerInsecureEgress | quote }}
+            {{- end }}
+            {{- /* With "false" the runner refuses to start with the local provider.
+                   agenta.validateUnsandboxedCode refuses an override in env or extraEnv. */}}
+            {{- $unsandboxedCode := include "agenta.unsandboxedCodeAllowed" . }}
+            {{- if $unsandboxedCode }}
+            - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
+              value: {{ $unsandboxedCode | quote }}
+            {{- end }}
+            {{- /* The replica and strategy checks read agentRunner.providers to keep the local
+                   provider on one pod, so agenta.validateRunnerChartOwnedEnv refuses an
+                   agentRunner.env or extraEnv override of these two. */}}
             - name: AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS
               value: {{ join "," $enabledProviders | quote }}
             - name: AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER
               value: {{ default "local" $providers.default | quote }}
-            {{- /* Stable replica id for a single-runner install: a local-sandbox session is
-                   owned by the pod that created it, and a pod restart with a fresh random id
-                   would orphan those sessions for the owner TTL. A fixed value (the service
-                   name) is safe only at one replica; with several pods a shared id would make
-                   every pod claim every session, so we set it only when replicas == 1. Local
-                   multi-replica is unsupported anyway (no sticky routing); scale with Daytona.
-                   A Deployment renames the pod on restart, so a fixed value beats the pod name. */}}
-            {{- if and (eq (include "agenta.agentRunner.replicas" . | int) 1) (not (hasKey (default dict $runner.env) "AGENTA_RUNNER_REPLICA_ID")) }}
+            {{- /* Each pod is its own replica: the API binds every turn to the pod that first
+                   beats it and refuses any other pod for that turn, so two pods must never
+                   share an id. The pod name is unique per pod and appears in the logs, so
+                   agenta.validateRunnerChartOwnedEnv refuses an agentRunner.env or extraEnv
+                   override. */}}
             - name: AGENTA_RUNNER_REPLICA_ID
-              value: {{ include "agenta.agentRunner.serviceName" . | quote }}
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- /* The address the API posts a Stop to for this pod's turns, and where Services
+                   sends a session's follow-up messages. Kubernetes expands $(POD_IP) only from a
+                   variable defined earlier in this list. The api and Services must be able to
+                   reach pod IPs on the runner port: a NetworkPolicy that blocks that traffic
+                   breaks Stop and follow-up routing. An IPv6 single-stack pod IP needs brackets in a
+                   URL, so such a cluster sets AGENTA_RUNNER_REPLICA_ADDRESS in agentRunner.env. */}}
+            {{- if not (hasKey (default dict $runner.env) "POD_IP") }}
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
             {{- end }}
+            {{- if not (hasKey (default dict $runner.env) "AGENTA_RUNNER_REPLICA_ADDRESS") }}
+            - name: AGENTA_RUNNER_REPLICA_ADDRESS
+              value: "http://$(POD_IP):{{ include "agenta.agentRunner.port" . }}"
+            {{- end }}
+            {{- /* On SIGTERM the runner refuses new turns, lets running ones finish for this long,
+                   cancels the rest and deletes its sandboxes; all of it must end inside the grace
+                   period. See agenta.agentRunner.shutdownWaitSeconds for the default.
+                   agenta.validateRunnerChartOwnedEnv refuses an agentRunner.env or extraEnv
+                   override, so agenta.validateRunnerShutdownWait sees the only value. */}}
+            - name: AGENTA_RUNNER_SHUTDOWN_WAIT_SECONDS
+              value: {{ include "agenta.agentRunner.shutdownWaitSeconds" . | quote }}
             {{- if not (hasKey (default dict $runner.env) "PI_CODING_AGENT_DIR") }}
             - name: PI_CODING_AGENT_DIR
               value: {{ default "/pi-agent" $runner.piAgentDir | quote }}
@@ -85,6 +169,10 @@ spec:
             {{- if $runner.logLevel }}
             - name: AGENTA_RUNNER_LOG_LEVEL
               value: {{ $runner.logLevel | quote }}
+            {{- end }}
+            {{- if and (hasKey $runner "liveFrames") (not (hasKey (default dict $runner.env) "AGENTA_RUNNER_LIVE_FRAMES")) }}
+            - name: AGENTA_RUNNER_LIVE_FRAMES
+              value: {{ $runner.liveFrames | quote }}
             {{- end }}
             {{- if $daytona.apiUrl }}
             - name: AGENTA_RUNNER_DAYTONA_API_URL
@@ -122,35 +210,26 @@ spec:
             - name: AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS
               value: {{ $daytona.opaqueSecrets | quote }}
             {{- end }}
-            {{- if $daytona.apiKeySecretRef }}
-            - name: AGENTA_RUNNER_DAYTONA_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $daytona.apiKeySecretRef.name | quote }}
-                  key: {{ $daytona.apiKeySecretRef.key | quote }}
-                  optional: true
-            {{- end }}
-            {{- /* Shared runner protocol credential (interface.md section 2): the runner verifies it
-                   and Services sends the same value (see agentRunner.servicesEnv). REQUIRED — the
-                   runner refuses to boot without it, so this is always rendered and never
-                   `optional`. An explicit `auth.tokenSecretRef` overrides the platform Secret for
-                   operators who keep the runner credential in their own vault. Note this mounts a
-                   SINGLE key, not the whole Secret: the runner's env must stay narrow, because a
-                   local harness shares its container and can read /proc (tests/test_runner_secret_absence.py). */}}
-            - name: AGENTA_RUNNER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  {{- if $auth.tokenSecretRef }}
-                  name: {{ $auth.tokenSecretRef.name | quote }}
-                  key: {{ $auth.tokenSecretRef.key | quote }}
-                  {{- else }}
-                  name: {{ include "agenta.fullname" . | quote }}
-                  key: AGENTA_RUNNER_TOKEN
-                  {{- end }}
+            {{- /* The runner's two platform-Secret entries (Daytona key and runner token) are
+                   built in agenta.agentRunner.secretEnv and pass the secretAccess filter, so
+                   secretAccess.keys.agentRunner decides which of them the pod gets. */}}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "agentRunner" "env" (include "agenta.agentRunner.secretEnv" .)) | nindent 12 }}
             {{- range $key, $val := $runner.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}
             {{- end }}
+            {{- /* extraEnv and envFrom widen the runner's environment, which is narrow ON
+                   PURPOSE: a local harness process shares this container and can read /proc.
+                   envFrom in particular pulls a whole Secret and defeats
+                   tests/test_runner_secret_absence.py, which can only see named entries. Add one
+                   key at a time with extraEnv and keep platform credentials out. */}}
+            {{- with $runner.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with $runner.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           startupProbe:
             httpGet:
               path: /health
@@ -173,21 +252,36 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+          {{- with $runner.lifecycle }}
+          lifecycle:
+            {{- toYaml . | nindent 12 }}
+          {{- else }}
+          {{- /* Default: hold the container open for 10 s after Kubernetes
+                 sends the stop signal, so the load balancer finishes taking
+                 this pod out of rotation before the process goes away. */}}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
+          {{- end }}
           {{- with $runner.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if and (eq (include "agenta.store.enabled" .) "true") (not $runner.securityContext) }}
+          {{- if and (eq (include "agenta.store.enabled" .) "true") (eq (include "agenta.agentRunner.fuse.enabled" .) "true") }}
           volumeMounts:
             - name: fuse
               mountPath: /dev/fuse
           {{- end }}
-      {{- if and (eq (include "agenta.store.enabled" .) "true") (not $runner.securityContext) }}
+      {{- if and (eq (include "agenta.store.enabled" .) "true") (eq (include "agenta.agentRunner.fuse.enabled" .) "true") }}
       volumes:
         - name: fuse
           hostPath:
             path: /dev/fuse
             type: CharDevice
+      {{- end }}
+      {{- with $runner.priorityClassName }}
+      priorityClassName: {{ . | quote }}
       {{- end }}
       {{- with $runner.nodeSelector }}
       nodeSelector:
@@ -200,5 +294,10 @@ spec:
       {{- with $runner.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- $spread := include "agenta.topologySpreadConstraints" (dict "root" $ "component" "runner" "key" "agentRunner" "replicas" (include "agenta.agentRunner.replicas" .)) }}
+      {{- if $spread }}
+      topologySpreadConstraints:
+        {{- $spread | nindent 8 }}
       {{- end }}
 {{- end }}

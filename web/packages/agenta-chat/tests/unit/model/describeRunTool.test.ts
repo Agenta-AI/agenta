@@ -34,6 +34,42 @@ const draftCall = {
 }
 
 describe("describeRunTool", () => {
+    it("names the account when the call picks one", () => {
+        const preview = describeRunTool(
+            {integration: "gmail", tool: "SEND_EMAIL", account: "work", arguments: {to: "a@b.c"}},
+            undefined,
+            "Gmail",
+        )
+
+        expect(preview?.sentence).toBe(
+            "The agent wants your approval to run Send email on Gmail (work).",
+        )
+        expect(preview?.items[0]).toEqual({title: "Action", detail: "gmail (work) · SEND_EMAIL"})
+    })
+
+    it("keeps the app beside the account even when the action names the app", () => {
+        const preview = describeRunTool(
+            {integration: "text_to_pdf", tool: "CONVERT_TEXT_TO_PDF", account: "team"},
+            undefined,
+            "Text to PDF",
+        )
+
+        expect(preview?.sentence).toBe(
+            "The agent wants your approval to run Convert text to PDF on Text to PDF (team).",
+        )
+    })
+
+    it("reads as before when the call has no account", () => {
+        const preview = describeRunTool(
+            {integration: "gmail", tool: "SEND_EMAIL", account: "  "},
+            undefined,
+            "Gmail",
+        )
+
+        expect(preview?.sentence).toBe("The agent wants your approval to run Send email on Gmail.")
+        expect(preview?.items[0]).toEqual({title: "Action", detail: "gmail · SEND_EMAIL"})
+    })
+
     it("shows the arguments of the call, not only its routing fields", () => {
         const preview = describeRunTool(draftCall, undefined)
 

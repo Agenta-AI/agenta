@@ -21,18 +21,30 @@ from oss.src.dbs.postgres.secrets.mappings import (
     map_secrets_dbe_to_dto,
     map_secrets_dto_to_dbe,
 )
+from oss.tests.pytest.utils.organization_secrets import (
+    load_effective_from_list,
+    open_plain_effective,
+    owner_scope,
+)
 
 
 PROJECT_ID = uuid4()
 
 
-def _create(*, write_only=False):
-    return CreateSecretDTO(
-        header={"name": "Managed"},
-        secret={
+def _create(*, write_only=False, kind="provider_key"):
+    if kind == "custom_secret":
+        secret = {
+            "kind": "custom_secret",
+            "data": {"secret": {"format": "text", "content": "managed-secret-value"}},
+        }
+    else:
+        secret = {
             "kind": "provider_key",
             "data": {"kind": "openai", "provider": {"key": "sk-managed"}},
-        },
+        }
+    return CreateSecretDTO(
+        header={"name": "Managed"},
+        secret=secret,
         write_only=write_only,
     )
 
@@ -42,12 +54,21 @@ def _management():
 
 
 class _DAO:
+    load_effective = load_effective_from_list
+    open_effective = open_plain_effective
+
     def __init__(self):
         self.record = None
 
     async def create(
-        self, project_id, organization_id, create_secret_dto, management=None
+        self,
+        *,
+        owner,
+        create_secret_dto,
+        management=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         self.record = SecretResponseDTO(
             id=uuid4(),
             slug=create_secret_dto.slug,
@@ -59,25 +80,46 @@ class _DAO:
         )
         return self.record
 
-    async def list(self, project_id, organization_id):
+    async def list(
+        self,
+        *,
+        owner,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         return [self.record] if self.record else []
 
     async def update(
         self,
+        *,
+        owner,
         secret_id,
         update_secret_dto,
-        project_id,
-        organization_id,
         user_id=None,
         resolve_update=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         if resolve_update:
             update_secret_dto = resolve_update(self.record, update_secret_dto)
+        # Apply it, the way the real DAO does. A fake that returns the row untouched lets a
+        # test claiming the update landed pass against an update that changed nothing.
+        if update_secret_dto.header is not None:
+            self.record.header = update_secret_dto.header
+        if update_secret_dto.secret is not None:
+            self.record.kind = update_secret_dto.secret.kind
+            self.record.data = update_secret_dto.secret.data
         return self.record
 
     async def delete(
-        self, secret_id, project_id, organization_id, authorize_delete=None
+        self,
+        *,
+        owner,
+        secret_id,
+        authorize_delete=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         if authorize_delete:
             authorize_delete(self.record)
         self.record = None
@@ -103,7 +145,7 @@ async def test_readable_managed_secret_is_allowed_and_locked():
     service = VaultService(_DAO())
     created = await service.create_managed_secret(
         project_id=PROJECT_ID,
-        create_secret_dto=_create(write_only=False),
+        create_secret_dto=_create(kind="custom_secret", write_only=False),
         management=_management(),
     )
     assert created.write_only is False
@@ -139,7 +181,7 @@ def test_mapping_round_trip_uses_structured_management_without_flat_fallback():
     dbe = map_secrets_dto_to_dbe(
         project_id=PROJECT_ID,
         organization_id=None,
-        secret_dto=_create(write_only=False),
+        secret_dto=_create(kind="custom_secret", write_only=False),
         management=_management(),
     )
     assert '"management"' in dbe.data
@@ -154,3 +196,54 @@ def test_mapping_round_trip_uses_structured_management_without_flat_fallback():
     dbe.data = json.dumps(payload)
     legacy = map_secrets_dbe_to_dto(secrets_dbe=dbe)
     assert legacy.management is None
+
+
+@pytest.mark.asyncio
+async def test_the_owning_manager_may_rewrite_a_managed_secret():
+    # The read-only rule stops a CALLER editing a platform-owned row. The manager that owns
+    # the row has to be able to repair it: a seeded value can go stale, and only the manager
+    # knows the current one.
+    service = VaultService(_DAO())
+    created = await service.create_managed_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=_create(write_only=True),
+        management=_management(),
+    )
+
+    updated = await service.update_managed_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            header={"name": "Renamed"},
+            secret={
+                "kind": "provider_key",
+                "data": {"kind": "openai", "provider": {}},
+            },
+        ),
+        manager=SecretManager.STARTER_CREDITS_BRIDGE,
+    )
+
+    assert updated.header.name == "Renamed"
+    # The row keeps what it is and what it holds: still managed, still write-only, and the
+    # credential the update omitted was carried over rather than wiped.
+    assert updated.data.provider.key == "sk-managed"
+    assert updated.management == _management()
+    assert updated.write_only is True
+
+
+@pytest.mark.asyncio
+async def test_the_manager_path_refuses_a_row_no_manager_owns():
+    # The path exists to repair what the platform seeded, never to edit what a user saved.
+    service = VaultService(_DAO())
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=_create(write_only=False),
+    )
+
+    with pytest.raises(ManagedSecretReadOnlyError):
+        await service.update_managed_secret(
+            secret_id=created.id,
+            project_id=PROJECT_ID,
+            update_secret_dto=UpdateSecretDTO(header={"name": "No"}),
+            manager=SecretManager.STARTER_CREDITS_BRIDGE,
+        )

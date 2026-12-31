@@ -1,0 +1,15 @@
+{
+    "badAnswer": "Bad response",
+    "copied": "Copied",
+    "copy": "Copy",
+    "editMessage": "Edit message",
+    "goodAnswer": "Good response",
+    "saveFailed": "Not saved",
+    "send": "Send",
+    "skip": "Skip",
+    "runAgain": "Run again",
+    "viewTrace": "View trace",
+    "whyPrompt": "Want to say why? (optional)",
+    "whatWorked": "What worked well?",
+    "whatBetter": "What should be better?"
+}

@@ -21,6 +21,10 @@ from oss.src.core.tools.providers.composio.catalog import (
     _derive_read_only,
 )
 from oss.src.core.tools.providers.composio.dtos import ComposioSearchResult
+from oss.src.core.gateway.providers.composio.client import (
+    composio_http_client,
+    path_segment,
+)
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
 from oss.src.utils.env import env
 
@@ -46,7 +50,7 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
         self.api_url = (api_url or env.composio.api_url).rstrip("/")
         # Shared client — one connection pool for the adapter's lifetime.
         # Call close() on shutdown (wired in entrypoints/routers.py lifespan).
-        self._client = httpx.AsyncClient(timeout=30.0)
+        self._client = composio_http_client()
 
     async def close(self) -> None:
         """Close the shared HTTP client and release connection pool resources."""
@@ -126,7 +130,7 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
             # `version`, not `toolkit_versions`: this endpoint takes the singular name, and
             # without it a slug that exists only in the latest toolkit version 404s.
             item = await self._get(
-                f"/tools/{provider_action_id}",
+                f"/tools/{path_segment(provider_action_id)}",
                 params={"version": toolkit_version or COMPOSIO_TOOLKIT_VERSION},
             )
         except httpx.HTTPStatusError as e:
@@ -196,7 +200,7 @@ class ComposioToolsAdapter(ComposioCatalogClient, ToolsGatewayInterface):
 
         try:
             result = await self._post(
-                f"/tools/execute/{composio_slug}",
+                f"/tools/execute/{path_segment(composio_slug)}",
                 json=payload,
             )
         except httpx.HTTPStatusError as e:

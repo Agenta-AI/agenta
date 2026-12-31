@@ -1,0 +1,41 @@
+---
+slug: /guides/evaluate-an-agent
+title: "Evaluate an agent"
+sidebar_label: "Evaluate an agent"
+description: "Turn on developer mode, read an evaluation run, see which test cases failed and why, and give feedback on judge results."
+---
+
+An evaluation runs an agent on a set of test cases and scores each answer with evaluators, such as an LLM judge. Use it to see what works and what fails before you change an agent, and to compare runs after you change it.
+
+## Turn on developer mode
+
+Evaluation is part of developer mode.
+
+1. Go to **Settings > Preferences**.
+2. Turn on **Developer mode**. **Prompts**, **Evaluation** and **Observability** now show under **More** in the sidebar.
+3. Open **More**, then **Evaluation runs** under **Evaluation**. If you moved **Evaluation** out of **More**, it shows directly in the sidebar.
+
+## Read a run
+
+- The run page shows one row per evaluator with all its metrics. A chart puts the weakest metrics first.
+- Click a test case to see its inputs, its output, the tool calls of the agent, and the result of each evaluator, failed ones first.
+- When an LLM judge gives a reason, the test case shows it next to the score.
+
+## Give feedback on a result
+
+Open a test case and click **Annotate**. You can:
+
+- agree or disagree with a judge, and give the right value,
+- add a human score,
+- fix the test case and save it to the test set.
+
+Use this feedback to improve an evaluator or to create a new one.
+
+## Compare runs
+
+Each change between runs shows as a difference, in green when it got better and in red when it got worse.
+
+## Next
+
+- [Rate agent answers](/guides/rate-agent-answers) collects thumbs up or down from people who chat with the agent.
+- [Traces and usage](/reference/agents/traces-and-usage) explains the traces behind each run.

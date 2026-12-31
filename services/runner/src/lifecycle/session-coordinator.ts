@@ -33,13 +33,18 @@ import type {
   EmitEvent,
 } from "../protocol.ts";
 import {
+  isTurnIndexTaken,
   shouldPark,
+  turnTeardownReason,
   type ParkedApproval,
   type ResumeApprovalInput,
   type RunTurnOptions,
   type SessionEnvironment,
 } from "../engines/sandbox_agent.ts";
 import type { MountCredentials } from "../engines/sandbox_agent/mount.ts";
+import { unsignableDrives, type RunDrive } from "../engines/sandbox_agent/run-drives.ts";
+import { admissionRefusal } from "../sessions/admission.ts";
+import type { PlatformCredentialSource } from "../sessions/auth.ts";
 import {
   teardownDisposition,
   type TeardownReason,
@@ -97,10 +102,23 @@ import {
 } from "./reconciliation-router.ts";
 import { normalizeDesiredState } from "./desired-state.ts";
 import { formatPlan, type ReconcilePlan } from "./reconcile-plan.ts";
+import { normalizeRequestModel } from "../engines/sandbox_agent/model.ts";
+import { runCredential } from "../engines/sandbox_agent/runtime-policy.ts";
+import { TurnApprovalRows } from "../sessions/interactions.ts";
+import { loggableToolName } from "../responder.ts";
 
 export function klog(message: string): void {
   process.stderr.write(`[keepalive] ${message}\n`);
 }
+
+/** The line the user reads when the turn log could not be read before a warm hit. */
+export const WARM_SESSION_UNCONFIRMED_MESSAGE =
+  "The agent could not confirm that its saved session is current, so this message was not sent. Send it again in a moment.";
+
+/** The latest `turn_index` on a session's turn log; `turnIndex` is undefined when it has no row. */
+export type LatestTurnIndexRead =
+  | { ok: true; turnIndex: number | undefined }
+  | { ok: false; error: string };
 
 /**
  * The engine seam the keep-alive dispatch drives. The default wires to the real engine; tests
@@ -152,6 +170,26 @@ export interface KeepaliveEngine {
    */
   isMountAlive?(env: SessionEnvironment): Promise<boolean>;
   /**
+   * Read the session's latest turn index from the durable turn log, across every harness.
+   *
+   * Required, not optional like the mount probe: a warm entry is a cache of that log, and another
+   * runner may have appended to it since this one parked. An engine that could skip the read would
+   * continue a conversation that is missing a turn.
+   */
+  readLatestTurnIndex(
+    sessionId: string,
+    authorization: string,
+  ): Promise<LatestTurnIndexRead>;
+  /**
+   * Sign one drive again with this turn's credential, by the route it was first signed with; null
+   * when it no longer signs. Required, like the turn-log read (see `unsignableDrives`).
+   */
+  signDrive(
+    drive: RunDrive,
+    authorization: string,
+    signal: AbortSignal | undefined,
+  ): Promise<MountCredentials | null>;
+  /**
    * Apply a reconciliation plan to a LIVE environment (lifecycle migration, step 6).
    *
    * Returns whether the WHOLE plan applied. The implementation must commit applied state only
@@ -171,8 +209,9 @@ export interface KeepaliveEngine {
    * Today's cold path (acquire -> runTurn -> teardown). Used when a request must not park.
    * `presignedMount` threads an already-signed mount in (null = signed, no mount — do not sign
    * again; undefined = not signed — acquire signs itself), so the mount is signed exactly once.
-   * `clientGone` feeds the same `shouldPark` policy the warm path uses: a remote sandbox is
-   * parked to warm only on a completed turn.
+   * The sandbox is always deleted, never stopped: no pool entry would own a stopped one, so
+   * nothing would reconnect it or delete its Daytona Secrets. `clientGone` only names the
+   * teardown reason in the log.
    */
   runCold(
     request: AgentRunRequest,
@@ -180,7 +219,8 @@ export interface KeepaliveEngine {
     signal?: AbortSignal,
     presignedMount?: MountCredentials | null,
     clientGone?: () => boolean,
-    credential?: () => string,
+    credentialLease?: PlatformCredentialSource,
+    approvalRows?: TurnApprovalRows,
   ): Promise<AgentRunResult>;
 }
 
@@ -190,8 +230,21 @@ export interface KeepaliveContext {
   config: KeepaliveConfig;
   /** Reports a mid-turn client disconnect on the streaming edge (see `RunAgentOptions`). */
   clientGone?: () => boolean;
-  /** Latest session credential accessor supplied by the alive watchdog. */
-  credential?: () => string;
+  /** The alive watchdog's credential lease. */
+  credentialLease?: PlatformCredentialSource;
+  /**
+   * The session's answered approval rows, read once for this turn. The only source of an
+   * approval decision; absent means none (a resume then shows its card again).
+   */
+  approvalRows?: TurnApprovalRows;
+  /**
+   * Called once with this run's project scope, as soon as it is known.
+   *
+   * The scope can only be resolved here: `runContext.project.id` is empty on the live invoke
+   * path, so the project comes from the signed mount, which is signed inside this function. The
+   * transport needs it to route a control command to the right tenant's session.
+   */
+  onScopeResolved?: (projectId: string) => void;
   /**
    * Test seam for the credential-propagation hold. Production waits for real: the hold is what
    * keeps applied state from advancing over a value the provider's egress layer has probably not
@@ -210,15 +263,15 @@ export function resolveKeepaliveProvider(
 ): KeepaliveProviderName | undefined {
   if (resolvesToLocalProvider(request.sandbox)) return "local";
   const provider = request.sandbox ?? loadRunnerConfig().providers.default;
-  return provider === "daytona" ? "daytona" : undefined;
+  return provider === "daytona" || provider === "inprocess" ? provider : undefined;
 }
 
 export function resolveKeepaliveDispatch(
   request: AgentRunRequest,
-  configs: Record<KeepaliveProviderName, KeepaliveConfig>,
+  configs: Partial<Record<KeepaliveProviderName, KeepaliveConfig>>,
 ): KeepaliveProviderName | undefined {
   const provider = resolveKeepaliveProvider(request);
-  return provider && configs[provider].enabled ? provider : undefined;
+  return provider && configs[provider]?.enabled ? provider : undefined;
 }
 
 /**
@@ -233,11 +286,19 @@ export async function runWithKeepalive(
   signal: AbortSignal | undefined,
   ctx: KeepaliveContext,
 ): Promise<AgentRunResult> {
-  const { engine, pool, config, clientGone, credential, credentialWait } = ctx;
-  const turnCredential = credential ? { credential } : {};
+  const { engine, pool, config, clientGone, credentialLease, credentialWait } = ctx;
+  const approvalRows = ctx.approvalRows ?? TurnApprovalRows.empty();
+  // Before the fingerprint, the live model change and the env all read it (see the helper).
+  normalizeRequestModel(request);
+  // Every engine call of this turn carries the same rows, so a claim made on one path (the warm
+  // resume) is seen by the next (the cold fallback) instead of being asked for again.
+  const turnCredential = {
+    ...(credentialLease ? { credentialLease } : {}),
+    approvalRows,
+  };
   const sessionId = request.sessionId?.trim();
-  // Every execution carries an id: callers that omit `turnId` get one minted here, so the
-  // turns-ledger append and interaction rows are never written without their execution id.
+  // Every execution carries an id. The SDK sends one on every session run; a direct runner
+  // caller that omits it gets one minted here, so ledger and interaction rows always have one.
   request.turnId = request.turnId?.trim() || randomUUID();
 
   // Track whether anything reached the client on this streaming edge. A live continuation/resume
@@ -264,7 +325,8 @@ export async function runWithKeepalive(
       signal,
       undefined,
       clientGone,
-      credential,
+      credentialLease,
+      approvalRows,
     );
   }
 
@@ -287,11 +349,17 @@ export async function runWithKeepalive(
       signal,
       signed,
       clientGone,
-      credential,
+      credentialLease,
+      approvalRows,
     );
   }
   const key = scope.key;
   klog(`scope=${scope.source} key=${key} session=${sessionId}`);
+  // Tell the transport which project this run belongs to. Until this lands, a control command
+  // cannot tell one tenant's session from another's, because the request itself often carries
+  // no project and the scope was only just derived from the signed mount.
+  // The project itself, not parsed from the key: a session id may contain a colon.
+  ctx.onScopeResolved?.(scope.projectId);
 
   // The mount may be null here (store unconfigured, 503, ephemeral fallback) or undefined (the
   // sign attempt threw) when the run-context scope produced the key. A mount-less session still
@@ -557,12 +625,69 @@ export async function runWithKeepalive(
     }
   };
 
+  /**
+   * The idle window a clean park gets. A user Stop gets the longer stopped window, because the
+   * user is about to type the next message; every other clean turn gets the ordinary one. See
+   * `KeepaliveConfig.stoppedTtlMs` for how to collapse the two.
+   */
+  const parkTtlMs = (stopped: boolean): number =>
+    stopped ? (config.stoppedTtlMs ?? config.ttlMs) : config.ttlMs;
+
   const resultTeardownReason = (result: AgentRunResult): TeardownReason =>
-    shouldPark(result, signal, clientGone)
-      ? "clean-resumable"
-      : signal?.aborted || clientGone?.()
-        ? "aborted"
-        : "failed-turn";
+    turnTeardownReason(result, true, signal, clientGone);
+
+  /**
+   * Does the durable turn log still end at the turn this warm entry last ran? A runner that
+   * served the session since this one parked appended a later row, and this entry's native
+   * conversation lacks that turn. Compared by `turn_index`, never `turn_id`: an approval resume
+   * reuses its paused turn's index, and its benign 409 leaves the paused turn's id on the row.
+   *
+   * Fails closed: a read that fails refuses the warm hit and leaves the entry parked, because the
+   * turn-start write that follows also swallows network failures and would let a stale prompt
+   * through. The gate matches the turn-start write's: a run with no credential or no stream id
+   * does not write the log, so it has nothing to compare.
+   */
+  const confirmTurnLogCurrent = async (
+    existing: LiveSession<SessionEnvironment>,
+  ): Promise<"current" | "moved" | AgentRunResult> => {
+    const authorization = credentialLease?.credential() || runCredential(request);
+    if (!authorization || !request.streamId) return "current";
+    let read: LatestTurnIndexRead;
+    try {
+      read = await engine.readLatestTurnIndex(sessionId, authorization);
+    } catch (err) {
+      read = {
+        ok: false,
+        error: String(err instanceof Error ? err.message : err),
+      };
+    }
+    if (!read.ok) {
+      klog(
+        `turn-log-unreadable key=${key}: ${read.error.slice(0, 160)}; refuse warm hit`,
+      );
+      return { ok: false, error: WARM_SESSION_UNCONFIRMED_MESSAGE };
+    }
+    const parkedAt = existing.environment.continuityTurnIndex;
+    if (read.turnIndex === parkedAt) return "current";
+    klog(
+      `turn-log-moved key=${key} parked=${parkedAt ?? "-"} latest=${read.turnIndex ?? "-"}`,
+    );
+    return "moved";
+  };
+
+  /**
+   * True when a drive this environment mounted no longer signs (`unsignableDrives`).
+   * Fails closed: any failed sign replaces the environment, and the cold acquire signs again.
+   */
+  const drivesRevoked = async (env: SessionEnvironment): Promise<boolean> => {
+    const authorization = credentialLease?.credential() || runCredential(request);
+    const lost = await unsignableDrives(env.drives, async (drive) =>
+      authorization ? engine.signDrive(drive, authorization, signal) : null,
+    );
+    if (lost.length === 0) return false;
+    klog(`drive-revoked key=${key} drives=[${lost.join(",")}]`);
+    return true;
+  };
 
   /**
    * Turn a dispatch mismatch label into the teardown reason that names the FAILING LAYER.
@@ -580,6 +705,9 @@ export async function runWithKeepalive(
     // A conversation problem. The environment is fine; the transcript is not.
     if (mismatch === "history" || mismatch === "tail")
       return "continuity-invalid";
+    // Another runner continued the conversation. The environment is sound; its conversation is
+    // one or more turns behind.
+    if (mismatch === "turn-log") return "continuity-invalid";
     // Credentials live in the daemon's environment on Daytona, and Pi's runtime assets are
     // installed at start. A parked sandbox would resume with the stale material still in place,
     // so these must delete. This is the case the lifecycle design warns about by name.
@@ -592,6 +720,7 @@ export async function runWithKeepalive(
     // same dead mount this probe just caught, so it must delete — and deleting is what lets the
     // cold acquire below mkdir and remount the path from scratch.
     if (mismatch === "mount-lost") return "runtime-incompatible";
+    if (mismatch === "drive-revoked") return "drive-revoked";
     // `config` covers every remaining configuration change, including a changed model connection
     // or MCP credential shape. Until the reconciliation router can say which facet moved, treat
     // it as runtime-level and delete. Delete is always sound; it only costs a rebuild.
@@ -693,7 +822,7 @@ export async function runWithKeepalive(
         const current = pool.get(key);
         if (current !== entry || current.state !== "awaiting_approval") return;
         klog(`parked-prompt-rejected key=${key}; evict`);
-        void pool.evict(key, "parked-prompt-rejected", "failed-turn");
+        pool.evictInBackground(key, "parked-prompt-rejected", "failed-turn");
       });
     }
   };
@@ -759,8 +888,9 @@ export async function runWithKeepalive(
 
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${env.parkedApproval?.toolName ?? "?"}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName, env.parkedApproval?.args)}`,
       );
+      env.parkedTurnId = request.turnId;
       if (!(await seat(config.approvalTtlMs, "awaiting_approval"))) {
         await drop("park-refused", "failed-turn");
       } else {
@@ -768,7 +898,12 @@ export async function runWithKeepalive(
         watchParkedPrompt(env);
       }
     } else if (shouldPark(result, signal, clientGone)) {
-      if (!(await seat(config.ttlMs, "idle"))) {
+      // A settled user Stop parks like any clean turn, but on the LONGER stopped window: the
+      // user is about to type. Logged so the live evidence shows the sandbox surviving a Stop
+      // rather than a `no-park:cancelled` eviction.
+      const stopped = result.stopReason === "cancelled";
+      if (stopped) klog(`park-cancelled key=${key} ttl=${parkTtlMs(stopped)}ms`);
+      if (!(await seat(parkTtlMs(stopped), "idle"))) {
         await drop("park-refused", "clean-resumable");
       } else {
         await notifyParkedLive(env);
@@ -810,8 +945,9 @@ export async function runWithKeepalive(
     };
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${env.parkedApproval?.toolName ?? "?"}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName, env.parkedApproval?.args)}`,
       );
+      env.parkedTurnId = request.turnId;
       if (
         !(await pool.repark(
           live,
@@ -826,7 +962,9 @@ export async function runWithKeepalive(
         watchParkedPrompt(env);
       }
     } else if (shouldPark(result, signal, clientGone)) {
-      if (!(await pool.repark(live, update, config.ttlMs))) {
+      const stopped = result.stopReason === "cancelled";
+      if (stopped) klog(`park-cancelled key=${key} ttl=${parkTtlMs(stopped)}ms`);
+      if (!(await pool.repark(live, update, parkTtlMs(stopped)))) {
         await live.teardown("failed-turn");
       } else {
         await notifyParkedLive(env);
@@ -891,6 +1029,7 @@ export async function runWithKeepalive(
       result = await engine.runTurn(env, request, trackedEmit, signal, {
         approvalParkMode: true,
         loaded: env.loadedFromContinuity,
+        nativeHistoryVerified: env.nativeHistoryVerified,
         ...turnCredential,
       });
     } catch (err) {
@@ -1014,11 +1153,30 @@ export async function runWithKeepalive(
     if (!mismatch && (await mountLost(existing.environment)))
       mismatch = "mount-lost";
 
+    // Last of all, and only on a path about to reuse: the checks that cost an api round trip,
+    // run at the same time. A revoked drive wins: it must evict even when the log is unreadable.
+    if (!mismatch) {
+      const [revoked, turnLog] = await Promise.all([
+        drivesRevoked(existing.environment),
+        confirmTurnLogCurrent(existing),
+      ]);
+      if (revoked) mismatch = "drive-revoked";
+      else if (turnLog === "moved") mismatch = "turn-log";
+      else if (turnLog !== "current") return turnLog;
+    } else if (await drivesRevoked(existing.environment)) {
+      // A rebuild for another reason may park the sandbox, which keeps the drive's credentials.
+      mismatch = "drive-revoked";
+    }
+
     if (mismatch) {
       // The eviction is NAMED by the first unresolved reason and DISPOSED by all of them. The
-      // backstop only fires when the list is already empty, so `mount-lost` stands alone.
+      // backstops only fire when the list is already empty, so each stands alone.
       const allMismatches =
-        mismatch === "mount-lost" ? ["mount-lost"] : unresolvedMismatches();
+        mismatch === "mount-lost" ||
+        mismatch === "turn-log" ||
+        mismatch === "drive-revoked"
+          ? [mismatch]
+          : unresolvedMismatches();
       // A config mismatch names the changed FIELDS (names only — the digests never carry
       // values), so "what evicted this warm session" is answerable from the log line alone
       // instead of needing production database access to reconstruct.
@@ -1047,7 +1205,9 @@ export async function runWithKeepalive(
         existing,
         "rebuild",
         `mismatch:${mismatch}`,
-        allMismatches.every((r) => r === "history" || r === "tail")
+        allMismatches.every(
+          (r) => r === "history" || r === "tail" || r === "turn-log",
+        )
           ? "continuity"
           : "environment",
         undefined,
@@ -1075,7 +1235,9 @@ export async function runWithKeepalive(
         // failure instead of being re-derived from a label. They agree today; the point is that
         // they cannot drift. Otherwise every unresolved reason gets a vote and the strictest
         // wins, so a continuity reason that merely sorts first cannot park a stale sandbox.
-        credentialTeardown ?? strictestTeardown(allMismatches),
+        mismatch === "drive-revoked"
+          ? "drive-revoked"
+          : (credentialTeardown ?? strictestTeardown(allMismatches)),
       );
       return coldAndPark();
     }
@@ -1118,6 +1280,14 @@ export async function runWithKeepalive(
         void err;
         return coldAndPark();
       }
+      if (isTurnIndexTaken(result)) {
+        // Another runner ran this turn. A cold retry would hide that from the user, and the
+        // environment is sound, so it parks; the next message goes cold from the latest row.
+        live.environment.clearTurn();
+        await pool.evictIfCurrent(live, "turn-index-taken", "continuity-invalid");
+        klog(`evict (turn-index-taken) key=${key}; no retry`);
+        return result;
+      }
       if (!result.ok) {
         // A failed continuation may mean a broken live session: destroy and retry once cold
         // (identity-checked + awaited, same as the throw path above). But NOT if the failed turn
@@ -1154,8 +1324,12 @@ export async function runWithKeepalive(
     // gates stay pending in the same process and are carried into the next approval park.
     const parked = existing.environment.parkedApproval;
     const parkedList = [...existing.environment.parkedApprovals.values()];
+    // Answered gates, with the verdict the session's row holds. Each becomes a resume decision
+    // only after this turn claims its row (below), so a decision is never used twice.
+    const answered: { gate: ParkedApproval; decision: "allow" | "deny" }[] = [];
     const resumeDecisions: ResumeApprovalInput[] = [];
     const carriedForward: ParkedApproval[] = [];
+    const freshUserTail = tailIsFreshUserMessage(request);
     let mismatch: string | undefined;
     if (parkedList.length === 0) {
       mismatch = "no-parked-gate";
@@ -1171,20 +1345,16 @@ export async function runWithKeepalive(
           mismatch = "unrecognized-gate-type";
           break;
         }
-        const decision = approvalDecisionForToolCall(request, gate.toolCallId);
+        const decision = approvalDecisionForToolCall(
+          request,
+          gate,
+          approvalRows,
+        );
         if (!decision) {
           carriedForward.push(gate);
           continue;
         }
-        resumeDecisions.push({
-          permissionId: gate.permissionId,
-          reply: decision === "allow" ? "once" : "reject",
-          toolCallId: gate.toolCallId,
-          toolName: gate.toolName,
-          args: gate.args,
-          interactionToken: gate.interactionToken,
-          promptPromise: gate.promptPromise,
-        });
+        answered.push({ gate, decision });
       }
     }
     const incomingPrior = priorConversation(request);
@@ -1205,7 +1375,14 @@ export async function runWithKeepalive(
     // session; the history check only guards a client that DID assert a transcript.
     const clientAssertsHistory = !carriesApprovalReplyOnly(request);
     if (!mismatch) {
-      if (clientAssertsHistory && priorFp !== existing.historyFingerprint) {
+      if (freshUserTail && carriedForward.length > 0) {
+        // A new prompt cannot start while any old gate still holds the harness's original prompt.
+        // Only a complete decision set can settle that prompt and keep this environment warm.
+        mismatch = "fresh-prompt-unanswered-gate";
+      } else if (
+        clientAssertsHistory &&
+        priorFp !== existing.historyFingerprint
+      ) {
         mismatch = "history";
       } else if (mountCredentialsExpired(existing.credentialEpoch)) {
         mismatch = "credentials-expired";
@@ -1230,6 +1407,42 @@ export async function runWithKeepalive(
     // losing its mount while it waits for the human.
     if (!mismatch && (await mountLost(existing.environment)))
       mismatch = "mount-lost";
+
+    // Checked on every path, mismatch or not: the eviction below may otherwise park a sandbox that
+    // holds credentials for a drive the agent lost.
+    if (await drivesRevoked(existing.environment)) mismatch = "drive-revoked";
+
+    if (!mismatch && answered.length > 0) {
+      const turnLog = await confirmTurnLogCurrent(existing);
+      if (turnLog === "moved") mismatch = "turn-log";
+      else if (turnLog !== "current") return turnLog;
+    }
+
+    // Claim each answered row before the live gate gets its decision. A lost claim (another
+    // delivery already took the row) leaves that gate unanswered, as if no answer had arrived.
+    if (!mismatch) {
+      for (const { gate, decision } of answered) {
+        if (!(await approvalRows.claim(gate.interactionToken))) {
+          klog(
+            `approval claim lost key=${key} token=${gate.interactionToken}; gate stays unanswered`,
+          );
+          carriedForward.push(gate);
+          continue;
+        }
+        resumeDecisions.push({
+          permissionId: gate.permissionId,
+          reply: decision === "allow" ? "once" : "reject",
+          toolCallId: gate.toolCallId,
+          toolName: gate.toolName,
+          args: gate.args,
+          interactionToken: gate.interactionToken,
+          promptPromise: gate.promptPromise,
+        });
+      }
+      if (freshUserTail && carriedForward.length > 0) {
+        mismatch = "fresh-prompt-unanswered-gate";
+      }
+    }
 
     if (mismatch || resumeDecisions.length === 0) {
       klog(
@@ -1261,21 +1474,25 @@ export async function runWithKeepalive(
 
     const live = pool.checkoutApproval(key);
     if (live) {
-      shadowRoute(existing, "reuse", "approval-resume");
+      const decisionRoute = freshUserTail
+        ? "approval-decision-then-prompt"
+        : "approval-resume";
+      shadowRoute(existing, "reuse", decisionRoute);
       const approveCount = resumeDecisions.filter(
         (d) => d.reply === "once",
       ).length;
       const rejectCount = resumeDecisions.length - approveCount;
       klog(
-        `resume key=${key} gates=${parkedList.length} answered=${resumeDecisions.length} ` +
+        `${freshUserTail ? "decision-then-prompt" : "resume"} key=${key} ` +
+          `gates=${parkedList.length} answered=${resumeDecisions.length} ` +
           `carried=${carriedForward.length} ` +
-          `approve=${approveCount} reject=${rejectCount} tool=${parked?.toolName ?? "?"}`,
+          `approve=${approveCount} reject=${rejectCount} tool=${loggableToolName(parked?.toolName, parked?.args)}`,
       );
       let result: AgentRunResult;
       try {
-        // Answer the parked gate on the SAME live session; the original prompt continues and this
-        // (new) turn owns streaming + tracing. The gated tool runs with its original byte-exact
-        // args — no model re-issues anything, so argument drift/task restart cannot happen.
+        // A pure decision resumes the original prompt. A decision followed by fresh user text
+        // settles that gate first and then sends the text as a normal continuation prompt on the
+        // same warm session; the decision becomes context instead of swallowing the new turn.
         result = await engine.runTurn(
           live.environment,
           request,
@@ -1283,8 +1500,19 @@ export async function runWithKeepalive(
           signal,
           {
             approvalParkMode: true,
-            resume: { decisions: resumeDecisions, carriedForward },
+            ...(freshUserTail
+              ? {
+                  continuation: true,
+                  settleApprovalsThenPrompt: { decisions: resumeDecisions },
+                }
+              : {
+                  resume: { decisions: resumeDecisions, carriedForward },
+                }),
             ...turnCredential,
+            // The answers this resume uses are the claimed rows in `resumeDecisions`. Seed no
+            // other row: a carried gate's answer belongs to its own resume, and a row used here
+            // must not also allow a later call with the same tool and arguments.
+            seededDecisions: [],
           },
         );
       } catch (err) {
@@ -1316,12 +1544,31 @@ export async function runWithKeepalive(
       return result;
     }
     // checkout lost a race; fall through to cold.
+  } else if (existing && existing.state === "busy") {
+    // A LIVE turn is streaming on this environment right now, in this process. Refuse; never
+    // destroy it.
+    //
+    // This branch used to `evict` and cold-start ("supersede-busy"), which is the second half of
+    // the double-send bug (#6417, #5539, #5538): a second message on a running session tore the
+    // sandbox out from under the first turn, so both turns died and the session stayed locked
+    // until the 30-minute lease expired. Admission (`sessions/admission.ts`, decided by the API's
+    // atomic `nx` acquire on the turn's first heartbeat) now refuses the second turn at the edge,
+    // so in normal operation nothing reaches here at all.
+    //
+    // What still reaches here is the fail-open window: the heartbeat fails open on a network or
+    // HTTP error, so an API blip can admit two turns. Local state is the more specific truth in
+    // that window — a busy entry means a turn is demonstrably in flight on this box — so this is
+    // the backstop that keeps the invariant true when the arbiter is unreachable. Only a
+    // `checkoutIdle` continuation and a freshly `reserve`d cold turn leave a busy entry;
+    // `checkoutApproval` REMOVES its session, so an in-flight approval resume is never found here.
+    klog(`refuse (busy) key=${key}; another turn owns this session`);
+    // Carry the stable code, so the refusal is never recorded as a generic `error`.
+    const refusal = admissionRefusal({ kind: "in_use" });
+    return { ok: false, error: refusal.message, errorDetail: refusal.detail };
   } else if (existing) {
-    // Busy / destroyed: two turns racing one session. Only a checkoutIdle continuation leaves a
-    // busy entry in the map (checkoutApproval REMOVES its session, so an in-flight approval
-    // resume can never be found — a duplicate approval misses the pool and runs cold, and its
-    // environment can never be destroyed by this branch). Supersede — destroy the parked one and
-    // cold-start — awaited so its teardown cannot overlap our acquire.
+    // `destroyed`: a dead entry left by a drain (`destroyAll`) or a teardown that has already
+    // run. Nothing is in flight on it, so clearing the key and cold-starting is correct and
+    // costs nothing warm.
     klog(`evict (supersede-${existing.state}) key=${key}; cold`);
     await pool.evict(key, `supersede-${existing.state}`, "failed-turn");
   } else {

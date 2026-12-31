@@ -16,13 +16,19 @@
 import {useDeferredValue, useMemo, useState, type ReactNode} from "react"
 
 import {
-    AGENT_TEMPLATES,
     ALL_TEMPLATES_CATEGORY,
+    agentTemplatesAtom,
+    agentTemplatesStatusAtom,
+    refetchAgentTemplatesAtom,
     templateCategories,
     type AgentStarterTemplate,
 } from "@agenta/entities/workflow"
-import {FilterRailLayout} from "@agenta/ui/components/presentational"
-import {SearchInput} from "@agenta/ui/ui"
+import {useT} from "@agenta/i18n"
+import galleryCatalog from "@agenta/i18n/catalogs/home.templateGallery"
+import {FilterRailLayout, LoadError} from "@agenta/ui/components/presentational"
+import {SearchInput} from "@agenta/ui/composed"
+import {SkeletonBlock} from "@agenta/ui/ui"
+import {useAtomValue, useSetAtom} from "jotai"
 
 import {TemplateCard} from "./TemplateCard"
 
@@ -58,7 +64,7 @@ const matchesQuery = (template: AgentStarterTemplate, query: string) => {
     return haystack.includes(query)
 }
 
-/** One category block: uppercase header + per-section count, then the card grid. */
+/** One category block: a header + per-section count, then the card grid. */
 const TemplateSection = ({
     category,
     templates,
@@ -68,6 +74,7 @@ const TemplateSection = ({
     templates: AgentStarterTemplate[]
     onSelectTemplate: (template: AgentStarterTemplate) => void
 }) => {
+    const t = useT(galleryCatalog)
     if (templates.length === 0) return null
 
     return (
@@ -76,12 +83,10 @@ const TemplateSection = ({
                 without the category you are looking at. `pt-6` is the section's top inset,
                 carried HERE rather than on the scroller: a scroll container's padding-top
                 offsets its sticky children and cards then bleed through the band above. */}
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-x-0 border-t-0 border-b border-solid border-colorBorderSecondary bg-colorBgContainer pb-2 pt-6">
-                <span className="text-xs font-bold uppercase tracking-[0.06em] text-colorTextSecondary">
-                    {category}
-                </span>
-                <span className="shrink-0 text-xs text-colorTextTertiary">
-                    {templates.length} {templates.length === 1 ? "template" : "templates"}
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-x-0 border-t-0 border-b border-solid border-border-muted bg-background pb-2 pt-6">
+                <span className="text-label text-muted-foreground">{category}</span>
+                <span className="shrink-0 text-meta text-muted-foreground">
+                    {t("home.templateGallery.sectionCount", {count: templates.length})}
                 </span>
             </div>
 
@@ -105,27 +110,41 @@ export const TemplateGallery = ({
     onCategoryChange,
     onSelectTemplate,
     leading,
-    title = "Templates",
-    subtitle = "Start from a proven agent — review what it does, connect what it needs, and open the playground.",
-    searchPlaceholder = "Search templates…",
+    title,
+    subtitle,
+    searchPlaceholder,
     className,
     layout = "toolbar",
 }: TemplateGalleryProps) => {
-    const categories = useMemo(() => templateCategories(), [])
+    const t = useT(galleryCatalog)
+    const shownTitle = title ?? t("home.templateGallery.title")
+    const shownSubtitle = subtitle ?? t("home.templateGallery.subtitle")
+    const shownPlaceholder = searchPlaceholder ?? t("home.templateGallery.searchPlaceholder")
+    // The catalogue comes from the API: until it answers, an empty list means "not yet", never
+    // "no templates" — so the results area says which one it is.
+    const templates = useAtomValue(agentTemplatesAtom)
+    const status = useAtomValue(agentTemplatesStatusAtom)
+    const refetchTemplates = useSetAtom(refetchAgentTemplatesAtom)
+    const categories = useMemo(() => templateCategories(templates), [templates])
     const [query, setQuery] = useState("")
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     // Rail items: All + each present category with a count.
+    // No chips before the catalogue has loaded: "All 0" would claim an empty catalogue.
+    const allLabel = t("home.templateGallery.all")
     const railItems = useMemo(
-        () => [
-            {value: ALL_TEMPLATES_CATEGORY, label: "All", count: AGENT_TEMPLATES.length},
-            ...categories.map((item) => ({
-                value: item,
-                label: item,
-                count: AGENT_TEMPLATES.filter((template) => template.category === item).length,
-            })),
-        ],
-        [categories],
+        () =>
+            status === "success"
+                ? [
+                      {value: ALL_TEMPLATES_CATEGORY, label: allLabel, count: templates.length},
+                      ...categories.map((item) => ({
+                          value: item,
+                          label: item,
+                          count: templates.filter((template) => template.category === item).length,
+                      })),
+                  ]
+                : [],
+        [categories, status, templates, allLabel],
     )
 
     // All → every present category; otherwise just the active one.
@@ -133,11 +152,11 @@ export const TemplateGallery = ({
         const visible = category === ALL_TEMPLATES_CATEGORY ? categories : [category]
         return visible.map((item) => ({
             category: item,
-            templates: AGENT_TEMPLATES.filter(
+            templates: templates.filter(
                 (template) => template.category === item && matchesQuery(template, deferredQuery),
             ),
         }))
-    }, [categories, category, deferredQuery])
+    }, [categories, category, deferredQuery, templates])
 
     const resultCount = sections.reduce((sum, section) => sum + section.templates.length, 0)
     const hasQuery = deferredQuery.length > 0
@@ -145,16 +164,33 @@ export const TemplateGallery = ({
     /** The grid, or why it is empty. The same in both frames — only the empty card's top inset
      * differs, since the rail frame has no search box above it to space against. */
     const renderResults = (emptyInset = false) =>
-        resultCount === 0 ? (
+        status === "pending" ? (
             <div
-                className={`flex flex-col items-center gap-3 rounded-lg border border-dashed border-colorBorder px-6 py-12 text-center${
+                aria-busy
+                className={`grid grid-cols-1 gap-x-4 gap-y-10 pt-5 sm:grid-cols-2 xl:grid-cols-3${
                     emptyInset ? " mt-6" : ""
                 }`}
             >
-                <span className="text-xs text-colorTextSecondary">
+                {Array.from({length: 6}, (_, index) => (
+                    <SkeletonBlock key={index} className="h-36 w-full rounded-lg" />
+                ))}
+            </div>
+        ) : status === "error" ? (
+            <LoadError
+                title={t("home.templateGallery.loadError")}
+                onRetry={() => refetchTemplates()}
+                className={emptyInset ? "mt-6" : undefined}
+            />
+        ) : resultCount === 0 ? (
+            <div
+                className={`flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-12 text-center${
+                    emptyInset ? " mt-6" : ""
+                }`}
+            >
+                <span className="text-meta text-muted-foreground">
                     {hasQuery
-                        ? `No templates match "${query.trim()}".`
-                        : `No templates in ${category}.`}
+                        ? t("home.templateGallery.noMatch", {query: query.trim()})
+                        : t("home.templateGallery.noneInCategory", {category})}
                 </span>
                 <button
                     type="button"
@@ -162,9 +198,11 @@ export const TemplateGallery = ({
                         setQuery("")
                         onCategoryChange(ALL_TEMPLATES_CATEGORY)
                     }}
-                    className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-colorPrimary"
+                    className="cursor-pointer border-0 bg-transparent p-0 text-label text-primary"
                 >
-                    {hasQuery ? "Clear search" : "Show all templates"}
+                    {hasQuery
+                        ? t("home.templateGallery.clearSearch")
+                        : t("home.templateGallery.showAll")}
                 </button>
             </div>
         ) : (
@@ -187,36 +225,39 @@ export const TemplateGallery = ({
                     className ? ` ${className}` : ""
                 }`}
             >
-                <nav className="flex shrink-0 flex-col gap-0.5 lg:w-[180px]">
+                {/* Chips that scroll sideways on a phone; the column returns at `lg`. */}
+                <nav className="flex shrink-0 flex-row gap-1.5 overflow-x-auto lg:w-[180px] lg:flex-col lg:gap-0.5 lg:overflow-visible">
                     {railItems.map((item) => (
                         <button
                             key={item.value}
                             type="button"
                             aria-current={item.value === category}
                             onClick={() => onCategoryChange(item.value)}
-                            className={`box-border flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-colorPrimary ${
+                            className={`box-border flex shrink-0 cursor-pointer items-center gap-2 rounded-md border-0 px-3 py-2 text-left text-label transition-colors focus-ring lg:w-full ${
                                 item.value === category
-                                    ? "bg-colorFillSecondary text-colorText"
-                                    : "bg-transparent text-colorTextSecondary hover:bg-colorFillQuaternary"
+                                    ? "bg-secondary text-foreground"
+                                    : "bg-transparent text-muted-foreground hover:bg-accent"
                             }`}
                         >
                             <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                            <span className="shrink-0 text-xs text-colorTextTertiary">
+                            <span className="shrink-0 text-meta text-muted-foreground">
                                 {item.count}
                             </span>
                         </button>
                     ))}
                 </nav>
 
-                {/* One scroller: the sections wrapper below scrolls, so search stays pinned. */}
-                <div className="flex min-h-0 flex-1 flex-col gap-5">
+                {/* One scroller: the sections wrapper below scrolls, so search stays pinned.
+                    `min-w-0`: a flex child defaults to min-width:auto, so at `lg` the grid's
+                    min-content width would push this column past the row and clip the cards. */}
+                <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-5">
                     <SearchInput
                         value={query}
                         onValueChange={setQuery}
-                        placeholder={searchPlaceholder}
+                        placeholder={shownPlaceholder}
                         className="w-full sm:w-[320px]"
                     />
-                    {resultCount === 0 ? (
+                    {resultCount === 0 || status !== "success" ? (
                         renderResults()
                     ) : (
                         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-2 pr-1">
@@ -238,11 +279,11 @@ export const TemplateGallery = ({
                     <div className="flex min-w-0 flex-col gap-1.5">
                         <div className="flex min-w-0 items-center gap-2">
                             {leading}
-                            <h1 className="m-0 min-w-0 flex-1 truncate text-[24px] font-semibold leading-tight text-colorText">
-                                {title}
+                            <h1 className="m-0 min-w-0 flex-1 truncate text-heading text-foreground">
+                                {shownTitle}
                             </h1>
                         </div>
-                        <p className="m-0 text-[13px] text-colorTextSecondary">{subtitle}</p>
+                        <p className="m-0 text-label text-muted-foreground">{shownSubtitle}</p>
                     </div>
 
                     {/* SearchInput IS the kit's prefixed+clearable input — `onValueChange` also
@@ -250,7 +291,7 @@ export const TemplateGallery = ({
                     <SearchInput
                         value={query}
                         onValueChange={setQuery}
-                        placeholder={searchPlaceholder}
+                        placeholder={shownPlaceholder}
                     />
 
                     {/* Horizontal chips until lg, where the rail becomes a sidebar column. */}
@@ -260,14 +301,14 @@ export const TemplateGallery = ({
                                 key={item.value}
                                 type="button"
                                 onClick={() => onCategoryChange(item.value)}
-                                className={`box-border flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors lg:w-full ${
+                                className={`box-border flex shrink-0 cursor-pointer items-center gap-2 rounded-md border-0 px-3 py-2 text-left text-label transition-colors lg:w-full ${
                                     item.value === category
-                                        ? "bg-colorFillSecondary text-colorText"
-                                        : "bg-transparent text-colorTextSecondary hover:bg-colorFillQuaternary"
+                                        ? "bg-secondary text-foreground"
+                                        : "bg-transparent text-muted-foreground hover:bg-accent"
                                 }`}
                             >
                                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                                <span className="shrink-0 text-xs text-colorTextTertiary">
+                                <span className="shrink-0 text-meta text-muted-foreground">
                                     {item.count}
                                 </span>
                             </button>

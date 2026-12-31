@@ -30,6 +30,7 @@ export {
     // Constants
     SYSTEM_FIELDS,
     isSystemField,
+    isInternalDataField,
 } from "./schema"
 
 // Types
@@ -45,12 +46,6 @@ export type {
     // Query result types
     QueryResult,
     TestcasesPage,
-    // Metadata types
-    TestsetMetadataInfo,
-    // Internal types
-    CellKey,
-    BatchUpdateEntry,
-    ColumnRenameOperation,
 } from "./types"
 
 // Column extraction utilities

@@ -1,15 +1,22 @@
+import {useContext} from "react"
+
+import {useT} from "@agenta/i18n"
+import navigationCatalog from "@agenta/i18n/catalogs/navigation"
+import phoneCatalog from "@agenta/i18n/catalogs/ui.phone"
 import {sidebarCollapsedAtom} from "@agenta/navigation"
-import {EnhancedButton} from "@agenta/ui/components/presentational"
-import {Sidebar, X} from "@phosphor-icons/react"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
+import {SidebarSimple, X} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {useAtom} from "jotai"
 import type {PrimitiveAtom} from "jotai"
 
+import {SidebarLayoutContext, useSidebarActionSize} from "./sidebarLayout"
+
 export interface SidebarToggleButtonProps {
     /** The rail's collapsed state. Defaults to the shared atom both shells already use. */
     collapsedAtom?: PrimitiveAtom<boolean>
-    /** Given, the button CLOSES instead of collapsing — the overlay mount, where a 48px icon
-     * strip inside a sheet is not a state anything can undo. */
+    /** Given, the button CLOSES instead of collapsing (the overlay mount). */
     onDismiss?: () => void
     className?: string
 }
@@ -20,43 +27,28 @@ export const SidebarToggleButton = ({
     onDismiss,
     className,
 }: SidebarToggleButtonProps) => {
+    const t = useT(navigationCatalog, phoneCatalog)
+    // The phone sheet names itself "the sidebar", as its menu button does ("Open the sidebar").
+    const phone = useContext(SidebarLayoutContext) === "phone"
     const [collapsed, setCollapsed] = useAtom(collapsedAtom)
+    const actionSize = useSidebarActionSize()
+
+    const label = onDismiss
+        ? t(phone ? "ui.phone.closeSidebar" : "navigation.chrome.closeNavigation")
+        : t(collapsed ? "navigation.chrome.expandSidebar" : "navigation.chrome.collapseSidebar")
 
     return (
-        <EnhancedButton
-            type="text"
-            size="small"
-            className={clsx(
-                // A 22px square — the exact height of the wordmark — so both optical centres line
-                // up; the old 28px pill rode 3px low. `after:inset-[-3px]` gives back the pointer
-                // area the smaller square costs, without affecting layout.
-                "shrink-0 !h-[22px] !w-[22px] !p-0 relative after:absolute after:inset-[-3px] after:content-['']",
-                className,
-            )}
-            aria-label={onDismiss ? "Close navigation" : undefined}
-            icon={
-                onDismiss ? (
-                    <X size={16} />
-                ) : (
-                    <Sidebar
-                        size={16}
-                        className={clsx("transition-transform", collapsed ? "rotate-180" : "")}
-                    />
-                )
-            }
-            onClick={() => (onDismiss ? onDismiss() : setCollapsed((c) => !c))}
-            // No tooltip on the close: the sheet autofocuses its first focusable child, and a
-            // Radix tooltip opens on FOCUS as well as hover — so every open popped a "Close"
-            // bubble nobody asked for. The X plus its aria-label already say it.
-            tooltipProps={
-                onDismiss
-                    ? undefined
-                    : {
-                          title: collapsed ? "Expand" : "Collapse",
-                          mouseEnterDelay: 1,
-                          placement: "right",
-                      }
-            }
-        />
+        <SimpleTooltip title={label} side={onDismiss ? "bottom" : "right"}>
+            <Button
+                type="button"
+                variant="ghost"
+                size={actionSize}
+                className={clsx("shrink-0 text-muted-foreground hover:text-foreground", className)}
+                aria-label={label}
+                onClick={() => (onDismiss ? onDismiss() : setCollapsed((c) => !c))}
+            >
+                {onDismiss ? <X /> : <SidebarSimple />}
+            </Button>
+        </SimpleTooltip>
     )
 }

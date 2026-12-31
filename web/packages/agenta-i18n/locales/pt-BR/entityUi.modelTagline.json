@@ -1,0 +1,11 @@
+{
+    "longDocuments": "Documentos longos",
+    "readsImages": "Lê imagens",
+    "carefulReasoning": "Raciocínio cuidadoso",
+    "everydayText": "Texto do dia a dia",
+    "lowPrice": "preço baixo",
+    "midPrice": "preço médio",
+    "premiumPrice": "preço premium",
+    "free": "grátis",
+    "withPrice": "{{strength}}, {{price}}"
+}

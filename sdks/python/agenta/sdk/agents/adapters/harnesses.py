@@ -12,6 +12,8 @@ turning the neutral :class:`SessionConfig` into the harness's own config, especi
 - Skills ride the neutral config as resolved inline packages. Pi installs them through Pi
   skill dirs; Claude carries them so the runner can write project-local `.claude/skills`
   packages. Seeding platform default skills is a separate workstream.
+- **mock** drives no real coding agent: it carries a named behavior (plus free-form kwargs)
+  through to a `.agenta/mock.json` file, for the runner's in-process mock to resolve.
 
 The backend below stays pure plumbing; this layer owns the harness knowledge.
 """
@@ -24,12 +26,13 @@ from ..dtos import (
     ClaudeAgentTemplate,
     CodexAgentTemplate,
     HarnessKind,
+    MockAgentTemplate,
     PiAgentTemplate,
     SessionConfig,
 )
 from ..interfaces import Environment, Harness
 from ..tools.models import ToolSpec, coerce_tool_spec
-from .agenta_builtins import gateway_guidance_field
+from ..platform_instructions import compose_platform_instructions
 
 
 def _opt_str(value: Any) -> Any:
@@ -71,12 +74,20 @@ class PiHarness(Harness):
             mcp_servers=list(config.mcp_servers),
             skills=list(config.agent.skills),
             sandbox_permission=config.agent.sandbox_permission,
+            drives=config.agent.drives,
+            home_drive=config.agent.home_drive,
+            has_session_drive=config.agent.has_session_drive,
+            sandbox_credentials=list(config.sandbox_credentials),
             permission_default=config.permission_default,
             harness_permissions=config.agent.harness_permissions,
             system=_opt_str(extras.get("system")),
             append_system=_opt_str(extras.get("append_system")),
-            gateway_guidance=gateway_guidance_field(
-                config.gateway_integration_names, "appendSystemPrompt"
+            platform_instructions=compose_platform_instructions(
+                config.gateway_accounts_by_integration,
+                [credential.binding.name for credential in config.sandbox_credentials],
+                [spec.name for spec in config.tool_specs],
+                drives=config.agent.drives,
+                home_drive=config.agent.home_drive,
             ),
         )
 
@@ -95,8 +106,12 @@ class ClaudeHarness(Harness):
         # claude-specific parsing happens here; the runner just writes the files into the cwd.
         return ClaudeAgentTemplate(
             agents_md=config.agent.instructions,
-            gateway_guidance=gateway_guidance_field(
-                config.gateway_integration_names, "agentsMd"
+            platform_instructions=compose_platform_instructions(
+                config.gateway_accounts_by_integration,
+                [credential.binding.name for credential in config.sandbox_credentials],
+                [spec.name for spec in config.tool_specs],
+                drives=config.agent.drives,
+                home_drive=config.agent.home_drive,
             ),
             model=config.agent.model,
             resolved_connection=config.resolved_connection,
@@ -105,6 +120,10 @@ class ClaudeHarness(Harness):
             mcp_servers=list(config.mcp_servers),
             skills=list(config.agent.skills),
             sandbox_permission=config.agent.sandbox_permission,
+            drives=config.agent.drives,
+            home_drive=config.agent.home_drive,
+            has_session_drive=config.agent.has_session_drive,
+            sandbox_credentials=list(config.sandbox_credentials),
             permission_default=config.permission_default,
             harness_permissions=config.agent.harness_permissions,
         )
@@ -116,16 +135,20 @@ class CodexHarness(Harness):
     def _to_harness_config(self, config: SessionConfig) -> CodexAgentTemplate:
         # Codex has no Pi built-in tools. Tools go over MCP, and the shared permission plan
         # is carried through.
-        # Skills stay on the harness config (carried for parity with Claude); wiring them into
-        # Codex is a later milestone, so a Milestone 1 text-only run carries none.
+        # Skills stay on the harness config; the runner materializes them into
+        # `.codex/skills` at workspace build (services/runner workspace.ts), same as Claude.
         # The harness's first-class `permissions` slice (plus sandbox_permission + mcp_servers) is
         # threaded onto the CodexAgentTemplate; the config's `wire_harness_files` (the Python codex
         # adapter) renders `.codex/config.toml` as a generic `harnessFiles` entry. No
         # codex-specific parsing happens here; the runner just writes the files into the cwd.
         return CodexAgentTemplate(
             agents_md=config.agent.instructions,
-            gateway_guidance=gateway_guidance_field(
-                config.gateway_integration_names, "agentsMd"
+            platform_instructions=compose_platform_instructions(
+                config.gateway_accounts_by_integration,
+                [credential.binding.name for credential in config.sandbox_credentials],
+                [spec.name for spec in config.tool_specs],
+                drives=config.agent.drives,
+                home_drive=config.agent.home_drive,
             ),
             model=config.agent.model,
             resolved_connection=config.resolved_connection,
@@ -134,8 +157,47 @@ class CodexHarness(Harness):
             mcp_servers=list(config.mcp_servers),
             skills=list(config.agent.skills),
             sandbox_permission=config.agent.sandbox_permission,
+            drives=config.agent.drives,
+            home_drive=config.agent.home_drive,
+            has_session_drive=config.agent.has_session_drive,
+            sandbox_credentials=list(config.sandbox_credentials),
             permission_default=config.permission_default,
             harness_permissions=config.agent.harness_permissions,
+        )
+
+
+class MockHarness(Harness):
+    """No real coding agent; a named behavior for the runner's in-process mock to resolve."""
+
+    harness_type = HarnessKind.MOCK
+
+    def _to_harness_config(self, config: SessionConfig) -> MockAgentTemplate:
+        # The behavior name + kwargs ride the harness `extras` bag, like Pi's `system` /
+        # `append_system`; neither is validated here, the runner resolves the name.
+        extras = config.agent.harness_extras
+        behavior_kwargs = extras.get("kwargs")
+        return MockAgentTemplate(
+            agents_md=config.agent.instructions,
+            platform_instructions=compose_platform_instructions(
+                config.gateway_accounts_by_integration,
+                [credential.binding.name for credential in config.sandbox_credentials],
+                drives=config.agent.drives,
+                home_drive=config.agent.home_drive,
+            ),
+            model=config.agent.model,
+            model_ref=config.agent.model_ref,
+            resolved_connection=config.resolved_connection,
+            sandbox_permission=config.agent.sandbox_permission,
+            drives=config.agent.drives,
+            home_drive=config.agent.home_drive,
+            has_session_drive=config.agent.has_session_drive,
+            sandbox_credentials=list(config.sandbox_credentials),
+            permission_default=config.permission_default,
+            harness_permissions=config.agent.harness_permissions,
+            behavior=_opt_str(extras.get("behavior")),
+            behavior_kwargs=behavior_kwargs
+            if isinstance(behavior_kwargs, dict)
+            else {},
         )
 
 
@@ -143,6 +205,7 @@ _HARNESSES: Dict[HarnessKind, Type[Harness]] = {
     HarnessKind.PI: PiHarness,
     HarnessKind.CLAUDE: ClaudeHarness,
     HarnessKind.CODEX: CodexHarness,
+    HarnessKind.MOCK: MockHarness,
 }
 
 

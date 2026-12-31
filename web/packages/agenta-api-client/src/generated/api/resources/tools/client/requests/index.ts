@@ -1,4 +1,3 @@
-export type { CallbackToolConnectionRequest } from "./CallbackToolConnectionRequest.js";
 export type { CapabilitiesQuery } from "./CapabilitiesQuery.js";
 export type { DeleteToolConnectionRequest } from "./DeleteToolConnectionRequest.js";
 export type { FetchToolActionRequest } from "./FetchToolActionRequest.js";
@@ -9,6 +8,7 @@ export type { ListToolActionsRequest } from "./ListToolActionsRequest.js";
 export type { ListToolCategoriesRequest } from "./ListToolCategoriesRequest.js";
 export type { ListToolIntegrationsRequest } from "./ListToolIntegrationsRequest.js";
 export type { ListToolProvidersRequest } from "./ListToolProvidersRequest.js";
+export type { MakeDefaultToolConnectionRequest } from "./MakeDefaultToolConnectionRequest.js";
 export type { QueryToolConnectionsRequest } from "./QueryToolConnectionsRequest.js";
 export type { RefreshToolConnectionRequest } from "./RefreshToolConnectionRequest.js";
 export type { RevokeToolConnectionRequest } from "./RevokeToolConnectionRequest.js";

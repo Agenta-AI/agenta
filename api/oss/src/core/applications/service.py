@@ -1,4 +1,6 @@
 from typing import Optional, List, TYPE_CHECKING
+from oss.src.core.sharing.dtos import AgentReadScope
+from oss.src.core.git.dtos import RevisionGrouping
 from uuid import UUID, uuid4
 
 if TYPE_CHECKING:
@@ -32,7 +34,12 @@ from oss.src.core.git.types import (
     validate_variant_refs_sufficient,
     validate_retrieve_refs_consistent,
 )
-from oss.src.core.workflows.service import WorkflowsService
+from oss.src.core.secrets.headers import restore_data_header_values
+from oss.src.core.workflows.service import (
+    WorkflowsService,
+    _reject_unrunnable_agent,
+    new_agent_policy,
+)
 
 # Resolution is now handled by EmbedsService
 from oss.src.core.embeds.dtos import ResolutionInfo, ErrorPolicy
@@ -156,9 +163,16 @@ class ApplicationsService:
         #
         application_edit: ApplicationEdit,
     ) -> Optional[Application]:
+        # Only a folder_id the caller sent may reach the workflow edit, where a null
+        # moves the application to the top level.
         workflow_edit = WorkflowEdit(
             **application_edit.model_dump(
                 mode="json",
+                exclude=(
+                    None
+                    if "folder_id" in application_edit.model_fields_set
+                    else {"folder_id"}
+                ),
             ),
         )
 
@@ -236,6 +250,7 @@ class ApplicationsService:
         self,
         *,
         project_id: UUID,
+        read_scope: AgentReadScope,
         #
         application_query: Optional[ApplicationQuery] = None,
         #
@@ -263,6 +278,7 @@ class ApplicationsService:
 
         workflows = await self.workflows_service.query_workflows(
             project_id=project_id,
+            read_scope=read_scope,
             #
             workflow_query=workflow_query,
             #
@@ -436,6 +452,7 @@ class ApplicationsService:
         self,
         *,
         project_id: UUID,
+        read_scope: AgentReadScope,
         #
         application_variant_query: Optional[ApplicationVariantQuery] = None,
         #
@@ -458,6 +475,7 @@ class ApplicationsService:
 
         workflow_variants = await self.workflows_service.query_workflow_variants(
             project_id=project_id,
+            read_scope=read_scope,
             #
             workflow_variant_query=workflow_variant_query,
             #
@@ -609,6 +627,8 @@ class ApplicationsService:
         application_revision_ref: Optional[Reference] = None,
         #
         resolve: bool = False,
+        #
+        include_archived: Optional[bool] = True,
     ) -> tuple[
         Optional[ApplicationRevision],
         Optional[ResolutionInfo],
@@ -677,6 +697,8 @@ class ApplicationsService:
                 application_ref=application_ref,
                 application_variant_ref=application_variant_ref,
                 application_revision_ref=application_revision_ref,
+                #
+                include_archived=include_archived,
             )
             application_revision, resolution_info = result if result else (None, None)
         else:
@@ -686,6 +708,8 @@ class ApplicationsService:
                 application_ref=application_ref,
                 application_variant_ref=application_variant_ref,
                 application_revision_ref=application_revision_ref,
+                #
+                include_archived=include_archived,
             )
             resolution_info = None
 
@@ -797,6 +821,7 @@ class ApplicationsService:
         self,
         *,
         project_id: UUID,
+        read_scope: AgentReadScope,
         #
         application_revision_query: Optional[ApplicationRevisionQuery] = None,
         #
@@ -805,6 +830,8 @@ class ApplicationsService:
         application_revision_refs: Optional[List[Reference]] = None,
         #
         include_archived: Optional[bool] = None,
+        #
+        grouping: Optional[RevisionGrouping] = None,
         #
         windowing: Optional[Windowing] = None,
     ) -> List[ApplicationRevision]:
@@ -820,6 +847,7 @@ class ApplicationsService:
 
         workflow_revisions = await self.workflows_service.query_workflow_revisions(
             project_id=project_id,
+            read_scope=read_scope,
             #
             workflow_revision_query=workflow_revision_query,
             #
@@ -828,6 +856,8 @@ class ApplicationsService:
             workflow_revision_refs=application_revision_refs,
             #
             include_archived=include_archived,
+            #
+            grouping=grouping,
             #
             windowing=windowing,
         )
@@ -855,6 +885,8 @@ class ApplicationsService:
         application_revision_commit: ApplicationRevisionCommit,
         #
         initial: bool = False,
+        #
+        first_agent_owner_user_id: Optional[UUID] = None,
     ) -> Optional[ApplicationRevision]:
         workflow_revision_commit = WorkflowRevisionCommit(
             **application_revision_commit.model_dump(
@@ -871,6 +903,8 @@ class ApplicationsService:
             initial=initial,
             #
             emit=False,
+            #
+            first_agent_owner_user_id=first_agent_owner_user_id,
         )
 
         if not workflow_revision:
@@ -1059,7 +1093,20 @@ class SimpleApplicationsService:
         simple_application_create: SimpleApplicationCreate,
         #
         application_id: Optional[UUID] = None,
+        #
+        first_agent_owner_user_id: Optional[UUID] = None,
     ) -> Optional[SimpleApplication]:
+        # Before the artifact exists: refusing only at the final commit would leave the
+        # artifact, variant, and blank revision behind.
+        _reject_unrunnable_agent(simple_application_create.data)
+        # A new application has no stored value a header mask could stand for.
+        restore_data_header_values(simple_application_create, stored=None)
+        await self.applications_service.workflows_service.reject_unusable_agent_drives(
+            project_id=project_id,
+            data=simple_application_create.data,
+            new_agent_policy=new_agent_policy(None, is_agent=False),
+        )
+
         simple_application_flags = (
             SimpleApplicationFlags(**_dump_flags(simple_application_create.flags))
             if simple_application_create.flags
@@ -1148,6 +1195,7 @@ class SimpleApplicationsService:
             project_id=project_id,
             user_id=user_id,
             application_revision_commit=application_revision_commit,
+            first_agent_owner_user_id=first_agent_owner_user_id,
         )
 
         if application_revision is None:
@@ -1176,6 +1224,7 @@ class SimpleApplicationsService:
                 project_id=project_id,
                 user_id=user_id,
                 application_revision_commit=application_revision_commit,
+                first_agent_owner_user_id=first_agent_owner_user_id,
             )
         )
 
@@ -1293,7 +1342,12 @@ class SimpleApplicationsService:
         user_id: UUID,
         #
         simple_application_edit: SimpleApplicationEdit,
+        #
+        first_agent_owner_user_id: Optional[UUID] = None,
     ) -> Optional[SimpleApplication]:
+        # Before any write: a refusal at the final commit would leave earlier writes behind.
+        _reject_unrunnable_agent(simple_application_edit.data)
+
         application = await self.applications_service.fetch_application(
             project_id=project_id,
             #
@@ -1302,6 +1356,59 @@ class SimpleApplicationsService:
 
         if application is None:
             return None
+
+        application_variant = await self.applications_service.fetch_application_variant(
+            project_id=project_id,
+            #
+            application_ref=Reference(id=application.id),
+        )
+
+        if application_variant is None:
+            return None
+
+        should_commit_revision = bool(simple_application_edit.model_fields_set - {"id"})
+
+        # The data the commit stores, chosen once and checked before the first write.
+        application_revision_data: Optional[ApplicationRevisionData] = None
+        if should_commit_revision:
+            if simple_application_edit.data:
+                application_revision_data = ApplicationRevisionData(
+                    **simple_application_edit.data.model_dump(mode="json"),
+                )
+            else:
+                latest_application_revision = (
+                    await self.applications_service.fetch_application_revision(
+                        project_id=project_id,
+                        #
+                        application_variant_ref=Reference(id=application_variant.id),
+                    )
+                )
+
+                if latest_application_revision is None:
+                    return None
+
+                application_revision_data = latest_application_revision.data
+
+                # The commit below carries the stored data, so it is refused for the same
+                # reason. Refuse it here, before the artifact write.
+                _reject_unrunnable_agent(application_revision_data)
+
+            workflows_service = self.applications_service.workflows_service
+            application_revision_data = (
+                await workflows_service.restore_masked_header_values(
+                    project_id=project_id,
+                    user_id=user_id,
+                    data=application_revision_data,
+                    artifact_id=application.id,
+                    variant_id=application_variant.id,
+                )
+            )
+
+            await workflows_service.reject_unusable_agent_drives(
+                project_id=project_id,
+                data=application_revision_data,
+                artifact_id=application.id,
+            )
 
         application_edit = ApplicationEdit(
             id=simple_application_edit.id,
@@ -1336,37 +1443,8 @@ class SimpleApplicationsService:
         if application is None:
             return None
 
-        application_variant = await self.applications_service.fetch_application_variant(
-            project_id=project_id,
-            #
-            application_ref=Reference(id=application.id),
-        )
-
-        if application_variant is None:
-            return None
-
-        should_commit_revision = bool(simple_application_edit.model_fields_set - {"id"})
-
         if should_commit_revision:
             application_revision_slug = uuid4().hex[-12:]
-
-            if simple_application_edit.data:
-                application_revision_data = ApplicationRevisionData(
-                    **simple_application_edit.data.model_dump(mode="json"),
-                )
-            else:
-                latest_application_revision = (
-                    await self.applications_service.fetch_application_revision(
-                        project_id=project_id,
-                        #
-                        application_variant_ref=Reference(id=application_variant.id),
-                    )
-                )
-
-                if latest_application_revision is None:
-                    return None
-
-                application_revision_data = latest_application_revision.data
 
             application_revision_commit = ApplicationRevisionCommit(
                 slug=application_revision_slug,
@@ -1389,6 +1467,7 @@ class SimpleApplicationsService:
                     project_id=project_id,
                     user_id=user_id,
                     application_revision_commit=application_revision_commit,
+                    first_agent_owner_user_id=first_agent_owner_user_id,
                 )
             )
         else:
@@ -1487,6 +1566,7 @@ class SimpleApplicationsService:
         self,
         *,
         project_id: UUID,
+        read_scope: AgentReadScope,
         #
         simple_application_query: Optional[SimpleApplicationQuery] = None,
         #
@@ -1516,6 +1596,7 @@ class SimpleApplicationsService:
 
         applications = await self.applications_service.query_applications(
             project_id=project_id,
+            read_scope=read_scope,
             #
             application_query=application_query,
             #

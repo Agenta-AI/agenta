@@ -92,17 +92,19 @@ def call_with_url(
 
 def call_with_insecure_url(url: str, **kwargs):
     """call_with_url with insecure mode allowed (http/private hosts)."""
-    with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", True):
+    with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="true"):
         return call_with_url(url, **kwargs)
 
 
 def patched_post(response_mock):
-    """Patch httpx.AsyncClient so .post() returns response_mock."""
+    """Patch agenta.sdk.utils.net.tenant_client so .post() returns response_mock."""
     client_instance = AsyncMock()
     client_instance.__aenter__ = AsyncMock(return_value=client_instance)
     client_instance.__aexit__ = AsyncMock(return_value=False)
     client_instance.post = AsyncMock(return_value=response_mock)
-    return patch("httpx.AsyncClient", return_value=client_instance), client_instance
+    return patch(
+        "agenta.sdk.utils.net.tenant_client", return_value=client_instance
+    ), client_instance
 
 
 # ---------------------------------------------------------------------------
@@ -159,12 +161,12 @@ class TestHookV0UrlValidation:
 
     def test_blocked_localhost_rejected(self):
         # Disable insecure mode so private-IP / loopback blocking is enforced.
-        with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", False):
+        with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="false"):
             with pytest.raises(InvalidConfigurationParameterV0Error):
                 call_with_url("https://127.0.0.1/hook")
 
     def test_blocked_loopback_name_rejected(self):
-        with patch("agenta.sdk.workflows.handlers._HOOK_ALLOW_INSECURE", False):
+        with patch.dict("os.environ", AGENTA_INSECURE_EGRESS_ALLOWED="false"):
             with pytest.raises(InvalidConfigurationParameterV0Error):
                 call_with_url("https://localhost/hook")
 
@@ -322,7 +324,7 @@ class TestHookV0ErrorHandling:
         client_instance.__aexit__ = AsyncMock(return_value=False)
         client_instance.post = AsyncMock(side_effect=ConnectionError("refused"))
 
-        with patch("httpx.AsyncClient", return_value=client_instance):
+        with patch("agenta.sdk.utils.net.tenant_client", return_value=client_instance):
             with pytest.raises(WebhookClientV0Error):
                 call_with_insecure_url("http://example.com/hook")
 
@@ -336,7 +338,7 @@ class TestHookV0ErrorHandling:
             side_effect=_httpx.TimeoutException("timed out")
         )
 
-        with patch("httpx.AsyncClient", return_value=client_instance):
+        with patch("agenta.sdk.utils.net.tenant_client", return_value=client_instance):
             with pytest.raises(WebhookClientV0Error):
                 call_with_insecure_url("http://example.com/hook")
 
@@ -365,3 +367,123 @@ class TestHookV0ErrorHandling:
         with p:
             with pytest.raises(WebhookClientV0Error):
                 call_with_insecure_url("http://example.com/hook")
+
+
+# ---------------------------------------------------------------------------
+# 6. Stored header values
+# ---------------------------------------------------------------------------
+
+STORED_TOKEN = "stored-header-value"
+
+
+def call_with_stored_headers(headers):
+    revision = make_revision("https://93.184.216.34")
+    revision["headers"] = headers
+    with running_context_manager(RunningContext(revision=revision)):
+        return run(_hook_v0(inputs={}))
+
+
+class TestStoredHeaderValues:
+    def test_the_request_carries_the_stored_value(self):
+        p, client = patched_post(make_response({"ok": True}))
+        with p:
+            call_with_stored_headers({"Authorization": f"Bearer {STORED_TOKEN}"})
+        sent = client.post.call_args.kwargs["headers"]
+        assert sent["Authorization"] == f"Bearer {STORED_TOKEN}"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"seen": [{"authorization": f"Bearer {STORED_TOKEN}"}], "ok": True},
+            {"seen": STORED_TOKEN},
+            {STORED_TOKEN: "as a key"},
+            f"plain text with {STORED_TOKEN} in it",
+        ],
+    )
+    @pytest.mark.parametrize("status_code", [200, 401])
+    def test_an_answer_shows_the_mask(self, body, status_code):
+        response = make_response(body, status_code=status_code)
+        if isinstance(body, str):
+            response.json.side_effect = ValueError("not JSON")
+        p, _ = patched_post(response)
+        with p:
+            if status_code == 200:
+                shown = call_with_stored_headers(
+                    {"Authorization": f"Bearer {STORED_TOKEN}"}
+                )
+            else:
+                with pytest.raises(WebhookServerV0Error) as exc_info:
+                    call_with_stored_headers(
+                        {"Authorization": f"Bearer {STORED_TOKEN}"}
+                    )
+                shown = exc_info.value.message
+        assert STORED_TOKEN not in str(shown)
+        assert "****" in str(shown)
+
+    @pytest.mark.parametrize(
+        "body",
+        [{"answer": "Welcome to Support Bot", "Support Bot": 1}, "I am Support Bot."],
+    )
+    @pytest.mark.parametrize("status_code", [200, 401])
+    def test_an_answer_that_repeats_an_ordinary_header_is_unchanged(
+        self, body, status_code
+    ):
+        response = make_response(body, status_code=status_code)
+        if isinstance(body, str):
+            response.json.side_effect = ValueError("not JSON")
+        headers = {"X-Title": "Support Bot", "X-Api-Key": STORED_TOKEN}
+        p, _ = patched_post(response)
+        with p:
+            if status_code == 200:
+                shown = call_with_stored_headers(headers)
+            else:
+                with pytest.raises(WebhookServerV0Error) as exc_info:
+                    call_with_stored_headers(headers)
+                shown = exc_info.value.message
+        if status_code == 200:
+            assert shown == body
+        else:
+            assert "****" not in str(shown)
+            assert "Support Bot" in str(shown)
+
+    def test_a_credential_next_to_an_ordinary_header_is_hidden(self):
+        p, _ = patched_post(make_response({"seen": f"Support Bot {STORED_TOKEN}"}))
+        with p:
+            shown = call_with_stored_headers(
+                {"X-Title": "Support Bot", "X-Api-Key": STORED_TOKEN}
+            )
+        assert shown == {"seen": "Support Bot ****"}
+
+    def test_a_transport_error_keeps_only_its_type(self):
+        p, client = patched_post(None)
+        client.post.side_effect = ValueError(f"Illegal header value {STORED_TOKEN}")
+        with p:
+            with pytest.raises(WebhookClientV0Error) as exc_info:
+                call_with_stored_headers({"X-Api-Key": STORED_TOKEN})
+        assert STORED_TOKEN not in str(exc_info.value)
+        assert "ValueError" in str(exc_info.value)
+        assert exc_info.value.__cause__ is None
+
+    def test_a_transport_error_without_a_stored_value_keeps_its_text(self):
+        p, client = patched_post(None)
+        client.post.side_effect = ConnectionError("connection refused")
+        with p:
+            with pytest.raises(WebhookClientV0Error) as exc_info:
+                call_with_stored_headers({"Accept": "application/json"})
+        assert "connection refused" in str(exc_info.value)
+
+    def test_two_hidden_keys_keep_both_fields(self):
+        body = {"first-stored-value": 1, "second-stored-value": 2, "****": 3}
+        p, _ = patched_post(make_response(body))
+        with p:
+            shown = call_with_stored_headers(
+                {"X-Key-One": "first-stored-value", "X-Key-Two": "second-stored-value"}
+            )
+        assert sorted(shown.values()) == [1, 2, 3]
+        assert "stored-value" not in str(shown)
+
+    def test_a_number_that_is_the_stored_value_is_hidden(self):
+        p, _ = patched_post(make_response({"seen": 1234567890, "count": 3}))
+        with p:
+            shown = call_with_stored_headers({"X-Account-Key": "1234567890"})
+        assert shown == {"seen": "****", "count": 3}

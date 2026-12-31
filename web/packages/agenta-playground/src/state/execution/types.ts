@@ -133,7 +133,15 @@ export interface ExecutionStep {
 /**
  * Run status - extends ExecutionStatus with "pending" for pre-start state
  */
-export type RunStatus = "idle" | "pending" | "running" | "success" | "error" | "cancelled"
+export type RunStatus =
+    | "idle"
+    | "pending"
+    | "running"
+    | "success"
+    | "error"
+    | "cancelled"
+    /** A chain stage that did not run because a required input is missing */
+    | "skipped"
 
 /**
  * Result of executing a step for a specific session
@@ -220,6 +228,8 @@ export interface SessionExecutionOptions {
     headers?: Record<string, string>
     /** Project ID used to append `project_id` query param on invocation URLs */
     projectId?: string
+    /** Run the saved revision by its reference: the body carries no configuration */
+    byReference?: boolean
 }
 
 /**
@@ -330,13 +340,6 @@ export function createInitialExecutionState(): ExecutionState {
  * })
  * ```
  */
-// Generic test result shape used by Playground UIs (legacy compat)
-export interface PlaygroundTestResult {
-    response?: unknown
-    error?: string
-    metadata?: Record<string, unknown>
-}
-
 export interface ExecutionAdapter {
     /** Execute a runnable with the given inputs */
     execute(

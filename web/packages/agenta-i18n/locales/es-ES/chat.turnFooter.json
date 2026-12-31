@@ -1,0 +1,15 @@
+{
+    "badAnswer": "Mala respuesta",
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "editMessage": "Editar mensaje",
+    "goodAnswer": "Buena respuesta",
+    "saveFailed": "No guardado",
+    "send": "Enviar",
+    "skip": "Omitir",
+    "runAgain": "Ejecutar de nuevo",
+    "viewTrace": "Ver traza",
+    "whyPrompt": "¿Quieres decir por qué? (opcional)",
+    "whatWorked": "¿Qué funcionó bien?",
+    "whatBetter": "¿Qué debería mejorar?"
+}

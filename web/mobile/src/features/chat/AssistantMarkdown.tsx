@@ -1,77 +1,64 @@
-import {useTypewriter} from "@agenta/chat/hooks"
-import {Streamdown, type Components} from "streamdown"
+import {useMemo} from "react"
 
-/**
- * Streamdown ships `rehype-raw → rehype-sanitize (GitHub's default schema) → rehype-harden`
- * as its default rehype pipeline, so raw HTML in model output is parsed but stripped down to
- * the safe subset (no `<script>`/`<style>`/`<iframe>`, no `on*` handlers, no `javascript:`
- * URLs). We deliberately pass no `rehypePlugins` and no `allowedTags` so that default stands.
- */
-const markdownComponents: Components = {
-    // Streamdown's own anchor already sets target=_blank + rel=noreferrer; make the
-    // opener-severing explicit so the guarantee survives an upstream refresh.
-    a: ({node: _node, className, ...props}) => (
-        <a
-            {...props}
-            className={`text-primary font-medium underline ${className ?? ""}`}
-            rel="noopener noreferrer"
-            target="_blank"
-        />
-    ),
-}
+import {CHAT_PROSE} from "@agenta/chat/assets"
+import ChatMarkdown from "@agenta/chat/markdown"
+import {useTranscriptHost} from "@agenta/chat/transcript"
+import {chatFileResolver, chatReplyFileResolver} from "@agenta/entity-ui/drive"
+import {CheckIcon, CopyIcon} from "@phosphor-icons/react"
+import type {IconMap} from "streamdown"
 
-/**
- * Streamdown's built-in classes assume a 14–30px type scale; the mobile app's base is 12px.
- * Descendant selectors (specificity 0,2,0+) win over its own single-class utilities without
- * having to fork every element renderer. Semantic tokens only — the `sidebar` role Streamdown
- * reaches for is not part of the generated token bridge, so code/table chrome is re-surfaced
- * onto `muted`, and long unbroken tokens wrap instead of widening the viewport.
- */
-const proseClassName = [
-    "w-full min-w-0 space-y-2 overflow-hidden text-xs wrap-anywhere",
-    "[&_p]:text-foreground [&_p]:text-xs",
-    "[&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1",
-    "[&_h1]:text-base [&_:is(h2,h3)]:text-sm [&_:is(h4,h5,h6)]:text-xs",
-    "[&_:is(ul,ol)]:my-1 [&_li]:py-0.5 [&_li]:text-xs",
-    "[&_blockquote]:my-2 [&_blockquote]:text-xs [&_blockquote_p]:text-muted-foreground",
-    "[&_hr]:my-3",
-    "[&_code]:text-[0.95em]",
-    "[&_:is(th,td)]:px-2 [&_:is(th,td)]:py-1 [&_:is(th,td)]:text-xs",
-    "[&_[data-streamdown=code-block]]:bg-muted [&_[data-streamdown=code-block]]:rounded-md",
-    "[&_[data-streamdown=code-block-actions]]:bg-muted",
-    "[&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-2 [&_[data-streamdown=code-block-body]]:text-xs",
-    "[&_[data-streamdown=table-wrapper]]:bg-muted",
-].join(" ")
+import {useBuilderPane} from "../builder-page/builderPaneContext"
 
-/**
- * Assistant message text rendered as markdown (desktop parity). User text stays literal.
- *
- * Text is revealed on the frame clock, so incomplete-markdown repair has to outlive the last
- * delta — until the reveal drains, what is on screen is a truncated prefix.
- */
-export const AssistantMarkdown = ({
-    streaming,
-    text,
-    urgent = false,
-}: {
-    streaming: boolean
-    text: string
-    /** The item is no longer last: finish fast so a tool line below never outruns its prose. */
-    urgent?: boolean
-}) => {
-    const {text: revealed, settled} = useTypewriter(text, {urgent})
-    const healing = streaming || !settled
-    return (
-        <Streamdown
-            animated={false}
-            className={proseClassName}
-            components={markdownComponents}
-            controls={{code: {copy: true, download: false}, mermaid: false, table: false}}
-            lineNumbers={false}
-            mode={healing ? "streaming" : "static"}
-            parseIncompleteMarkdown={healing}
-        >
-            {revealed}
-        </Streamdown>
+import {useEntityMentionLinks} from "./entity-mentions/useEntityMentionLinks"
+
+/** The chat's prose, for the other screens that show an agent's words. */
+export const chatProseClassName = CHAT_PROSE
+
+/** The app's own icons on the fence's copy control. Module scope: one identity across tokens. */
+export const markdownIcons: Partial<IconMap> = {CopyIcon, CheckIcon}
+
+/** A markdown link to a path, not to the web, opens the file in the Files pane (#6659). Module
+ * scope so the renderer's resolver context keeps a stable identity across streamed tokens. */
+export const useDriveLinkResolver = () => chatFileResolver
+
+/** On the builder page, a chat link to an agent of its project opens the agent in the pane. */
+const useBuilderPaneLinks = <T extends object>(resolver: T) => {
+    const pane = useBuilderPane()
+    return useMemo(
+        () => (pane ? {...resolver, openLink: pane.openLink} : resolver),
+        [pane, resolver],
     )
 }
+
+/** The same links, image previews under the paragraph, and chips for linked entity pages. */
+const useReplyFileResolver = () => useEntityMentionLinks(useBuilderPaneLinks(chatReplyFileResolver))
+
+/** A user turn's links, as in a reply. */
+const useUserLinkResolver = () => useBuilderPaneLinks(chatFileResolver)
+
+/** An agent reply as it arrives: each delta shows at once, with no typewriter reveal. */
+export const AssistantMarkdown = ({streaming, text}: {streaming: boolean; text: string}) => (
+    <ChatMarkdown
+        baseClassName={CHAT_PROSE}
+        content={text}
+        streaming={streaming}
+        useLinkResolver={useReplyFileResolver}
+        icons={markdownIcons}
+    />
+)
+
+/**
+ * The user's own turn, through the same pipeline — no typewriter, nothing streams. The composer
+ * serialises a draft as markdown, escapes and all, so a literal render showed `hi\_name` for a
+ * typed `hi_name`; the desktop bubble has always rendered markdown, and this matches it.
+ */
+export const UserMarkdown = ({text}: {text: string}) => (
+    <ChatMarkdown
+        baseClassName={CHAT_PROSE}
+        content={text}
+        streaming={false}
+        asTyped
+        skills={useTranscriptHost().skillNames}
+        useLinkResolver={useUserLinkResolver}
+    />
+)

@@ -76,15 +76,12 @@ export type {ToolSelectorPopoverProps} from "./ToolSelectorPopover"
 export {TOOL_PROVIDERS_META, TOOL_SPECS} from "./toolUtils"
 export type {ToolObj, ToolFunction} from "./toolUtils"
 export {
-    findGrantableTool,
-    withToolPermission,
-    gateRulePattern,
-    readHarnessAllowList,
-    findGrantableHarnessTool,
-    withHarnessToolAllow,
-    PLATFORM_OPS,
+    findGrantTarget,
+    grantTargetAllowed,
+    grantTargetKey,
+    withGrantTargetAllowed,
 } from "./toolPermission"
-export type {GrantableTool, ToolPermission, GrantableHarnessTool} from "./toolPermission"
+export type {ApprovalGateRef, GrantTarget, McpToolRef} from "./toolPermission"
 
 // Model / harness / permission write-through from outside the drawer (the chat composer's `/`).
 export {
@@ -93,6 +90,7 @@ export {
     withRunnerPermission,
     readModelId,
     readModelConnectionSlug,
+    readModelConnection,
     readHarnessKind,
     readRunnerPermission,
     readAgentItems,
@@ -125,6 +123,7 @@ export type {ModelOptionGroup, VaultModelSource} from "./connectionUtils"
 export {
     buildConnectionPickerRows,
     connectionModelIds,
+    displayedModelRow,
     effectiveHarnesses,
     firstPickerSelectionForConnection,
     modelRowKey,
@@ -147,6 +146,7 @@ export {
     describeMcp,
     describeSkill,
     describeTool,
+    skillCommandName,
     staticEmbedSlug,
     toolName,
 } from "./agentTemplate/itemDescriptors"
@@ -175,7 +175,7 @@ export type {AgentTemplateControlProps} from "./AgentTemplateControl"
 export {HarnessSelectControl} from "./HarnessSelectControl"
 export type {HarnessSelectControlProps} from "./HarnessSelectControl"
 export {ConfigItemDrawer} from "./ConfigItemDrawer"
-export type {ConfigItemDrawerProps, ConfigItemView} from "./ConfigItemDrawer"
+export type {ConfigItemDrawerProps} from "./ConfigItemDrawer"
 export {JsonObjectEditor} from "./JsonObjectEditor"
 export type {JsonObjectEditorProps} from "./JsonObjectEditor"
 export {MarkdownEditor} from "./MarkdownEditor"
@@ -193,7 +193,7 @@ export type {SkillFormViewProps} from "./SkillFormView"
 // COMPOSITE CONTROLS
 // ============================================================================
 
-export {ObjectSchemaControl, CollapsibleObjectControl} from "./ObjectSchemaControl"
+export {ObjectSchemaControl} from "./ObjectSchemaControl"
 export type {ObjectSchemaControlProps} from "./ObjectSchemaControl"
 
 export {SchemaPropertyRenderer} from "./SchemaPropertyRenderer"

@@ -3,7 +3,7 @@
  *
  * Lifted verbatim from the Settings `ConfigureSecretModal` so the Settings modal and the
  * in-flow MCP `CreateSecretDrawer` render the SAME form with zero duplicated logic. The chrome
- * (antd modal / EnhancedDrawer) owns the Save button and wires it to `submit`/`saving`/`okDisabled`.
+ * (antd modal / Sheet) owns the Save button and wires it to `submit`/`saving`/`okDisabled`.
  */
 import {useEffect, useMemo, useState} from "react"
 
@@ -11,22 +11,29 @@ import {
     useVaultSecret,
     CustomSecretFormat,
     type CustomSecretFormat as CustomSecretFormatType,
-    type CustomSecretContent,
     type NamedSecretRow,
 } from "@agenta/entities/secret"
-import {slugifyBase} from "@agenta/shared/utils"
+import {createT} from "@agenta/i18n"
+import secretFormCatalog from "@agenta/i18n/catalogs/entityUi.secretForm"
+import {extractApiErrorMessage, slugifyBase} from "@agenta/shared/utils"
 import {message} from "@agenta/ui/app-message"
+
+import {ENV_NAME} from "../agentSecretRules"
 
 import {buildSecretContent, parseFlatJson} from "./content"
 import {objectToRows, rowsToObject, type KvRow} from "./primitives"
 
+const t = createT(secretFormCatalog)
+
 export type JsonView = "grid" | "json"
 
 export interface SavedSecret {
+    /** The vault row's id. */
+    id?: string
     name: string
     slug: string
     format: CustomSecretFormatType
-    content: CustomSecretContent
+    defaultEnvVar?: string
 }
 
 export interface UseSecretFormOptions {
@@ -36,16 +43,26 @@ export interface UseSecretFormOptions {
     initialSecret?: NamedSecretRow | null
     /** Create-mode seed for the name (e.g. derived from an MCP header name). */
     initialName?: string
+    /** Create-mode seed for a text value (e.g. the MCP Basic helper's encoded credential). */
+    initialValue?: string
+    initialDefaultEnvVar?: string
+    /** "user" creates the person's own secret; absent, the project's. */
+    ownerKind?: "user"
     /** Called after a successful save with the persisted row. */
     onSaved?: (row: SavedSecret) => void
+    /** No toasts: the host shows the outcome itself (`submit` resolves null, `slugError` names a clash). */
+    silent?: boolean
 }
 
 export interface SecretFormController {
     isEditing: boolean
+    /** The secret is the person's own, not the project's. */
+    personal: boolean
     name: string
     slug: string
     format: CustomSecretFormatType
     textValue: string
+    defaultEnvVar: string
     kvRows: KvRow[]
     jsonView: JsonView
     jsonText: string
@@ -53,6 +70,9 @@ export interface SecretFormController {
     duplicateKeys: Set<string>
     /** A duplicate key is visible and blocking in the JSON grid. */
     duplicateKeyError: boolean
+    defaultEnvError: boolean
+    /** The API refused the slug (taken); shown on the slug field. */
+    slugError: string | null
     /** Editing a write-only secret: nothing is prefilled and blank keeps the stored value. */
     valueHidden: boolean
     /** Masked hint for the stored value, when the backend supplies one. */
@@ -63,20 +83,26 @@ export interface SecretFormController {
     onChangeSlug: (next: string) => void
     onChangeFormat: (next: CustomSecretFormatType) => void
     setTextValue: (next: string) => void
+    setDefaultEnvVar: (next: string) => void
     updateRow: (idx: number, patch: Partial<KvRow>) => void
     addRow: () => void
     removeRow: (idx: number) => void
     onSwitchToJson: () => void
     onSwitchToGrid: () => void
     setJsonText: (next: string) => void
-    submit: () => Promise<void>
+    /** Saves the secret. Resolves the saved row, or null when nothing was saved. */
+    submit: () => Promise<SavedSecret | null>
 }
 
 export function useSecretForm({
     open,
     initialSecret,
     initialName,
+    initialValue,
+    initialDefaultEnvVar,
+    ownerKind,
     onSaved,
+    silent = false,
 }: UseSecretFormOptions): SecretFormController {
     // `handleModifyNamedSecret` already refetches the vault query, so no extra `mutate()`.
     const {handleModifyNamedSecret} = useVaultSecret()
@@ -86,10 +112,12 @@ export function useSecretForm({
     const [slugTouched, setSlugTouched] = useState(false)
     const [format, setFormat] = useState<CustomSecretFormatType>(CustomSecretFormat.Text)
     const [textValue, setTextValue] = useState("")
+    const [defaultEnvVar, setDefaultEnvVar] = useState("")
     const [kvRows, setKvRows] = useState<KvRow[]>([{key: "", value: ""}])
     const [jsonView, setJsonView] = useState<JsonView>("grid")
     const [jsonText, setJsonText] = useState("{}")
     const [jsonError, setJsonError] = useState<string | null>(null)
+    const [slugError, setSlugError] = useState<string | null>(null)
     const [replacementSupplied, setReplacementSupplied] = useState(false)
     const [saving, setSaving] = useState(false)
 
@@ -98,16 +126,24 @@ export function useSecretForm({
     const valueHidden = isEditing && initialSecret?.writeOnly === true
 
     useEffect(() => {
-        if (!open) return
+        if (!open) {
+            setTextValue("")
+            setKvRows([{key: "", value: ""}])
+            setJsonText("{}")
+            setReplacementSupplied(false)
+            return
+        }
         setJsonView("grid")
         setJsonError(null)
         setJsonText("{}")
         setReplacementSupplied(false)
         setSlugTouched(false)
+        setSlugError(null)
         if (initialSecret) {
             setName(initialSecret.name ?? "")
             setSlug(initialSecret.slug ?? "")
             setFormat(initialSecret.format)
+            setDefaultEnvVar(initialSecret.defaultEnvVar ?? "")
             if (initialSecret.format === CustomSecretFormat.Json) {
                 setTextValue("")
                 setKvRows(
@@ -124,24 +160,26 @@ export function useSecretForm({
             setName(seededName)
             setSlug(slugifyBase(seededName))
             setFormat(CustomSecretFormat.Text)
-            setTextValue("")
+            setDefaultEnvVar(initialDefaultEnvVar ?? "")
+            setTextValue(initialValue ?? "")
             setKvRows([{key: "", value: ""}])
         }
-        // Keyed on the secret's identity, not its object identity: a re-created prop must
-        // not wipe what the user has typed while the form is open.
-    }, [open, initialSecret?.id, initialName])
+        // Key on the secret id so a re-created prop does not wipe what the user typed.
+    }, [open, initialSecret?.id, initialName, initialValue, initialDefaultEnvVar])
 
     // On create, the slug auto-follows the name until the user edits it directly.
     const onChangeName = (next: string) => {
         setName(next)
         if (!isEditing && !slugTouched) {
             setSlug(slugifyBase(next))
+            setSlugError(null)
         }
     }
 
     const onChangeSlug = (next: string) => {
         setSlugTouched(true)
         setSlug(slugifyBase(next))
+        setSlugError(null)
     }
 
     const onChangeFormat = (next: CustomSecretFormatType) => {
@@ -149,7 +187,7 @@ export function useSecretForm({
         const hasText = format === CustomSecretFormat.Text && textValue.trim().length > 0
         const hasKv = format === CustomSecretFormat.Json && kvRows.some((r) => r.key.trim())
         if (hasText || hasKv) {
-            message.warning("Switching format clears the current value — re-enter it below.")
+            message.warning(t("entityUi.secretForm.switchFormatClears"))
         }
         setFormat(next)
         setTextValue("")
@@ -204,11 +242,15 @@ export function useSecretForm({
         setJsonView("grid")
     }
 
-    const submit = async () => {
+    const notify = {
+        error: (text: string) => void (silent || message.error(text)),
+        success: (text: string) => void (silent || message.success(text)),
+    }
+    const submit = async (): Promise<SavedSecret | null> => {
         const trimmedName = name.trim()
         if (!trimmedName) {
-            message.error("Name is required.")
-            return
+            notify.error(t("entityUi.secretForm.nameRequired"))
+            return null
         }
         const result = buildSecretContent({
             format,
@@ -221,9 +263,13 @@ export function useSecretForm({
             kvRows,
         })
         if ("error" in result) {
-            if (format === CustomSecretFormat.Json) setJsonError(result.error)
-            message.error(result.error)
-            return
+            // The JSON editor shows its error inline; other errors have no inline place.
+            if (format === CustomSecretFormat.Json && jsonView === "json") {
+                setJsonError(result.error)
+            } else {
+                notify.error(result.error)
+            }
+            return null
         }
         const content = result.content
         // `undefined` means "keep the stored value" on a write-only secret; only a supplied
@@ -234,8 +280,8 @@ export function useSecretForm({
                 ? !content.trim()
                 : !content || Object.keys(content).length === 0)
         ) {
-            message.error("Content is required.")
-            return
+            notify.error(t("entityUi.secretForm.contentRequired"))
+            return null
         }
 
         try {
@@ -243,23 +289,46 @@ export function useSecretForm({
             // Slug is immutable: only sent on create. Resolved up front so the value handed
             // back to `onSaved` is the one that was actually sent.
             const createSlug = slug.trim() || slugifyBase(trimmedName)
-            await handleModifyNamedSecret({
+            const savedDefaultEnvVar =
+                format === CustomSecretFormat.Text ? defaultEnvVar.trim() || undefined : undefined
+            const savedId = await handleModifyNamedSecret({
+                ...(ownerKind ? {ownerKind} : {}),
                 name: trimmedName,
                 slug: isEditing ? undefined : createSlug,
                 format,
                 content,
+                defaultEnvVar: savedDefaultEnvVar,
                 id: initialSecret?.id,
             })
-            message.success("The secret is saved")
-            onSaved?.({
+            // The vault owns the raw value now. Clear it before any attachment callback can run.
+            setTextValue("")
+            setKvRows([{key: "", value: ""}])
+            setJsonText("{}")
+            setReplacementSupplied(false)
+            notify.success(t("entityUi.secretForm.saved"))
+            const saved: SavedSecret = {
+                id: savedId,
                 name: trimmedName,
                 slug: isEditing ? (initialSecret?.slug ?? "") : createSlug,
                 format,
-                content: content ?? "",
-            })
+                defaultEnvVar: savedDefaultEnvVar,
+            }
+            onSaved?.(saved)
+            return saved
         } catch (error) {
-            console.error(error)
-            message.error("Failed to save the secret")
+            const status = (error as {statusCode?: number})?.statusCode
+            console.error("Secret save failed", {status})
+            // A taken slug is the one refusal the person can fix here: show it on the slug (#6928).
+            if (status === 409 && !isEditing) {
+                setSlugError(extractApiErrorMessage(error))
+            } else {
+                notify.error(
+                    status === 409
+                        ? extractApiErrorMessage(error)
+                        : t("entityUi.secretForm.saveFailed"),
+                )
+            }
+            return null
         } finally {
             setSaving(false)
         }
@@ -282,20 +351,56 @@ export function useSecretForm({
     const duplicateKeyError =
         format === CustomSecretFormat.Json && jsonView === "grid" && duplicateKeys.size > 0
 
-    const okDisabled = duplicateKeyError
+    const defaultEnvError =
+        format === CustomSecretFormat.Text &&
+        defaultEnvVar.length > 0 &&
+        !ENV_NAME.test(defaultEnvVar)
+    // The value as it would be saved: invalid or empty blocks Save before the click.
+    const contentCheck = buildSecretContent({
+        format,
+        originalFormat: initialSecret?.format ?? CustomSecretFormat.Text,
+        valueHidden,
+        replacementSupplied,
+        textValue,
+        jsonView,
+        jsonText,
+        kvRows,
+    })
+    // A kept write-only value is not checked here; submit explains a format switch.
+    const checksContent = !(valueHidden && !replacementSupplied)
+    const contentBlocked =
+        checksContent &&
+        ("error" in contentCheck ||
+            (typeof contentCheck.content === "string"
+                ? !contentCheck.content.trim()
+                : !contentCheck.content || Object.keys(contentCheck.content).length === 0))
+    // The editor names a parse or shape error as it is typed, so a disabled Save has a reason.
+    const liveJsonError =
+        checksContent &&
+        format === CustomSecretFormat.Json &&
+        jsonView === "json" &&
+        jsonText.trim() !== "{}" &&
+        "error" in contentCheck
+            ? contentCheck.error
+            : null
+    const okDisabled = duplicateKeyError || defaultEnvError || contentBlocked || Boolean(slugError)
 
     return {
         isEditing,
+        personal: ownerKind === "user" || initialSecret?.ownerKind === "user",
         name,
         slug,
         format,
         textValue,
+        defaultEnvVar,
         kvRows,
         jsonView,
         jsonText,
-        jsonError,
+        jsonError: jsonError ?? liveJsonError,
         duplicateKeys,
         duplicateKeyError,
+        defaultEnvError,
+        slugError,
         valueHidden,
         keyPreview: initialSecret?.keyPreview,
         saving,
@@ -304,6 +409,7 @@ export function useSecretForm({
         onChangeSlug,
         onChangeFormat,
         setTextValue: onChangeTextValue,
+        setDefaultEnvVar,
         updateRow,
         addRow,
         removeRow,

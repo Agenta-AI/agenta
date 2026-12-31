@@ -6,7 +6,7 @@ from fastapi import HTTPException, Request
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.services import db_manager
-from oss.src.utils.common import is_ee
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.common import APIRouter
 from oss.src.models.api.organization_models import (
     Organization,
@@ -15,6 +15,14 @@ from oss.src.models.api.organization_models import (
     OrganizationUpdate,
 )
 from oss.src.services import organization_service
+from oss.src.services import api_key_service
+from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
+from oss.src.apis.fastapi.shared.api_key_audit import (
+    log_api_key_delete_refused,
+    log_api_keys_revoke_refused,
+    log_api_keys_revoked,
+)
+from oss.src.models.api.api_models import RevokedAPIKeysResponse
 from oss.src.services.organization_service import (
     InviteNotFoundError,
     InviteExpiredError,
@@ -31,28 +39,38 @@ from oss.src.models.api.workspace_models import (
 )
 from oss.src.core.access.permissions.service import (
     check_action_access,
-    check_rbac_permission,
+    check_organization_write,
 )
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.organizations.exceptions import (
     OrganizationCreationNotAllowedError,
 )
-from oss.src.services.db_manager import get_user_org_and_workspace_id
+from oss.src.core.cost_limits.service import enforce_cost_limit
+from oss.src.core.cost_limits.types import (
+    CostLimitExceeded,
+    CostLimitGroup,
+    CostLimitUnavailable,
+)
+from oss.src.core.memberships.service import get_memberships_service
+from oss.src.middlewares.cost_limits import cost_limit_response
+from oss.src.core.memberships.types import MemberNotFound, OrganizationNotFound
 
 
-if is_ee():
-    from ee.src.core.access.entitlements.service import (
-        check_entitlements,
-        scope_from,
-        Tracker,
-        Gauge,
-        Flag,
-        NOT_ENTITLED_RESPONSE,
-    )
-    from ee.src.core.organizations.service import (
-        update_organization as update_organization_ee,
-    )
-    from ee.src.core.organizations.exceptions import OrganizationSlugConflictError
+from ee.src.core.access.entitlements.service import (
+    check_entitlements,
+    scope_from,
+    Tracker,
+    Gauge,
+    Flag,
+    NOT_ENTITLED_RESPONSE,
+)
+from ee.src.core.organizations.service import (
+    update_organization as update_organization_ee,
+)
+from ee.src.core.organizations.exceptions import OrganizationSlugConflictError
+from ee.src.core.access.entitlements.types import (
+    InstanceOrganizationLimitReachedError,
+)
 
 router = APIRouter()
 
@@ -73,25 +91,9 @@ async def list_organizations(
         HTTPException: If there is an error retrieving the organizations from the database.
     """
 
-    if is_ee():
-        user_org_workspace_data: dict = await get_user_org_and_workspace_id(
-            request.state.user_id
-        )
-        organizations_db = await db_manager.get_organizations_by_list_ids(
-            user_org_workspace_data["organization_ids"]
-        )
-        workspaces_by_org = {}
-    else:
-        organizations_db = await db_manager.get_user_organizations(
-            request.state.user_id
-        )
-
-        user_workspaces = await db_manager.get_user_workspaces(request.state.user_id)
-        workspaces_by_org = {}
-        for workspace_db in user_workspaces:
-            workspaces_by_org.setdefault(workspace_db.organization_id, []).append(
-                str(workspace_db.id)
-            )
+    organizations_db = await db_manager.get_user_organizations(request.state.user_id)
+    # A user can hold two membership rows in one organization: one item each.
+    organizations_db = list({o.id: o for o in organizations_db}.values())
 
     response = [
         Organization(
@@ -107,7 +109,8 @@ async def list_organizations(
             #
             owner_id=organization_db.owner_id,
             #
-            workspaces=workspaces_by_org.get(organization_db.id, []),
+            # Workspace removal step 2: the organization is the workspace (design D6).
+            workspaces=[str(organization_db.id)],
         ).model_dump(exclude_unset=True)
         for organization_db in organizations_db
     ]
@@ -176,16 +179,21 @@ async def invite_user_to_organization(
                 content={"detail": "Only one user can be invited at a time."},
             )
 
-        project = await db_manager.get_project_by_workspace(workspace_id)
+        project = await organization_service.get_project_of_workspace_ref(workspace_id)
         if str(project.organization_id) != str(organization_id):
             return JSONResponse(
                 status_code=404,
                 content={"detail": "Workspace not found for organization."},
             )
-        has_permission = await check_action_access(
-            user_uid=request.state.user_id,
-            project_id=str(project.id),
-            permission=Permission.ADD_USER_TO_WORKSPACE,
+        # An invite adds a person to the organization: an organization write, which
+        # refuses every API key (CONTRACT section 6).
+        has_permission = (
+            await check_action_access(
+                user_uid=request.state.user_id,
+                project_id=str(project.id),
+                permission=Permission.ADD_USER_TO_WORKSPACE,
+            )
+            and await check_organization_write()
         )
         if not has_permission:
             return JSONResponse(
@@ -195,30 +203,44 @@ async def invite_user_to_organization(
                 },
             )
 
-        if is_ee():
-            owner = await db_manager.get_organization_owner(organization_id)
-            owner_domain = owner.email.split("@")[-1].lower() if owner else ""
-            user_domain = payload[0].email.split("@")[-1].lower()
-            skip_meter = owner_domain != "agenta.ai" and user_domain == "agenta.ai"
+        try:
+            await enforce_cost_limit(
+                group=CostLimitGroup.EMAILS,
+                organization_id=organization_id,
+                user_id=request.state.user_id,
+            )
+        except (CostLimitExceeded, CostLimitUnavailable) as e:
+            return cost_limit_response(e)
 
-            if not skip_meter:
-                # The route operates on the workspace selected by the
-                # path-param `{organization_id}`. Project the entitlement
-                # check onto the target org so the right org's user
-                # gauge gets the `+1`, not the caller's ambient org.
-                check, _, _ = await check_entitlements(  # type: ignore
-                    key=Gauge.USERS,  # type: ignore
-                    delta=1,
-                    scope=scope_from(organization_id=UUID(organization_id)),  # type: ignore
-                )
+        # Before the user gauge moves, so a refused role reserves no seat.
+        role = await organization_service.resolve_workspace_invite_role(
+            payload[0], organization_id=organization_id
+        )
 
-                if not check:
-                    return NOT_ENTITLED_RESPONSE(Tracker.GAUGES)
+        owner = await db_manager.get_organization_owner(organization_id)
+        owner_domain = owner.email.split("@")[-1].lower() if owner else ""
+        user_domain = payload[0].email.split("@")[-1].lower()
+        skip_meter = owner_domain != "agenta.ai" and user_domain == "agenta.ai"
+
+        if not skip_meter:
+            # The route operates on the workspace selected by the
+            # path-param `{organization_id}`. Project the entitlement
+            # check onto the target org so the right org's user
+            # gauge gets the `+1`, not the caller's ambient org.
+            check, _, _ = await check_entitlements(  # type: ignore
+                key=Gauge.USERS,  # type: ignore
+                delta=1,
+                scope=scope_from(organization_id=UUID(organization_id)),  # type: ignore
+            )
+
+            if not check:
+                return NOT_ENTITLED_RESPONSE(Tracker.GAUGES)
 
         invitation_response = await organization_service.invite_user_to_organization(
             payload=payload[0],
             project_id=str(project.id),
             user_id=request.state.user_id,
+            role=role,
             organization_id=organization_id,
         )
         return invitation_response
@@ -255,16 +277,21 @@ async def resend_user_invitation_to_organization(
         JSONResponse: Resent invitation to user; status_code: 200
     """
 
-    project = await db_manager.get_project_by_workspace(workspace_id)
+    project = await organization_service.get_project_of_workspace_ref(workspace_id)
     if str(project.organization_id) != str(organization_id):
         return JSONResponse(
             status_code=404,
             content={"detail": "Workspace not found for organization."},
         )
-    has_permission = await check_action_access(
-        user_uid=request.state.user_id,
-        project_id=str(project.id),
-        permission=Permission.ADD_USER_TO_WORKSPACE,
+    # An invite adds a person to the organization: an organization write, which
+    # refuses every API key (CONTRACT section 6).
+    has_permission = (
+        await check_action_access(
+            user_uid=request.state.user_id,
+            project_id=str(project.id),
+            permission=Permission.ADD_USER_TO_WORKSPACE,
+        )
+        and await check_organization_write()
     )
     if not has_permission:
         return JSONResponse(
@@ -273,6 +300,15 @@ async def resend_user_invitation_to_organization(
                 "detail": "You do not have permission to perform this action. Please contact your Organization Owner"
             },
         )
+
+    try:
+        await enforce_cost_limit(
+            group=CostLimitGroup.EMAILS,
+            organization_id=organization_id,
+            user_id=request.state.user_id,
+        )
+    except (CostLimitExceeded, CostLimitUnavailable) as e:
+        return cost_limit_response(e)
 
     invite_user = await organization_service.resend_user_organization_invite(
         payload,
@@ -305,10 +341,21 @@ async def accept_organization_invitation(
         JSONResponse: Accepted invitation to workspace; status_code: 200
     """
 
+    # Joining an organization is an organization write: only a person, never an API key
+    # or a run credential (CONTRACT section 6).
+    if not await check_organization_write():
+        return JSONResponse(
+            {
+                "detail": "You do not have permission to perform this action. Please contact your Organization Owner"
+            },
+            status_code=403,
+        )
+
     try:
         await organization_service.accept_organization_invitation(
             token=payload.token,
             organization_id=organization_id,
+            workspace_id=workspace_id,
             email=payload.email,
             session_email=request.state.user_email,
         )
@@ -342,11 +389,24 @@ async def accept_organization_invitation(
     return JSONResponse({"message": "Added user to workspace"}, status_code=200)
 
 
-async def _check_org_owner(organization_id: str, user_id: str) -> bool:
+async def _is_org_owner(organization_id: str, user_id: str) -> bool:
     organization = await db_manager.get_organization_by_id(
         organization_id=organization_id
     )
     return organization is not None and str(organization.owner_id) == str(user_id)
+
+
+async def _check_org_owner(
+    organization_id: str,
+    user_id: str,
+) -> bool:
+    """The organization owner acting as a person, in the app or with a personal key:
+    service keys, legacy keys and run credentials are refused
+    (`check_organization_write`)."""
+
+    if not await _is_org_owner(organization_id, user_id):
+        return False
+    return await check_organization_write()
 
 
 @router.post("/", operation_id="create_organization")
@@ -355,6 +415,15 @@ async def create_organization(
     payload: CreateOrganizationPayload,
 ):
     """Create a new organization."""
+    # A new organization is an organization write: only a person, never an API key or a
+    # run credential (CONTRACT section 6).
+    if not await check_organization_write():
+        return JSONResponse(
+            {
+                "detail": "You do not have permission to perform this action. Please contact your Organization Owner"
+            },
+            status_code=403,
+        )
     try:
         user = await db_manager.get_user(request.state.user_id)
         if not user:
@@ -363,7 +432,6 @@ async def create_organization(
                 status_code=404,
             )
 
-        # OSS-owned; EE subscription provisioning layers in via is_ee() inside.
         from oss.src.services.commoners import (  # noqa: PLC0415
             create_organization_for_user,
         )
@@ -389,7 +457,12 @@ async def create_organization(
             detail=e.message,
         ) from e
 
-    except Exception:
+    except Exception as e:
+        if isinstance(e, InstanceOrganizationLimitReachedError):
+            raise HTTPException(
+                status_code=403,
+                detail={"code": e.code, "message": e.message, "limit": e.limit},
+            ) from e
         log.error(
             "Unexpected error while creating organization",
             exc_info=True,
@@ -425,32 +498,18 @@ async def update_organization(
         )
 
     try:
-        if is_ee():
-            # EE accepts slug/flags; flag changes are entitlement-gated and run
-            # through SSO/domain/auth-lockout validation in the EE service.
-            if payload.flags is not None:
-                check, _, _ = await check_entitlements(
-                    key=Flag.ACCESS,
-                    scope=scope_from(organization_id=UUID(organization_id)),
-                )
-                if not check:
-                    return NOT_ENTITLED_RESPONSE(Tracker.FLAGS)
+        # EE accepts slug/flags; flag changes are entitlement-gated and run
+        # through SSO/domain/auth-lockout validation in the EE service.
+        if payload.flags is not None:
+            check, _, _ = await check_entitlements(
+                key=Flag.ACCESS,
+                scope=scope_from(organization_id=UUID(organization_id)),
+            )
+            if not check:
+                return NOT_ENTITLED_RESPONSE(Tracker.FLAGS)
 
-            organization = await update_organization_ee(organization_id, payload)
-            return organization
-
-        organization = await db_manager.update_organization(
-            organization_id=organization_id,
-            values_to_update=payload.model_dump(exclude_unset=True),
-        )
-        return JSONResponse(
-            {
-                "id": str(organization.id),
-                "name": organization.name,
-                "description": organization.description,
-            },
-            status_code=200,
-        )
+        organization = await update_organization_ee(organization_id, payload)
+        return organization
 
     except ValueError:
         # Slug validation errors (format, immutability, personal org, etc.)
@@ -459,7 +518,7 @@ async def update_organization(
             status_code=400,
         )
     except Exception as exc:
-        if is_ee() and isinstance(exc, OrganizationSlugConflictError):
+        if isinstance(exc, OrganizationSlugConflictError):
             return JSONResponse(
                 {
                     "detail": "Slug already in use. Please select another slug or contact your administrator."
@@ -487,27 +546,31 @@ async def transfer_organization_ownership(
 ):
     """Transfer organization ownership to another member."""
     if not await _check_org_owner(organization_id, request.state.user_id):
-        return JSONResponse(
-            {"detail": "Only the organization owner can transfer ownership"},
-            status_code=403,
+        # The owner with a key or a run credential gets the same refusal as the
+        # other organization writes.
+        detail = (
+            "You do not have permission to perform this action"
+            if await _is_org_owner(organization_id, request.state.user_id)
+            else "Only the organization owner can transfer ownership"
         )
+        return JSONResponse({"detail": detail}, status_code=403)
 
     try:
-        organization = await db_manager.transfer_organization_ownership(
-            organization_id=organization_id,
-            new_owner_id=new_owner_id,
-            current_user_id=str(request.state.user_id),
+        await get_memberships_service().transfer_ownership(
+            organization_id=UUID(organization_id),
+            new_owner_id=UUID(new_owner_id),
+            current_owner_id=UUID(str(request.state.user_id)),
         )
 
         return JSONResponse(
             {
-                "organization_id": str(organization.id),
-                "owner_id": str(organization.owner_id),
+                "organization_id": organization_id,
+                "owner_id": new_owner_id,
             },
             status_code=200,
         )
 
-    except ValueError:
+    except (OrganizationNotFound, MemberNotFound, ValueError):
         log.warning(
             "Invalid organization ownership transfer request",
             exc_info=True,
@@ -528,6 +591,7 @@ async def transfer_organization_ownership(
 
 
 @router.delete("/{organization_id}", operation_id="delete_organization")
+@finishes_before_cancel()
 async def delete_organization(
     request: Request,
     organization_id: str,
@@ -551,7 +615,18 @@ async def delete_organization(
                 status_code=400,
             )
 
-        await db_manager.delete_organization(organization_id)
+        try:
+            await db_manager.delete_organization(organization_id)
+        except ApiKeyStatesUnavailable:
+            log_api_key_delete_refused(
+                request, target_kind="organization", target_id=organization_id
+            )
+            return JSONResponse(
+                {
+                    "detail": "The organization could not be deleted right now. Try again later."
+                },
+                status_code=503,
+            )
 
         log.info(
             "[organization] organization deleted",
@@ -576,6 +651,64 @@ async def delete_organization(
 
 
 @router.post(
+    "/{organization_id}/keys/revoke-all",
+    operation_id="revoke_all_organization_api_keys",
+    response_model=RevokedAPIKeysResponse,
+)
+@finishes_before_cancel()
+async def revoke_all_organization_api_keys(
+    request: Request,
+    organization_id: UUID,
+):
+    """Delete every API key of every project of the organization (owner only): personal,
+    legacy and service keys. The service accounts stay, without keys. Answers 503, and
+    deletes nothing, when the cached key states cannot be updated."""
+    if not await _check_org_owner(str(organization_id), request.state.user_id):
+        log_api_keys_revoke_refused(
+            request,
+            owner_kind="organization",
+            refusal="not_a_person"
+            if await _is_org_owner(str(organization_id), request.state.user_id)
+            else "not_the_owner",
+            organization_id=str(organization_id),
+        )
+        return JSONResponse(
+            {"detail": "You do not have permission to perform this action"},
+            status_code=403,
+        )
+
+    try:
+        count = await api_key_service.revoke_api_keys_of_organization(
+            organization_id=str(organization_id)
+        )
+    except ApiKeyStatesUnavailable:
+        log_api_keys_revoke_refused(
+            request,
+            owner_kind="organization",
+            refusal="cache_unavailable",
+            organization_id=str(organization_id),
+        )
+        return JSONResponse(
+            {"detail": "The keys could not be revoked right now. Try again later."},
+            status_code=503,
+        )
+
+    log_api_keys_revoked(
+        request,
+        owner_kind="organization",
+        revoked_count=count,
+        organization_id=str(organization_id),
+    )
+
+    return RevokedAPIKeysResponse(count=count)
+
+
+# Workspace create and rename answer this, before any read or permission check: they
+# grant nothing and write nothing.
+_WORKSPACES_REMOVED = "Workspaces were removed. Projects belong to the organization."
+
+
+@router.post(
     "/{organization_id}/workspaces/",
     operation_id="create_workspace",
     response_model=WorkspaceResponse,
@@ -585,33 +718,8 @@ async def create_workspace(
     organization_id: str,
     payload: CreateWorkspace,
 ) -> WorkspaceResponse:
-    """Create a new workspace in an organization (owner only)."""
-    try:
-        if not await _check_org_owner(organization_id, request.state.user_id):
-            return JSONResponse(
-                {"detail": "You do not have permission to perform this action"},
-                status_code=403,
-            )
-
-        if not payload.name:
-            return JSONResponse(
-                {"detail": "Please provide a name to create a workspace"},
-                status_code=400,
-            )
-
-        return await organization_service.create_new_workspace(
-            payload, organization_id, request.state.user_id
-        )
-
-    except Exception:
-        log.error(
-            "Unexpected error while creating workspace",
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=500,
-            detail="An internal error occurred while creating the workspace.",
-        )
+    """Workspaces were removed (workspace removal step 2): always 410."""
+    raise HTTPException(status_code=410, detail=_WORKSPACES_REMOVED)
 
 
 @router.put(
@@ -625,37 +733,6 @@ async def update_workspace(
     workspace_id: str,
     payload: UpdateWorkspace,
 ) -> WorkspaceResponse:
-    """Update a workspace's details (requires EDIT_WORKSPACE permission)."""
-    try:
-        user_org_workspace_data = await get_user_org_and_workspace_id(
-            request.state.user_id
-        )
-        project = await db_manager.get_project_by_workspace(workspace_id)
-        has_permission = await check_rbac_permission(
-            user_org_workspace_data=user_org_workspace_data,
-            project_id=str(project.id),
-            permission=Permission.EDIT_WORKSPACE,
-        )
-        if not has_permission:
-            return JSONResponse(
-                {"detail": "You do not have permission to update this workspace"},
-                status_code=403,
-            )
-
-        if not payload.name and not payload.description:
-            return JSONResponse(
-                {"detail": "Please provide a name or description to update"},
-                status_code=400,
-            )
-
-        return await organization_service.update_workspace(payload, workspace_id)
-
-    except Exception:
-        log.error(
-            "Unexpected error while updating workspace",
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=500,
-            detail="An internal error occurred while updating the workspace.",
-        )
+    """Workspaces were removed (workspace removal step 2): always 410, and the name
+    stays."""
+    raise HTTPException(status_code=410, detail=_WORKSPACES_REMOVED)

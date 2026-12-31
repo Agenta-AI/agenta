@@ -18,6 +18,7 @@ import {
   type AcquireStage,
 } from "../../src/environment/timing.ts";
 import * as workspaceManager from "../../src/environment/workspace-manager.ts";
+import { openSession as openHarnessSession } from "../../src/environment/harness-session-lifecycle.ts";
 
 const SRC = (rel: string) =>
   readFileSync(
@@ -285,8 +286,8 @@ describe("a skipped durable mount is LOUD at both surfaces", () => {
     );
     assert.match(
       source,
-      /WARN durable agent mount SKIPPED/,
-      "and so does the agent mount",
+      /WARN drive mount SKIPPED/,
+      "and so does each drive, the home drive included",
     );
   });
 
@@ -301,11 +302,11 @@ describe("a skipped durable mount is LOUD at both surfaces", () => {
     // A stack whose tunnel is permanently down would otherwise carry the caveat in every prompt
     // forever, and a warning in every prompt is one a model learns to ignore.
     const source = environment();
-    assert.match(source, /agentMountSkipped/);
+    assert.match(source, /homeDriveStatus\(environment\.drives\)/);
     assert.match(
       source,
-      /environment\.agentMountedPath\s*\?\s*agentMountAppendix\(/,
-      "a live mount advertises its resolved path",
+      /homeStatus\s*\?\s*agentMountAppendix\(homeStatus\.path\)/,
+      "a live home drive advertises its resolved path",
     );
     assert.match(
       source,
@@ -346,15 +347,16 @@ describe("mount unit: the seam (lifecycle migration, step 5 / S7b)", () => {
   it("the unit captures nothing: every helper takes ctx as its first parameter", () => {
     const source = SRC("environment/mount-lifecycle.ts");
     for (const fn of [
-      "activateAgentMountGuidance",
-      // The negative sibling: it tells the model the durable folder is unreachable, and it must
-      // obey the same no-capture rule as the rest of the unit.
-      "activateAgentMountUnavailableGuidance",
+      // Both the live path and the "not available" sentence of the home drive.
+      "activateHomeDriveGuidance",
       "mountLocalDurableCwd",
-      "mountLocalAgentCwd",
-      "reSignAndRemountLocalAgentMount",
       "reSignAndRemountLocalCwd",
       "remountLocalCwdAfterRuntimeEnotconn",
+      "mountLocalDrive",
+      "reSignAndRemountLocalDrive",
+      // The prompt writer both guidance helpers share; it reads the run's dirs off the context
+      // like everything else here.
+      "writeRunSystemPromptLocal",
     ]) {
       assert.ok(
         source.includes(`function ${fn}(`),
@@ -435,13 +437,13 @@ describe("mount unit: the seam (lifecycle migration, step 5 / S7b)", () => {
   });
 
   it("the composer kept every call site it had before", () => {
-    // `reSignAndRemountLocalAgentMount` is absent on purpose: it was only ever reached from the
-    // ENOTCONN handler, so it is now internal to the unit.
+    // `reSignAndRemountLocalDrive` is absent on purpose: it is only reached from the ENOTCONN
+    // handler, so it is internal to the unit.
     const source = SRC("engines/sandbox_agent/environment.ts");
     for (const call of [
       'mountLocalDurableCwd("initial")',
-      "mountLocalAgentCwd()",
-      "activateAgentMountGuidance()",
+      "mountLocalDriveUnit(ctx, mountDeps, drive",
+      "activateHomeDriveGuidance()",
       "reSignAndRemountLocalCwd()",
       "remountLocalCwdAfterRuntimeEnotconn",
     ]) {
@@ -490,6 +492,115 @@ describe("harness-session unit: the seam", () => {
     assert.ok(
       source.includes("It does NOT prove the adapter replayed the turns"),
     );
+  });
+
+  it("does not verify a load that accepted the id but emitted no prior messages", async () => {
+    const result = await openHarnessSession({
+      sandbox: {
+        resumeSession: async () => ({ id: "local", agentSessionId: "native-1" }),
+        createSession: async () => ({ id: "must-not-create" }),
+      },
+      persist: {
+        updateSession: async () => {},
+        listEvents: async () => ({ items: [] }),
+      },
+      acpAgent: "pi",
+      harness: "pi_core",
+      cwd: "/tmp/session",
+      sessionInit: {},
+      priorAgentSessionId: "native-1",
+      nativeHistoryDurable: false,
+      localSessionId: "session-1:pi_core",
+      continuitySessionKey: "session-1",
+      log: () => {},
+      timingLog: () => {},
+    });
+
+    assert.equal(result.mode, "load");
+    assert.equal(result.loadedFromContinuity, true);
+    assert.equal(result.nativeHistoryVerified, false);
+  });
+
+  it("verifies a load only after observing native prior-message events", async () => {
+    let reads = 0;
+    const result = await openHarnessSession({
+      sandbox: {
+        resumeSession: async () => ({ id: "local", agentSessionId: "native-1" }),
+        createSession: async () => ({ id: "must-not-create" }),
+      },
+      persist: {
+        updateSession: async () => {},
+        listEvents: async () => {
+          reads += 1;
+          return {
+            items:
+              reads === 1
+                ? []
+                : [
+                    {
+                      sender: "agent",
+                      payload: {
+                        method: "session/update",
+                        params: {
+                          update: { sessionUpdate: "user_message_chunk" },
+                        },
+                      },
+                    },
+                  ],
+          };
+        },
+      },
+      acpAgent: "pi",
+      harness: "pi_core",
+      cwd: "/tmp/session",
+      sessionInit: {},
+      priorAgentSessionId: "native-1",
+      nativeHistoryDurable: true,
+      localSessionId: "session-1:pi_core",
+      continuitySessionKey: "session-1",
+      log: () => {},
+      timingLog: () => {},
+    });
+
+    assert.equal(result.mode, "load");
+    assert.equal(result.loadedFromContinuity, true);
+    assert.equal(result.nativeHistoryVerified, true);
+  });
+
+  it("does not treat prior prompt events as proof for the current load", async () => {
+    const priorEvent = {
+      sender: "agent",
+      payload: {
+        method: "session/update",
+        params: {
+          update: { sessionUpdate: "user_message_chunk" },
+        },
+      },
+    };
+    const result = await openHarnessSession({
+      sandbox: {
+        resumeSession: async () => ({ id: "local", agentSessionId: "native-1" }),
+        createSession: async () => ({ id: "must-not-create" }),
+      },
+      persist: {
+        updateSession: async () => {},
+        listEvents: async () => ({ items: [priorEvent] }),
+      },
+      acpAgent: "pi",
+      harness: "pi_core",
+      cwd: "/tmp/session",
+      sessionInit: {},
+      priorAgentSessionId: "native-1",
+      nativeHistoryDurable: true,
+      localSessionId: "session-1:pi_core",
+      continuitySessionKey: "session-1",
+      log: () => {},
+      timingLog: () => {},
+    });
+
+    assert.equal(result.mode, "load");
+    assert.equal(result.loadedFromContinuity, true);
+    assert.equal(result.nativeHistoryVerified, false);
   });
 
   it("the composer delegates both stages", () => {

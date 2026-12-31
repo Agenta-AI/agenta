@@ -226,3 +226,25 @@ describe("F17: an integration whose legacy entries name two connections", () => 
         expect(next?.[1]).toEqual(tools[1])
     })
 })
+
+describe("legacy entries beside named accounts", () => {
+    // After a second account, the unnamed entry got a name, so the legacy entries form a row of
+    // their own. Folding them would add an unnamed entry with a slug an account already uses.
+    const account = (name: string, connection: string) =>
+        buildGatewayConnectionEntry({
+            ...github,
+            account: name,
+            connection,
+            permissions: {default: "allow", tools: {}},
+        })
+    const tools = [
+        account("work", "github-work"),
+        account("me", "github-me"),
+        slugTool("GET_ISSUE", "github-work", "allow"),
+    ]
+
+    it("is NOT migrated", () => {
+        expect(canMigrateIntegration(githubRow(tools))).toBe(true)
+        expect(migrateIntegration(tools, github)).toBe(null)
+    })
+})

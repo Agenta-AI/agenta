@@ -644,6 +644,11 @@ _AGENTA_ROLE_TABLE: dict = {
 }
 
 
+def is_managed_key(key: Optional[str]) -> bool:
+    """Whether ``key`` names a workflow kind that the platform itself serves."""
+    return any(known == key for _, known in _AGENTA_ROLE_TABLE)
+
+
 # Slugs in this namespace are platform-owned: served from code by the catalogue, never the
 # database. A reserved slug is what makes a revision static; the detection is a pure function so
 # every layer (SDK flag inference, API write/read paths) shares one definition. The `__ag__`
@@ -978,3 +983,67 @@ def infer_outputs_schema(
     if not inferrer:
         return None
     return inferrer(parameters)
+
+
+_PINNED_REVISION_REFERENCE_KEYS = (
+    "evaluator_revision",
+    "workflow_revision",
+    "application_revision",
+)
+
+
+def is_code_execution_uri(uri: Optional[str]) -> bool:
+    """Return True if *uri* resolves to a managed code-execution handler."""
+    if not uri:
+        return False
+    try:
+        provider, kind, key, _version = parse_uri(uri)
+    except Exception:
+        return False
+    if provider != "agenta":
+        return False
+    return (kind == "custom" and key == "code") or (
+        kind == "builtin" and key == "auto_custom_code_run"
+    )
+
+
+def is_agent_uri(uri: Any) -> bool:
+    """Return True if *uri* names the managed agent, in any form `parse_uri` accepts.
+
+    `agent` and `builtin:agent` run the same handler as `agenta:builtin:agent:v0`, so
+    every access decision about agents uses this check, never a text comparison.
+    """
+    if not isinstance(uri, str):
+        return False
+    provider, kind, key, _version = parse_uri(uri)
+    return (provider, kind, key) == ("agenta", "builtin", "agent")
+
+
+def has_pinned_revision_reference(references: Optional[Dict[str, Any]]) -> bool:
+    """Return True when *references* pins an exact revision by id or non-latest version.
+
+    An evaluator-, workflow-, application-, or variant-only reference resolves to
+    "latest" and does not count as pinned.
+    """
+    if not isinstance(references, dict):
+        return False
+
+    for key in _PINNED_REVISION_REFERENCE_KEYS:
+        ref = references.get(key)
+        if ref is None:
+            continue
+        if isinstance(ref, dict):
+            ref_id = ref.get("id")
+            ref_version = ref.get("version")
+        else:
+            ref_id = getattr(ref, "id", None)
+            ref_version = getattr(ref, "version", None)
+
+        if ref_id is not None and str(ref_id).strip():
+            return True
+        if ref_version is not None:
+            version_str = str(ref_version).strip()
+            if version_str and version_str.lower() != "latest":
+                return True
+
+    return False

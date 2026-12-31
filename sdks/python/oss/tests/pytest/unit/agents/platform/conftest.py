@@ -1,8 +1,8 @@
 """Fixtures for the platform-adapter tests: a fake httpx client and a pinned connection.
 
 These tests exercise the real adapter code against a mocked HTTP boundary (no live backend,
-no respx/pytest-httpx dependency). ``fake_http`` patches ``httpx.AsyncClient`` on a given
-adapter module and returns a ``capture`` dict the test asserts the outgoing request against.
+no respx/pytest-httpx dependency). ``fake_http`` patches ``httpx.AsyncClient`` for
+the whole process and returns a ``capture`` dict the test asserts the outgoing request against.
 The base URL and authorization are supplied by injecting a :class:`PlatformConnection`, not
 by patching module globals, which is the adapter's real seam.
 """
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, Optional
 
+import httpx
 import pytest
 
 from agenta.sdk.agents.platform import PlatformConnection
@@ -28,6 +29,11 @@ def _clean_env(monkeypatch):
     """No ambient config leaks in, so an unset connection truly resolves to ``None``."""
     for name in _ENV_VARS:
         monkeypatch.delenv(name, raising=False)
+    # The SDK tracing endpoint is another base-URL source, so unit tests clear it too.
+    import agenta as ag
+
+    if ag.tracing is not None:
+        monkeypatch.setattr(ag.tracing, "otlp_url", None)
     monkeypatch.setattr(
         "agenta.sdk.engines.tracing.propagation.inject",
         lambda carrier: carrier,
@@ -50,6 +56,13 @@ class _FakeResponse:
         return self._payload
 
 
+# The credential the backend issues for the sandbox, in place of the caller's own. It is
+# answered here for every adapter test so that `capture` keeps recording the request under
+# test rather than the exchange that precedes it.
+GATEWAY_CREDENTIALS_PATH = "/gateways/credentials"
+GATEWAY_CREDENTIALS_VALUE = "Secret synthetic-gateway-audience-token"
+
+
 def _fake_async_client(*, response, raises, capture: Dict[str, Any]):
     class _Client:
         def __init__(self, *args, **kwargs) -> None:
@@ -62,6 +75,13 @@ def _fake_async_client(*, response, raises, capture: Dict[str, Any]):
             return False
 
         async def post(self, url, json=None, headers=None):
+            if url.endswith(GATEWAY_CREDENTIALS_PATH):
+                capture.setdefault("gateway_credentials_requests", []).append(
+                    {"url": url, "headers": headers, "json": json}
+                )
+                return _FakeResponse(
+                    200, {"credentials": GATEWAY_CREDENTIALS_VALUE}, None
+                )
             capture.update(method="POST", url=url, json=json, headers=headers)
             if raises:
                 raise raises
@@ -79,7 +99,6 @@ def _fake_async_client(*, response, raises, capture: Dict[str, Any]):
 @pytest.fixture
 def fake_http(monkeypatch):
     def _install(
-        module,
         *,
         status: int = 200,
         payload: Any = None,
@@ -89,7 +108,7 @@ def fake_http(monkeypatch):
         capture: Dict[str, Any] = {}
         response = _FakeResponse(status, payload, text)
         monkeypatch.setattr(
-            module.httpx,
+            httpx,
             "AsyncClient",
             _fake_async_client(response=response, raises=raises, capture=capture),
         )

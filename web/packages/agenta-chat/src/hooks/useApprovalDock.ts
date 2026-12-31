@@ -1,101 +1,157 @@
-// Assembled from the behavior half of
-// web/oss/src/components/AgentChatSlice/components/ApprovalDock.tsx (2026-07-25): the
-// `getPendingApprovals` extraction, the shown-set latch (`resolvingIds` freeze so a
-// multi-gate resolve doesn't step through the batch), the `responding` reset on gate change,
-// and the respond / approve-all fan-out. The desktop dock keeps its own chrome on top.
-// Deliberately omitted (desktop-only): the "always allow this tool" grant (an app-layer
-// config write-through), the friendly per-tool body registry, and the trace link — the skin
-// supplies those around this hook's state.
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {ApprovalNotResumedError, isApprovalNotPendingError} from "@agenta/entities/session"
+import {createT} from "@agenta/i18n"
+import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import type {UIMessage} from "ai"
 
-import {getPendingApprovals, type PendingApproval} from "../model/approvals"
+import type {ApprovalSubmissionOutcome} from "../assets/serverOwnedApproval"
+import {getPendingApprovals, hasApprovedUnrunTool, type PendingApproval} from "../model/approvals"
+
+const tNow = createT(chatMessagesCatalog)
+
+type ApprovalResponse = void | ApprovalSubmissionOutcome
 
 export interface UseApprovalDockArgs {
     messages: UIMessage[]
-    /** Answer one gate — the host's approval-response path (which marks the resume live). */
-    respond: (args: {id: string; approved: boolean}) => void
+    /** Answer one gate; `reason` tells the agent why a gate was denied for the user. */
+    respond: (args: {id: string; approved: boolean; reason?: string}) => Promise<ApprovalResponse>
+    /** Answer one paused turn's gates in a single server transaction. */
+    respondAll: (args: {ids: string[]; approved: boolean}) => Promise<ApprovalResponse>
 }
 
 export interface ApprovalDock {
-    /** The run is paused on at least one gate — the dock should be visible. */
-    open: boolean
-    /** The gate to act on now (index 0 of the latched shown set); null when nothing is pending. */
-    current: PendingApproval | null
-    /** How many gates the paused turn holds (the "1 of N" figure). */
-    count: number
-    /** A fired decision hasn't settled yet — disable the action buttons. */
-    responding: boolean
-    /** Answer the current gate. */
-    respond: (approved: boolean) => void
-    /** Approve every pending gate in one step (the shown set is frozen while they settle). */
-    approveAll: () => void
+    /** The pending gates, in transcript order. An answered gate stays until the transcript drops it. */
+    approvals: PendingApproval[]
+    /** Gates answered here whose transcript rows have not arrived: the host's in-flight check. */
+    settledIds: ReadonlySet<string>
+    /** Gates denied by a sent message, not in their dock: the host takes that dock away at once. */
+    dismissedIds: ReadonlySet<string>
+    /** Answer one gate. Rejects when the answer did not land, so the dock comes back. */
+    respondOne: (args: {id: string; approved: boolean; reason?: string}) => Promise<void>
+    /** Answer several gates of the turn at once. Rejects when the answer did not land. */
+    respondAll: (args: {ids: string[]; approved: boolean}) => Promise<void>
+    /** Deny every gate of this chat, from outside the dock: the host calls it when the user sends
+     *  a message over the docks. Rejects when the denial fails. */
+    dismiss: () => Promise<void>
+    /** The turn holds an approval that has not run: the next message must queue, a steer cancels it. */
+    mustQueue: () => boolean
 }
 
 /**
- * Headless human-in-the-loop dock state: which gate is current, how many are pending, and the
- * one-at-a-time / approve-all response fan-out. A turn can request several gates at once; we act
- * on the first and let the SDK flip its state, which re-renders us onto the next — so
- * `responding` resets whenever the current id changes.
+ * Headless approval state for one conversation: the pending gates and the calls that answer them.
+ * The dock closes at once on an answer (the stack hides it), so this hook keeps no answered or
+ * responding state; it only marks the gates in flight until the transcript catches up.
  */
 export const useApprovalDock = ({
     messages,
     respond: onRespond,
+    respondAll: onRespondAll,
 }: UseApprovalDockArgs): ApprovalDock => {
     const approvals = useMemo(() => getPendingApprovals(messages), [messages])
-    const open = approvals.length > 0
 
-    // A resolve can answer SEVERAL gates at once ("Approve all"). Each response settles
-    // asynchronously (the SDK's serial job queue), so the pending set shrinks across renders;
-    // without a latch the dock would step through the batch ("1 of 3 → 1 of 2"). `resolvingIds`
-    // holds the gates we fired responses for; while any is still pending we FREEZE the shown set
-    // so the card holds steady and the dock closes in one step (or, if only some gates were
-    // covered, then steps to the uncovered remainder).
-    const [resolvingIds, setResolvingIds] = useState<readonly string[] | null>(null)
-    const resolving =
-        resolvingIds !== null && approvals.some((a) => resolvingIds.includes(a.approvalId))
-    // Latch the last non-empty set so the card stays visible while the dock animates closed AND
-    // so a multi-gate resolve doesn't step through the batch.
-    const shownRef = useRef(approvals)
-    if (open && !resolving) shownRef.current = approvals
-    const shown = shownRef.current
-    const current = shown[0] ?? null
-    const count = shown.length
-
-    const [responding, setResponding] = useState(false)
-
-    // The current gate changed (we answered one, the next slid in) — re-enable. Held during a
-    // resolve (current is frozen), so it fires only on a real step or a new batch.
+    const [settledIds, setSettledIds] = useState<ReadonlySet<string>>(() => new Set())
+    const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set())
+    const mark = useCallback((ids: readonly string[], settled: boolean) => {
+        setSettledIds((prev) => {
+            const next = new Set(prev)
+            for (const id of ids) {
+                if (settled) next.add(id)
+                else next.delete(id)
+            }
+            return next
+        })
+    }, [])
+    // The transcript caught up, so the marker has nothing left to track.
     useEffect(() => {
-        setResponding(false)
-    }, [current?.approvalId])
+        setSettledIds((prev) => {
+            if (prev.size === 0) return prev
+            const live = approvals.filter((a) => prev.has(a.approvalId)).map((a) => a.approvalId)
+            return live.length === prev.size ? prev : new Set(live)
+        })
+    }, [approvals])
 
-    // Once every gate we fired has settled (left the pending set), drop the latch — the dock then
-    // closes if nothing remains, or re-latches onto the uncovered gates (a mixed batch).
-    useEffect(() => {
-        if (resolvingIds !== null && !approvals.some((a) => resolvingIds.includes(a.approvalId))) {
-            setResolvingIds(null)
-        }
-    }, [approvals, resolvingIds])
-
-    const respond = useCallback(
-        (approved: boolean) => {
-            if (responding || !current) return
-            setResponding(true)
-            onRespond({id: current.approvalId, approved})
+    /** Gates whose saved answer resumed nothing: a second answer would be refused. */
+    const savedIdsRef = useRef<ReadonlySet<string>>(new Set())
+    const approvedIdsRef = useRef(new Set<string>())
+    const settle = useCallback(
+        async (ids: string[], approved: boolean, send: () => Promise<ApprovalResponse>) => {
+            mark(ids, true)
+            if (approved) for (const id of ids) approvedIdsRef.current.add(id)
+            try {
+                const outcome = await send()
+                if (outcome?.recoverable === true) {
+                    savedIdsRef.current = new Set([...savedIdsRef.current, ...ids])
+                    throw new ApprovalNotResumedError()
+                }
+            } catch (error) {
+                mark(ids, false)
+                for (const id of ids) approvedIdsRef.current.delete(id)
+                throw error
+            }
         },
-        [responding, current, onRespond],
+        [mark],
     )
 
-    const approveAll = useCallback(() => {
-        if (responding || shown.length === 0) return
-        setResponding(true)
-        // Freeze the card so the dock doesn't step through the batch as each response settles —
-        // it holds "1 of N" and closes once all are answered (see `resolvingIds`).
-        setResolvingIds(shown.map((a) => a.approvalId))
-        shown.forEach((a) => onRespond({id: a.approvalId, approved: true}))
-    }, [responding, shown, onRespond])
+    const respondOne = useCallback(
+        ({id, approved, reason}: {id: string; approved: boolean; reason?: string}) =>
+            settle([id], approved, () => onRespond({id, approved, ...(reason ? {reason} : {})})),
+        [settle, onRespond],
+    )
+    const respondAll = useCallback(
+        ({ids, approved}: {ids: string[]; approved: boolean}) =>
+            settle(ids, approved, () => onRespondAll({ids, approved})),
+        [settle, onRespondAll],
+    )
 
-    return {open, current, count, responding, respond, approveAll}
+    // Through refs: the host calls `dismiss` from a send handler with a stale closure.
+    const approvalsRef = useRef(approvals)
+    approvalsRef.current = approvals
+    const settledIdsRef = useRef(settledIds)
+    settledIdsRef.current = settledIds
+    const openIds = useCallback(
+        () =>
+            approvalsRef.current
+                .map((approval) => approval.approvalId)
+                .filter((id) => !settledIdsRef.current.has(id)),
+        [],
+    )
+    const messagesRef = useRef(messages)
+    messagesRef.current = messages
+    const mustQueue = useCallback(
+        () =>
+            approvalsRef.current.some(
+                ({approvalId: id}) => approvedIdsRef.current.has(id) || savedIdsRef.current.has(id),
+            ) || hasApprovedUnrunTool(messagesRef.current),
+        [],
+    )
+    const dismiss = useCallback(async () => {
+        const ids = openIds()
+        if (ids.length === 0) return
+        mark(ids, true)
+        setDismissedIds(new Set(ids))
+        const reopen = () => {
+            mark(ids, false)
+            setDismissedIds(new Set())
+        }
+        const unanswered = ids.filter((id) => !savedIdsRef.current.has(id))
+        if (unanswered.length === 0) return
+        let outcome: ApprovalResponse
+        try {
+            outcome = await onRespondAll({ids: unanswered, approved: false})
+        } catch (error) {
+            // No saved row to deny: the gate is already dead, and the message must still go out.
+            if (isApprovalNotPendingError(error)) return
+            reopen()
+            throw error
+        }
+        // Recorded, but nothing resumes on its own: a steer now would wait on a run that never comes.
+        if (outcome?.recoverable === true) {
+            savedIdsRef.current = new Set([...savedIdsRef.current, ...unanswered])
+            reopen()
+            throw new Error(tNow("chat.messages.approvalNotResumed"))
+        }
+    }, [onRespondAll, mark, openIds])
+
+    return {approvals, settledIds, dismissedIds, respondOne, respondAll, dismiss, mustQueue}
 }

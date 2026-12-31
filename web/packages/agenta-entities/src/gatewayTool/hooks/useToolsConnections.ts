@@ -12,11 +12,20 @@
 import {useCallback} from "react"
 
 import {getHostQueryClient} from "@agenta/shared/api"
+import type {OwnerKind} from "@agenta/shared/types"
 
-import {createToolConnection, deleteToolConnection, refreshToolConnection} from "../api"
-import type {ToolConnectionCreatePayload} from "../core"
+import {
+    createToolConnection,
+    deleteToolConnection,
+    queryToolConnections,
+    refreshToolConnection,
+} from "../api"
+import type {ToolConnection, ToolConnectionCreatePayload} from "../core"
 
 const DEFAULT_PROVIDER = "composio"
+
+/** Who owns a connection: the project, or the person who made it. */
+export type ConnectionOwnerKind = Exclude<OwnerKind, "organization">
 
 export interface CreateConnectionInput {
     slug: string
@@ -43,7 +52,7 @@ export const useToolsConnections = (integrationKey: string) => {
     }, [integrationKey])
 
     const handleCreate = useCallback(
-        async (payload: CreateConnectionInput) => {
+        async (payload: CreateConnectionInput, ownerKind?: ConnectionOwnerKind) => {
             const request: ToolConnectionCreatePayload = {
                 connection: {
                     slug: payload.slug,
@@ -55,11 +64,24 @@ export const useToolsConnections = (integrationKey: string) => {
                 },
             }
 
-            const result = await createToolConnection(request)
+            const result = await createToolConnection(request, ownerKind)
             invalidate()
             return result
         },
         [integrationKey, invalidate],
+    )
+
+    /** The owner's connection under this slug, read fresh (a cached list can be stale). */
+    const findBySlug = useCallback(
+        async (slug: string, ownerKind?: ConnectionOwnerKind): Promise<ToolConnection | null> => {
+            const {connections} = await queryToolConnections({
+                provider_key: DEFAULT_PROVIDER,
+                integration_key: integrationKey,
+                ownerKind,
+            })
+            return connections?.find((connection) => connection.slug === slug) ?? null
+        },
+        [integrationKey],
     )
 
     const handleDelete = useCallback(
@@ -79,5 +101,5 @@ export const useToolsConnections = (integrationKey: string) => {
         [invalidate],
     )
 
-    return {handleCreate, handleDelete, handleRefresh, invalidate}
+    return {handleCreate, handleDelete, handleRefresh, findBySlug, invalidate}
 }

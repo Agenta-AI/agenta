@@ -1,0 +1,6 @@
+{
+    "confirmTitle": "Are you sure you want to delete the following?",
+    "cannotBeUndone": "This action cannot be undone.",
+    "queueLabel": "Annotation queue",
+    "untitledQueue": "Untitled queue"
+}

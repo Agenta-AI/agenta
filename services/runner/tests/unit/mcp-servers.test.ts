@@ -1,5 +1,5 @@
 /** External HTTP MCP conversion, typed credential materialization, and SSRF policy. */
-import { afterEach, beforeEach, describe, it } from "vitest";
+import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import assert from "node:assert/strict";
 
 import { toAcpMcpServers } from "../../src/engines/sandbox_agent.ts";
@@ -8,6 +8,9 @@ import {
   type McpServerHttp,
 } from "../../src/engines/sandbox_agent/mcp.ts";
 import type { McpServerConfig } from "../../src/protocol.ts";
+
+const dnsLookupMock = vi.hoisted(() => vi.fn());
+vi.mock("node:dns/promises", () => ({ lookup: dnsLookupMock }));
 
 const credential = (name = "Authorization", value = "Bearer secret") => ({
   binding: { kind: "header" as const, name },
@@ -200,6 +203,48 @@ describe("toAcpMcpServers SSRF guard (http url scheme/host)", () => {
     else process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST = previousAllowlist;
   });
 
+  describe("MCP gateway routes", () => {
+    beforeEach(() => {
+      vi.stubEnv("AGENTA_API_URL", "http://localhost/api/");
+      vi.stubEnv("AGENTA_API_INTERNAL_URL", "http://api:8000");
+      vi.stubEnv("AGENTA_AGENT_MCPS_HOST_ALLOWLIST", "");
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each(["http://localhost/api", "http://api:8000"])(
+      "allows an HTTP gateway route on %s",
+      async (base) => {
+        await validateUserMcpServers(http(`${base}/gateways/mcps/demo`));
+      },
+    );
+
+    it.each([
+      "http://localhost/api/direct",
+      "http://localhost/api/gateways/mcps/..%2Fx",
+      "http://localhost/api/gateways/mcps/..%5cx",
+      "http://localhost/api/gateways/mcps/%2e%2e/x",
+      "http://localhost/api/gateways/mcps/demo/%2E%2e/x",
+      "http://localhost/api/gateways/mcps/..%2\tfx",
+      "http://localhost/api/gateways/mcps/..%\n2fx",
+      "http://localhost/api/gateways/mcps/..%5\rcx",
+      "http://localhost/api/other/gateways/mcps/demo",
+      "http://localhost/gateways/mcps/demo",
+      "http://api:8000/api/gateways/mcps/demo",
+      "http://other/api/gateways/mcps/demo",
+      "http://x@localhost/api/gateways/mcps/demo",
+      "http://localhost\\api\\gateways\\mcps\\demo",
+      "http://localhost:8080/api/gateways/mcps/demo",
+      "http://api:8001/api/gateways/mcps/demo",
+      "http://localhost.example/api/gateways/mcps/demo",
+      "http://localhost/api.example/gateways/mcps/demo",
+    ])("still checks %s", async (url) => {
+      await assert.rejects(
+        () => validateUserMcpServers(http(url)),
+        /must use https/,
+      );
+    });
+  });
+
   it("rejects a non-https url (the secret would ride in clear text)", async () => {
     await assert.rejects(
       () => toAcpMcpServers(http("http://93.184.216.34/sse")),
@@ -245,6 +290,47 @@ describe("toAcpMcpServers SSRF guard (http url scheme/host)", () => {
         `should reject ${url}`,
       );
     }
+  });
+
+  it.each([
+    "%38.8",
+    "８.８",
+    "８.８.８.８",
+    "8.0x.0.8",
+    "%30x08.8.8.8",
+    "0x08.8.8.8",
+    "0x08.8.8.8.",
+    "user:pass@0x08.8.8.8:443",
+    "[::1]:443",
+  ])("rejects %s before allowing 8.8.8.8", async (authority) => {
+    process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST = "8.8.8.8";
+    await assert.rejects(
+      () => validateUserMcpServers(http(`https://${authority}/mcp`)),
+      /internal\/metadata host/,
+    );
+  });
+
+  it("skips the IPv4 spelling check when insecure egress is enabled", async () => {
+    process.env.AGENTA_INSECURE_EGRESS_ALLOWED = "true";
+    await validateUserMcpServers(http("https://0x08.8.8.8/mcp"));
+  });
+
+  it("allows a public IPv4 literal with a trailing dot without DNS", async () => {
+    delete process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST;
+    dnsLookupMock.mockClear();
+    await validateUserMcpServers(http("https://8.8.8.8./mcp"));
+    assert.equal(dnsLookupMock.mock.calls.length, 0);
+  });
+
+  it.each([
+    "8.8.8.8",
+    "8.8.8.8.",
+    "%38.8.8.8",
+    "8.8.8.8:8443",
+    "user:pass@8.8.8.8:443",
+  ])("allows the canonical allowlisted host in %s", async (authority) => {
+    process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST = "8.8.8.8";
+    await validateUserMcpServers(http(`https://${authority}/mcp`));
   });
 
   it("rejects a malformed url", async () => {

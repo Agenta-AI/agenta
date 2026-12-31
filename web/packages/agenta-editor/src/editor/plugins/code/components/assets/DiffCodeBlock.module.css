@@ -1,0 +1,103 @@
+.editor-code-diff-line {
+    /* Diff highlighting styles */
+    &:global(.diff-added) {
+        background-color: color-mix(in oklab, var(--success) 10%, transparent);
+        border-left: 3px solid var(--success);
+        padding-left: 8px;
+        position: relative;
+    }
+
+    &:global(.diff-added::before) {
+        content: "+";
+        color: var(--success);
+        font-weight: 600;
+        margin-right: 8px;
+        display: inline-block;
+        /* width: 16px; */
+        position: absolute;
+        /* left: -20px; */
+        /* top: 0; */
+        line-height: inherit;
+    }
+
+    &:global(.diff-removed) {
+        background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
+        border-left: 3px solid var(--destructive);
+        padding-left: 8px;
+        position: relative;
+    }
+
+    &:global(.diff-removed::before) {
+        content: "-";
+        color: var(--destructive);
+        font-weight: 600;
+        margin-right: 8px;
+        display: inline-block;
+        /* width: 16px; */
+        position: absolute;
+        /* left: -20px; */
+        /* top: 0; */
+        line-height: inherit;
+    }
+
+    &:global(.diff-modified) {
+        background-color: color-mix(in oklab, var(--info) 10%, transparent);
+        border-left: 3px solid var(--info);
+        padding-left: 8px;
+        position: relative;
+    }
+
+    &:global(.diff-modified::before) {
+        content: "~";
+        color: var(--info);
+        font-weight: 600;
+        margin-right: 8px;
+        display: inline-block;
+        position: absolute;
+        line-height: inherit;
+    }
+
+    &:global(.diff-context) {
+        background-color: transparent;
+        border-left: 3px solid var(--editor-bg);
+        padding-left: 8px;
+        position: relative;
+    }
+
+    &:global(.diff-fold) {
+        background-color: color-mix(in oklab, var(--info) 8%, transparent);
+        border-left: 3px solid var(--info);
+        padding-left: 8px;
+        position: relative;
+        font-style: italic;
+        color: var(--info);
+        text-align: center;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    /* Fold lines don't show line numbers - the fold message is self-explanatory */
+    &:global(.diff-fold)::before {
+        content: "" !important;
+        display: none !important;
+    }
+
+    /* Ensure no line number display for fold lines */
+    &:global(.diff-fold[data-old-line-number])::before,
+    &:global(.diff-fold[data-new-line-number])::before {
+        content: "" !important;
+        display: none !important;
+    }
+
+    /* Fold symbol - use ::after for the ellipsis */
+    &:global(.diff-fold)::after {
+        content: "⋯" !important;
+        color: var(--info);
+        font-weight: 600;
+        margin-right: 8px;
+        display: inline-block;
+        position: absolute;
+        left: 8px;
+        line-height: inherit;
+    }
+}

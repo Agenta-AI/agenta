@@ -1,69 +1,53 @@
-/**
- * The connection card's "Active models" section.
- *
- * The list is what this connection will offer: the models the provider just named, plus anything
- * saved or hand-entered that it did not. Checking a model is a policy choice, so the card always
- * saves the explicit list — including an empty one, which means "offer none".
- *
- * One bordered container holds the whole block: search pinned at the top, the rows, then manual
- * entry and the fetch line pinned at the bottom. This is the CARD's only flexible region — every
- * pixel the fixed sections do not need goes to the rows, which is what keeps the footer off the
- * bottom of an empty column — and the rows scroll inside it.
- *
- * Manual entry is available in every state (with discovery, without it, before any test), because
- * a provider's list is never a promise that nothing else works.
- */
+/** A connection's model list, with one field that searches it and adds IDs it lacks. */
 import {useMemo, useState} from "react"
 
-import {
-    activeModelsCount,
-    modelListView,
-    relativeFetchTime,
-    type ModelOption,
-} from "@agenta/entities/secret"
-import {Tag} from "@agenta/ui"
-import {Button, Checkbox, InputAffix} from "@agenta/ui/ui"
-import {ArrowClockwise, MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {modelListView, type ModelOption} from "@agenta/entities/secret"
+import {richText, useT} from "@agenta/i18n"
+import providerConnectionCatalog from "@agenta/i18n/catalogs/entityUi.providerConnection"
+import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyForm"
+import {Tag} from "@agenta/ui/components/presentational"
+import {InputAffix} from "@agenta/ui/composed"
+import {Button, Checkbox} from "@agenta/ui/ui"
+import {CircleNotch, Clock, MagnifyingGlass, Plus} from "@phosphor-icons/react"
 
+import {activeModelsCount, relativeFetchTime} from "./providerCardText"
 import ScrollScrim from "./ScrollScrim"
 
 export interface ActiveModelsSectionProps {
     options: ModelOption[]
     onToggle: (id: string, checked: boolean) => void
     onSelectAll: () => void
-    onClear: () => void
     onAddManual: (id: string) => void
     /** What the manual row offers to add against — the API's list, or one endpoint's. */
     manualPlaceholder: string
-    /** Set only when a live fetch answered — drives the timestamp line and the re-fetch action. */
+    /** Set only when a live fetch answered: drives "List updated …" and "Update". */
     fetchedAt?: string | null
-    onRefetch?: () => void
-    refetching?: boolean
+    /** "Update": fetch the list again without touching the key field. */
+    onRefresh?: () => void
+    /** A fetch with the stored key runs: the line under the list reads "Updating the list…". */
+    refreshing?: boolean
+    /** The last fetch with the stored key did not come back; the saved list stays. */
+    unreachableNote?: string | null
+    /** Locked: the list shows what is active, and nothing can be checked, cleared or added. */
+    readOnly?: boolean
 }
 
 // How many rows mount before "Show all N", and whether it belongs: `modelListView`.
-
-/**
- * The floor the list never shrinks below — three rows.
- *
- * On a viewport too short for the card's fixed sections, this is what forces the DRAWER BODY to
- * scroll instead of squeezing the list to nothing.
- */
-const MIN_LIST_HEIGHT = 96
 
 const ActiveModelsSection = ({
     options,
     onToggle,
     onSelectAll,
-    onClear,
     onAddManual,
     manualPlaceholder,
     fetchedAt,
-    onRefetch,
-    refetching,
+    onRefresh,
+    refreshing,
+    unreachableNote,
+    readOnly = false,
 }: ActiveModelsSectionProps) => {
+    const t = useT(providerConnectionCatalog, providerKeyFormCatalog)
     const [search, setSearch] = useState("")
-    const [manualId, setManualId] = useState("")
     const [showAll, setShowAll] = useState(false)
 
     const activeCount = useMemo(() => options.filter((option) => option.checked).length, [options])
@@ -71,114 +55,178 @@ const ActiveModelsSection = ({
     const matching = useMemo(() => {
         const term = search.trim().toLowerCase()
         if (!term) return options
-        return options.filter((option) => option.id.toLowerCase().includes(term))
+        return options.filter(
+            (option) =>
+                option.id.toLowerCase().includes(term) || option.name?.toLowerCase().includes(term),
+        )
     }, [options, search])
 
     const {truncated, visibleCount} = modelListView({total: matching.length, showAll})
     const visible = truncated ? matching.slice(0, visibleCount) : matching
 
-    const addManual = () => {
-        const id = manualId.trim()
-        if (!id) return
-        onAddManual(id)
-        setManualId("")
+    const term = search.trim()
+    const canAdd =
+        !readOnly &&
+        Boolean(term) &&
+        !options.some(
+            (option) =>
+                option.id.toLowerCase() === term.toLowerCase() ||
+                option.name?.toLowerCase() === term.toLowerCase(),
+        )
+    // One line under the list: the fetch that runs, the one that did not come back, or when the
+    // list was last fetched. "Update" sits beside the last two.
+    const updateButton = onRefresh ? (
+        <Button
+            variant="link"
+            size="sm"
+            className="h-auto px-0"
+            onClick={onRefresh}
+            disabled={refreshing}
+        >
+            {t("entityUi.providerKeyForm.update")}
+        </Button>
+    ) : null
+    const listLine = refreshing ? (
+        <span className="flex items-center gap-1 text-muted-foreground" role="status">
+            <CircleNotch size={13} className="animate-spin" />
+            {t("entityUi.providerKeyForm.updatingList")}
+        </span>
+    ) : unreachableNote ? (
+        <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
+            <span className="min-w-0">{unreachableNote}</span>
+            {updateButton}
+        </span>
+    ) : fetchedAt ? (
+        <span className="flex items-center gap-1 text-muted-foreground">
+            <Clock size={12} aria-hidden className="shrink-0" />
+            {t("entityUi.providerKeyForm.listUpdated", {time: relativeFetchTime(fetchedAt)})}
+            {updateButton}
+        </span>
+    ) : null
+
+    const addTerm = () => {
+        if (!canAdd) return
+        onAddManual(term)
+        setSearch("")
     }
 
     return (
-        <section className="flex min-h-0 flex-1 flex-col gap-2">
+        <section className="flex shrink-0 flex-col gap-2">
             <div className="flex shrink-0 items-baseline justify-between gap-2">
-                <span className="font-medium text-colorText">
-                    Active models{" "}
-                    <span className="font-normal text-colorTextTertiary">
-                        — {activeModelsCount(activeCount, options.length)}
-                    </span>
+                <span className="font-medium text-foreground">
+                    {richText(
+                        t("entityUi.providerKeyForm.activeModelsHeading", {
+                            summary: activeModelsCount(activeCount, options.length),
+                        }),
+                        {
+                            muted: (text) => (
+                                <span className="font-normal text-muted-foreground">{text}</span>
+                            ),
+                        },
+                    )}
                 </span>
-                <div className="flex items-center gap-2 text-field-sm">
-                    <Button variant="link" size="sm" className="h-auto px-0" onClick={onSelectAll}>
-                        Select all
+                {readOnly || !options.length ? null : (
+                    <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto px-0 text-field-sm no-underline"
+                        onClick={onSelectAll}
+                    >
+                        {t("entityUi.providerConnection.selectAll")}
                     </Button>
-                    <Button variant="link" size="sm" className="h-auto px-0" onClick={onClear}>
-                        Clear
-                    </Button>
-                </div>
+                )}
             </div>
 
-            <div
-                className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-solid border-colorBorderSecondary"
-                style={{minHeight: MIN_LIST_HEIGHT}}
-            >
-                <div className="shrink-0 border-0 border-b border-solid border-colorSplit">
-                    <InputAffix
+            {readOnly ? null : (
+                <InputAffix
+                    className="shrink-0"
+                    placeholder={
+                        options.length
+                            ? t("entityUi.providerConnection.searchModels", {
+                                  count: options.length,
+                              })
+                            : manualPlaceholder
+                    }
+                    prefix={<MagnifyingGlass size={14} className="text-muted-foreground" />}
+                    allowClear
+                    value={search}
+                    onValueChange={setSearch}
+                    onKeyDown={(event) => {
+                        if (event.key !== "Enter") return
+                        event.preventDefault()
+                        addTerm()
+                    }}
+                />
+            )}
+
+            {/* Sized to its rows, so a short list leaves no empty box; a long one scrolls. */}
+            <div className="flex max-h-[min(320px,45vh)] flex-col overflow-hidden">
+                {canAdd ? (
+                    <Button
+                        type="button"
                         variant="ghost"
-                        placeholder={`Search ${options.length} models`}
-                        prefix={<MagnifyingGlass size={14} className="text-colorTextTertiary" />}
-                        allowClear
-                        // InputAffix sizes its inner <input> from the size variant, so the row's
-                        // type scale has to be set through it rather than on the wrapper.
-                        className="[&_input]:!text-xs"
-                        value={search}
-                        onValueChange={setSearch}
-                    />
-                </div>
+                        onClick={addTerm}
+                        className="w-full shrink-0 justify-start gap-2 px-2 text-field-sm"
+                    >
+                        <Plus size={14} className="shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 truncate">
+                            {richText(t("entityUi.providerConnection.addTerm", {term}), {
+                                mono: (text) => <span className="font-mono">{text}</span>,
+                            })}
+                        </span>
+                        <span className="ml-auto shrink-0 text-field-xs text-muted-foreground">
+                            {t("entityUi.providerConnection.enterKey")}
+                        </span>
+                    </Button>
+                ) : null}
 
                 {visible.length === 0 ? (
-                    <p className="m-0 border-0 border-b border-solid border-colorSplit px-3 py-3 text-colorTextSecondary">
-                        {options.length === 0
-                            ? "No models yet. Add a model ID below."
-                            : "No model matches this search."}
-                    </p>
+                    canAdd ? null : (
+                        <p className="m-0 px-2 py-3 text-muted-foreground">
+                            {t("entityUi.providerConnection.noModelsYet")}
+                        </p>
+                    )
                 ) : (
                     <ScrollScrim>
                         {visible.map((option) => (
                             <label
                                 key={option.id}
-                                className="flex cursor-pointer items-center gap-2 border-0 border-b border-solid border-colorSplit px-3 py-1.5 hover:bg-colorFillQuaternary"
+                                className="flex cursor-pointer items-center gap-2.5 rounded px-2 py-2 transition-colors duration-[var(--duration-fast)] hover:bg-accent"
                             >
                                 <Checkbox
+                                    disabled={readOnly}
                                     checked={option.checked}
                                     onCheckedChange={(next) => onToggle(option.id, next === true)}
                                 />
-                                <span className="min-w-0 flex-1 truncate font-mono text-field-sm text-colorText">
-                                    {option.id}
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-field-sm text-foreground">
+                                        {option.name ?? option.id}
+                                    </span>
+                                    {option.name ? (
+                                        <span className="block truncate font-mono text-field-xs text-muted-foreground">
+                                            {option.id}
+                                        </span>
+                                    ) : null}
                                 </span>
                                 {option.isDefault ? (
-                                    <Tag size="small" tone="default" label="recommended" />
+                                    <span className="shrink-0 text-field-xs text-muted-foreground">
+                                        {t("entityUi.providerConnection.recommended")}
+                                    </span>
                                 ) : null}
                                 {option.unavailable ? (
-                                    <Tag size="small" tone="warning" label="unavailable" />
+                                    <Tag
+                                        size="small"
+                                        tone="warning"
+                                        label={t("entityUi.providerConnection.unavailable")}
+                                    />
                                 ) : null}
                             </label>
                         ))}
                     </ScrollScrim>
                 )}
 
-                <div className="flex shrink-0 items-center gap-1 pl-3 pr-2">
-                    <Plus size={14} className="shrink-0 text-colorTextTertiary" />
-                    <InputAffix
-                        variant="ghost"
-                        className="min-w-0 flex-1 font-mono [&_input]:!text-field-sm"
-                        placeholder={manualPlaceholder}
-                        value={manualId}
-                        onValueChange={setManualId}
-                        onKeyDown={(event) => {
-                            if (event.key !== "Enter") return
-                            event.preventDefault()
-                            addManual()
-                        }}
-                    />
-                    <Button
-                        variant="link"
-                        size="sm"
-                        className="h-auto shrink-0 px-1"
-                        onClick={addManual}
-                        disabled={!manualId.trim()}
-                    >
-                        Add
-                    </Button>
-                </div>
-
                 <div
-                    className={`shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-colorSplit py-1 pl-3 pr-2 text-field-sm ${truncated || fetchedAt ? "flex" : "hidden"}`}
+                    className={`shrink-0 items-center justify-between gap-2 py-1 pl-2 pr-1 text-field-sm ${truncated || listLine ? "flex" : "hidden"}`}
                 >
                     {truncated ? (
                         <Button
@@ -187,28 +235,12 @@ const ActiveModelsSection = ({
                             className="h-auto px-0"
                             onClick={() => setShowAll(true)}
                         >
-                            Show all {matching.length}
+                            {t("entityUi.providerConnection.showAll", {total: matching.length})}
                         </Button>
                     ) : (
                         <span />
                     )}
-                    {fetchedAt ? (
-                        <span className="flex items-center gap-1 text-colorTextTertiary">
-                            <ArrowClockwise size={13} />
-                            Fetched {relativeFetchTime(fetchedAt)} ·
-                            {onRefetch ? (
-                                <Button
-                                    variant="link"
-                                    size="sm"
-                                    className="h-auto px-0"
-                                    onClick={onRefetch}
-                                    disabled={refetching}
-                                >
-                                    Re-fetch
-                                </Button>
-                            ) : null}
-                        </span>
-                    ) : null}
+                    {listLine}
                 </div>
             </div>
         </section>

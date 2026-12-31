@@ -12,7 +12,7 @@ import {projectIdAtom, userAtom} from "@agenta/shared/state"
 import {QueryClient} from "@tanstack/react-query"
 import {getDefaultStore} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
-import {beforeEach, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 const {
     fetchHarnessCapabilitiesMock,
@@ -20,12 +20,19 @@ const {
     fetchVaultSecretMock,
     fetchWorkflowCatalogTemplatesMock,
     inspectWorkflowMock,
+    queryToolConnectionsMock,
 } = vi.hoisted(() => ({
+    queryToolConnectionsMock: vi.fn(),
     fetchHarnessCapabilitiesMock: vi.fn(),
     fetchSubscriptionStatusMock: vi.fn(),
     fetchVaultSecretMock: vi.fn(),
     fetchWorkflowCatalogTemplatesMock: vi.fn(),
     inspectWorkflowMock: vi.fn(),
+}))
+
+vi.mock("../../src/gatewayTool/api", () => ({
+    queryToolConnections: queryToolConnectionsMock,
+    createToolConnection: vi.fn(),
 }))
 
 vi.mock("../../src/secret/api", () => ({
@@ -64,6 +71,22 @@ const CAPABILITIES = {
         models: {openai: ["openai/gpt-5"]},
         default_models: {openai: ["openai/gpt-5"]},
     },
+    claude: {
+        providers: ["anthropic"],
+        deployments: ["direct"],
+        connection_modes: ["agenta", "self_managed"],
+        model_selection: "alias",
+        models: {anthropic: ["sonnet"]},
+        default_models: {anthropic: ["sonnet"]},
+    },
+    codex: {
+        providers: ["openai"],
+        deployments: ["direct"],
+        connection_modes: ["agenta", "self_managed"],
+        model_selection: "provider/id",
+        models: {openai: ["gpt-5.5"]},
+        default_models: {openai: ["gpt-5.5"]},
+    },
 }
 
 const standardConnection = () => ({
@@ -97,13 +120,14 @@ const PI_DEFAULT_BUILTINS = ["read", "bash", "edit", "write"].map((name) => ({
     name,
 }))
 
-const agentTemplate = () => ({
+const agentTemplate = (policy: "allow" | "ask" | "deny" = "allow") => ({
     key: "agent",
     data: {
         uri: "agenta:builtin:agent:v0",
         parameters: {
             agent: {
                 harness: {kind: "pi_core"},
+                runner: {permissions: {default: policy}},
                 llm: {model: "gpt-5"},
                 tools: PI_DEFAULT_BUILTINS.map((tool) => ({...tool})),
             },
@@ -115,6 +139,7 @@ const agentTemplate = () => ({
 /** Minimal shape of the agent config these assertions read off the local entity. */
 interface AgentConfigShape {
     harness?: {kind?: string}
+    runner?: {permissions?: {default?: string}}
     llm?: Record<string, unknown>
     tools?: {type?: string; name?: string}[]
 }
@@ -153,6 +178,108 @@ describe("createEphemeralAppFromTemplate (agent tools)", () => {
         const localId = await createEphemeralAppFromTemplate({type: "agent"})
         expect(localId).not.toBeNull()
         expect(readAgentConfig(localId!).tools).toEqual(PI_DEFAULT_BUILTINS)
+    })
+
+    describe.each([
+        {harness: "pi_core", provider: "openai", model: "openai/gpt-5", vaultModel: "gpt-5"},
+        {harness: "claude", provider: "anthropic", model: "sonnet", vaultModel: "sonnet"},
+        {harness: "codex", provider: "openai", model: "gpt-5.5", vaultModel: "gpt-5.5"},
+    ])("remembered $harness route", ({harness, provider, model, vaultModel}) => {
+        beforeEach(() => {
+            fetchVaultSecretMock.mockResolvedValue([
+                managedConnection(),
+                {
+                    ...standardConnection(),
+                    id: `conn-${provider}`,
+                    title: provider,
+                    displayName: provider,
+                    slug: provider,
+                    models: [vaultModel],
+                    harnesses: [harness],
+                },
+            ])
+            getDefaultStore().set(agentCreationPrefsAtom, {
+                version: 1,
+                harness,
+                model,
+                provider,
+                connectionMode: "agenta",
+                connectionSlug: provider,
+            })
+        })
+
+        it.each([
+            {policy: "allow", deferInspect: false},
+            {policy: "allow", deferInspect: true},
+            {policy: "ask", deferInspect: false},
+            {policy: "deny", deferInspect: false},
+        ] as const)(
+            "preserves the catalog policy $policy (deferInspect=$deferInspect)",
+            async ({policy, deferInspect}) => {
+                const template = agentTemplate(policy)
+                fetchWorkflowCatalogTemplatesMock.mockResolvedValue({
+                    count: 1,
+                    templates: [template],
+                })
+
+                const localId = await createEphemeralAppFromTemplate({type: "agent", deferInspect})
+
+                expect(localId).not.toBeNull()
+                const agent = readAgentConfig(localId!)
+                expect(agent.harness).toEqual({kind: harness})
+                expect(agent.llm).toEqual({
+                    model,
+                    provider,
+                    connection: {mode: "agenta", slug: provider},
+                })
+                expect(agent.runner).toEqual({permissions: {default: policy}})
+                expect(agent.tools).toEqual(PI_DEFAULT_BUILTINS)
+                expect(template.data.parameters.agent.harness).toEqual({kind: "pi_core"})
+                expect(template.data.parameters.agent.runner).toEqual({
+                    permissions: {default: policy},
+                })
+            },
+        )
+    })
+
+    describe("default tools", () => {
+        const env = globalThis as {__env?: Record<string, string>}
+        beforeEach(() => {
+            env.__env = {NEXT_PUBLIC_AGENTA_TOOLS_ENABLED: "true"}
+            queryToolConnectionsMock.mockReset()
+        })
+        afterEach(() => {
+            delete env.__env
+        })
+
+        it("adds web search and a browser next to the template's tools", async () => {
+            queryToolConnectionsMock.mockResolvedValue({
+                connections: ["composio_search", "browser_tool"].map((key) => ({
+                    slug: key,
+                    provider_key: "composio",
+                    integration_key: key,
+                    flags: {is_active: true, is_valid: true},
+                })),
+            })
+
+            const localId = await createEphemeralAppFromTemplate({type: "agent"})
+
+            const tools = readAgentConfig(localId!).tools as Record<string, unknown>[]
+            expect(tools.slice(0, 4)).toEqual(PI_DEFAULT_BUILTINS)
+            expect(tools.slice(4).map((tool) => tool.connection)).toEqual([
+                {provider: "composio", integration: "composio_search", slug: "composio_search"},
+                {provider: "composio", integration: "browser_tool", slug: "browser_tool"},
+            ])
+        })
+
+        it("still creates the agent when the tools service fails", async () => {
+            queryToolConnectionsMock.mockRejectedValue(new Error("gateway down"))
+
+            const localId = await createEphemeralAppFromTemplate({type: "agent"})
+
+            expect(localId).not.toBeNull()
+            expect(readAgentConfig(localId!).tools).toEqual(PI_DEFAULT_BUILTINS)
+        })
     })
 
     it("ignores a partial legacy preference instead of guessing a route", async () => {
@@ -272,10 +399,20 @@ describe("createEphemeralAppFromTemplate (agent tools)", () => {
         }
     })
 
-    it("does not mint an agent when a required candidate source fails", async () => {
+    it("does not mint an agent when a required candidate source still fails after retry", async () => {
         fetchHarnessCapabilitiesMock.mockRejectedValue(new Error("catalog unavailable"))
 
         expect(await createEphemeralAppFromTemplate({type: "agent"})).toBeNull()
+        expect(fetchHarnessCapabilitiesMock).toHaveBeenCalledTimes(2)
+    })
+
+    it("creates the agent when the harness catalog succeeds on retry", async () => {
+        fetchHarnessCapabilitiesMock
+            .mockRejectedValueOnce(new Error("catalog unavailable"))
+            .mockResolvedValue(CAPABILITIES)
+
+        expect(await createEphemeralAppFromTemplate({type: "agent"})).not.toBeNull()
+        expect(fetchHarnessCapabilitiesMock).toHaveBeenCalledTimes(2)
     })
 
     it("uses vault candidates when optional subscription status fails", async () => {
@@ -291,17 +428,12 @@ describe("createEphemeralAppFromTemplate (agent tools)", () => {
         })
     })
 
-    it("does not retry a failed vault lookup during agent creation", async () => {
-        const store = getDefaultStore()
-        store.set(userAtom, USER)
-        store.set(
-            queryClientAtom,
-            new QueryClient({defaultOptions: {queries: {retry: 3, retryDelay: 0}}}),
-        )
-        fetchVaultSecretMock.mockRejectedValue(new Error("vault unavailable"))
+    it("creates the agent when the provider connections succeed on retry", async () => {
+        fetchVaultSecretMock
+            .mockRejectedValueOnce(new Error("vault unavailable"))
+            .mockResolvedValueOnce([standardConnection()])
 
-        await createEphemeralAppFromTemplate({type: "agent"})
-
-        expect(fetchVaultSecretMock).toHaveBeenCalledTimes(1)
+        expect(await createEphemeralAppFromTemplate({type: "agent"})).not.toBeNull()
+        expect(fetchVaultSecretMock).toHaveBeenCalledTimes(2)
     })
 })

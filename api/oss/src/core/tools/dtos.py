@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from agenta.sdk.agents.tools import (
@@ -8,7 +8,13 @@ from agenta.sdk.agents.tools import (
     GatewayToolConfig,
 )
 from agenta.sdk.models.workflows import JsonSchemas
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from agenta.sdk.agents.platform.op_catalog import (
+    SUGGEST_REPLIES_MAX_LENGTH,
+    SUGGEST_REPLIES_MAX_REPLIES,
+)
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from agenta.sdk.agents.accounts import AccountSource
 
 from oss.src.core.workflows.dtos import WorkflowRevisionDelta
 
@@ -197,6 +203,9 @@ class ToolCallContext(BaseModel):
     provider: Optional[str] = None
     integration: Optional[str] = None
     connection: Optional[str] = None
+    # ``user``: the run person's own connection, from the run's `run_accounts` claim;
+    # then ``connection`` is null. The runner copies it from the resolved reference.
+    account_source: Optional[AccountSource] = None
     tool: Optional[str] = None
     toolkit_version: Optional[str] = None
     # ``gateway.search`` ranks across every configured integration at once, so it carries
@@ -321,7 +330,9 @@ class ResolvedGatewayConnection(BaseModel):
 
     provider: str
     integration: str
-    connection: str
+    # The project connection's slug; null for a ``user`` entry, which names none.
+    connection: Optional[str] = None
+    account_source: Optional[AccountSource] = None
     toolkit_version: str
     tools: List[ResolvedGatewayTool] = Field(default_factory=list)
 
@@ -347,6 +358,15 @@ class GatewaySearchResults(BaseModel):
     results: List[GatewaySearchResult] = Field(default_factory=list)
 
 
+class UnavailableToolConnection(BaseModel):
+    """A connection a tool reference names that is not usable now (needs setup)."""
+
+    provider: str
+    integration: str
+    connection: Optional[str] = None
+    account_source: Optional[AccountSource] = None
+
+
 class ToolsResolution(BaseModel):
     """Outcome of resolving a ``tools`` list.
 
@@ -358,6 +378,11 @@ class ToolsResolution(BaseModel):
     builtins: List[str] = Field(default_factory=list)
     custom: List[ResolvedTool] = Field(default_factory=list)
     gateway_connections: List[ResolvedGatewayConnection] = Field(default_factory=list)
+    # Connections left out because they need setup (missing, turned off, signed out),
+    # only when the caller asked for that instead of a refusal.
+    unavailable_connections: List[UnavailableToolConnection] = Field(
+        default_factory=list
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -497,6 +522,10 @@ class PlatformHandlerResult(BaseModel):
     # `no_change` answer, a refusal, a read) leaves it None and nothing is emitted. Plain
     # ids rather than a workflow DTO: the tools layer does not depend on the workflows one.
     committed_revision: Optional[Dict[str, Any]] = None
+    # Set when this call stored a revision of ANOTHER agent, which the caller's own session
+    # does not need to hear about. The boundary clears the caches every write clears, and
+    # emits nothing.
+    committed_other_agent_revision: bool = False
 
     @classmethod
     def failure(cls, error: AgentError) -> "PlatformHandlerResult":
@@ -599,3 +628,21 @@ class CapabilitiesResult(BaseModel):
     ready: bool = False
     # Top-level scope notes, e.g. a trigger/listen ask that v1 does not cover (D5).
     notes: List[str] = Field(default_factory=list)
+
+
+SuggestedReply = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=SUGGEST_REPLIES_MAX_LENGTH
+    ),
+]
+
+
+class SuggestedReplies(BaseModel):
+    """The replies of a `suggest_replies` call, trimmed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    replies: List[SuggestedReply] = Field(
+        min_length=1, max_length=SUGGEST_REPLIES_MAX_REPLIES
+    )

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "title": "Agenta Helm values",
-  "description": "Schema for all values consumed by the Agenta chart and the env vars it emits into pods. Sections that map to env vars are listed leaf-by-leaf so misspelled keys fail at `helm install` instead of silently being ignored. `additionalProperties` stays open on most objects so Bitnami subchart wiring (postgresql.*), per-component knobs (resources, securityContext, nodeSelector, …) and arbitrary annotations/labels continue to pass through.",
+  "description": "Schema for all values consumed by the Agenta chart and the env vars it emits into pods. Sections that map to env vars are listed leaf-by-leaf so misspelled keys fail at `helm install` instead of silently being ignored. `additionalProperties` stays open on most objects so Bitnami subchart wiring (postgresql.*), per-component knobs (resources, securityContext, nodeSelector, \u2026) and arbitrary annotations/labels continue to pass through.",
   "type": "object",
   "additionalProperties": true,
   "properties": {
@@ -9,31 +9,271 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "license": { "type": "string", "enum": ["oss", "ee"], "description": "Edition. Emitted as AGENTA_LICENSE." },
-        "webUrl": { "type": "string", "description": "Public web URL. Emitted as AGENTA_WEB_URL." },
-        "servicesUrl": { "type": "string", "description": "Public services URL. Emitted as AGENTA_SERVICES_URL." },
-        "apiUrl": { "type": "string", "description": "Public API URL. Emitted as AGENTA_API_URL." },
-        "apiInternalUrl": { "type": "string", "description": "Internal API URL (in-cluster). Emitted as AGENTA_API_INTERNAL_URL." },
-        "authKey": { "type": "string", "minLength": 1, "description": "Authorization key. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_AUTH_KEY via Secret." },
-        "cryptKey": { "type": "string", "minLength": 1, "description": "Encryption key. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_CRYPT_KEY via Secret." },
-        "servicesInternalKey": { "type": "string", "minLength": 1, "description": "Dedicated credential for trusted API-to-Services grant exchange. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_SERVICES_INTERNAL_KEY only to the API and Services pods." },
-        "runnerToken": { "type": "string", "minLength": 1, "description": "Shared secret the runner verifies and Services presents. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret or agentRunner.auth.tokenSecretRef is set. Emitted as AGENTA_RUNNER_TOKEN via Secret." },
-        "insecureEgressAllowed": { "type": ["boolean", "string"], "description": "AGENTA_INSECURE_EGRESS_ALLOWED — default true (permissive, zero-config self-host); set false to harden a shared/multi-tenant deployment." },
+        "license": {
+          "type": "string",
+          "enum": [
+            "oss",
+            "ee"
+          ],
+          "description": "Picks the default database names (agenta_<license>_*) and the classic web (/w) build. With ee, the services ignore provider keys from the environment unless AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true. The api, services and runner images are the same for both values. Emitted as AGENTA_LICENSE."
+        },
+        "webUrl": {
+          "type": "string",
+          "description": "Public web URL. Emitted as AGENTA_WEB_URL."
+        },
+        "servicesUrl": {
+          "type": "string",
+          "description": "Public services URL. Emitted as AGENTA_SERVICES_URL."
+        },
+        "servicesInternalUrl": {
+          "type": "string",
+          "description": "Address at which the API and the workers call the services container. Empty uses the services Service of this release, or servicesUrl when services.enabled is false. Set it to the value of servicesUrl to use the public address. Emitted as AGENTA_SERVICES_INTERNAL_URL."
+        },
+        "apiUrl": {
+          "type": "string",
+          "description": "Public API URL. Emitted as AGENTA_API_URL."
+        },
+        "apiInternalUrl": {
+          "type": "string",
+          "description": "API URL for calls inside the cluster. Emitted as AGENTA_API_INTERNAL_URL. Unset, it is the API Service that the chart creates, http://<fullname>-api:<api port>. The services pod gets no default when the operator sets the address of the runner or the API address of the runner pod, or when the chart's runner is off."
+        },
+        "authKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Authorization key. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_AUTH_KEY via Secret."
+        },
+        "adminKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Key of the admin routes on the API's private port. Required: `helm install` fails while this is unset or still 'replace-me', unless secrets.existingSecret is set (then secrets.existingAdminKeySecret holds it). Emitted as AGENTA_ADMIN_KEY via its own Secret, which only the api Deployment reads."
+        },
+        "maintenanceKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Key of the maintenance routes (the routes of the scheduled jobs) on the API's private port. Required: `helm install` fails while this is unset or still 'replace-me', unless secrets.existingSecret is set. Emitted as AGENTA_MAINTENANCE_KEY via Secret."
+        },
+        "secretTokenKey": {
+          "type": "string",
+          "description": "Key for the internal tokens of agent runs. Optional: the API accepts tokens signed with it, and a later version signs with it and requires it. At least 32 characters, and not the value of another key. Emitted as AGENTA_SECRET_TOKEN_KEY via Secret, to the api and the two workers only."
+        },
+        "cryptKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Encryption key. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_CRYPT_KEY via Secret."
+        },
+        "servicesInternalKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dedicated credential for trusted API-to-Services grant exchange. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_SERVICES_INTERNAL_KEY only to the API and Services pods."
+        },
+        "runnerToken": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Shared secret the runner verifies and Services presents. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret or agentRunner.auth.tokenSecretRef is set. Emitted as AGENTA_RUNNER_TOKEN via Secret."
+        },
+        "insecureEgressAllowed": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 unset by default, so the code default applies: the outbound address guard is on and refuses http and private, loopback, link-local and metadata addresses for webhooks, workflow hooks, custom provider checks and user MCP servers in the runner. Set true only on a trusted single-team deployment that must reach private addresses. Rendered into the API, services, workers, cron, alembic and runner containers."
+        },
+        "unsandboxedCodeAllowed": {
+          "type": "boolean",
+          "description": "AGENTA_UNSANDBOXED_CODE_ALLOWED \u2014 unset by default, so the code default applies: allowed. False: the services container refuses to start with the local or restricted code runner, and the runner refuses to start with the local provider, so user code runs only in a Daytona sandbox. True is refused with agenta.sandboxRequired. An env or extraEnv entry of this name on any component is refused; set it here. Read by the API, services and runner containers."
+        },
+        "sandboxRequired": {
+          "type": "boolean",
+          "description": "False by default. True makes the install strict: the chart renders AGENTA_UNSANDBOXED_CODE_ALLOWED=false into the API, services, workers, cron, alembic and runner containers and refuses agenta.unsandboxedCodeAllowed: true. The services container and the runner then refuse to start with a code runner or a provider that runs user code outside a sandbox. Agenta Cloud sets it."
+        },
+        "secretsKmsKeyName": {
+          "type": "string",
+          "description": "AGENTA_SECRETS_KMS_KEY_NAME. The Google Cloud KMS key that wraps the data keys of the stored secrets, as projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>. Unset by default: a key derived from AGENTA_CRYPT_KEY does it. Rendered into the API, workers, cron and alembic containers."
+        },
+        "secretsLocalKeyAllowed": {
+          "type": "boolean",
+          "description": "AGENTA_SECRETS_LOCAL_KEY_ALLOWED. False by default. True only while stored secrets move to or from KMS: secrets that depend on AGENTA_CRYPT_KEY are then accepted next to KMS. Rendered into the API, workers, cron and alembic containers."
+        },
+        "runCredential": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "deadlineSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 43200,
+              "description": "Seconds from the first token of a run until the run credential expires. Renewal does not extend the deadline. The API does not start if the deadline is shorter than the runner's total run time, which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS."
+            }
+          }
+        },
+        "authTotalLimit": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Sign-up and sign-in rate limits across the deployment.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable sign-up and sign-in rate limits across the deployment. AGENTA_AUTH_TOTAL_LIMIT_ENABLED."
+            },
+            "routeWindowSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 60,
+              "description": "Sign-in request window in seconds. AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS."
+            },
+            "discoverPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 60,
+              "description": "Maximum requests to look up sign-in methods per window. AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW."
+            },
+            "codeRequestsPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 30,
+              "description": "Maximum sign-in code requests per window, including resends. AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW."
+            },
+            "codeEntriesPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 60,
+              "description": "Maximum sign-in code submissions per window. AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW."
+            },
+            "signupWindowSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 3600,
+              "description": "Sign-up window in seconds. AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS."
+            },
+            "signupsEmailOtpPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Maximum sign-ups with an email code per window. AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW."
+            },
+            "signupsEmailPasswordPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Maximum sign-ups with an email and password per window. AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW."
+            },
+            "signupsSocialPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 20,
+              "description": "Maximum sign-ups per social provider per window. AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW."
+            },
+            "signupsSsoPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 50,
+              "description": "Maximum sign-ups through organization SSO per window. AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW."
+            },
+            "signupsInvitationPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 30,
+              "description": "Maximum sign-ups with a pending invitation per window, regardless of sign-in method. AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW."
+            },
+            "signupsAdminPerWindow": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 1000,
+              "description": "Maximum accounts that admins can create per window. AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW."
+            },
+            "signupsOpenPerDay": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 200,
+              "description": "Maximum sign-ups per day across email codes, email and password, and all social providers combined. AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY."
+            }
+          }
+        },
         "access": {
           "type": "object",
           "additionalProperties": false,
           "description": "Access controls (EE).",
           "properties": {
-            "allowedDomains":      { "type": "string", "description": "Comma-separated. AGENTA_ACCESS_ALLOWED_DOMAINS." },
-            "blockedDomains":      { "type": "string", "description": "Comma-separated. AGENTA_ACCESS_BLOCKED_DOMAINS." },
-            "blockedEmails":       { "type": "string", "description": "Comma-separated. AGENTA_ACCESS_BLOCKED_EMAILS." },
-            "allowedOwnerEmails":  { "type": "string", "description": "Comma-separated. AGENTA_ACCESS_ALLOWED_OWNER_EMAILS." },
-            "emailDisabled":       { "type": ["boolean", "string"], "description": "AGENTA_ACCESS_EMAIL_DISABLED — disable email/password auth." },
-            "defaultPlan":         { "type": "string", "description": "AGENTA_ACCESS_DEFAULT_PLAN." },
-            "defaultPlanOverlay":  { "type": "object", "additionalProperties": true, "description": "AGENTA_ACCESS_DEFAULT_PLAN_OVERLAY (JSON)." },
-            "plans":               { "type": "object", "additionalProperties": true, "description": "AGENTA_ACCESS_PLANS (JSON)." },
-            "roles":               { "type": "object", "additionalProperties": true, "description": "AGENTA_ACCESS_ROLES (JSON)." },
-            "rolesOverlay":        { "type": "object", "additionalProperties": true, "description": "AGENTA_ACCESS_ROLES_OVERLAY (JSON)." }
+            "allowedDomains": {
+              "type": "string",
+              "description": "Comma-separated. AGENTA_ACCESS_ALLOWED_DOMAINS."
+            },
+            "blockedDomains": {
+              "type": "string",
+              "description": "Comma-separated. AGENTA_ACCESS_BLOCKED_DOMAINS."
+            },
+            "blockedEmails": {
+              "type": "string",
+              "description": "Comma-separated. AGENTA_ACCESS_BLOCKED_EMAILS."
+            },
+            "allowedOwnerEmails": {
+              "type": "string",
+              "description": "Comma-separated. AGENTA_ACCESS_ALLOWED_OWNER_EMAILS."
+            },
+            "maxOwnedOrganizations": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "description": "AGENTA_ACCESS_MAX_OWNED_ORGANIZATIONS \u2014 most organizations one user can own; unset means no limit."
+            },
+            "trustedProxyHops": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "minimum": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "description": "AGENTA_ACCESS_TRUSTED_PROXY_HOPS. Number of proxies in front of the API that append to X-Forwarded-For; the client IP is that entry from the right. Unset uses the first entry."
+            },
+            "trustCloudflareIp": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_ACCESS_TRUST_CLOUDFLARE_IP. Read CF-Connecting-IP only when Cloudflare proxies the API."
+            },
+            "emailDisabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_ACCESS_EMAIL_DISABLED. Turns off email sign-in (password and one-time code) on the API and web pods."
+            },
+            "personalAccountsEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED \u2014 default true. People can store their own accounts (custom secrets, Composio connections, MCP sign-ins) and an agent's `user` items use them. Set false to turn it off; during an upgrade keep it false until every API, services and runner pod runs a release that supports personal accounts."
+            },
+            "defaultPlan": {
+              "type": "string",
+              "description": "AGENTA_ACCESS_DEFAULT_PLAN."
+            },
+            "defaultPlanOverlay": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "AGENTA_ACCESS_DEFAULT_PLAN_OVERLAY (JSON)."
+            },
+            "plans": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "AGENTA_ACCESS_PLANS (JSON)."
+            },
+            "roles": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "AGENTA_ACCESS_ROLES (JSON)."
+            },
+            "rolesOverlay": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "AGENTA_ACCESS_ROLES_OVERLAY (JSON)."
+            }
           }
         },
         "aiServices": {
@@ -41,10 +281,22 @@
           "additionalProperties": false,
           "description": "Agenta AI services (refine prompts, etc.).",
           "properties": {
-            "apiUrl":            { "type": "string", "description": "AGENTA_AI_SERVICES_API_URL." },
-            "apiKey":            { "type": "string", "description": "AGENTA_AI_SERVICES_API_KEY via Secret." },
-            "environmentSlug":   { "type": "string", "description": "AGENTA_AI_SERVICES_ENVIRONMENT_SLUG." },
-            "refinePromptKey":   { "type": "string", "description": "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY via Secret." }
+            "apiUrl": {
+              "type": "string",
+              "description": "AGENTA_AI_SERVICES_API_URL."
+            },
+            "apiKey": {
+              "type": "string",
+              "description": "AGENTA_AI_SERVICES_API_KEY via Secret."
+            },
+            "environmentSlug": {
+              "type": "string",
+              "description": "AGENTA_AI_SERVICES_ENVIRONMENT_SLUG."
+            },
+            "refinePromptKey": {
+              "type": "string",
+              "description": "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY via Secret."
+            }
           }
         },
         "api": {
@@ -56,36 +308,78 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "enabled": { "type": ["boolean", "string"], "description": "AGENTA_API_CACHING_ENABLED." }
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ],
+                  "description": "AGENTA_API_CACHING_ENABLED."
+                }
               }
+            },
+            "docsEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_API_DOCS_ENABLED \u2014 default true. False turns off the interactive API docs pages (/api/docs, /api/redoc); /api/openapi.json stays served."
             }
-          }
-        },
-        "extras": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "demos": { "type": "string", "description": "AGENTA_DEMOS / AGENTA_EXTRAS_DEMOS — seeds demo workspaces (EE)." }
           }
         },
         "logging": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "consoleEnabled": { "type": ["boolean", "string"], "description": "AGENTA_LOGGING_CONSOLE_ENABLED." },
-            "consoleLevel":   { "type": "string", "description": "AGENTA_LOGGING_CONSOLE_LEVEL (TRACE|DEBUG|INFO|WARNING|ERROR|CRITICAL)." },
-            "fileEnabled":    { "type": ["boolean", "string"], "description": "AGENTA_LOGGING_FILE_ENABLED." },
-            "fileLevel":      { "type": "string", "description": "AGENTA_LOGGING_FILE_LEVEL." },
-            "filePath":       { "type": "string", "description": "AGENTA_LOGGING_FILE_PATH." },
-            "otlpEnabled":    { "type": ["boolean", "string"], "description": "AGENTA_LOGGING_OTLP_ENABLED." },
-            "otlpLevel":      { "type": "string", "description": "AGENTA_LOGGING_OTLP_LEVEL." }
+            "consoleEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_LOGGING_CONSOLE_ENABLED."
+            },
+            "consoleLevel": {
+              "type": "string",
+              "description": "AGENTA_LOGGING_CONSOLE_LEVEL (TRACE|DEBUG|INFO|WARNING|ERROR|CRITICAL)."
+            },
+            "fileEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_LOGGING_FILE_ENABLED."
+            },
+            "fileLevel": {
+              "type": "string",
+              "description": "AGENTA_LOGGING_FILE_LEVEL."
+            },
+            "filePath": {
+              "type": "string",
+              "description": "AGENTA_LOGGING_FILE_PATH."
+            },
+            "otlpEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_LOGGING_OTLP_ENABLED."
+            },
+            "otlpLevel": {
+              "type": "string",
+              "description": "AGENTA_LOGGING_OTLP_LEVEL."
+            }
           }
         },
         "otlp": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "maxBatchBytes": { "type": ["integer", "string"], "description": "AGENTA_OTLP_MAX_BATCH_BYTES." }
+            "maxBatchBytes": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "description": "AGENTA_OTLP_MAX_BATCH_BYTES."
+            }
           }
         },
         "services": {
@@ -97,22 +391,48 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "allowInsecure": { "type": ["boolean", "string"], "description": "Deprecated; use top-level agenta.insecureEgressAllowed. Still honored as a fallback for AGENTA_INSECURE_EGRESS_ALLOWED." }
+                "allowInsecure": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ],
+                  "description": "Deprecated; use top-level agenta.insecureEgressAllowed. Still honored as a fallback for AGENTA_INSECURE_EGRESS_ALLOWED."
+                }
               }
             },
             "code": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "sandboxRunner": { "type": "string", "enum": ["restricted", "local", "daytona"], "description": "AGENTA_SERVICES_CODE_SANDBOX_RUNNER — default local." }
+                "sandboxRunner": {
+                  "type": "string",
+                  "enum": [
+                    "restricted",
+                    "local",
+                    "daytona"
+                  ],
+                  "description": "AGENTA_SERVICES_CODE_SANDBOX_RUNNER \u2014 default local."
+                }
               }
             },
             "middleware": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "authEnabled":    { "type": ["boolean", "string"], "description": "AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED." },
-                "cachingEnabled": { "type": ["boolean", "string"], "description": "AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED." }
+                "authEnabled": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ],
+                  "description": "AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED."
+                },
+                "cachingEnabled": {
+                  "type": [
+                    "boolean",
+                    "string"
+                  ],
+                  "description": "AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED."
+                }
               }
             }
           }
@@ -121,7 +441,13 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "allowInsecure": { "type": ["boolean", "string"], "description": "Deprecated; use top-level agenta.insecureEgressAllowed. Still honored as a fallback for AGENTA_INSECURE_EGRESS_ALLOWED." }
+            "allowInsecure": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "Deprecated; use top-level agenta.insecureEgressAllowed. Still honored as a fallback for AGENTA_INSECURE_EGRESS_ALLOWED."
+            }
           }
         }
       }
@@ -131,46 +457,165 @@
       "additionalProperties": false,
       "description": "Agenta's view of PostgreSQL connection settings. The bundled Bitnami chart is configured separately under top-level `postgresql:` (subchart) and `global.postgresql:`.",
       "properties": {
-        "user":           { "type": "string", "description": "POSTGRES_USER." },
-        "password":       { "type": "string", "description": "POSTGRES_PASSWORD via Secret." },
-        "port":           { "type": ["integer", "string"], "description": "POSTGRES_PORT." },
-        "uriCore":        { "type": "string", "description": "POSTGRES_URI_CORE (override)." },
-        "uriSupertokens": { "type": "string", "description": "POSTGRES_URI_SUPERTOKENS (override)." },
-        "uriTracing":     { "type": "string", "description": "POSTGRES_URI_TRACING (override)." }
+        "user": {
+          "type": "string",
+          "description": "POSTGRES_USER."
+        },
+        "password": {
+          "type": "string",
+          "description": "POSTGRES_PASSWORD via Secret."
+        },
+        "port": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "POSTGRES_PORT."
+        },
+        "uriCore": {
+          "type": "string",
+          "description": "POSTGRES_URI_CORE (override)."
+        },
+        "uriSupertokens": {
+          "type": "string",
+          "description": "POSTGRES_URI_SUPERTOKENS (override)."
+        },
+        "uriTracing": {
+          "type": "string",
+          "description": "POSTGRES_URI_TRACING (override)."
+        }
       }
     },
     "redis": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "uri":         { "type": "string", "description": "REDIS_URI (volatile default)." },
-        "uriVolatile": { "type": "string", "description": "REDIS_URI_VOLATILE." },
-        "uriDurable":  { "type": "string", "description": "REDIS_URI_DURABLE." }
+        "uri": {
+          "type": "string",
+          "description": "REDIS_URI (volatile default)."
+        },
+        "uriVolatile": {
+          "type": "string",
+          "description": "REDIS_URI_VOLATILE."
+        },
+        "uriDurable": {
+          "type": "string",
+          "description": "REDIS_URI_DURABLE."
+        }
       }
     },
     "supertokens": {
       "type": "object",
       "additionalProperties": true,
-      "description": "SuperTokens config consumed by api/web/services. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
+      "description": "SuperTokens config consumed by api/web. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
       "properties": {
-        "enabled":          { "type": "boolean" },
-        "apiKey":           { "type": "string", "description": "SUPERTOKENS_API_KEY via Secret." },
-        "uriCore":          { "type": "string", "description": "SUPERTOKENS_URI_CORE (override; ignored when bundled)." },
-        "application":      { "type": "string", "description": "SUPERTOKENS_APPLICATION." },
-        "tenant":           { "type": "string", "description": "SUPERTOKENS_TENANT." },
-        "passwordPolicy":   { "type": "string", "enum": ["none", "basic", "strong"], "description": "SUPERTOKENS_PASSWORD_POLICY." },
-        "passwordMinLength":{ "type": ["integer", "string"], "description": "SUPERTOKENS_PASSWORD_MIN_LENGTH." },
-        "passwordMaxLength":{ "type": ["integer", "string"], "description": "SUPERTOKENS_PASSWORD_MAX_LENGTH." },
-        "passwordRegex":    { "type": "string", "description": "SUPERTOKENS_PASSWORD_REGEX." }
+        "enabled": {
+          "type": "boolean"
+        },
+        "apiKey": {
+          "type": "string",
+          "description": "Shared key for the SuperTokens core. Stored in the Secret as SUPERTOKENS_API_KEY. The API and web pods read it under that name, and the bundled core reads the same Secret key as API_KEYS. Use one key of at least 20 characters with only letters, digits, '=' and '-' (for example `openssl rand -hex 32`). Required when the chart runs the bundled core (supertokens.enabled) and manages the Secret: the chart refuses to render while it is unset or 'replace-me'."
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "extraEnv": {
+          "$ref": "#/$defs/rawEnvList"
+        },
+        "envFrom": {
+          "$ref": "#/$defs/envFromList"
+        },
+        "uriCore": {
+          "type": "string",
+          "description": "SUPERTOKENS_URI_CORE (override; ignored when bundled)."
+        },
+        "application": {
+          "type": "string",
+          "description": "SUPERTOKENS_APPLICATION."
+        },
+        "tenant": {
+          "type": "string",
+          "description": "SUPERTOKENS_TENANT."
+        },
+        "passwordPolicy": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "strong"
+          ],
+          "description": "SUPERTOKENS_PASSWORD_POLICY."
+        },
+        "passwordMinLength": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "SUPERTOKENS_PASSWORD_MIN_LENGTH."
+        },
+        "passwordMaxLength": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "SUPERTOKENS_PASSWORD_MAX_LENGTH."
+        },
+        "passwordRegex": {
+          "type": "string",
+          "description": "SUPERTOKENS_PASSWORD_REGEX."
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGracePeriodSeconds"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/containerLifecycle"
+        },
+        "strategy": {
+          "$ref": "#/$defs/workloadStrategy"
+        },
+        "priorityClassName": {
+          "$ref": "#/$defs/priorityClassName"
+        }
       }
     },
     "secrets": {
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "existingSecret": { "type": "string", "description": "Name of a pre-created Secret to use instead of the chart-managed one. If using bundled PostgreSQL, also set global.postgresql.auth.existingSecret to the same name." },
-        "oauth":        { "type": "object", "additionalProperties": { "type": "string" }, "description": "Extra OAuth/OIDC secret keys to surface from the Secret as env vars on the web container." },
-        "llmProviders": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Extra LLM provider secret keys to surface on backend pods." }
+        "existingSecret": {
+          "type": "string",
+          "description": "Name of a pre-created Secret to use instead of the chart-managed one. If using bundled PostgreSQL, also set global.postgresql.auth.existingSecret to the same name."
+        },
+        "lookupEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Read the Secrets that hold required keys, and a ConfigMap that holds a connection string, from the cluster during helm install and helm upgrade, and stop when a required value is missing or invalid. Set to false when the identity that runs helm cannot read them. Only these reads are turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
+        },
+        "existingAdminKeySecret": {
+          "type": "string",
+          "description": "Name of a pre-created Secret that holds AGENTA_ADMIN_KEY. Required with secrets.existingSecret. Use a Secret of its own, so that a read of the shared Secret does not give the admin key."
+        },
+        "oauth": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra OAuth/OIDC secret keys to surface from the Secret as env vars on the web container."
+        },
+        "llmProviders": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra LLM provider secret keys to surface on backend pods."
+        }
       }
     },
     "identity": {
@@ -178,19 +623,45 @@
       "additionalProperties": false,
       "description": "OIDC providers. Each provider's clientSecret/keyId/privateKey are surfaced through the Secret; clientId and similar public values are emitted directly as env vars.",
       "properties": {
-        "apple":            { "$ref": "#/$defs/identityApple" },
-        "azureAd":          { "$ref": "#/$defs/identityAzureAd" },
-        "bitbucket":        { "$ref": "#/$defs/identityClientPair" },
-        "boxySaml":         { "$ref": "#/$defs/identityBoxySaml" },
-        "discord":          { "$ref": "#/$defs/identityClientPair" },
-        "facebook":         { "$ref": "#/$defs/identityClientPair" },
-        "github":           { "$ref": "#/$defs/identityClientPair" },
-        "gitlab":           { "$ref": "#/$defs/identityGitlab" },
-        "google":           { "$ref": "#/$defs/identityClientPair" },
-        "googleWorkspaces": { "$ref": "#/$defs/identityGoogleWorkspaces" },
-        "linkedin":         { "$ref": "#/$defs/identityClientPair" },
-        "okta":             { "$ref": "#/$defs/identityOkta" },
-        "twitter":          { "$ref": "#/$defs/identityClientPair" }
+        "apple": {
+          "$ref": "#/$defs/identityApple"
+        },
+        "azureAd": {
+          "$ref": "#/$defs/identityAzureAd"
+        },
+        "bitbucket": {
+          "$ref": "#/$defs/identityClientPair"
+        },
+        "boxySaml": {
+          "$ref": "#/$defs/identityBoxySaml"
+        },
+        "discord": {
+          "$ref": "#/$defs/identityClientPair"
+        },
+        "facebook": {
+          "$ref": "#/$defs/identityClientPair"
+        },
+        "github": {
+          "$ref": "#/$defs/identityClientPair"
+        },
+        "gitlab": {
+          "$ref": "#/$defs/identityGitlab"
+        },
+        "google": {
+          "$ref": "#/$defs/identityClientPair"
+        },
+        "googleWorkspaces": {
+          "$ref": "#/$defs/identityGoogleWorkspaces"
+        },
+        "linkedin": {
+          "$ref": "#/$defs/identityClientPair"
+        },
+        "okta": {
+          "$ref": "#/$defs/identityOkta"
+        },
+        "twitter": {
+          "$ref": "#/$defs/identityClientPair"
+        }
       }
     },
     "llm": {
@@ -198,19 +669,48 @@
       "additionalProperties": false,
       "description": "LLM provider API keys. Each value is surfaced as <PROVIDER>_API_KEY via Secret.",
       "properties": {
-        "alephalpha":   { "type": "string" },
-        "anthropic":    { "type": "string" },
-        "anyscale":     { "type": "string" },
-        "cohere":       { "type": "string" },
-        "deepinfra":    { "type": "string" },
-        "gemini":       { "type": "string" },
-        "groq":         { "type": "string" },
-        "minimax":      { "type": "string" },
-        "mistral":      { "type": "string" },
-        "openai":       { "type": "string" },
-        "openrouter":   { "type": "string" },
-        "perplexityai": { "type": "string" },
-        "togetherai":   { "type": "string" }
+        "alephalpha": {
+          "type": "string"
+        },
+        "anthropic": {
+          "type": "string"
+        },
+        "anyscale": {
+          "type": "string"
+        },
+        "cohere": {
+          "type": "string"
+        },
+        "deepinfra": {
+          "type": "string"
+        },
+        "gemini": {
+          "type": "string"
+        },
+        "groq": {
+          "type": "string"
+        },
+        "minimax": {
+          "type": "string"
+        },
+        "mistral": {
+          "type": "string"
+        },
+        "openai": {
+          "type": "string"
+        },
+        "openrouter": {
+          "type": "string"
+        },
+        "perplexityai": {
+          "type": "string"
+        },
+        "togetherai": {
+          "type": "string"
+        },
+        "xai": {
+          "type": "string"
+        }
       }
     },
     "cloudflare": {
@@ -221,9 +721,18 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "siteKey":          { "type": "string", "description": "CLOUDFLARE_TURNSTILE_SITE_KEY." },
-            "secretKey":        { "type": "string", "description": "CLOUDFLARE_TURNSTILE_SECRET_KEY via Secret." },
-            "allowedHostnames": { "type": "string", "description": "CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES (comma-separated)." }
+            "siteKey": {
+              "type": "string",
+              "description": "CLOUDFLARE_TURNSTILE_SITE_KEY."
+            },
+            "secretKey": {
+              "type": "string",
+              "description": "CLOUDFLARE_TURNSTILE_SECRET_KEY via Secret."
+            },
+            "allowedHostnames": {
+              "type": "string",
+              "description": "CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES (comma-separated)."
+            }
           }
         }
       }
@@ -232,15 +741,24 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "apiKey": { "type": "string", "description": "COMPOSIO_API_KEY via Secret." },
-        "apiUrl": { "type": "string", "description": "COMPOSIO_API_URL." }
+        "apiKey": {
+          "type": "string",
+          "description": "COMPOSIO_API_KEY via Secret."
+        },
+        "apiUrl": {
+          "type": "string",
+          "description": "COMPOSIO_API_URL."
+        }
       }
     },
     "crisp": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "websiteId": { "type": "string", "description": "NEXT_PUBLIC_CRISP_WEBSITE_ID (web only)." }
+        "websiteId": {
+          "type": "string",
+          "description": "NEXT_PUBLIC_CRISP_WEBSITE_ID (web only)."
+        }
       }
     },
     "daytona": {
@@ -248,17 +766,99 @@
       "additionalProperties": false,
       "description": "Daytona sandbox runner config.",
       "properties": {
-        "apiKey":   { "type": "string", "description": "DAYTONA_API_KEY via Secret." },
-        "apiUrl":   { "type": "string", "description": "DAYTONA_API_URL." },
-        "snapshot": { "type": "string", "description": "DAYTONA_SNAPSHOT." },
-        "target":   { "type": "string", "description": "DAYTONA_TARGET." }
+        "apiKey": {
+          "type": "string",
+          "description": "DAYTONA_API_KEY via Secret."
+        },
+        "apiUrl": {
+          "type": "string",
+          "description": "DAYTONA_API_URL."
+        },
+        "snapshot": {
+          "type": "string",
+          "description": "DAYTONA_SNAPSHOT."
+        },
+        "target": {
+          "type": "string",
+          "description": "DAYTONA_TARGET."
+        }
+      }
+    },
+    "llmGateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The LLM gateway plane: model calls routed through Agenta, so the provider key stays on the deployment instead of travelling into the sandbox. Rendered into the API, services, workers, cron and alembic containers.",
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "AGENTA_LLM_GATEWAY_ENABLED \u2014 default true. True routes every model call in every project through the gateway. Off, a model call resolves the project's stored provider key and injects it into the run."
+        }
+      }
+    },
+    "mcpGateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The MCP gateway plane: an agent reaches an MCP server through Agenta, so the server's credential stays on the deployment. Rendered into the API, services, workers, cron and alembic containers; `enabled` also goes to the web-mobile container, which hides the MCP settings tab when it is off.",
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "AGENTA_MCP_GATEWAY_ENABLED \u2014 default true. Off, the API refuses every MCP gateway route, the MCP settings tab disappears, and an agent dials its declared MCP servers directly."
+        },
+        "hostAllowlist": {
+          "type": [
+            "array",
+            "string"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "AGENTA_MCP_GATEWAY_HOST_ALLOWLIST \u2014 hosts the gateway's outbound guard admits even when they would otherwise be refused. A list is joined with commas into the single string the application parses; a comma-separated string is accepted as-is. Empty by default."
+        }
+      }
+    },
+    "gatewayEgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The transport escape hatch on the gateways' outbound boundary.",
+      "properties": {
+        "insecureAllowed": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Unset in the chart, so the application's own default (false) applies. True lets any user who can create a custom provider or an MCP connection make the API call private addresses; set it only when those users are trusted. The oss and ee example values files set it to false. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
+        }
+      }
+    },
+    "gatewayCredentials": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The sandbox-scoped credential a run carries to reach a gateway. Rendered into the API, services, workers, cron and alembic containers.",
+      "properties": {
+        "ttlSeconds": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 1,
+          "description": "AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS \u2014 lifetime in seconds. Unset by default so the application's own default (43200, 12 hours) applies; that default sits above the longest run Agenta lets finish. The credential is issued once at the start of a run and never replaced, so this is also the longest a single turn may keep using an MCP server or a model through a gateway."
+        }
       }
     },
     "loops": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "apiKey": { "type": "string", "description": "LOOPS_API_KEY via Secret." }
+        "apiKey": {
+          "type": "string",
+          "description": "LOOPS_API_KEY via Secret."
+        }
       }
     },
     "store": {
@@ -266,34 +866,147 @@
       "additionalProperties": false,
       "description": "Object-storage config (AGENTA_STORE_*). Used for file mounts, session artifacts, etc.",
       "properties": {
-        "enabled":     { "type": "boolean", "description": "Enable the durable object store (emits AGENTA_STORE_* into pods)." },
-        "endpointUrl": { "type": "string", "description": "AGENTA_STORE_ENDPOINT_URL." },
-        "stsEndpointUrl": { "type": "string", "description": "AGENTA_STORE_STS_ENDPOINT_URL. Remote-S3 STS endpoint; defaults to the S3 endpoint (MinIO). Set for AWS: https://sts.<region>.amazonaws.com." },
-        "accessKey":   { "type": "string", "description": "AGENTA_STORE_ACCESS_KEY via Secret." },
-        "secretKey":   { "type": "string", "description": "AGENTA_STORE_SECRET_KEY via Secret." },
-        "region":      { "type": "string", "description": "AGENTA_STORE_REGION." },
-        "bucket":      { "type": "string", "description": "AGENTA_STORE_BUCKET." },
-        "namespace":   { "type": "string", "description": "AGENTA_STORE_NAMESPACE. Optional global key prefix (\"database\") to share one bucket across ephemeral environments; unset for a dedicated bucket." },
-        "signingKey":  { "type": "string", "description": "AGENTA_STORE_SIGNING_KEY via Secret. Base64 of 32 bytes. Its presence selects the SeaweedFS backend (web-identity STS); leave unset for a remote S3 store (GetFederationToken)." },
-        "jwtIssuer":   { "type": "string", "description": "AGENTA_STORE_JWT_ISSUER. SeaweedFS-only: in-cluster API URL SeaweedFS fetches the JWKS from. Defaults to http://<release>-api:<api.port>." },
-        "jwtPrivateKey": { "type": "string", "description": "AGENTA_STORE_JWT_PRIVATE_KEY via Secret. SeaweedFS-only: stable RSA PEM (PKCS#8) the API signs its web-identity token with; required so all API replicas share one key." },
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable the durable object store (emits AGENTA_STORE_* into pods)."
+        },
+        "endpointUrl": {
+          "type": "string",
+          "description": "AGENTA_STORE_ENDPOINT_URL."
+        },
+        "stsEndpointUrl": {
+          "type": "string",
+          "description": "AGENTA_STORE_STS_ENDPOINT_URL. Remote-S3 STS endpoint; defaults to the S3 endpoint (MinIO). Set for AWS: https://sts.<region>.amazonaws.com."
+        },
+        "accessKey": {
+          "type": "string",
+          "description": "AGENTA_STORE_ACCESS_KEY via Secret."
+        },
+        "secretKey": {
+          "type": "string",
+          "description": "AGENTA_STORE_SECRET_KEY via Secret."
+        },
+        "region": {
+          "type": "string",
+          "description": "AGENTA_STORE_REGION."
+        },
+        "bucket": {
+          "type": "string",
+          "description": "AGENTA_STORE_BUCKET."
+        },
+        "namespace": {
+          "type": "string",
+          "description": "AGENTA_STORE_NAMESPACE. Optional global key prefix (\"database\") to share one bucket across ephemeral environments; unset for a dedicated bucket."
+        },
+        "signingKey": {
+          "type": "string",
+          "description": "AGENTA_STORE_SIGNING_KEY via Secret. Base64 of 32 bytes. Its presence selects the SeaweedFS backend (web-identity STS); leave unset for a remote S3 store (GetFederationToken)."
+        },
+        "jwtIssuer": {
+          "type": "string",
+          "description": "AGENTA_STORE_JWT_ISSUER. SeaweedFS-only: in-cluster API URL SeaweedFS fetches the JWKS from. Defaults to http://<release>-api:<api.port>."
+        },
+        "jwtPrivateKey": {
+          "type": "string",
+          "description": "AGENTA_STORE_JWT_PRIVATE_KEY via Secret. SeaweedFS-only: stable RSA PEM (PKCS#8) the API signs its web-identity token with; required so all API replicas share one key."
+        },
         "seaweedfs": {
           "type": "object",
           "additionalProperties": true,
           "description": "Bundled SeaweedFS deployment knobs.",
           "properties": {
-            "enabled":     { "type": "boolean", "description": "Deploy the bundled SeaweedFS StatefulSet." },
-            "port":        { "type": ["integer", "string"], "description": "SeaweedFS S3 gateway port (default 8333)." },
+            "enabled": {
+              "type": "boolean",
+              "description": "Deploy the bundled SeaweedFS StatefulSet."
+            },
+            "port": {
+              "type": [
+                "integer",
+                "string"
+              ],
+              "description": "SeaweedFS S3 gateway port (default 8333)."
+            },
+            "ingress": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Optional public route to the bundled S3 gateway, for clients outside the cluster such as a Daytona sandbox. Set store.endpointUrl to the same hostname so every pod hands out that URL.",
+              "if": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              },
+              "then": {
+                "required": [
+                  "host"
+                ]
+              },
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Default false."
+                },
+                "className": {
+                  "type": "string",
+                  "description": "IngressClass name. Unset leaves the field out and the cluster default applies."
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "host": {
+                  "type": "string",
+                  "description": "Hostname for the gateway, for example store.example.com. Required when enabled."
+                },
+                "tls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "description": "Passed through verbatim, in the shape the Ingress spec uses."
+                }
+              }
+            },
             "image": {
               "type": "object",
               "additionalProperties": true,
               "properties": {
-                "repository": { "type": "string" },
-                "tag":        { "type": "string" },
-                "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+                "repository": {
+                  "type": "string"
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "pullPolicy": {
+                  "type": "string",
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                }
               }
             },
-            "persistence": { "type": "object", "additionalProperties": true }
+            "persistence": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "terminationGracePeriodSeconds": {
+              "$ref": "#/$defs/terminationGracePeriodSeconds"
+            },
+            "lifecycle": {
+              "$ref": "#/$defs/containerLifecycle"
+            },
+            "priorityClassName": {
+              "$ref": "#/$defs/priorityClassName"
+            }
           }
         }
       }
@@ -303,10 +1016,76 @@
       "additionalProperties": true,
       "description": "Agent runner config. providers.enabled/default are read by both the runner service and the Services API; the Daytona block is read only by the runner service.",
       "properties": {
-        "enabled":     { "type": "boolean", "description": "Deploy the runner; the Services API derives AGENTA_RUNNER_INTERNAL_URL from it unless externalUrl is set." },
-        "externalUrl": { "type": "string", "description": "AGENTA_RUNNER_INTERNAL_URL override pointing at an external runner." },
-        "piAgentDir":  { "type": "string", "description": "PI_CODING_AGENT_DIR for local Pi runs (default /pi-agent); unset means no Agenta extension for the run (the runner logs a warning)." },
-        "logLevel":    { "type": "string", "description": "AGENTA_RUNNER_LOG_LEVEL read by the runner service." },
+        "enabled": {
+          "type": "boolean",
+          "description": "Deploy the runner; the Services API derives AGENTA_RUNNER_INTERNAL_URL from it unless externalUrl is set."
+        },
+        "externalUrl": {
+          "type": "string",
+          "description": "AGENTA_RUNNER_INTERNAL_URL override pointing at an external runner."
+        },
+        "piAgentDir": {
+          "type": "string",
+          "description": "PI_CODING_AGENT_DIR for local Pi runs (default /pi-agent); unset means no Agenta extension for the run (the runner logs a warning)."
+        },
+        "logLevel": {
+          "type": "string",
+          "description": "AGENTA_RUNNER_LOG_LEVEL read by the runner service."
+        },
+        "extraEnv": {
+          "$ref": "#/$defs/rawEnvList",
+          "description": "Raw env entries for the runner. Keep it to one key at a time: a local harness shares this container and can read /proc, which is why the runner's environment is narrow."
+        },
+        "envFrom": {
+          "$ref": "#/$defs/envFromList",
+          "description": "Whole Secrets or ConfigMaps on the runner. Discouraged: it defeats the narrow-environment guard in tests/test_runner_secret_absence.py."
+        },
+        "host": {
+          "type": "string",
+          "description": "AGENTA_RUNNER_HOST, the runner's bind address. Default 0.0.0.0. The runner itself defaults to 127.0.0.1, which the kubelet cannot reach, so the probes would fail forever."
+        },
+        "port": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "AGENTA_RUNNER_PORT and the container port. Default 8765."
+        },
+        "replicas": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Runner pods. Default 1. More than 1 needs remote sandbox providers only: the render fails when providers.enabled lists 'local', whose sandboxes run inside the runner pod."
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGracePeriodSeconds"
+        },
+        "shutdownWaitSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "AGENTA_RUNNER_SHUTDOWN_WAIT_SECONDS: how long a stopping runner pod lets its running turns finish before it cancels them. Default with RollingUpdate: terminationGracePeriodSeconds minus 100 (never below 0), which leaves room for the 10-second preStop delay, the cancel and the sandbox teardown. Default with Recreate (the local provider): 0, because no new pod starts until the old one exits. The render fails for a value above that, and when agentRunner.env or agentRunner.extraEnv sets AGENTA_RUNNER_SHUTDOWN_WAIT_SECONDS. The margin assumes the default AGENTA_RUNNER_HARNESS_CANCEL_SETTLE_MS (10 s); a larger settle time needs a shorter wait, by twice the increase."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/containerLifecycle"
+        },
+        "strategy": {
+          "$ref": "#/$defs/workloadStrategy",
+          "description": "Default: RollingUpdate (maxSurge 1, maxUnavailable 0) when only remote sandbox providers are enabled, Recreate when providers.enabled lists 'local'."
+        },
+        "fuse": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "FUSE support for the runner's local sandboxes (geesefs mounts the store prefix on the node).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default true. When true and store.enabled is true, the runner container gets the SYS_ADMIN capability and a hostPath mount of /dev/fuse. Set false on a cluster that rejects either, such as GKE Autopilot, and run sandboxes on the Daytona provider instead."
+            }
+          }
+        },
+        "liveFrames": {
+          "type": "boolean",
+          "description": "AGENTA_RUNNER_LIVE_FRAMES; temporary live-frame publication. Defaults to true."
+        },
         "providers": {
           "type": "object",
           "additionalProperties": false,
@@ -314,10 +1093,17 @@
           "properties": {
             "enabled": {
               "type": "array",
-              "items": { "type": "string" },
-              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a list; rendered comma-joined. Unset means [local]."
+              "items": {
+                "type": "string",
+                "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$"
+              },
+              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a comma-joined list. Use exactly local for the single-pod check. Unset means [local]."
             },
-            "default": { "type": "string", "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER; must be one of the enabled providers." },
+            "default": {
+              "type": "string",
+              "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$",
+              "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER, a provider id; must be one of the enabled providers."
+            },
             "daytona": {
               "type": "object",
               "additionalProperties": false,
@@ -328,20 +1114,70 @@
                   "additionalProperties": false,
                   "description": "Secret holding the Daytona provisioning credential, injected as AGENTA_RUNNER_DAYTONA_API_KEY.",
                   "properties": {
-                    "name": { "type": "string" },
-                    "key":  { "type": "string" }
+                    "name": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
                   },
-                  "required": ["name", "key"]
+                  "required": [
+                    "name",
+                    "key"
+                  ]
                 },
-                "apiUrl":            { "type": "string", "description": "AGENTA_RUNNER_DAYTONA_API_URL." },
-                "target":            { "type": "string", "description": "AGENTA_RUNNER_DAYTONA_TARGET." },
-                "snapshot":          { "type": "string", "description": "AGENTA_RUNNER_DAYTONA_SNAPSHOT; unset means the runner's pinned default." },
-                "image":             { "type": "string", "description": "AGENTA_RUNNER_DAYTONA_IMAGE; mutually exclusive with snapshot." },
-                "autostopMinutes":   { "type": ["integer", "string"], "description": "AGENTA_RUNNER_DAYTONA_AUTOSTOP_MINUTES." },
-                "autodeleteMinutes": { "type": ["integer", "string"], "description": "AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES." },
-                "sessionIdleTtlMs":  { "type": ["integer", "string"], "description": "AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS." },
-                "sessionMaxWarm":    { "type": ["integer", "string"], "description": "AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM." },
-                "opaqueSecrets":     { "type": "string", "enum": ["process_local", "off"], "description": "AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS; hiding model and MCP keys from the sandbox behind Daytona Secrets is ON by default. Set to 'off' to send them as plain environment variables instead, where the agent can read them. Needs a Daytona API key allowed to manage Secrets." }
+                "apiUrl": {
+                  "type": "string",
+                  "description": "AGENTA_RUNNER_DAYTONA_API_URL."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "AGENTA_RUNNER_DAYTONA_TARGET."
+                },
+                "snapshot": {
+                  "type": "string",
+                  "description": "AGENTA_RUNNER_DAYTONA_SNAPSHOT; unset means the runner's pinned default."
+                },
+                "image": {
+                  "type": "string",
+                  "description": "AGENTA_RUNNER_DAYTONA_IMAGE; mutually exclusive with snapshot."
+                },
+                "autostopMinutes": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "description": "AGENTA_RUNNER_DAYTONA_AUTOSTOP_MINUTES."
+                },
+                "autodeleteMinutes": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "description": "AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES."
+                },
+                "sessionIdleTtlMs": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "description": "AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS."
+                },
+                "sessionMaxWarm": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "description": "AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM."
+                },
+                "opaqueSecrets": {
+                  "type": "string",
+                  "enum": [
+                    "process_local",
+                    "off"
+                  ],
+                  "description": "AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS; hiding model and MCP keys from the sandbox behind Daytona Secrets is ON by default. Set to 'off' to send them as plain environment variables instead, where the agent can read them. Needs a Daytona API key allowed to manage Secrets."
+                }
               }
             }
           }
@@ -356,37 +1192,94 @@
               "additionalProperties": false,
               "description": "Secret holding the shared runner token, injected as AGENTA_RUNNER_TOKEN.",
               "properties": {
-                "name": { "type": "string" },
-                "key":  { "type": "string" }
+                "name": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                }
               },
-              "required": ["name", "key"]
+              "required": [
+                "name",
+                "key"
+              ]
             }
           }
+        },
+        "priorityClassName": {
+          "$ref": "#/$defs/priorityClassName"
         }
-      }
-    },
-    "newrelic": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "licenseKey": { "type": "string", "description": "NEWRELIC_LICENSE_KEY via Secret." }
       }
     },
     "posthog": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "apiKey": { "type": "string", "description": "POSTHOG_API_KEY." },
-        "apiUrl": { "type": "string", "description": "POSTHOG_API_URL." }
+        "apiKey": {
+          "type": "string",
+          "description": "POSTHOG_API_KEY."
+        },
+        "apiUrl": {
+          "type": "string",
+          "description": "POSTHOG_API_URL."
+        }
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "AGENTA_TELEMETRY_ENABLED."
+        },
+        "instanceKind": {
+          "type": "string",
+          "enum": ["", "production", "development", "ci", "test"],
+          "description": "AGENTA_TELEMETRY_INSTANCE_KIND. Empty lets the API detect it."
+        }
+      }
+    },
+    "releases": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "updateCheckEnabled": {
+          "type": "boolean",
+          "description": "AGENTA_UPDATE_CHECK_ENABLED."
+        }
+      }
+    },
+    "smtp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host":      { "type": "string", "description": "SMTP_HOST. Setting it turns on SMTP email delivery." },
+        "port":      { "type": "integer", "minimum": 1, "maximum": 65535, "description": "SMTP_PORT. Defaults to 587." },
+        "username":  { "type": "string", "description": "SMTP_USERNAME." },
+        "password":  { "type": "string", "description": "SMTP_PASSWORD via Secret." },
+        "fromEmail": { "type": "string", "description": "SMTP_FROM_EMAIL. Sender address, required for delivery." },
+        "useTls":    { "type": "boolean", "description": "SMTP_USE_TLS (STARTTLS). API default true." },
+        "useSsl":    { "type": "boolean", "description": "SMTP_USE_SSL (implicit TLS, usually port 465). API default false." },
+        "timeout":   { "type": "integer", "minimum": 1, "description": "SMTP_TIMEOUT in seconds." }
       }
     },
     "sendgrid": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "apiKey":      { "type": "string", "description": "SENDGRID_API_KEY via Secret." },
-        "fromAddress": { "type": "string", "description": "Deprecated alias for sendgrid.fromEmail (SENDGRID_FROM_ADDRESS)." },
-        "fromEmail":   { "type": "string", "description": "Preferred SendGrid sender address (SENDGRID_FROM_ADDRESS)." }
+        "apiKey": {
+          "type": "string",
+          "description": "SENDGRID_API_KEY via Secret."
+        },
+        "fromAddress": {
+          "type": "string",
+          "description": "Deprecated alias for sendgrid.fromEmail (SENDGRID_FROM_ADDRESS)."
+        },
+        "fromEmail": {
+          "type": "string",
+          "description": "Preferred SendGrid sender address (SENDGRID_FROM_ADDRESS)."
+        }
       }
     },
     "alembic": {
@@ -394,13 +1287,62 @@
       "additionalProperties": true,
       "description": "Alembic migration job config + k8s job knobs.",
       "properties": {
-        "autoMigrations":          { "type": ["boolean", "string"], "description": "ALEMBIC_AUTO_MIGRATIONS." },
-        "cfgPathCore":             { "type": "string", "description": "ALEMBIC_CFG_PATH_CORE." },
-        "cfgPathTracing":          { "type": "string", "description": "ALEMBIC_CFG_PATH_TRACING." },
-        "activeDeadlineSeconds":   { "type": "integer" },
-        "backoffLimit":            { "type": "integer" },
-        "ttlSecondsAfterFinished": { "type": "integer" },
-        "resources":               { "type": "object", "additionalProperties": true }
+        "autoMigrations": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "ALEMBIC_AUTO_MIGRATIONS."
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "extraEnv": {
+          "$ref": "#/$defs/rawEnvList"
+        },
+        "envFrom": {
+          "$ref": "#/$defs/envFromList"
+        },
+        "hookPhase": {
+          "type": "string",
+          "enum": [
+            "post",
+            "pre"
+          ],
+          "description": "Helm hook phase for the migration Job. 'post' (default) renders post-install,post-upgrade and is required with the bundled PostgreSQL, which does not exist yet at pre-install time. 'pre' renders pre-install,pre-upgrade so the migrations finish before the app pods start; use it with an external database."
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 3600,
+          "description": "Seconds the migration Job may run before Kubernetes stops it and the install or upgrade fails. Default 3600. Raise it for a database with very many organizations."
+        },
+        "backoffLimit": {
+          "type": "integer"
+        },
+        "ttlSecondsAfterFinished": {
+          "type": "integer"
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGracePeriodSeconds"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/containerLifecycle"
+        },
+        "priorityClassName": {
+          "$ref": "#/$defs/priorityClassName"
+        }
       }
     },
     "docker": {
@@ -408,107 +1350,817 @@
       "additionalProperties": false,
       "description": "docker-compose-only knobs; ignored on Kubernetes (kept for parity).",
       "properties": {
-        "networkMode": { "type": "string" }
+        "networkMode": {
+          "type": "string"
+        }
       }
     },
     "ingress": {
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "enabled":     { "type": "boolean" },
-        "className":   { "type": "string", "description": "IngressClass name. Default 'traefik'." },
-        "host":        { "type": "string" },
-        "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
-        "tls":         { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string",
+          "description": "IngressClass name. Unset means 'traefik'. An empty string leaves spec.ingressClassName out entirely, for a controller that ignores the field and routes by annotation instead (GKE reacts only to kubernetes.io/ingress.class)."
+        },
+        "host": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
         "paths": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "api":      { "$ref": "#/$defs/ingressPath" },
-            "services": { "$ref": "#/$defs/ingressPath" },
-            "web":      { "$ref": "#/$defs/ingressPath" }
+            "api": {
+              "$ref": "#/$defs/ingressPath"
+            },
+            "services": {
+              "$ref": "#/$defs/ingressPath"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/ingressPath",
+              "description": "Mobile web route. The mobile image is built with basePath /m, so keep path at /m unless you rebuild it; pathType is free to change (a managed ingress may need ImplementationSpecific)."
+            },
+            "web": {
+              "$ref": "#/$defs/ingressPath",
+              "description": "Root route (default path /). It routes to the web-mobile service, which redirects / to /m and maps old desktop URLs. The key keeps its name from the retired desktop app so an existing pathType still applies."
+            }
+          }
+        },
+        "extraPaths": {
+          "type": "array",
+          "description": "Extra routes on ingress.host, appended after the built-in api/services/webMobile/web paths. Use them to reach a Service the chart does not own, for example /llm in front of a gateway.",
+          "items": {
+            "$ref": "#/$defs/ingressExtraPath"
+          }
+        },
+        "extraHosts": {
+          "type": "array",
+          "description": "Extra ingress rules, one per hostname, each with its own path list.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "host",
+              "paths"
+            ],
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/ingressExtraPath"
+                }
+              }
+            }
           }
         }
       }
     },
-    "extraObjects": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Arbitrary Kubernetes resources to apply with the release (e.g. Traefik StripPrefix Middleware)." },
-    "global": { "type": "object", "additionalProperties": true, "description": "Bitnami subchart conventions (imagePullSecrets, postgresql.auth.existingSecret, …)." },
+    "extraObjects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "description": "Arbitrary Kubernetes resources to apply with the release (e.g. Traefik StripPrefix Middleware)."
+    },
+    "global": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Bitnami subchart conventions (imagePullSecrets, postgresql.auth.existingSecret, \u2026)."
+    },
     "serviceAccount": {
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "create":      { "type": "boolean" },
-        "name":        { "type": "string" },
-        "annotations": { "type": "object", "additionalProperties": { "type": "string" } }
+        "create": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "perWorkload": {
+          "type": "boolean",
+          "description": "False by default: every workload runs as the one shared ServiceAccount. True gives each workload its own, named <shared name>-<component>, for example agenta-api."
+        },
+        "workloads": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Settings of the ServiceAccount of one workload. Needs perWorkload: true and create not false.",
+          "properties": {
+            "agentRunner": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "alembic": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "api": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "cron": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisDurable": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "redisVolatile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "seaweedfs": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "services": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/workloadServiceAccount"
+            }
+          }
+        }
       }
     },
-    "postgresql": { "type": "object", "additionalProperties": true, "description": "Bitnami PostgreSQL subchart values. Full schema lives in the subchart; we keep this open." },
-    "redisVolatile": { "$ref": "#/$defs/bundledRedis" },
-    "redisDurable":  { "$ref": "#/$defs/bundledRedis" },
-    "api":               { "$ref": "#/$defs/component" },
-    "web":               { "$ref": "#/$defs/component" },
-    "webMobile":         { "$ref": "#/$defs/component" },
-    "services":          { "$ref": "#/$defs/component" },
-    "workerStreams":      { "$ref": "#/$defs/component" },
-    "workerQueues":       { "$ref": "#/$defs/component" },
-    "cron":               { "$ref": "#/$defs/component" },
-    "nameOverride":     { "type": "string" },
-    "fullnameOverride": { "type": "string" }
+    "postgresql": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Bitnami PostgreSQL subchart values. Full schema lives in the subchart; we keep this open."
+    },
+    "redisVolatile": {
+      "$ref": "#/$defs/bundledRedis"
+    },
+    "redisDurable": {
+      "$ref": "#/$defs/bundledRedis"
+    },
+    "api": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/component"
+        },
+        {
+          "properties": {
+            "gunicorn": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Gunicorn worker lifecycle for the api. A recycled (max-requests) or stopped worker finishes the requests it has open for gracefulTimeout seconds, so gracefulTimeout must cover the longest LLM gateway stream. Unset, terminationGracePeriodSeconds defaults to gracefulTimeout plus 30.",
+              "properties": {
+                "maxRequests": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Requests a worker serves before gunicorn replaces it, a guard against slow memory leaks. 0 turns recycling off. Default 100000."
+                },
+                "maxRequestsJitter": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Random extra requests added to maxRequests per worker, so the workers do not recycle together. Default 10000."
+                },
+                "timeout": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Seconds without a heartbeat before gunicorn kills a hung worker. Not a request limit. Default 60."
+                },
+                "gracefulTimeout": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Seconds a recycled or stopped worker gets to finish its open requests before it is killed. Default 900 (15 minutes). GKE Autopilot caps the pod grace period at 600 seconds, so use 560 or less there."
+                },
+                "keepAlive": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Seconds a worker holds an idle connection open. Must exceed the idle timeout of the load balancer in front of the api, or a request sent on a closing connection fails with 502 before any code runs. Default 620, above the default idle timeout of AWS ALB and ingress-nginx (60), Traefik (90) and the Google Cloud external Application Load Balancer (600)."
+                }
+              }
+            },
+            "safeToEvict": {
+              "type": "boolean",
+              "description": "false adds the annotation cluster-autoscaler.kubernetes.io/safe-to-evict=false to api pods, so the cluster autoscaler does not evict them to empty a node. Stops the loop where the autoscaler removes a near-empty node that holds an api pod and evicts the pod again (seen on GKE Autopilot). Unset or true: no annotation, the pod stays evictable."
+            },
+            "podAnnotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Extra annotations on api pods. A key here overrides the one safeToEvict sets."
+            }
+          }
+        }
+      ]
+    },
+    "webMobile": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/component"
+        },
+        {
+          "properties": {
+            "enabled": {
+              "not": {
+                "const": false
+              }
+            }
+          },
+          "description": "web-mobile (/m) always deploys and has no enabled switch; enabled:false is rejected, but an existing enabled:true from before this change is accepted as a no-op so upgrades don't break."
+        }
+      ]
+    },
+    "services": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/component"
+        },
+        {
+          "properties": {
+            "gunicorn": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Gunicorn settings for services. Only keepAlive is configurable; the other worker settings are fixed in the template.",
+              "properties": {
+                "keepAlive": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Seconds a worker holds an idle connection open. Same rule as api.gunicorn.keepAlive: exceed the load balancer's idle timeout. Default 620."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "workerStreams": {
+      "$ref": "#/$defs/component"
+    },
+    "workerQueues": {
+      "$ref": "#/$defs/component"
+    },
+    "cron": {
+      "$ref": "#/$defs/component"
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "NetworkPolicies for the pods of the release. The bundled PostgreSQL is not covered: the Bitnami subchart renders its own policy, which allows every source by default, and policies are additive, so a narrower one from this chart would take nothing away. Restrict it with postgresql.primary.networkPolicy.allowExternal and .extraIngress instead. A cluster whose network plugin does not implement NetworkPolicy ignores these objects.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Default false. The parent switch of the group. When true, the bundled stores, the runner, SuperTokens and the api's private port accept connections only from the pods of this release that call them, in the same namespace, on the listed port. The public port of the api, the services port and the web-mobile port stay open to every source until ingressControllerFrom is set. Policies are additive, so another policy that selects the same pods can still let its own sources in."
+        },
+        "extraIngressFrom": {
+          "type": "array",
+          "description": "More `from:` entries for the policies of the bundled data stores only (the volatile Redis, the durable Redis, SeaweedFS), in the shape the NetworkPolicy spec uses (podSelector, namespaceSelector, ipBlock). Use it for a pod of your own that uses a store, or for the Google Cloud load balancers and their health checks on 130.211.0.0/22 and 35.191.0.0/16 when a store is published through an Ingress.",
+          "items": {
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "ingressControllerFrom": {
+          "type": "array",
+          "description": "Where the Ingress controller or the load balancer connects from, as NetworkPolicy peers. Empty (the default): the public port of the api, the services port and the web-mobile port accept every source. One entry or more: these three ports accept only the entries and the pods of the release that call them. The list must cover the forwarded requests and the health checks. Needs networkPolicy.enabled.",
+          "items": {
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Egress policies for the services pods and the runner pods.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default false. When true, the services pods and the runner pods open connections only to the pods they call, to the name server, to internet addresses and to the destinations in extraRules. Needs networkPolicy.enabled, the chart's own runner, and an internal api address on the services pods, which agenta.apiInternalUrl or services.env sets. The render stops when the pods have none."
+            },
+            "dnsRules": {
+              "type": "array",
+              "description": "Egress rules for the cluster's name server. A value replaces the default: port 53, UDP and TCP, to the pods labelled k8s-app kube-dns or node-local-dns in the namespace kube-system.",
+              "items": {
+                "$ref": "#/$defs/networkPolicyEgressRule"
+              }
+            },
+            "extraRules": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "More egress rules, per pod. Use them for destinations on private addresses.",
+              "properties": {
+                "services": {
+                  "type": "array",
+                  "description": "More egress rules for the services pods.",
+                  "items": {
+                    "$ref": "#/$defs/networkPolicyEgressRule"
+                  }
+                },
+                "runner": {
+                  "type": "array",
+                  "description": "More egress rules for the runner pods.",
+                  "items": {
+                    "$ref": "#/$defs/networkPolicyEgressRule"
+                  }
+                }
+              }
+            },
+            "extraBlockedCidrs": {
+              "type": "array",
+              "description": "More IPv4 ranges that the internet rule refuses, for example a pod range or a control plane on internet addresses. IPv6 ranges are refused: the rule covers IPv4 only, and the cluster rejects a policy that mixes them.",
+              "items": {
+                "$ref": "#/$defs/networkPolicyIpv4Cidr"
+              }
+            }
+          }
+        }
+      }
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "heartbeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Liveness for cron and the two workers, from a file the application keeps fresh. One value sets the path the application writes and the path the probe reads.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false removes the variable and the probes together."
+        },
+        "path": {
+          "type": "string",
+          "description": "Directory each loop writes its own file into, inside every container that reports. Default /tmp/agenta-heartbeat. Avoid whitespace: it works, because the probe quotes it, but it makes every command harder to read."
+        },
+        "staleSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How old a loop's file may be before the probe fails, in seconds. Also the probe's initial delay. Default 120. An integer, because the value goes into an integer shell comparison and into initialDelaySeconds: a string there renders a probe that can never pass."
+        }
+      }
+    },
+    "podDisruptionBudgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Disruption budgets for every workload. On by default.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false removes every generated budget."
+        }
+      }
+    },
+    "topologySpread": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Spread constraints for workloads with two or more replicas. On by default.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "false removes every generated constraint."
+        }
+      }
+    },
+    "spareCapacity": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Placeholder pods at a negative priority that hold spare room on the nodes, so the scheduler evicts them before any real pod. Off by default. The placeholders cost what any pod with the same requests costs.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicas": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Requests that set how much room each placeholder holds. Default 500m CPU and 512Mi memory."
+        },
+        "priorityClass": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The PriorityClass the chart creates for the placeholders. It is a cluster-wide object.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Default <namespace>-<release fullname>-spare-capacity, unique per release."
+            },
+            "value": {
+              "type": "integer",
+              "maximum": -1,
+              "description": "Default -10. Keep it at -10 or above. On GKE a pod below -10 does not make the autoscaler add a node, so an evicted placeholder would not come back. Kubernetes does not let a PriorityClass value change, so change the name together with the value."
+            }
+          }
+        },
+        "image": {
+          "type": "string",
+          "description": "Default registry.k8s.io/pause:3.10."
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tolerations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "affinity": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+    "secretAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The platform Secret keys each workload may read. See the secretAccess block in values.yaml.",
+      "properties": {
+        "enforce": {
+          "type": "boolean",
+          "description": "Default true. false turns off, for one release, the render failures for env, extraEnv, envFrom and agentRunner.providers.daytona.apiKeySecretRef. The lists and the required keys still apply."
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "One list per workload. A list you set replaces the default list.",
+          "properties": {
+            "api": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "services": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "cron": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "alembic": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "agentRunner": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            }
+          }
+        }
+      }
+    }
   },
   "$defs": {
+    "workloadServiceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "secretAccessKeyList": {
+      "type": ["array", "null"],
+      "description": "Platform Secret key names. \"secrets.oauth\" and \"secrets.llmProviders\" stand for all keys of those maps.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "terminationGracePeriodSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Seconds Kubernetes waits between the TERM signal and the KILL signal. Rendered on the pod spec only when set. A preStop hook must fit inside this window: the KILL lands at the end of it whatever the hook is still doing."
+    },
+    "containerLifecycle": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Container lifecycle hooks, rendered verbatim under the container's `lifecycle:`. A preStop hook holds the pod open while a managed load balancer notices the endpoint is gone, for example `preStop: {sleep: {seconds: 10}}` (Kubernetes 1.30 and later) or `preStop: {exec: {command: [\"sh\", \"-c\", \"sleep 10\"]}}`."
+    },
+    "workloadStrategy": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Rendered verbatim under the Deployment's `spec.strategy`. `{rollingUpdate: {maxUnavailable: 0}}` makes a rollout add the new pod before it removes the old one. Deployments only: the chart's StatefulSets (the durable Redis, SeaweedFS) and the migration Job have no spec.strategy and ignore it.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "RollingUpdate",
+            "Recreate"
+          ]
+        },
+        "rollingUpdate": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
     "ingressPath": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "path":     { "type": "string" },
-        "pathType": { "type": "string", "enum": ["Exact", "Prefix", "ImplementationSpecific"] }
+        "path": {
+          "type": "string"
+        },
+        "pathType": {
+          "type": "string",
+          "enum": [
+            "Exact",
+            "Prefix",
+            "ImplementationSpecific"
+          ]
+        }
+      }
+    },
+    "rawEnvList": {
+      "type": "array",
+      "description": "Raw Kubernetes env entries, rendered verbatim after the chart's own variables, so valueFrom works and a later entry wins. Use it to reach a Secret key the chart does not model.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "envFromList": {
+      "type": "array",
+      "description": "Raw Kubernetes envFrom entries (secretRef or configMapRef), rendered verbatim on the container.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "ingressExtraPath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "serviceName",
+        "servicePort"
+      ],
+      "description": "One extra ingress route pointing at a Service the chart does not own. The Service must already exist in the release namespace.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "pathType": {
+          "type": "string",
+          "enum": [
+            "Exact",
+            "Prefix",
+            "ImplementationSpecific"
+          ],
+          "description": "Default Prefix."
+        },
+        "serviceName": {
+          "type": "string"
+        },
+        "servicePort": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "A number renders as port.number, a string as port.name."
+        }
       }
     },
     "component": {
       "type": "object",
       "additionalProperties": true,
-      "description": "Per-deployment knobs. `additionalProperties:true` so per-component overrides (nodeSelector, tolerations, affinity, env, …) pass through.",
+      "description": "Per-deployment knobs. `additionalProperties:true` so per-component overrides (nodeSelector, tolerations, affinity, env, \u2026) pass through.",
       "properties": {
-        "enabled":  { "type": "boolean" },
-        "replicas": { "type": "integer", "minimum": 0 },
-        "port":     { "type": ["integer", "string"] },
-        "workers":  { "type": "integer", "minimum": 1 },
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicas": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "port": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "workers": {
+          "type": "integer",
+          "minimum": 1
+        },
         "image": {
           "type": "object",
           "additionalProperties": true,
           "properties": {
-            "repository": { "type": "string" },
-            "tag":        { "type": "string" },
-            "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
           }
         },
-        "resources":   { "type": "object", "additionalProperties": true },
-        "env":         { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
-        "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
-        "labels":      { "type": "object", "additionalProperties": { "type": "string" } }
+        "resources": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGracePeriodSeconds"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/containerLifecycle"
+        },
+        "strategy": {
+          "$ref": "#/$defs/workloadStrategy"
+        },
+        "extraEnv": {
+          "$ref": "#/$defs/rawEnvList"
+        },
+        "envFrom": {
+          "$ref": "#/$defs/envFromList"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Knobs for the component's Service object.",
+          "properties": {
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Annotations on the Service. GKE reads cloud.google.com/backend-config and cloud.google.com/neg here."
+            }
+          }
+        },
+        "livenessProbe": {
+          "type": "object",
+          "description": "A liveness probe for this workload, passed through as written. The chart sets none: cron and the two workers run their process as PID 1, so the container lifecycle already restarts a process that exits, and detecting one that is alive but idle needs an application heartbeat that does not exist yet (agenta#7334).",
+          "additionalProperties": true
+        },
+        "priorityClassName": {
+          "$ref": "#/$defs/priorityClassName"
+        }
       }
     },
     "bundledRedis": {
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "enabled":         { "type": "boolean" },
-        "password":        { "type": "string", "description": "Optional; rendered into REDIS_URI_VOLATILE / REDIS_URI_DURABLE." },
-        "port":            { "type": ["integer", "string"] },
-        "maxmemory":       { "type": "string" },
-        "maxmemoryPolicy": { "type": "string" },
-        "persistence":     { "type": "object", "additionalProperties": true },
-        "image":           { "type": "object", "additionalProperties": true },
-        "resources":       { "type": "object", "additionalProperties": true },
+        "enabled": {
+          "type": "boolean"
+        },
+        "startupProbe": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Startup allowance for this bundled Redis. The error-aware ping command and five-second interval stay fixed.",
+          "properties": {
+            "failureThreshold": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Consecutive failed startup probes before Kubernetes restarts Redis. Default 60 (about five minutes). Increase this for slow append-only-file recovery; 360 allows about 30 minutes. Choose a value from measured recovery time with CPU and storage limits in place."
+            }
+          }
+        },
+        "password": {
+          "type": "string",
+          "description": "Optional; rendered into REDIS_URI_VOLATILE / REDIS_URI_DURABLE."
+        },
+        "port": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "maxmemory": {
+          "type": "string"
+        },
+        "maxmemoryPolicy": {
+          "type": "string"
+        },
+        "persistence": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "terminationGracePeriodSeconds": {
+          "$ref": "#/$defs/terminationGracePeriodSeconds"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/containerLifecycle"
+        },
+        "strategy": {
+          "$ref": "#/$defs/workloadStrategy"
+        },
         "external": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "host":     { "type": "string" },
-            "port":     { "type": ["integer", "string"] },
-            "password": { "type": "string" },
-            "uri":      { "type": "string" }
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "password": {
+              "type": "string"
+            },
+            "uri": {
+              "type": "string"
+            },
+            "caCert": {
+              "type": "string",
+              "description": "PEM of the authority that signed an external Redis instance's certificate, or the string from-existing-secret when secrets.existingSecret supplies REDIS_DURABLE_CA_CERT. Implemented for redisDurable only: the chart mounts it at /etc/agenta/redis-durable/ca.pem, and the connection string points at that path with ?ssl_ca_certs=. Setting it on redisVolatile fails the render."
+            }
           }
+        },
+        "priorityClassName": {
+          "$ref": "#/$defs/priorityClassName"
         }
       }
     },
@@ -516,64 +2168,268 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "clientId":     { "type": "string" },
-        "clientSecret": { "type": "string" }
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        }
       }
     },
     "identityApple": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "clientId":     { "type": "string" },
-        "clientSecret": { "type": "string" },
-        "keyId":        { "type": "string" },
-        "privateKey":   { "type": "string" },
-        "teamId":       { "type": "string" }
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "keyId": {
+          "type": "string"
+        },
+        "privateKey": {
+          "type": "string"
+        },
+        "teamId": {
+          "type": "string"
+        }
       }
     },
     "identityAzureAd": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "clientId":     { "type": "string" },
-        "clientSecret": { "type": "string" },
-        "directoryId":  { "type": "string" }
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "directoryId": {
+          "type": "string"
+        }
       }
     },
     "identityBoxySaml": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "clientId":     { "type": "string" },
-        "clientSecret": { "type": "string" },
-        "url":          { "type": "string" }
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
       }
     },
     "identityGitlab": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "baseUrl":      { "type": "string" },
-        "clientId":     { "type": "string" },
-        "clientSecret": { "type": "string" }
+        "baseUrl": {
+          "type": "string"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        }
       }
     },
     "identityGoogleWorkspaces": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "clientId":     { "type": "string" },
-        "clientSecret": { "type": "string" },
-        "hd":           { "type": "string", "description": "Hosted-domain restriction." }
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "hd": {
+          "type": "string",
+          "description": "Hosted-domain restriction."
+        }
       }
     },
     "identityOkta": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "clientId":     { "type": "string" },
-        "clientSecret": { "type": "string" },
-        "domain":       { "type": "string" }
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        }
+      }
+    },
+    "priorityClassName": {
+      "type": "string",
+      "description": "Name of an existing PriorityClass for this workload's pods. Unset leaves the cluster default, usually priority 0."
+    },
+    "networkPolicySelector": {
+      "type": "object",
+      "description": "A Kubernetes label selector. An empty selector {} selects everything and is the only way to say so. A null or empty matchLabels and an empty matchExpressions would do the same, so they are refused.",
+      "additionalProperties": false,
+      "properties": {
+        "matchLabels": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "matchExpressions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "operator"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "description": "A blank value is refused: with NotIn it would match almost every pod. For a label that exists, use the operator Exists.",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "networkPolicyIpv4Cidr": {
+      "type": "string",
+      "description": "An IPv4 range in plain notation, with a prefix from 1 to 32.",
+      "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([1-9]|[12][0-9]|3[0-2])$"
+    },
+    "networkPolicyCidr": {
+      "type": "string",
+      "description": "An address range. Kubernetes reads every range with the prefix /0 as every address, so /0 is accepted only in 0.0.0.0/0 and ::/0. IPv4 in dotted notation inside an IPv6 address and ranges that start with ::ffff: are refused, because they can be read as every IPv4 address. Write the IPv4 range instead. The width of any other range is not checked, so write the narrowest range that covers the address.",
+      "anyOf": [
+        {
+          "enum": [
+            "0.0.0.0/0",
+            "::/0"
+          ]
+        },
+        {
+          "$ref": "#/$defs/networkPolicyIpv4Cidr"
+        },
+        {
+          "pattern": "^[0-9a-fA-F]*:[0-9a-fA-F:]*/[1-9][0-9]{0,2}$",
+          "not": {
+            "pattern": "^[0:]*:[fF]{4}:"
+          }
+        }
+      ]
+    },
+    "networkPolicyPeer": {
+      "type": "object",
+      "description": "One NetworkPolicy peer. It names at least one selector or an ipBlock, because Kubernetes gives an empty peer no meaning.",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "podSelector": {
+          "$ref": "#/$defs/networkPolicySelector"
+        },
+        "namespaceSelector": {
+          "$ref": "#/$defs/networkPolicySelector"
+        },
+        "ipBlock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cidr"
+          ],
+          "properties": {
+            "cidr": {
+              "$ref": "#/$defs/networkPolicyCidr"
+            },
+            "except": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/networkPolicyCidr"
+              }
+            }
+          }
+        }
+      }
+    },
+    "networkPolicyEgressRule": {
+      "type": "object",
+      "description": "One complete NetworkPolicy egress rule. `to` and `ports` are required: Kubernetes reads a missing or empty `to` as every address, and missing or empty `ports` as every port. To open every port of a protocol, write port: 1 and endPort: 65535.",
+      "required": [
+        "to",
+        "ports"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "port"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "port": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "description": "A port number, or the name of a container port."
+              },
+              "endPort": {
+                "type": "integer",
+                "description": "The last port of a range that starts at port."
+              },
+              "protocol": {
+                "enum": [
+                  "TCP",
+                  "UDP",
+                  "SCTP"
+                ],
+                "description": "Default TCP."
+              }
+            }
+          }
+        }
       }
     }
   }

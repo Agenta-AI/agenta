@@ -19,8 +19,9 @@
 # (Hobby tier: 1000 requests/hour, shared with the preview workflows).
 #
 # Environment variables:
-#   RAILWAY_API_TOKEN     Account token. Auto-sourced from ~/.agenta-railway.env
-#                         (format: RAILWAY_API_TOKEN=...) when unset.
+#   RAILWAY_API_TOKEN     Account or workspace token. Auto-sourced from
+#                         ~/.agenta-railway.env (format: RAILWAY_API_TOKEN=...)
+#                         when unset.
 #   RW_TOKEN_FILE         Override the token file path.
 #   RW_GRAPHQL_URL        Endpoint (default: backboard.railway.com/graphql/v2).
 #   RW_GRAPHQL_TIMEOUT    Per-attempt total timeout in seconds (default: 60).
@@ -62,7 +63,7 @@ rw_require_token() {
     fi
     if [ -z "${RAILWAY_API_TOKEN:-}" ]; then
         printf "RAILWAY_API_TOKEN is not set and %s does not provide it.\n" "$token_file" >&2
-        printf "Create an ACCOUNT token at railway.com/account/tokens and store it as\n" >&2
+        printf "Create an account or workspace token at railway.com/account/tokens and store it as\n" >&2
         printf "  RAILWAY_API_TOKEN=... in %s (chmod 600), or export it (CI).\n" "$token_file" >&2
         printf "Do NOT name it RAILWAY_TOKEN: the CLI treats that name as project-scoped\n" >&2
         printf "and account-level calls fail Unauthorized.\n" >&2
@@ -105,6 +106,14 @@ _rw_is_rate_limit_rejection() {
     ' "$1" >/dev/null 2>&1
 }
 
+# rw_vars_to_json KEY=VALUE ... -> {"KEY":"VALUE",...}, split on the first "=".
+rw_vars_to_json() {
+    printf '%s\0' "$@" \
+        | jq -Rsc 'split("\u0000")[:-1] | map(index("=") as $i | {(.[:$i]): .[$i + 1:]}) | add // {}'
+}
+
+# Other processes can read the arguments of a command, so the variables, the payload
+# and the token go to jq and curl through standard input or a file descriptor.
 rw_graphql() {
     local query="$1"
     local variables="${2:-}"
@@ -119,7 +128,7 @@ rw_graphql() {
     local attempt=1
 
     local payload
-    payload="$(jq -nc --arg q "$query" --argjson v "$variables" '{query: $q, variables: $v}')" || {
+    payload="$(jq -c --arg q "$query" '{query: $q, variables: .}' <<<"$variables")" || {
         printf "rw_graphql: could not build payload (bad variables JSON?)\n" >&2
         return 1
     }
@@ -133,9 +142,9 @@ rw_graphql() {
         http="$(set +Ee; curl -sS --connect-timeout 10 --max-time "$timeout_s" \
             -D "$RW_LAST_HEADERS_FILE" -o "$body_file" -w '%{http_code}' \
             -X POST "$endpoint" \
-            -H "Authorization: Bearer ${RAILWAY_API_TOKEN}" \
+            -H @<(printf 'Authorization: Bearer %s\n' "$RAILWAY_API_TOKEN") \
             -H "Content-Type: application/json" \
-            --data "$payload" 2>/dev/null)" && curl_rc=0 || curl_rc=$?
+            --data-binary @- 2>/dev/null <<<"$payload")" && curl_rc=0 || curl_rc=$?
         RW_LAST_HTTP="$http"
 
         if [ "$curl_rc" -eq 0 ] && [ "$http" = "200" ] \
@@ -186,14 +195,20 @@ rw_graphql() {
 }
 
 # rw_find_project_id <name>: resolve a project id by name. `projects` with no
-# arguments returns an EMPTY list for account tokens — the query must be
-# scoped with workspaceId, so iterate the token's workspaces from `me`. First
-# match wins (preview projects can carry duplicate names).
+# arguments returns an EMPTY list for account tokens, so the query must be
+# scoped with workspaceId. `apiToken { workspaces }` lists the workspaces the
+# token can reach for both account and workspace tokens. `me` is the fallback
+# for an account token when `apiToken` lists none; a workspace token cannot run
+# `me`. First match wins (preview projects can carry duplicate names).
 rw_find_project_id() {
     local name="$1" ws id
     local ws_ids
-    ws_ids="$(rw_graphql 'query { me { workspaces { id } } }' \
-        | jq -r '.data.me.workspaces[].id')" || return 1
+    ws_ids="$(rw_graphql 'query { apiToken { workspaces { id } } }' \
+        | jq -r '.data.apiToken.workspaces[]?.id')" || ws_ids=""
+    if [ -z "$ws_ids" ]; then
+        ws_ids="$(rw_graphql 'query { me { workspaces { id } } }' \
+            | jq -r '.data.me.workspaces[]?.id')" || return 1
+    fi
     for ws in $ws_ids; do
         id="$(rw_graphql \
             'query($w: String!) { projects(workspaceId: $w, first: 100) { edges { node { id name } } } }' \

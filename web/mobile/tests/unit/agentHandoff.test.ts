@@ -11,12 +11,6 @@ describe("agentHandoffPath", () => {
             "/w/ws-1/p/proj-1/sessions/session-1?agent=app-1",
         )
     })
-
-    it("opens the agent's overview for a blank create", () => {
-        expect(agentHandoffPath({base, appId: "app-1", sessionId: null})).toBe(
-            "/w/ws-1/p/proj-1/agents/app-1",
-        )
-    })
 })
 
 describe("isSeededCreate", () => {

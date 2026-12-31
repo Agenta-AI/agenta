@@ -3,20 +3,23 @@ import json
 import math
 import os
 import re
-import socket
-import ipaddress
 import traceback
 from inspect import isawaitable
 from difflib import SequenceMatcher
 from json import dumps, loads
 from typing import Any, Dict, List, Optional, Union, Tuple
-from urllib.parse import urlparse, urlunparse
 
 import httpx
 
 from pydantic import BaseModel, Field
 
+from agenta.sdk.utils import net
 from agenta.sdk.utils.constants import TRUTHY
+from agenta.sdk.utils.header_masking import (
+    credential_values,
+    hide_values,
+    is_public_header,
+)
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.lazy import (
     _load_litellm,
@@ -26,6 +29,8 @@ from agenta.sdk.utils.rendering import render_json_like, render_messages
 from agenta.sdk.utils.templating import render_template
 
 from agenta.sdk.litellm import mockllm
+from agenta.sdk.litellm import egress
+from agenta.sdk.litellm.refusals import log_refused
 from agenta.sdk.utils.types import (  # noqa: F401
     FallbackPolicy,
     Message,
@@ -36,9 +41,10 @@ from agenta.sdk.utils.types import (  # noqa: F401
     RetryPolicy,
 )
 from agenta.sdk.managers.secrets import SecretsManager
+from agenta.sdk.middlewares.running.vault import env_provider_keys_enabled
 from agenta.sdk.decorators.tracing import instrument
 from agenta.sdk.models.shared import Data
-from agenta.sdk.engines.running.sandbox import execute_code_safely
+from agenta.sdk.engines.running.sandbox import run_code_safely
 from agenta.sdk.engines.running.templates import EVALUATOR_TEMPLATES
 from agenta.sdk.engines.running.errors import (
     CustomCodeServerV0Error,
@@ -73,16 +79,20 @@ from agenta.sdk.models.workflows import WorkflowInvokeRequestFlags
 log = get_module_logger(__name__)
 
 _WEBHOOK_RESPONSE_MAX_BYTES = 1 * 1024 * 1024.0  # 1 MB
-# AGENTA_SERVICES_HOOK_ALLOW_INSECURE / AGENTA_WEBHOOKS_ALLOW_INSECURE / AGENTA_WEBHOOK_ALLOW_INSECURE are deprecated aliases; prefer AGENTA_INSECURE_EGRESS_ALLOWED.
-_HOOK_ALLOW_INSECURE = (
-    os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
-    or os.getenv("AGENTA_SERVICES_HOOK_ALLOW_INSECURE")
-    or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
-    or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-    or "false"
-).lower() in TRUTHY
 
-if not _HOOK_ALLOW_INSECURE:
+
+# AGENTA_SERVICES_HOOK_ALLOW_INSECURE / AGENTA_WEBHOOKS_ALLOW_INSECURE / AGENTA_WEBHOOK_ALLOW_INSECURE are deprecated aliases; prefer AGENTA_INSECURE_EGRESS_ALLOWED.
+def _hook_policy(_url: httpx.URL | None = None) -> bool:
+    return (
+        os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
+        or os.getenv("AGENTA_SERVICES_HOOK_ALLOW_INSECURE")
+        or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
+        or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
+        or "false"
+    ).lower() in TRUTHY
+
+
+if not _hook_policy():
     log.info(
         "Webhook egress is in restricted mode: http and private/loopback/link-local/"
         "cloud-metadata targets are blocked. Set AGENTA_INSECURE_EGRESS_ALLOWED=true to "
@@ -90,76 +100,8 @@ if not _HOOK_ALLOW_INSECURE:
     )
 
 
-def _is_blocked_ip(ip: ipaddress._BaseAddress) -> bool:
-    if _HOOK_ALLOW_INSECURE:
-        return False
-    return (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_reserved
-        or ip.is_multicast
-        or ip.is_unspecified
-    )
-
-
 def _validate_webhook_url(url: str) -> str:
-    """Validate `url` and resolve it to a single blocked-range-checked literal IP.
-
-    Resolves once here; callers must connect to the returned literal IP (not
-    re-resolve the hostname) so a DNS-rebind between validation and send cannot
-    reach an internal host.
-    """
-    if not url:
-        raise ValueError("Webhook URL is required.")
-
-    parsed = urlparse(url)
-    scheme = parsed.scheme.lower()
-    if scheme not in {"http", "https"}:
-        raise ValueError("Webhook URL must use http or https.")
-    if scheme == "http" and not _HOOK_ALLOW_INSECURE:
-        raise ValueError("Webhook URL must use https.")
-    if not parsed.netloc:
-        raise ValueError("Webhook URL must include a host.")
-    if parsed.username or parsed.password:
-        raise ValueError("Webhook URL must not include credentials.")
-
-    hostname = (parsed.hostname or "").lower()
-    if not hostname:
-        raise ValueError("Webhook URL must include a valid hostname.")
-    if hostname in {"localhost", "localhost.localdomain"} and not _HOOK_ALLOW_INSECURE:
-        raise ValueError("Webhook URL hostname is not allowed.")
-
-    try:
-        ip = ipaddress.ip_address(hostname)
-    except ValueError:
-        ip = None
-
-    if ip is not None:
-        if _is_blocked_ip(ip):
-            raise ValueError("Webhook URL resolves to a blocked IP range.")
-        return str(ip)
-
-    try:
-        addresses = [
-            ipaddress.ip_address(info[4][0])
-            for info in socket.getaddrinfo(hostname, None)
-        ]
-    except socket.gaierror as exc:
-        raise ValueError("Webhook URL hostname could not be resolved.") from exc
-
-    if not addresses or any(_is_blocked_ip(addr) for addr in addresses):
-        raise ValueError("Webhook URL resolves to a blocked IP range.")
-
-    return str(addresses[0])
-
-
-def _pin_webhook_url(url: str, resolved_ip: str) -> Tuple[str, str]:
-    """Swap the URL's host for the literal validated IP; keep hostname for Host/SNI."""
-    parsed = urlparse(url)
-    host_literal = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
-    pinned_netloc = f"{host_literal}:{parsed.port}" if parsed.port else host_literal
-    return urlunparse(parsed._replace(netloc=pinned_netloc)), parsed.hostname or ""
+    return net.validate_endpoint_url(url, allow_insecure=_hook_policy())
 
 
 async def _compute_embedding(openai: Any, model: str, input: str) -> List[float]:
@@ -306,19 +248,24 @@ def _compare_jsons(
     flattened_ground_truth = _flatten_json(ground_truth)
     flattened_app_output = _flatten_json(app_output)
 
-    keys = set(flattened_ground_truth.keys())
-    if settings_values.get("predict_keys", False):
-        keys = keys.union(set(flattened_app_output.keys()))
-
-    cumulated_score = 0.0
-    no_of_keys = len(keys)
-
+    # Normalize keys before building the comparison key set - not after.
+    # keys was previously built from the raw (possibly mixed-case) dicts and
+    # then looked up against lowercased copies, so any uppercase/camelCase
+    # key never matched and scored 0 even when case_insensitive_keys=True
+    # was meant to tolerate exactly that (Name vs name). See issue #7149.
     case_insensitive_keys = settings_values.get("case_insensitive_keys", False)
     compare_schema_only = settings_values.get("compare_schema_only", False)
     flattened_ground_truth = normalize_keys(
         flattened_ground_truth, case_insensitive_keys
     )
     flattened_app_output = normalize_keys(flattened_app_output, case_insensitive_keys)
+
+    keys = set(flattened_ground_truth.keys())
+    if settings_values.get("predict_keys", False):
+        keys = keys.union(set(flattened_app_output.keys()))
+
+    cumulated_score = 0.0
+    no_of_keys = len(keys)
 
     for key in keys:
         ground_truth_value = flattened_ground_truth.get(key, None)
@@ -665,7 +612,11 @@ async def auto_webhook_test_v0(
 
     webhook_url = str(parameters["webhook_url"])
     try:
-        resolved_ip = _validate_webhook_url(webhook_url)
+        await net.resolve_checked(lambda: _validate_webhook_url(webhook_url))
+    except net.ResolverTimeout as exc:
+        raise WebhookClientV0Error(
+            message="The address could not be resolved in time."
+        ) from exc
     except ValueError as exc:
         raise InvalidConfigurationParameterV0Error(
             path="webhook_url",
@@ -705,16 +656,12 @@ async def auto_webhook_test_v0(
         "output": outputs_str,
     }
 
-    pinned_url, original_hostname = _pin_webhook_url(webhook_url, resolved_ip)
-
-    async with httpx.AsyncClient() as client:
+    async with net.tenant_client(policy=_hook_policy) as client:
         try:
             response = await client.post(
-                url=pinned_url,
+                url=webhook_url,
                 json=json_payload,
-                headers={"Host": original_hostname},
-                timeout=httpx.Timeout(10.0, connect=5.0),
-                extensions={"sni_hostname": original_hostname},
+                timeout=10.0,
             )
         except Exception as e:
             raise WebhookClientV0Error(
@@ -826,9 +773,9 @@ async def auto_custom_code_run_v0(
 
     effective_version = declared_version if declared_version in {"1", "2", "3"} else "1"
 
-    def _run_v2(version: str) -> Any:
+    async def _run_v2(version: str) -> Any:
         try:
-            return execute_code_safely(
+            return await run_code_safely(
                 app_params={},
                 inputs=inputs or {},
                 output=_outputs_value,
@@ -847,7 +794,7 @@ async def auto_custom_code_run_v0(
                 stacktrace=traceback.format_exc(),
             ) from e
 
-    def _run_v1() -> Any:
+    async def _run_v1() -> Any:
         correct_answer_key = str(parameters.get("correct_answer_key", "correct_answer"))
 
         if inputs is None or not isinstance(inputs, dict):
@@ -859,7 +806,7 @@ async def auto_custom_code_run_v0(
         correct_answer = inputs[correct_answer_key]
 
         try:
-            return execute_code_safely(
+            return await run_code_safely(
                 app_params={},
                 inputs=inputs,
                 output=_outputs_value,
@@ -879,7 +826,9 @@ async def auto_custom_code_run_v0(
             ) from e
 
     _outputs = (
-        _run_v2(effective_version) if effective_version in ("2", "3") else _run_v1()
+        await _run_v2(effective_version)
+        if effective_version in ("2", "3")
+        else await _run_v1()
     )
 
     # bool before (int, float): bool is an int subclass and would otherwise be
@@ -946,7 +895,7 @@ async def auto_ai_critique_v0(
 
     template_format = str(parameters.get("template_format") or default_format)
 
-    model = parameters.get("model") or "gpt-3.5-turbo"
+    model = parameters.get("model") or "gpt-5.6-luna"
 
     if not isinstance(model, str):
         raise InvalidConfigurationParameterV0Error(
@@ -1003,6 +952,7 @@ async def auto_ai_critique_v0(
     )
 
     if not provider_settings:
+        log_refused(rule="missing_credential", field="model")
         raise InvalidSecretsV0Error(expected="dict", got=provider_settings, model=model)
 
     threshold = parameters.get("threshold") or 0.5
@@ -1084,12 +1034,11 @@ async def auto_ai_critique_v0(
         ) from e
 
     try:
-        with mockllm.user_aws_credentials_from(_coerce_credentials(provider_settings)):
-            response = await mockllm.acompletion(
-                messages=formatted_prompt_template,
-                response_format=response_format,
-                **provider_settings,
-            )
+        response = await mockllm.acompletion(
+            messages=formatted_prompt_template,
+            response_format=response_format,
+            **provider_settings,
+        )
 
         _outputs = response.choices[0].message.content.strip()  # type: ignore
 
@@ -1101,6 +1050,9 @@ async def auto_ai_critique_v0(
             sink="error",
         )
         raise e
+
+    except ErrorStatus:
+        raise
 
     except Exception as e:
         raise PromptCompletionV0Error(
@@ -1838,23 +1790,6 @@ class SinglePromptConfig(BaseModel):
     )
 
 
-def _coerce_credentials(provider_settings: Dict) -> Dict:
-    return {
-        "AWS_ACCESS_KEY_ID": provider_settings.get("AWS_ACCESS_KEY_ID")
-        or provider_settings.get("aws_access_key_id"),
-        "AWS_SECRET_ACCESS_KEY": provider_settings.get("AWS_SECRET_ACCESS_KEY")
-        or provider_settings.get("aws_secret_access_key"),
-        "AWS_SESSION_TOKEN": provider_settings.get("AWS_SESSION_TOKEN")
-        or provider_settings.get("aws_session_token"),
-        "AWS_REGION": provider_settings.get("AWS_REGION")
-        or provider_settings.get("aws_region")
-        or provider_settings.get("aws_region_name"),
-        "AWS_DEFAULT_REGION": provider_settings.get("AWS_DEFAULT_REGION")
-        or provider_settings.get("aws_default_region")
-        or provider_settings.get("aws_region_name"),
-    }
-
-
 def _apply_responses_bridge_if_needed(
     provider_settings: Dict,
     llm_config: ModelConfig,
@@ -1934,19 +1869,7 @@ def _error_text(error: Exception) -> str:
 
 def _is_context_window_error(error: Exception) -> bool:
     error_text = _error_text(error)
-    return any(
-        marker in error_text
-        for marker in (
-            "context length",
-            "context window",
-            "context limit",
-            "maximum context",
-            "max context",
-            "token limit",
-            "too many tokens",
-            "input is too long",
-        )
-    )
+    return any(marker in error_text for marker in egress.CONTEXT_WINDOW_MARKERS)
 
 
 def _classify_fallback_error(error: Exception) -> Optional[str]:
@@ -2069,6 +1992,7 @@ async def _run_prompt_llm_config_with_retry(
             )
 
             if not provider_settings:
+                log_refused(rule="missing_credential", field="llm_config.model")
                 raise InvalidSecretsV0Error(
                     expected="dict", got=provider_settings, model=llm_config.model
                 )
@@ -2082,13 +2006,10 @@ async def _run_prompt_llm_config_with_retry(
             if messages is not None:
                 openai_kwargs["messages"] = [*openai_kwargs["messages"], *messages]
 
-            with mockllm.user_aws_credentials_from(
-                _coerce_credentials(provider_settings)
-            ):
-                return await mockllm.acompletion(
-                    **{k: v for k, v in openai_kwargs.items() if k != "model"},
-                    **provider_settings,
-                )
+            return await mockllm.acompletion(
+                **{k: v for k, v in openai_kwargs.items() if k != "model"},
+                **provider_settings,
+            )
         except Exception as exc:
             last_error = exc
             if attempt >= attempts - 1 or not _should_retry(
@@ -2314,7 +2235,11 @@ async def remote_forward_v0(
 
     webhook_url = str(webhook_url)
     try:
-        resolved_ip = _validate_webhook_url(webhook_url)
+        await net.resolve_checked(lambda: _validate_webhook_url(webhook_url))
+    except net.ResolverTimeout as exc:
+        raise WebhookClientV0Error(
+            message="The address could not be resolved in time."
+        ) from exc
     except ValueError as exc:
         raise InvalidConfigurationParameterV0Error(
             path="url",
@@ -2325,7 +2250,6 @@ async def remote_forward_v0(
     # The stored url is the service base (pre-/invoke); the invoke surface lives
     # at /invoke and is always appended.
     target_url = f"{webhook_url.rstrip('/')}/invoke"
-    pinned_url, original_hostname = _pin_webhook_url(target_url, resolved_ip)
 
     log.info("remote_forward_v0 POST", url=target_url)
 
@@ -2346,18 +2270,23 @@ async def remote_forward_v0(
         if isinstance(headers, dict)
         else {}
     )
-    request_headers["Host"] = original_hostname
+    # The caller may only run the workflow, so an answer never shows a stored credential.
+    sends_stored_value = any(not is_public_header(name) for name in request_headers)
+    hidden = credential_values(request_headers)
+    request_headers = {k: v for k, v in request_headers.items() if k.lower() != "host"}
 
-    async with httpx.AsyncClient() as client:
+    async with net.tenant_client(policy=_hook_policy) as client:
         try:
             response = await client.post(
-                url=pinned_url,
+                url=target_url,
                 json=json_payload,
                 headers=request_headers,
-                timeout=httpx.Timeout(30.0, connect=5.0),
-                extensions={"sni_hostname": original_hostname},
+                timeout=httpx.Timeout(30.0, connect=10.0),
             )
         except Exception as e:
+            if sends_stored_value:
+                # A transport error can quote a header value: only its type is kept.
+                raise WebhookClientV0Error(message=type(e).__name__) from None
             raise WebhookClientV0Error(
                 message=str(e),
             ) from e
@@ -2369,7 +2298,7 @@ async def remote_forward_v0(
                 message = response.text
             raise WebhookServerV0Error(
                 code=response.status_code,
-                message=message,
+                message=hide_values(message, hidden),
             )
 
         content_length = response.headers.get("content-length")
@@ -2381,9 +2310,10 @@ async def remote_forward_v0(
             raise WebhookClientV0Error(message="Webhook response exceeded size limit.")
 
         try:
-            return json.loads(response_bytes)
+            answer = json.loads(response_bytes)
         except Exception:
-            return response_bytes.decode("utf-8")
+            answer = response_bytes.decode("utf-8")
+        return hide_values(answer, hidden)
 
 
 async def hook_v0(
@@ -2954,7 +2884,7 @@ async def code_v0(
         raise InvalidOutputsV0Error(expected=["dict", "str", "None"], got=outputs)
 
     try:
-        _result = execute_code_safely(
+        _result = await run_code_safely(
             app_params={},
             inputs=inputs or {},
             output=outputs,
@@ -3332,49 +3262,6 @@ def _build_llm_tools(tools_config: Optional[Dict[str, Any]]) -> Optional[List[Di
     tool_defs = list(external_defs)
     # Register built-in internal tool schemas
     _INTERNAL_TOOL_SCHEMAS: Dict[str, Dict] = {
-        "files.list": {
-            "type": "function",
-            "function": {
-                "name": "files.list",
-                "description": "List files in a directory.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "path": {"type": "string", "default": "."},
-                        "pattern": {"type": "string"},
-                    },
-                },
-            },
-        },
-        "files.read": {
-            "type": "function",
-            "function": {
-                "name": "files.read",
-                "description": "Read the contents of a file.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "path": {"type": "string"},
-                    },
-                    "required": ["path"],
-                },
-            },
-        },
-        "files.search": {
-            "type": "function",
-            "function": {
-                "name": "files.search",
-                "description": "Search for text in files.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "query": {"type": "string"},
-                        "path": {"type": "string", "default": "."},
-                    },
-                    "required": ["query"],
-                },
-            },
-        },
         "control.terminate": {
             "type": "function",
             "function": {
@@ -3416,90 +3303,9 @@ def _build_llm_tools(tools_config: Optional[Dict[str, Any]]) -> Optional[List[Di
 async def _execute_internal_tool(
     name: str,
     arguments: Dict[str, Any],
-    files_config: Optional[Dict[str, Any]],
     context: Dict[str, Any],
 ) -> Any:
     """Execute an internal tool and return its result."""
-    import glob as _glob
-    import os as _os
-
-    fc = files_config or {}
-    roots: List[str] = list(fc.get("roots") or ["."])
-    allow_globs: List[str] = list(fc.get("allow_globs") or ["**/*"])
-    deny_globs: List[str] = list(fc.get("deny_globs") or [])
-    max_file_bytes: int = int(fc.get("max_file_bytes") or 65536)
-    max_total_bytes: int = int(fc.get("max_total_bytes_per_turn") or 262144)
-    include_hidden: bool = bool(fc.get("include_hidden", False))
-
-    def _is_allowed(path: str) -> bool:
-        import fnmatch
-
-        if not include_hidden:
-            parts = path.replace("\\", "/").split("/")
-            if any(p.startswith(".") for p in parts):
-                return False
-        allowed = any(fnmatch.fnmatch(path, pat) for pat in allow_globs)
-        denied = any(fnmatch.fnmatch(path, pat) for pat in deny_globs)
-        return allowed and not denied
-
-    if name == "files.list":
-        path = str(arguments.get("path") or ".")
-        pattern = str(arguments.get("pattern") or "**/*")
-        results = []
-        for root in roots:
-            search_root = _os.path.join(root, path)
-            for match in _glob.glob(
-                _os.path.join(search_root, pattern), recursive=True
-            ):
-                rel = _os.path.relpath(match, root)
-                if _is_allowed(rel) and _os.path.isfile(match):
-                    results.append(rel)
-        return {"files": results}
-
-    if name == "files.read":
-        path = str(arguments.get("path") or "")
-        for root in roots:
-            full = _os.path.join(root, path)
-            if not _os.path.isfile(full):
-                continue
-            rel = _os.path.relpath(full, root)
-            if not _is_allowed(rel):
-                return {"error": f"Access denied: {path}"}
-            size = _os.path.getsize(full)
-            if size > max_file_bytes:
-                return {
-                    "error": f"File too large: {size} bytes (limit {max_file_bytes})"
-                }
-            with open(full, "r", encoding="utf-8", errors="replace") as fh:
-                return {"path": path, "content": fh.read()}
-        return {"error": f"File not found: {path}"}
-
-    if name == "files.search":
-        query = str(arguments.get("query") or "")
-        path = str(arguments.get("path") or ".")
-        matches = []
-        total_bytes = 0
-        for root in roots:
-            search_root = _os.path.join(root, path)
-            for fpath in _glob.glob(_os.path.join(search_root, "**/*"), recursive=True):
-                if not _os.path.isfile(fpath):
-                    continue
-                rel = _os.path.relpath(fpath, root)
-                if not _is_allowed(rel):
-                    continue
-                try:
-                    with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
-                        for lineno, line in enumerate(fh, 1):
-                            if query in line:
-                                entry = f"{rel}:{lineno}: {line.rstrip()}"
-                                total_bytes += len(entry)
-                                if total_bytes > max_total_bytes:
-                                    return {"matches": matches, "truncated": True}
-                                matches.append(entry)
-                except OSError:
-                    continue
-        return {"matches": matches}
-
     return {"error": f"Unknown internal tool: {name}"}
 
 
@@ -3590,13 +3396,20 @@ async def _call_llm_with_fallback(
         # point of the slug, and a module-global `litellm.<family>_key` cannot express the
         # second one. An entry without a slug still lands on the family's first record, the
         # same answer `SecretsManager._settings_by_family` gives every other path.
-        provider_settings = (
-            SecretsManager.get_provider_settings_from_workflow(
-                str(model),
-                connection=llm_config.get("connection"),
-            )
-            or {}
+        provider_settings = SecretsManager.get_provider_settings_from_workflow(
+            str(model),
+            connection=llm_config.get("connection"),
         )
+        if not provider_settings:
+            # Without settings litellm reads this process's environment, which only a
+            # deployment that shares its provider keys allows. The next entry may still run.
+            if not env_provider_keys_enabled():
+                log_refused(rule="missing_credential", field="llm.model")
+                last_error = InvalidSecretsV0Error(
+                    expected="dict", got=provider_settings, model=str(model)
+                )
+                continue
+            provider_settings = {}
 
         kwargs: Dict[str, Any] = {
             "model": str(model),
@@ -3620,7 +3433,15 @@ async def _call_llm_with_fallback(
             if val is not None:
                 kwargs[field] = val
         try:
-            response = await litellm.acompletion(**kwargs)
+            kwargs = mockllm.prepare_provider_call_kwargs(
+                args=(), kwargs=kwargs, litellm=litellm
+            )
+        except InvalidSecretsV0Error as exc:
+            # The entry's own settings are refused; the next entry may still run.
+            last_error = exc
+            continue
+        try:
+            response = await egress.acompletion(litellm, **kwargs)
             msg = response.choices[0].message
             assistant_message = (
                 msg.model_dump(exclude_none=True)
@@ -3639,6 +3460,8 @@ async def _call_llm_with_fallback(
         except Exception:
             raise
 
+    if isinstance(last_error, InvalidSecretsV0Error):
+        raise last_error
     raise LLMUnavailableV0Error(
         message=f"All LLM entries exhausted. Last error: {last_error}"
     )
@@ -3734,6 +3557,13 @@ async def _llm_v0_run(
     template_format = str(parameters.get("template_format") or "curly")
     loop_config: Optional[Dict] = parameters.get("loop")
     tools_config: Optional[Dict] = parameters.get("tools")
+    for name in (tools_config or {}).get("internal") or []:
+        if isinstance(name, str) and name.startswith("files."):
+            raise InvalidConfigurationParameterV0Error(
+                path="tools.internal",
+                expected="internal tools without filesystem access",
+                got=name,
+            )
     param_consent: Optional[Dict] = parameters.get("consent")
     param_context: Dict = dict(parameters.get("context") or {})
 
@@ -3831,6 +3661,8 @@ async def _llm_v0_run(
             state["consecutive_errors"] = 0
         except LLMUnavailableV0Error:
             return _envelope(503, "failure", "llm_unavailable")
+        except ErrorStatus:
+            raise
         except Exception:
             state["consecutive_errors"] += 1
             if state["consecutive_errors"] >= max_consecutive_errors:
@@ -3895,7 +3727,6 @@ async def _llm_v0_run(
             result = await _execute_internal_tool(
                 name=fn_name,
                 arguments=fn_args,
-                files_config=parameters.get("files"),
                 context=state["context"],
             )
             state["internal_tool_calls"] += 1

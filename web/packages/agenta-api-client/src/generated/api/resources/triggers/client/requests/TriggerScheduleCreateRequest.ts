@@ -7,8 +7,7 @@ import type * as AgentaApi from "../../../../index.js";
  *     {
  *         schedule: {
  *             data: {
- *                 event_key: "event_key",
- *                 schedule: "schedule"
+ *                 event_key: "event_key"
  *             }
  *         }
  *     }

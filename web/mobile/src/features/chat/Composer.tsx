@@ -1,135 +1,199 @@
-import {useEffect, useRef, type MutableRefObject} from "react"
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type MutableRefObject,
+    type ReactNode,
+} from "react"
 
-import {describeAccepted} from "@agenta/chat/assets"
+import {describeAccepted, isComposerRunStoppable} from "@agenta/chat/assets"
 import {
     AttachmentDropOverlay,
     ChatComposer,
-    MicPermissionNotice,
-    RecordingBar,
-    VoiceInputButton,
+    type ComposerAgent,
+    type ComposerFeatures,
 } from "@agenta/chat/components"
-import {stagedFilesToParts, useComposerAttachments, useVoiceComposer} from "@agenta/chat/hooks"
+import {
+    stagedFilesToOutbound,
+    useChatSlashCommands,
+    useComposerDraft,
+    type useComposerAttachments,
+} from "@agenta/chat/hooks"
+import type {PaletteSection} from "@agenta/editor/palette"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {useT} from "@agenta/i18n"
+import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
+import {projectIdAtom} from "@agenta/shared/state"
 import {dismissSoftKeyboardAfterSend} from "@agenta/ui/hooks"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
 import type {FileUIPart} from "ai"
-import {AnimatePresence, motion} from "motion/react"
+import {useAtomValue} from "jotai"
+import dynamic from "next/dynamic"
 
 import {ContentRail} from "@/components/ContentRail"
-import {useMotionPresets} from "@/lib/motion/presets"
+import {cn} from "@/lib/utils"
+
+import {useProjectPermission} from "../context/useProjectPermission"
+
+import {useIsBuilderChat} from "./builderChat"
+import {ownsShortcutAt} from "./conversationFocus"
+import {useConversationRole} from "./conversationRole"
+import {useComposerPrefill} from "./useComposerPrefill"
+import {useManageModelProviders} from "./useManageModelProviders"
+
+// Loaded on the first "Add a model provider" that the pane cannot take.
+const ProvidersDrawer = dynamic(
+    () => import("./RunErrorProviderDrawer").then((m) => m.RunErrorProviderDrawer),
+    {ssr: false},
+)
+
+interface SendInput {
+    text: string
+    parts?: FileUIPart[]
+}
 
 /**
- * The mobile composer shell — the SAME `ChatComposer` the desktop dock renders (lazy rich
- * input, paperclip, attachments tray, queue-aware placeholder), pinned in the screen footer.
- * This wrapper owns only mobile chrome (the safe-area bar + content rail) and the send
- * transport: staged attachments upload to the sessions attachment store and ride the send as
- * reference file parts, exactly like desktop.
- *
- * Voice rides the same slots the desktop dock uses — the mic in `extraPrefix`, the recording
- * takeover over the input, the permission notice above it — so dictation and voice messages
- * behave identically on both surfaces and stay behind one per-user setting.
+ * The session composer: the one `ChatComposer`, pinned in the screen footer, plus the send
+ * transport. Staged files upload to the session store and ride the send as reference parts.
  */
 export const Composer = ({
+    entityId,
     sessionId,
+    attachments,
     onSend,
     disabled = false,
+    sendDisabled = false,
+    sendDisabledReason,
     waitingOnUser = false,
+    skipRequests = 0,
+    onDraftChange,
     streaming = false,
+    stopping = false,
     onStop,
+    inputBusy = streaming,
     inputRef,
+    modelPickerRef,
     placeholder,
+    agentName,
+    hasTurns,
+    onNewSession,
+    header,
+    notice,
+    features,
+    slashSections,
+    agent,
+    className,
 }: {
+    /** The agent revision the `/` list reads and writes (model, permissions, skills). */
+    entityId: string
     sessionId: string
-    onSend: (input: {text: string; parts?: FileUIPart[]}) => void | Promise<void>
-    /** No resolvable agent yet, or the screen is still hydrating. */
+    /** Owned by the screen: editing a message that was not sent puts its files back. */
+    attachments: ReturnType<typeof useComposerAttachments>
+    onSend: (input: SendInput) => void | Promise<void>
     disabled?: boolean
-    /** The run is parked on the user (pending approval) — sends will queue. */
+    /** Typing stays on and Send is off: the agent's model needs setup. */
+    sendDisabled?: boolean
+    /** Why Send is off, for its tooltip. */
+    sendDisabledReason?: string
     waitingOnUser?: boolean
-    /** A run is streaming from this device — the send button becomes Stop. */
+    /** This chat's open requests a message skips, for Send's tooltip. */
+    skipRequests?: number
+    /** Whether the draft has text: an approval's Approve yields to Send while it does. */
+    onDraftChange?: (hasText: boolean) => void
     streaming?: boolean
+    stopping?: boolean
     onStop?: () => void
-    /** Lets the host write into the input — a rewind puts the rewound message back to edit. */
+    inputBusy?: boolean
+    /** Lets the host write into the input (a rewind puts the message back to edit). */
     inputRef?: MutableRefObject<RichChatInputHandle | null>
-    /** Full placeholder override — used when the composer is gated (no model key). */
+    /** Filled with a function that opens the model menu ("Switch model" on the credit strip). */
+    modelPickerRef?: MutableRefObject<(() => void) | null>
     placeholder?: string
+    agentName?: string | null
+    /** The session has turns: the builder page's new chat sits lower. */
+    hasTurns?: boolean
+    /** Starts a fresh session: the `/` list offers no /new without it. */
+    onNewSession?: () => void
+    /** Inside the composer, above the field (the builder's context chip). */
+    header?: ReactNode
+    /** The setup notice inside the composer's shell (model setup, provider gate). */
+    notice?: ReactNode
+    /** What this host turns off. */
+    features?: Partial<ComposerFeatures>
+    /** The host's own `/` list, in place of the agent's commands (the builder's agents). */
+    slashSections?: PaletteSection[]
+    /** The Builder page's agent chip. */
+    agent?: ComposerAgent
+    className?: string
 }) => {
-    const attachments = useComposerAttachments({sessionId})
+    const t = useT(chatMobileComposerCatalog)
+    const builderChat = useIsBuilderChat()
+    const role = useConversationRole()
+    const pageNewChat = builderChat && role === "page" && !hasTurns
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
     const richInputRef = inputRef ?? ownInputRef
-    const sending = useRef(false)
-    const presets = useMotionPresets()
+    const ownModelRef = useRef<(() => void) | null>(null)
+    const modelMenuRef = modelPickerRef ?? ownModelRef
+    // A tab switch is a route change here, so the draft carries unsent text across it.
+    const draft = useComposerDraft({sessionId, richInputRef})
+    // The config panel's "Create with AI" writes its starter prompt here.
+    useComposerPrefill(richInputRef)
 
-    /**
-     * `extraFiles` are takes that never entered the tray (a voice message sent outright), so
-     * they upload here before the send — the same seam the desktop dock uses.
-     */
-    const submit = async (text: string, extraFiles: File[] = []) => {
-        // Enter and the send button (and a voice take completing) can all fire while an upload
-        // is still in flight; a second pass would re-send the same staged tray.
-        if (sending.current) return
+    const slash = useChatSlashCommands({
+        entityId,
+        onNewSession,
+        onOpenModel: useCallback(() => modelMenuRef.current?.(), [modelMenuRef]),
+    })
+    const providers = useManageModelProviders()
+    // A reader who cannot add a provider gets no "Add a model provider" row (model state).
+    const canAddProvider = useProjectPermission(useAtomValue(projectIdAtom) ?? "", "edit_secret")
+
+    // Only a save of a queued message can fail here; a message not sent stays in the transcript.
+    const [saveError, setSaveError] = useState<string | null>(null)
+
+    // Held until the draft and tray leave the composer, not for the whole send.
+    const sending = useRef(false)
+    const stoppable = isComposerRunStoppable({
+        localStreaming: streaming,
+        serverBusy: inputBusy,
+        waitingOnUser,
+    })
+
+    const submit = (text: string): false | Promise<boolean> => {
+        // Enter and Send can both fire; a second pass would resend.
+        if (sendDisabled || sending.current || !attachments.attachmentsSettled) return false
         sending.current = true
-        // The message is written; anything still coming in belongs to no draft.
-        voice.endDictation()
-        // Close the on-screen keyboard. It covered the transcript while you typed, and the reply
-        // to the message you just sent is the thing you want to see next. The helper defers the
-        // blur past the editor's own clear, whose reconcile would otherwise re-focus the input and
-        // pop the keyboard straight back up.
-        dismissSoftKeyboardAfterSend(() => richInputRef.current?.blur())
-        try {
-            await runSubmit(text, extraFiles)
-        } finally {
+        let held = true
+        const release = () => {
+            if (!held) return
+            held = false
             sending.current = false
         }
+        setSaveError(null)
+        // The reply is what you want to see next: close the on-screen keyboard after the clear.
+        dismissSoftKeyboardAfterSend(() => richInputRef.current?.blur())
+        return runSubmit(text, release).finally(release)
     }
 
-    const runSubmit = async (text: string, extraFiles: File[] = []) => {
+    const runSubmit = async (text: string, release: () => void): Promise<boolean> => {
         const staged = attachments.files
-        const uploadedExtras = extraFiles.length
-            ? await attachments.uploadExtraFiles(extraFiles)
-            : []
-        // A failed upload adopts the take into the tray; hold the send so nothing is lost.
-        if (!uploadedExtras) return
-        const outbound = [...staged, ...uploadedExtras]
+        const outbound = stagedFilesToOutbound(text, staged, sessionId)
+        draft.clearDraft()
+        attachments.clearAttachments(staged.map((file) => file.uid))
+        release()
         try {
-            // `stagedFilesToParts` THROWS on a file whose upload hasn't settled — reachable via
-            // Enter, which the send button's `sendDisabled` guard doesn't cover.
-            const parts = outbound.length > 0 ? stagedFilesToParts(outbound, sessionId) : undefined
-            await onSend({text, parts})
-            attachments.clearAttachments(staged.map((file) => file.uid))
-        } catch {
-            // Nothing consumes this promise (RichChatInput's submit is fire-and-forget), so an
-            // uncaught rejection would leave the user with no message, no error, and no idea a
-            // send even failed. Keep the attachments staged, put the text back, and say so
-            // through the composer's own inline channel.
-            richInputRef.current?.setMarkdown(text)
-            attachments.setRejections([{name: "Message", reason: "wasn't sent — try again."}])
+            await onSend(outbound)
+            return true
+        } catch (error: unknown) {
+            setSaveError(error instanceof Error ? error.message : String(error))
+            void richInputRef.current?.setMarkdown(text)
+            attachments.restoreAttachments(staged)
+            return false
         }
     }
 
-    const voice = useVoiceComposer({
-        richInputRef,
-        stagedCount: attachments.files.length,
-        onAttach: (file) => attachments.addFiles([file]),
-        onSendVoiceMessage: (file) => void submit("", [file]),
-    })
-    const {
-        voiceRecorder,
-        voiceWillSend,
-        startVoiceMessage,
-        dictationStopRef,
-        dictating,
-        setDictating,
-        setDictationError,
-        micError,
-        dismissMicError,
-    } = voice
-
-    // A drop or paste landing mid-take could take the tray slot the recording needs, and an
-    // unusable composer is a dead end for a file.
-    const attachmentsBlocked = () => voiceRecorder.active || disabled
-
-    // Desktop accepts a drop anywhere on the canvas and highlights only the composer. Mobile owns
-    // no element above itself, so it reaches for the shared `.ag-canvas` root and binds there —
-    // the overlay still paints over the composer alone.
+    // A drop anywhere on the canvas lands in the composer; the overlay paints over the composer.
+    const attachmentsBlocked = () => disabled
     const dropHostRef = useRef<HTMLDivElement>(null)
     const dropHandlersRef = useRef(attachments.bindDropTarget(attachmentsBlocked))
     dropHandlersRef.current = attachments.bindDropTarget(attachmentsBlocked)
@@ -153,72 +217,73 @@ export const Composer = ({
     }, [])
 
     return (
-        <div className="bg-background shrink-0 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <div
+            className={cn(
+                // 8px from a phone's edges (the board); 16px each side on wider screens, as the transcript.
+                "bg-background shrink-0 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:px-4 md:pb-4",
+                pageNewChat && "md:pb-6 md:pt-0",
+                className,
+            )}
+        >
             <ContentRail>
-                <MicPermissionNotice
-                    open={!!micError && !voiceRecorder.active}
-                    message={micError}
-                    onDismiss={dismissMicError}
-                />
-                <div ref={dropHostRef} className="relative">
+                {/* Rounded as the shell, so the drop layer keeps its corners. */}
+                <div ref={dropHostRef} className="relative rounded-lg">
                     <AttachmentDropOverlay
                         active={attachments.isDragging}
                         atMax={attachments.atMax}
                         hint={
                             attachments.atMax
-                                ? `Remove one to add another (${attachments.limits.maxCount} max)`
+                                ? t("chat.mobileComposer.removeOneToAdd")
                                 : describeAccepted(attachments.limits)
                         }
                     />
                     <ChatComposer
                         inputRef={richInputRef}
+                        features={features}
                         onSubmit={submit}
                         attachments={attachments}
                         attachmentsBlocked={attachmentsBlocked}
-                        disabled={disabled}
-                        composerDisabled={disabled}
-                        dictating={dictating}
-                        placeholder={placeholder}
-                        waitingOnUser={waitingOnUser}
-                        streaming={streaming}
-                        onStop={onStop}
-                        extraPrefix={
-                            <VoiceInputButton
-                                inputRef={richInputRef}
-                                onStartAudio={startVoiceMessage}
-                                audioSupported={voiceRecorder.supported}
-                                audioPending={voiceRecorder.pending}
-                                // This surface reads no model catalog, so it does not claim
-                                // the agent can or cannot hear — the menu stays neutral.
-                                audioPerceivable={null}
-                                attachmentsFull={attachments.atMax}
-                                onDictationError={setDictationError}
-                                onDictatingChange={setDictating}
-                                stopRef={dictationStopRef}
-                                disabled={disabled}
-                            />
+                        initialMarkdown={draft.initialDraft}
+                        onChange={(text) => {
+                            draft.handleComposerChange(text)
+                            onDraftChange?.(text.trim().length > 0)
+                        }}
+                        slashCommands={slashSections ?? slash.sections}
+                        header={header}
+                        notice={notice}
+                        agent={agent}
+                        model={{
+                            groups: slash.modelGroups,
+                            selectedKey: slash.currentModelKey,
+                            value: slash.currentModel,
+                            onPick: (next, option) => slash.applyModel(next, option),
+                            onAddProvider: canAddProvider ? providers.open : undefined,
+                        }}
+                        modelMenuRef={modelMenuRef}
+                        error={
+                            saveError
+                                ? {
+                                      message: saveError,
+                                      retry: true,
+                                      onDismiss: () => setSaveError(null),
+                                  }
+                                : null
                         }
+                        disabled={disabled}
+                        sendDisabled={sendDisabled}
+                        sendDisabledReason={sendDisabledReason}
+                        placeholder={placeholder}
+                        agentName={agentName}
+                        waitingOnUser={waitingOnUser}
+                        skipRequests={skipRequests}
+                        streaming={stoppable}
+                        stopping={stopping}
+                        onStop={onStop}
+                        ownsStopShortcut={ownsShortcutAt}
                     />
-                    <AnimatePresence initial={false}>
-                        {voiceRecorder.takeoverVisible ? (
-                            <motion.div
-                                key="recording"
-                                variants={presets.crossfade}
-                                initial="initial"
-                                animate="animate"
-                                exit="exit"
-                                className="pointer-events-none absolute inset-0 flex justify-center"
-                            >
-                                <RecordingBar
-                                    recorder={voiceRecorder}
-                                    willSend={voiceWillSend}
-                                    className="h-full w-full"
-                                />
-                            </motion.div>
-                        ) : null}
-                    </AnimatePresence>
                 </div>
             </ContentRail>
+            {providers.drawerOpen ? <ProvidersDrawer open onClose={providers.closeDrawer} /> : null}
         </div>
     )
 }

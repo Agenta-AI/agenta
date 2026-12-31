@@ -29,11 +29,15 @@ export interface FakeOptions {
   // Runs after the permission gates AND their follow-on events, which is the only window in
   // which a test can act on a tool call the harness has both gated and opened. A gateway run
   // needs exactly that window: the ACP gate on the outer `run_tool` must have been answered
-  // before the relay receives the call the gateway then parks.
-  afterPromptGates?: () => Promise<void> | void;
+  // before the relay receives the call the gateway then parks. `emit` sends one more harness
+  // event, for a test that must interleave frames with relay calls.
+  afterPromptGates?: (
+    emit: (event: Record<string, unknown>) => void,
+  ) => Promise<void> | void;
   streamUsage?: Record<string, number>;
   output?: string;
   promptError?: Error;
+  probeError?: Error;
   permissionDecision?: PermissionDecision | "pendingApproval";
   emitPermission?: boolean;
   permissionToolCallId?: string;
@@ -133,7 +137,7 @@ export function fakeHarness(options: FakeOptions = {}) {
         if (options.emitPermission) await flushPromises();
         for (const event of options.postPermissionEvents) eventHandler?.(event);
       }
-      await options.afterPromptGates?.();
+      await options.afterPromptGates?.((event) => eventHandler?.(event));
       if (options.promptError) throw options.promptError;
       if (options.hangPrompt) {
         // Claude does not end a turn on an unanswered gate: the prompt hangs until the
@@ -182,6 +186,8 @@ export function fakeHarness(options: FakeOptions = {}) {
     },
   };
 
+  // Like the real tracer, the usage getter reports the stream until the engine sets final usage.
+  let finalUsage: any;
   const run = {
     start(input: any) {
       calls.runStart = input;
@@ -194,10 +200,12 @@ export function fakeHarness(options: FakeOptions = {}) {
     },
     usage() {
       return (
+        finalUsage ??
         options.streamUsage ?? { input: 0, output: 0, total: 0, cost: 0.25 }
       );
     },
     setUsage(usage: unknown) {
+      if (usage) finalUsage = usage;
       events.push({ type: "usage", ...(usage as any) });
     },
     finish() {
@@ -228,6 +236,9 @@ export function fakeHarness(options: FakeOptions = {}) {
     openToolCallIds() {
       return [];
     },
+    wasForceSettled() {
+      return false;
+    },
     traceId() {
       return "trace-1";
     },
@@ -239,11 +250,14 @@ export function fakeHarness(options: FakeOptions = {}) {
       durable ?? options.cwd ?? "/tmp/agenta-fake-cwd",
     createDaytonaCwd: (durable?: string) =>
       durable ?? "/home/sandbox/agenta-fake-cwd",
-    resolveSkillDirs: () => ({ skills: [], cleanup: () => {} }),
+    resolveSkillDirs: () => ({ skills: [], dropped: [], cleanup: () => {} }),
     buildDaemonEnv: (agent, daemonOptions) => {
       calls.daemonAgent = agent;
       calls.daemonOptions = daemonOptions;
-      return {};
+      // The real `buildDaemonEnv` always names a pi command, and a local subscription run wraps
+      // it to deliver its own system prompts. A double that returned `{}` would fail every such
+      // run on the prompt-channel gate.
+      return { PI_ACP_PI_COMMAND: "/bin/pi" };
     },
     resolveDaemonBinary: () => "/bin/sandbox-agent",
     buildSandboxProvider: (...args: unknown[]) => {
@@ -269,8 +283,9 @@ export function fakeHarness(options: FakeOptions = {}) {
         },
       };
     }) as any,
-    probeCapabilities: async () =>
-      ({
+    probeCapabilities: async () => {
+      if (options.probeError) throw options.probeError;
+      return ({
         source: "probed",
         capabilities: {
           mcpTools: true,
@@ -279,7 +294,8 @@ export function fakeHarness(options: FakeOptions = {}) {
           streamingDeltas: true,
           ...(options.capabilities ?? {}),
         },
-      }) as any,
+      }) as any;
+    },
     applyModel: async (_session, model, _log, options) => {
       calls.applyModelArgs.push({ model, options });
       return model ?? "resolved-model";

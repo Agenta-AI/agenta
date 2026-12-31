@@ -1,145 +1,194 @@
-import {useEffect, useState} from "react"
+import {useEffect} from "react"
 
-import type {ProjectsResponse} from "@agenta/entities/project"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsProjectsTabCatalog from "@agenta/i18n/catalogs/settings.projectsTab"
 import {ProjectsPage} from "@agenta/settings-ui"
-
-import {Button} from "@/components/ui/button"
-import {Input} from "@/components/ui/input"
 import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetFooter,
-    SheetHeader,
-    SheetTitle,
-} from "@/components/ui/sheet"
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    Button,
+} from "@agenta/ui/ui"
+import {useQueryClient} from "@tanstack/react-query"
+import {useRouter} from "next/router"
 
-interface Props {
-    projects: ProjectsResponse[]
-    isLoading: boolean
-    workspaceId: string
-}
+import {useProjectPermission} from "../context/useProjectPermission"
+import {readLimitRefusal} from "../limits/limitRefusal"
+import {LimitRefusalNotice} from "../limits/LimitRefusalNotice"
+import {ProjectLimitNotice} from "../limits/ProjectLimitNotice"
+import {useLimitRefusal} from "../limits/useLimitRefusal"
 
-/**
- * Mobile binding: the shared projects table, with create / rename / delete as bottom sheets
- * (the desktop uses antd modals — same verbs, each app's own idiom). The mutations live in
- * ProjectsPage; this only supplies the surfaces that collect the input.
- */
-export const ProjectsTab = ({projects, isLoading, workspaceId}: Props) => {
+import {isAtLimit} from "./licenseApi"
+import {NameDialog} from "./NameDialog"
+import {ProjectsUsageNotice} from "./ProjectsUsageNotice"
+import type {SettingsTabProps} from "./settingsTabProps"
+import {switchSettingsContext} from "./switchContext"
+import {invalidateLicenseUsage, useLicenseUsage} from "./useLicenseUsage"
+import {useOrganizationOwner} from "./useOrganizationOwner"
+import {useSettingsOrg} from "./useSettingsOrg"
+
+/** The mutations live in ProjectsPage; this only supplies the surfaces that collect the input. */
+export const ProjectsTab = ({workspaceId, projectId}: SettingsTabProps) => {
+    const t = useT(commonCatalog, settingsProjectsTabCatalog)
+    const router = useRouter()
+    const queryClient = useQueryClient()
+    const {projects: query} = useSettingsOrg(workspaceId)
+    const canCreate = useProjectPermission(projectId, "create_workspace")
+    const canEdit = useProjectPermission(projectId, "edit_workspace")
+    // The default project carries organization writes, so the API lets only owners and admins
+    // choose it, also where a member may create and rename projects.
+    const {isOwner} = useOrganizationOwner(workspaceId)
+    const currentRole = query.data?.find((project) => project.project_id === projectId)?.user_role
+    const canSetDefault = isOwner || currentRole === "admin" || currentRole === "owner"
+    // Deleting a project loses its data for good: the route checks `delete_workspace`, which only
+    // the owner role holds by default.
+    const canDelete = useProjectPermission(projectId, "delete_workspace")
     return (
-        <ProjectsPage
-            projects={projects}
-            isLoading={isLoading}
-            workspaceId={workspaceId}
-            renderCreateDialog={({open, onClose, onSubmit, pending}) => (
-                <NameSheet
-                    open={open}
-                    title="New project"
-                    description="Projects group your agents, datasets and deployments."
-                    submitLabel="Create"
-                    pending={pending}
-                    onClose={onClose}
-                    onSubmit={(name) => onSubmit({name})}
-                />
-            )}
-            renderRenameDialog={({open, onClose, onSubmit, pending, project}) => (
-                <NameSheet
-                    open={open}
-                    title="Rename project"
-                    submitLabel="Save"
-                    pending={pending}
-                    initialValue={project?.project_name ?? ""}
-                    onClose={onClose}
-                    onSubmit={(name) => onSubmit({name})}
-                />
-            )}
-            renderDeleteDialog={({open, onClose, onSubmit, pending, project}) => (
-                <Sheet open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-                    <SheetContent side="responsive">
-                        <SheetHeader>
-                            <SheetTitle>Delete project</SheetTitle>
-                            <SheetDescription>This cannot be undone.</SheetDescription>
-                        </SheetHeader>
-                        <p className="px-4 text-sm">
-                            Permanently deletes {project?.project_name}, including all of its
-                            agents, datasets and deployments.
-                        </p>
-                        <SheetFooter>
-                            <Button
-                                variant="destructive"
-                                disabled={pending}
-                                onClick={() => onSubmit()}
-                            >
-                                Delete project
-                            </Button>
-                            <Button variant="outline" onClick={onClose} disabled={pending}>
-                                Cancel
-                            </Button>
-                        </SheetFooter>
-                    </SheetContent>
-                </Sheet>
-            )}
-        />
+        <>
+            <ProjectsUsageNotice projectId={projectId} />
+            <ProjectsPage
+                projects={query.data ?? []}
+                isLoading={query.isPending}
+                workspaceId={workspaceId}
+                currentProjectId={projectId}
+                canCreate={canCreate}
+                canEdit={canEdit}
+                canSetDefault={canSetDefault}
+                canDelete={canDelete}
+                // The nav switcher reads its own projects list.
+                onChanged={() => {
+                    void queryClient.invalidateQueries({queryKey: ["mobile", "projects"]})
+                    void invalidateLicenseUsage(queryClient)
+                }}
+                onSwitch={(project) =>
+                    switchSettingsContext(router, {
+                        workspaceId: project.organization_id ?? project.workspace_id ?? workspaceId,
+                        projectId: project.project_id,
+                    })
+                }
+                // The dialog shows a limit refusal itself, as the drawer's sheet does.
+                handlesCreateError={(error) => readLimitRefusal(error) !== null}
+                renderCreateDialog={({open, onClose, onSubmit, pending, error}) => (
+                    <CreateProjectDialog
+                        open={open}
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                        pending={pending}
+                        error={error}
+                        onClose={onClose}
+                        onSubmit={(name) => onSubmit({name})}
+                    />
+                )}
+                renderDeleteDialog={({open, onClose, onSubmit, pending, project}) => (
+                    <AlertDialog
+                        open={open}
+                        onOpenChange={(next) => (next || pending ? undefined : onClose())}
+                    >
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>
+                                    {t("settings.projectsTab.deleteTitle")}
+                                </AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    {t("common.thisCannotBeUndone")}
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <p className="m-0 text-body">
+                                {t("settings.projectsTab.deleteBody", {
+                                    name: project?.project_name ?? "",
+                                })}
+                            </p>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel asChild>
+                                    <Button variant="outline" onClick={onClose} disabled={pending}>
+                                        {t("common.cancel")}
+                                    </Button>
+                                </AlertDialogCancel>
+                                {/* The page closes it once the delete lands. */}
+                                <AlertDialogAction asChild>
+                                    <Button
+                                        variant="destructive"
+                                        disabled={pending}
+                                        onClick={(event) => {
+                                            event.preventDefault()
+                                            onSubmit()
+                                        }}
+                                    >
+                                        {pending
+                                            ? t("settings.projectsTab.deleting")
+                                            : t("settings.projectsTab.deleteTitle")}
+                                    </Button>
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                )}
+            />
+        </>
     )
 }
 
 /**
- * Owns the draft itself, seeded from `initialValue` each time it opens. It used to render
- * `value || initialValue`, which meant clearing the field silently put the old name back —
- * uncleanable, and Save then sent the name the user had just deleted.
+ * The create dialog, which reads the project usage again each time it opens. A limit refusal
+ * from submit shows the same notice as the drawer's sheet, until a newer usage read shows room.
  */
-const NameSheet = ({
+export const CreateProjectDialog = ({
     open,
-    title,
-    description,
-    submitLabel,
+    workspaceId,
+    projectId,
     pending,
-    initialValue = "",
+    error,
     onClose,
     onSubmit,
 }: {
     open: boolean
-    title: string
-    description?: string
-    submitLabel: string
+    workspaceId: string
+    projectId: string
     pending: boolean
-    initialValue?: string
+    /** The last submit's failure, from the page. */
+    error?: unknown
     onClose: () => void
     onSubmit: (name: string) => void
 }) => {
-    const [value, setValue] = useState(initialValue)
-
+    const t = useT(commonCatalog, settingsProjectsTabCatalog)
+    const usage = useLicenseUsage(projectId, open)
+    const projects = usage.data?.projects
+    const atLimit = isAtLimit(projects)
+    const {refusal, refuse, clear} = useLimitRefusal(usage, projects)
     useEffect(() => {
-        if (open) setValue(initialValue)
-    }, [open, initialValue])
-
+        const next = readLimitRefusal(error)
+        if (next) refuse(next)
+        else clear()
+    }, [error, refuse, clear])
     return (
-        <Sheet open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-            <SheetContent side="responsive">
-                <SheetHeader>
-                    <SheetTitle>{title}</SheetTitle>
-                    {description ? <SheetDescription>{description}</SheetDescription> : null}
-                </SheetHeader>
-                <div className="px-4">
-                    <Input
-                        autoFocus
-                        value={value}
-                        onChange={(event) => setValue(event.target.value)}
-                        placeholder="Project name"
+        <NameDialog
+            open={open}
+            submitDisabled={atLimit || Boolean(refusal)}
+            notice={
+                atLimit && projects ? (
+                    <ProjectLimitNotice usage={projects} projectId={projectId} />
+                ) : refusal ? (
+                    <LimitRefusalNotice
+                        refusal={refusal}
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                        onNavigate={onClose}
                     />
-                </div>
-                <SheetFooter>
-                    <Button
-                        disabled={pending || !value.trim()}
-                        onClick={() => onSubmit(value.trim())}
-                    >
-                        {submitLabel}
-                    </Button>
-                    <Button variant="outline" onClick={onClose} disabled={pending}>
-                        Cancel
-                    </Button>
-                </SheetFooter>
-            </SheetContent>
-        </Sheet>
+                ) : null
+            }
+            title={t("settings.projectsTab.newTitle")}
+            description={t("settings.projectsTab.newDescription")}
+            placeholder={t("settings.projectsTab.namePlaceholder")}
+            submitLabel={t("common.create")}
+            pending={pending}
+            onClose={onClose}
+            onSubmit={onSubmit}
+        />
     )
 }

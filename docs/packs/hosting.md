@@ -46,3 +46,7 @@ TRAEFIK_PORT=
 TRAEFIK_UI_PORT=
 POSTGRES_PORT=
 ```
+
+The three URLs are the public addresses. The containers call each other at `AGENTA_API_INTERNAL_URL`,
+`AGENTA_SERVICES_INTERNAL_URL` and `AGENTA_RUNNER_INTERNAL_URL`. The Compose files set these, so
+leave them unset.

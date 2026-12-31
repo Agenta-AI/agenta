@@ -33,10 +33,13 @@
 import {loadableController} from "@agenta/entities/runnable"
 import type {PlaygroundNode} from "@agenta/entities/runnable"
 import {testcaseMolecule} from "@agenta/entities/testcase"
-import {workflowDraftAtomFamily} from "@agenta/entities/workflow"
+import {isAgentUri, workflowDraftAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
 import {getDefaultStore} from "jotai/vanilla"
 
-import {executeStepForSessionWithExecutionItems} from "./state/execution/executionRunner"
+// The runner is reached through the controller, not imported from `executionRunner`: the /m app
+// shell already holds the controller, and a direct import from an on-demand chunk makes the
+// bundler split the runner modules it had merged, which grows the shell by about 1.2 KB.
+import {executionItemController} from "./state/controllers/executionItemController"
 import type {ExecutionSession} from "./state/execution/types"
 
 // ============================================================================
@@ -127,8 +130,13 @@ export async function executeWorkflowRevision(
         mode: "completion",
     }
 
+    // A saved agent goes by its reference: a configuration in the body is an edit, which a person
+    // who may only run agents is refused.
+    const saved = store.get(workflowMolecule.selectors.data(revisionId))
+    const byReference = isAgentUri(saved?.data?.uri)
+
     return new Promise<ExecuteWorkflowRevisionResult>((resolve) => {
-        executeStepForSessionWithExecutionItems({
+        executionItemController.helpers.executeStepForSession({
             get: store.get,
             set: store.set,
             loadableId,
@@ -141,6 +149,7 @@ export async function executeWorkflowRevision(
                 [session.id]: {
                     ...(projectId ? {projectId} : {}),
                     headers,
+                    ...(byReference ? {byReference} : {}),
                 },
             },
             lifecycle: {

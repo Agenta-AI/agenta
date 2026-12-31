@@ -23,6 +23,8 @@ from agenta.sdk.redaction.context import redaction_context
 from agenta.sdk.redaction.redactor import Redactor
 
 from agenta.sdk.agents import (
+    AgentDrive,
+    AgentRunFailed,
     AgentTemplate,
     ClaudeAgentTemplate,
     CodexAgentTemplate,
@@ -45,13 +47,20 @@ from agenta.sdk.agents import (
     ToolResolver,
     TraceContext,
 )
-from agenta.sdk.agents.adapters.agenta_builtins import gateway_guidance_field
+from agenta.sdk.agents.platform_instructions import compose_platform_instructions
+from agenta.sdk.agents.connections import EnvironmentCredentialBinding, ModelRef
+from agenta.sdk.agents.connections.endpoints import build_gateway_resolved_connection
+from agenta.sdk.agents.dtos import ResolvedSandboxCredential
 from agenta.sdk.agents.platform.gateway import _derived_tool_specs
+from agenta.sdk.agents.platform import connections
 from agenta.sdk.agents.tools import (
+    CallbackToolSpec,
     CompiledTool,
     ResolvedGatewayIntegration,
     ResolvedGatewayPolicy,
+    coerce_tool_configs,
 )
+from agenta.sdk.agents.tools.resolver import gate_session_writes
 from agenta.sdk.agents.utils.effective_config import MAX_STAMPED_BYTES
 from agenta.sdk.agents.utils.wire import (
     _ERROR_MAX_LEN,
@@ -83,6 +92,7 @@ KNOWN_REQUEST_KEYS = {
     "harnessMode",
     "modelCapabilities",
     "modelConnection",
+    "sandboxCredentials",
     "messages",
     "context",
     "telemetry",
@@ -93,14 +103,21 @@ KNOWN_REQUEST_KEYS = {
     "toolCallback",
     "permissions",
     "gatewayPolicy",
-    "gatewayGuidance",
+    "platformInstructions",
+    "turnContext",
     "systemPrompt",
     "appendSystemPrompt",
     "skills",
     "sandboxPermission",
     "harnessFiles",
+    "drives",
+    "homeDrive",
+    "hasSessionDrive",
     "turnId",
+    "sessionTurnId",
+    "detached",
     "projectId",
+    "controlCommandId",
     "effectiveParameters",
 }
 
@@ -139,6 +156,28 @@ _DIRECT_CALL_TOOL = {
         "args_into": "data.inputs",
     },
 }
+
+
+def _session_write_tool() -> dict:
+    """A session write as the resolver sends it: `ask`, with the two policy fields the
+    runner forwards to `resolve_gate`. Built by the producer, so the golden pins what a
+    real resolve emits."""
+    [spec] = gate_session_writes(
+        [
+            CallbackToolSpec(
+                name="start_session",
+                description="Start a session with another agent.",
+                call_ref="tools.agenta.start_session",
+            )
+        ],
+        coerce_tool_configs(
+            [{"type": "reference", "slug": "email-writer", "permission": "ask"}]
+        ).tool_configs,
+        permission_default="allow",
+    )
+    return spec.to_wire()
+
+
 _CALLBACK = ToolCallback(
     endpoint="https://api.example/tools/call", authorization="Access tok-123"
 )
@@ -179,10 +218,20 @@ def _pi_payload():
             ],
             endpoint=Endpoint(base_url="https://api.openai.com/v1"),
         ),
-        custom_tools=[dict(_CUSTOM_TOOL), dict(_DIRECT_CALL_TOOL)],
+        custom_tools=[
+            dict(_CUSTOM_TOOL),
+            dict(_DIRECT_CALL_TOOL),
+            _session_write_tool(),
+        ],
         tool_callback=_CALLBACK,
         skills=[dict(_SKILL)],
         sandbox_permission=SandboxPermission(network={"mode": "off"}),
+        drives=[
+            AgentDrive(slug="quote-agent-files"),
+            AgentDrive(slug="price-lists", access="read"),
+            AgentDrive(slug="team-notes"),
+        ],
+        home_drive="quote-agent-files",
         system="You are Pi.",
         append_system="Be terse.",
     )
@@ -191,6 +240,7 @@ def _pi_payload():
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="hi")],
+        turn_context='## This session\n\nThis session is named "Q3 notes".',
         trace=TraceContext(
             traceparent="00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
             endpoint="https://otlp.example/v1/traces",
@@ -284,6 +334,15 @@ def _codex_payload():
             ],
             endpoint=Endpoint(base_url="https://api.openai.com/v1"),
         ),
+        sandbox_credentials=[
+            ResolvedSandboxCredential(
+                binding=EnvironmentCredentialBinding(name="GITHUB_TOKEN"),
+                value="github-secret",
+            )
+        ],
+        # An agent with no drive and no session drive.
+        drives=[],
+        has_session_drive=False,
     )
     return request_to_wire(
         harness=HarnessKind.CODEX,
@@ -321,12 +380,12 @@ def _gateway_connection_payload():
         agents_md="You are a helpful assistant.",
         model="gpt-5.5",
         # Straight from the producer, so the golden records what a real resolve emits.
-        custom_tools=_derived_tool_specs(list(gateway_policy.integrations)),
+        custom_tools=_derived_tool_specs(with_account=False),
         tool_callback=_CALLBACK,
         # Straight from the same producer path the adapters use, so the golden pins the
         # separate-field form (the guidance is spliced runner-side at environment build).
-        gateway_guidance=gateway_guidance_field(
-            list(gateway_policy.integrations), "appendSystemPrompt"
+        platform_instructions=compose_platform_instructions(
+            gateway_policy.accounts_by_integration()
         ),
     )
     return request_to_wire(
@@ -334,6 +393,67 @@ def _gateway_connection_payload():
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="close issue 12")],
+        trace=None,
+        session_id=None,
+        gateway_policy=gateway_policy,
+    )
+
+
+def _gateway_connection_multi_account_payload():
+    """A Pi run whose agent has two Gmail accounts and one Slack entry without an account.
+
+    Each account entry is keyed ``<integration>:<account>`` and carries both fields; the
+    Slack entry keeps the plain form. ``run_tool`` gains ``account`` and the prompt names the
+    accounts, because at least one entry has one.
+    """
+    gateway_policy = ResolvedGatewayPolicy(
+        integrations={
+            "gmail:work": ResolvedGatewayIntegration(
+                integration="gmail",
+                account="work",
+                provider="composio",
+                connection="gmail-main-7mx",
+                toolkit_version="20250901_00",
+                tools={
+                    "FETCH_EMAILS": CompiledTool(permission="allow", read_only=True),
+                    "SEND_EMAIL": CompiledTool(permission="ask", read_only=False),
+                },
+            ),
+            "gmail:personal": ResolvedGatewayIntegration(
+                integration="gmail",
+                account="personal",
+                provider="composio",
+                connection="gmail-secondary-xyz",
+                toolkit_version="20250901_00",
+                tools={
+                    "FETCH_EMAILS": CompiledTool(permission="allow", read_only=True),
+                    "SEND_EMAIL": CompiledTool(permission="deny", read_only=False),
+                },
+            ),
+            "slack": ResolvedGatewayIntegration(
+                provider="composio",
+                connection="slack-main-q2c",
+                toolkit_version="20250827_00",
+                tools={
+                    "SEND_MESSAGE": CompiledTool(permission="ask", read_only=False),
+                },
+            ),
+        }
+    )
+    config = PiAgentTemplate(
+        agents_md="You are a helpful assistant.",
+        model="gpt-5.5",
+        custom_tools=_derived_tool_specs(with_account=True),
+        tool_callback=_CALLBACK,
+        platform_instructions=compose_platform_instructions(
+            gateway_policy.accounts_by_integration()
+        ),
+    )
+    return request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="reply from my work account")],
         trace=None,
         session_id=None,
         gateway_policy=gateway_policy,
@@ -374,11 +494,81 @@ def _attachment_payload():
     )
 
 
+#: The login the hosted-subscription golden carries. Not a credential: every value is a literal.
+_SUBSCRIPTION_LOGIN = {
+    "type": "oauth",
+    "access": "access-token",
+    "refresh": "refresh-token",
+    "expires": 1789000000000,
+    "accountId": "acct-1",
+}
+
+
+def _subscription_connection_payload():
+    """A Pi run authenticated by a hosted subscription instead of an API key.
+
+    The harness still owns authentication (``runtime_provided``, no credentials), and Agenta
+    delivers the login it signs in with. This is the only wire shape that carries a login, so
+    the golden is the anchor the runner's own mirror is asserted against.
+    """
+    from agenta.sdk.agents.connections import Connection, ResolvedSubscription
+    from agenta.sdk.agents.dtos import ModelRef
+
+    config = PiAgentTemplate(
+        agents_md="You are a helpful assistant.",
+        model="openai-codex/gpt-5.5",
+        model_ref=ModelRef(
+            model="gpt-5.5",
+            provider="openai-codex",
+            connection=Connection(mode="self_managed", slug="chatgpt"),
+        ),
+        resolved_connection=ResolvedConnection(
+            provider="openai-codex",
+            model="gpt-5.5",
+            credential_mode="runtime_provided",
+            subscription=ResolvedSubscription(
+                id="0199-secret-id",
+                slug="chatgpt",
+                provider="chatgpt",
+                version=3,
+                generation=1,
+                login=dict(_SUBSCRIPTION_LOGIN),
+            ),
+        ),
+    )
+    return request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="hi")],
+        session_id=None,
+    )
+
+
+def test_request_to_wire_subscription_connection_matches_golden(golden):
+    """The hosted-subscription run's whole payload, login included (contracts section 1)."""
+    payload = _subscription_connection_payload()
+    assert payload == golden("run_request.subscription_connection.json")
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+
 def test_request_to_wire_gateway_connection_matches_golden(golden):
     """The connection run's whole payload, including ``gatewayPolicy`` (contracts section 5)."""
     payload = _gateway_connection_payload()
     assert payload == golden("run_request.gateway_connection.json")
     assert set(payload) <= KNOWN_REQUEST_KEYS
+
+
+def test_request_to_wire_gateway_connection_multi_account_matches_golden(golden):
+    """Account entries ride ``gatewayPolicy`` under ``<integration>:<account>`` keys."""
+    payload = _gateway_connection_multi_account_payload()
+    assert payload == golden("run_request.gateway_connection.multi_account.json")
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+    parsed = WireRunRequest.model_validate(payload)
+    work = parsed.gateway_policy.integrations["gmail:work"]
+    assert (work.integration, work.account) == ("gmail", "work")
+    slack = parsed.gateway_policy.integrations["slack"]
+    assert (slack.integration, slack.account) == (None, None)
 
 
 def test_gateway_policy_read_only_null_survives_the_round_trip(golden):
@@ -416,6 +606,10 @@ def test_request_to_wire_omits_gateway_policy_without_a_connection(golden):
         ("run_request.claude.json", _claude_payload()),
         ("run_request.codex.json", _codex_payload()),
         ("run_request.attachment.json", _attachment_payload()),
+        (
+            "run_request.subscription_connection.json",
+            _subscription_connection_payload(),
+        ),
     ):
         assert "gatewayPolicy" not in payload
         assert "gatewayPolicy" not in golden(name)
@@ -457,6 +651,13 @@ def test_request_to_wire_pi_matches_golden(golden):
     direct = payload["customTools"][1]
     assert direct["kind"] == "callback"
     assert "callRef" not in direct
+    # A session write rides as `ask`, with the tool's own permission and the Subagent
+    # entry permissions by slug, camelCase like the other spec fields.
+    session_write = payload["customTools"][2]
+    assert session_write["callRef"] == "tools.agenta.start_session"
+    assert session_write["permission"] == "ask"
+    assert session_write["configuredPermission"] == "allow"
+    assert session_write["targetPermissions"] == {"email-writer": "ask"}
     assert direct["call"] == {
         "method": "POST",
         "path": "/api/workflows/invoke",
@@ -530,14 +731,23 @@ async def test_default_template_carries_no_tool_entries_and_still_names_every_bu
 ):
     """Two guarantees at once, both of which a future edit could silently break.
 
-    The shipped default template carries NO tool entries: built-ins are activated by the
+    The shipped default template carries no built-in tool entries, only the Agenta tools: built-ins are activated by the
     runner, never configured. And the wire's deprecated ``tools`` field still names every
     built-in, so an older runner that reads it as a grant list activates the same set instead
     of the empty list that caused issue #5590. This starts from the SHIPPED default rather than
     a hand-written template, and it runs the real chain (template parse, tool resolution, the Pi
     harness adapter, the wire serializer).
     """
-    assert build_agent_v0_default()["tools"] == []
+    assert build_agent_v0_default()["tools"] == [
+        {
+            "type": "agenta_tools",
+            "tools": {
+                "get_current_session": "allow",
+                "rename_session": "allow",
+                "suggest_replies": "allow",
+            },
+        }
+    ]
 
     template = AgentTemplate.from_params({"agent": build_agent_v0_default()})
     resolved = await ToolResolver().resolve(template.tools)
@@ -604,6 +814,54 @@ def test_request_to_wire_omits_turn_id_when_none():
         messages=[Message(role="user", content="hi")],
     )
     assert "turnId" not in payload
+
+
+def test_request_to_wire_carries_session_turn_id_when_set():
+    # An approval resume runs as a new execution (turnId) of the turn that paused
+    # (sessionTurnId).
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        turn_id="resume-1",
+        session_turn_id="turn-start",
+    )
+    assert payload["turnId"] == "resume-1"
+    assert payload["sessionTurnId"] == "turn-start"
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+
+def test_request_to_wire_omits_session_turn_id_when_none():
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        turn_id="turn-abc123",
+    )
+    assert "sessionTurnId" not in payload
+
+
+def test_request_to_wire_carries_detached_only_for_a_session():
+    detached = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(model="openai/gpt-5"),
+        messages=[],
+        session_id="sess-1",
+        detached=True,
+    )
+    ad_hoc = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(model="openai/gpt-5"),
+        messages=[],
+        detached=True,
+    )
+
+    assert detached["detached"] is True
+    assert "detached" not in ad_hoc
 
 
 def test_request_to_wire_carries_project_id_when_set():
@@ -752,6 +1010,36 @@ def test_effective_parameters_preserve_tool_input_schema_properties():
     assert payload["effectiveParameters"]["agent"]["tools"][0] == tool
 
 
+def test_effective_parameters_preserve_builder_sized_configuration():
+    # The normal playground builder measured 147,209 bytes with 18 tools. Dropping
+    # that config silently resumes against the saved agent, which has no builder tools.
+    parameters = {
+        "agent": {
+            "instructions": {"agents_md": "Build and update the current agent."},
+            "tools": [
+                {
+                    "name": "commit_revision"
+                    if index == 0
+                    else f"builder_tool_{index}",
+                    "description": "Builder operation schema documentation. " * 210,
+                    "inputSchema": {"type": "object", "properties": {}},
+                }
+                for index in range(18)
+            ],
+        }
+    }
+    assert 147_209 <= len(json.dumps(parameters).encode("utf-8")) <= 160_000
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="Configure this agent")],
+        session_id="sess-builder",
+        effective_parameters=parameters,
+    )
+    assert payload["effectiveParameters"] == parameters
+
+
 def test_effective_parameters_over_the_cap_are_dropped_whole():
     # A truncated config is invalid JSON and a silently-truncated one is worse than none, so an
     # oversize blob is not stamped at all (the resume degrades to reference hydration).
@@ -861,8 +1149,7 @@ def test_request_to_wire_codex_matches_golden(golden):
 
 
 def test_request_to_wire_codex_renders_config_toml_from_authored_options():
-    # The Milestone 1 authoring schema does not yet carry these keys. That support lands in the
-    # permissions milestone, so this test drives the pass-through directly to pin the rendering.
+    # This test drives the pass-through directly to pin the rendering.
     # No resolved connection is threaded here, so the run defaults to MANAGED (file-free auth): the
     # config gains the `model_provider` pointer + the custom provider table (env_key OPENAI_API_KEY)
     # around the authored scalars (D-002 final ruling).
@@ -948,6 +1235,43 @@ def test_request_to_wire_codex_subscription_renders_no_provider_block():
     assert "harnessFiles" not in payload
 
 
+def test_request_to_wire_codex_gateway_route_renders_base_url_and_headers():
+    # A gateway-routed resolved connection threads endpoint.base_url and the gateway
+    # credential's HEADER NAME (never its value) onto config.toml.
+    from agenta.sdk.agents.connections.models import GatewayCredentials
+
+    config = CodexAgentTemplate(
+        model="openai/gpt-5.5",
+        resolved_connection=ResolvedConnection(
+            provider="openai",
+            model="gpt-5.5",
+            deployment="custom",
+            credential_mode="none",
+            endpoint=Endpoint(
+                base_url="https://gw.example.com/gateways/llms/standard/openai"
+            ),
+            gateway_credentials=GatewayCredentials(
+                header="X-AG-Credentials", value="ApiKey mock-gateway-credentials"
+            ),
+        ),
+    )
+    payload = request_to_wire(
+        harness=HarnessKind.CODEX,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="hi")],
+    )
+    content = payload["harnessFiles"][0]["content"]
+    assert (
+        'base_url = "https://gw.example.com/gateways/llms/standard/openai"' in content
+    )
+    assert (
+        'env_http_headers = { "X-AG-Credentials" = "AGENTA_GATEWAY_CREDENTIALS_VALUE" }'
+        in content
+    )
+    assert "ApiKey mock-gateway-credentials" not in content
+
+
 def test_author_permission_rules_exclude_mcp_from_wire_but_keep_settings():
     config = ClaudeAgentTemplate(
         harness_permissions={
@@ -1023,6 +1347,28 @@ def test_known_request_keys_match_the_wire_schema():
         field.alias or name for name, field in WireRunRequest.model_fields.items()
     }
     assert declared == KNOWN_REQUEST_KEYS
+
+
+def test_request_to_wire_carries_durable_continuation_coordination_ids():
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(model="openai/gpt-5.5"),
+        messages=[Message(role="user", content="approved")],
+        session_id="session-1",
+        turn_id="turn-continuation-1",
+        project_id="project-1",
+        control_command_id="command-1",
+    )
+
+    assert payload["sessionId"] == "session-1"
+    assert payload["turnId"] == "turn-continuation-1"
+    assert payload["projectId"] == "project-1"
+    assert payload["controlCommandId"] == "command-1"
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+    parsed = WireRunRequest.model_validate(payload)
+    assert parsed.control_command_id == "command-1"
 
 
 def test_named_connection_choice_is_a_declared_schema_field():
@@ -1106,6 +1452,185 @@ def test_request_to_wire_carries_consumer_owned_model_connection():
         "credentialMode",
     ):
         assert removed not in payload
+
+
+def _pi_wire_model(resolved: ResolvedConnection) -> str:
+    return request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(resolved_connection=resolved),
+        messages=[Message(role="user", content="hi")],
+    )["model"]
+
+
+_GATEWAY_ROUTE = {
+    "gateway_base_url": "https://api.x/api",
+    "gateway_credentials_value": "Secret gateway-token",
+}
+
+
+def _custom_provider_record(model: str) -> dict:
+    return {
+        "kind": "custom_provider",
+        "slug": "groqc",
+        "header": {"name": "groqc"},
+        "data": {
+            "kind": "custom",
+            "provider_slug": "groqc",
+            "provider": {"url": "https://api.groq.com/openai/v1", "key": "sk-own"},
+            "models": [{"slug": model}],
+            "model_keys": [f"groqc/custom/{model}"],
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("upstream_model", "wire_model"),
+    [
+        # The runner strips one `openai/` from a custom route, so this one keeps its own.
+        ("openai/gpt-oss-120b", "openai/openai/gpt-oss-120b"),
+        ("llama-3.3-70b", "openai/llama-3.3-70b"),
+    ],
+)
+@pytest.mark.parametrize("gateway", [False, True])
+def test_pi_wire_model_keeps_a_custom_model_id_that_starts_with_the_provider(
+    upstream_model, wire_model, gateway
+):
+    resolved = connections._resolve_from_secrets(
+        secrets=[_custom_provider_record(upstream_model)],
+        model=ModelRef(
+            provider="openai",
+            model=f"groqc/custom/{upstream_model}",
+            connection={"mode": "agenta", "slug": "groqc"},
+        ),
+        harness="pi_core",
+        **(_GATEWAY_ROUTE if gateway else {}),
+    )
+    assert resolved.deployment == "custom"
+    assert resolved.model == upstream_model
+    assert _pi_wire_model(resolved) == wire_model
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "wire_model"),
+    [
+        # The `/m` picker saves a Pi catalog id, which carries its provider.
+        ("anthropic", "anthropic/claude-haiku-4-5", "anthropic/claude-haiku-4-5"),
+        ("openai", "openai/gpt-6.2-astra", "openai/gpt-6.2-astra"),
+        ("gemini", "gemini/gemini-4-neon", "gemini/gemini-4-neon"),
+        (
+            "openrouter",
+            "openrouter/anthropic/claude-haiku-4.5",
+            "openrouter/anthropic/claude-haiku-4.5",
+        ),
+        ("openai", "gpt-6.2-astra", "openai/gpt-6.2-astra"),
+    ],
+)
+@pytest.mark.parametrize("gateway", [False, True])
+def test_pi_wire_model_keeps_a_saved_provider_key_model_as_before(
+    provider, model, wire_model, gateway
+):
+    resolved = connections._resolve_from_secrets(
+        secrets=[
+            {
+                "kind": "provider_key",
+                "slug": f"{provider}-key",
+                "header": {"name": provider},
+                "data": {"kind": provider, "provider": {"key": "sk-provider"}},
+            }
+        ],
+        model=ModelRef(
+            provider=provider,
+            model=model,
+            connection={"mode": "agenta", "slug": f"{provider}-key"},
+        ),
+        harness="pi_core",
+        **(_GATEWAY_ROUTE if gateway else {}),
+    )
+    assert resolved.deployment == "direct"
+    assert _pi_wire_model(resolved) == wire_model
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "deployment", "namespace", "name", "wire_model"),
+    [
+        (
+            "openai",
+            "google/gemini-3.8-flash",
+            "custom",
+            "builtin",
+            "agenta",
+            "openai/google/gemini-3.8-flash",
+        ),
+        ("openai", "gpt-5.5", "mock", "builtin", "mock", "openai/gpt-5.5"),
+        (
+            "anthropic",
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            "bedrock",
+            "custom",
+            "bedrock-us",
+            "anthropic/us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ),
+    ],
+)
+def test_pi_wire_model_keeps_a_gateway_answer_as_before(
+    provider, model, deployment, namespace, name, wire_model
+):
+    resolved = build_gateway_resolved_connection(
+        provider=provider,
+        model=model,
+        deployment=deployment,
+        namespace=namespace,
+        name=name,
+        **_GATEWAY_ROUTE,
+    )
+    assert _pi_wire_model(resolved) == wire_model
+
+
+def test_pi_wire_model_keeps_a_subscription_model_as_before():
+    resolved = ResolvedConnection(
+        provider="openai-codex",
+        model="gpt-5.5",
+        deployment="direct",
+        credential_mode="runtime_provided",
+        credentials=[],
+    )
+    assert _pi_wire_model(resolved) == "openai-codex/gpt-5.5"
+
+
+def test_request_to_wire_carries_the_hosted_subscription_block():
+    # A hosted subscription run: the harness still owns authentication (runtime_provided, no
+    # credentials), and Agenta delivers the login the harness signs in with.
+    login = dict(_SUBSCRIPTION_LOGIN)
+    payload = _subscription_connection_payload()
+
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+    assert payload["model"] == "openai-codex/gpt-5.5"
+    # The author's choice still rides `connection`; the resolved login rides `modelConnection`.
+    assert payload["connection"] == {"mode": "self_managed", "slug": "chatgpt"}
+    assert payload["modelConnection"] == {
+        "provider": "openai-codex",
+        "deployment": "direct",
+        "credentialMode": "runtime_provided",
+        "credentials": [],
+        "subscription": {
+            "id": "0199-secret-id",
+            "slug": "chatgpt",
+            "provider": "chatgpt",
+            "version": 3,
+            "generation": 1,
+            "login": login,
+        },
+    }
+    # The schema must describe what the producer emits, or the runner mirror drifts. The login is
+    # a typed model, so a producer that dropped one of its four required fields fails right here.
+    parsed = WireRunRequest.model_validate(payload)
+    assert parsed.model_connection is not None
+    subscription = parsed.model_connection.subscription
+    assert subscription is not None
+    assert subscription.version == 3
+    assert subscription.generation == 1
+    assert subscription.login.model_dump(by_alias=True) == login
 
 
 @pytest.mark.parametrize(
@@ -1196,6 +1721,8 @@ def test_result_from_wire_parses_ok(golden):
     assert result.session_id == "sess-42"
     assert result.model == "gpt-5.5"
     assert result.trace_id == "trace-abc"
+    # The provider that ran, after the runner's harness routing.
+    assert result.sandbox == "inprocess"
     # Capabilities come back camelCase and map onto snake_case flags.
     assert result.capabilities is not None
     assert result.capabilities.mcp_tools is True
@@ -1206,6 +1733,54 @@ def test_result_from_wire_parses_ok(golden):
 def test_result_from_wire_raises_on_failure(golden):
     with pytest.raises(RuntimeError, match="model exploded"):
         result_from_wire(golden("run_result.error.json"))
+
+
+def test_result_from_wire_carries_gateway_error_detail(golden):
+    # A gateway refusal survives on AgentRunFailed as structured data, not only as a string.
+    with pytest.raises(AgentRunFailed) as excinfo:
+        result_from_wire(golden("run_result.error_detail.json"))
+    exc = excinfo.value
+    assert exc.error_detail is not None
+    assert exc.error_detail["code"] == "model_not_allowed"
+    assert exc.error_detail["retryable"] is False
+    assert exc.error_detail["next_step"] == "choose a model the connection allows"
+    # failure_code takes the specific cause, not the generic default.
+    assert exc.failure_code == "model_not_allowed"
+
+
+def test_result_from_wire_error_detail_absent_for_a_plain_failure(golden):
+    with pytest.raises(AgentRunFailed) as excinfo:
+        result_from_wire(golden("run_result.error.json"))
+    exc = excinfo.value
+    assert exc.error_detail is None
+    assert exc.failure_code == "agent_run_failed"
+
+
+@pytest.mark.parametrize(
+    "error_detail", ["not an envelope", ["not", "an", "envelope"], 1]
+)
+def test_result_from_wire_ignores_malformed_gateway_error_detail(error_detail):
+    with pytest.raises(AgentRunFailed) as excinfo:
+        result_from_wire(
+            {
+                "ok": False,
+                "error": "gateway failed",
+                "errorDetail": error_detail,
+            }
+        )
+
+    assert excinfo.value.error_detail is None
+    assert excinfo.value.failure_code == "agent_run_failed"
+
+
+@pytest.mark.parametrize(
+    "error_detail", ["not an envelope", ["not", "an", "envelope"], 1]
+)
+def test_agent_run_failed_ignores_malformed_error_detail(error_detail):
+    error = AgentRunFailed("runner failed", error_detail=error_detail)  # type: ignore[arg-type]
+
+    assert error.error_detail is None
+    assert error.failure_code == "agent_run_failed"
 
 
 def test_sanitize_runner_error_passes_clean_message_through():
@@ -1510,3 +2085,54 @@ def test_result_from_wire_redacts_seeded_credential_from_output_events_and_error
         with pytest.raises(RuntimeError) as exc:
             result_from_wire({"ok": False, "error": f"provider rejected {marker}"})
         assert marker not in str(exc.value)
+
+
+def test_request_to_wire_omits_turn_context_when_unset():
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+    )
+    assert "turnContext" not in payload
+    assert "sessionContext" not in payload
+
+
+def test_request_to_wire_carries_only_rendered_turn_context():
+    context = '## This session\n\nThis session is named "Q3 notes".'
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        session_id="sess_abc",
+        turn_context=context,
+    )
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+    assert payload["turnContext"] == context
+    assert "sessionContext" not in payload
+    assert payload["messages"] == [{"role": "user", "content": "hi"}]
+
+
+def test_display_content_survives_sdk_and_wire_conversion(golden):
+    from agenta.sdk.agents.adapters.vercel.messages import (
+        message_to_vercel_ui_message,
+        vercel_messages_to_agenta_messages,
+    )
+
+    cases = golden("message_display.json")
+    messages = [Message.from_raw(raw) for raw in cases]
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=messages,
+    )
+    assert payload["messages"] == cases
+    for raw, message in zip(cases, messages):
+        ui = message_to_vercel_ui_message(message)
+        restored = vercel_messages_to_agenta_messages([ui])[0]
+        assert restored.to_wire() == raw
+    from agenta.sdk.agents.wire_models import WireChatMessage
+
+    assert "display_content" in WireChatMessage.model_fields

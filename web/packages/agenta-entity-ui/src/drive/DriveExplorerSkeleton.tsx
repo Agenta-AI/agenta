@@ -4,17 +4,34 @@
  * `next/dynamic` fallback can render it before the heavy body loads, and DriveExplorer reuses it
  * for its own root-loading state — so they never diverge.
  *
- *  - {@link TileGridSkeleton}      — the folder GRID (tile: 4:3 thumb + name + meta).
- *  - {@link DriveExplorerSkeleton} — the drawer body: a left file TREE pane (unless it's hidden) plus a
- *    headerless content pane — the tile GRID, or a neutral file PREVIEW box (opening onto a file).
- *    The content pane carries NO header band: the drawer's one header already owns the
- *    breadcrumb/name/count, so the pane below it starts straight at the content (matches
- *    FolderView/DriveFilePreview in `hideHeader` chrome mode).
+ *  - {@link TileGridSkeleton} and {@link FolderListSkeleton} — the folder GRID and LIST.
+ *  - {@link DriveExplorerSkeleton} — the drawer body: the file TREE (unless hidden), row 2's band and
+ *    the grid, the list or a neutral file PREVIEW box; `withChrome` adds row 1 (or a phone's one row).
  */
+
+import {useDriveViewMode} from "@agenta/entities/drive"
+import {useMediaQuery} from "@agenta/ui/hooks"
+import {ListTable, type ListTableColumn, type ListTableGroup} from "@agenta/ui/list-table"
 
 import {VirtualTileGrid} from "./VirtualTileGrid"
 
-const bar = "animate-pulse rounded bg-colorFillSecondary"
+const bar = "animate-pulse rounded-sm bg-secondary"
+
+/** The folder grid's layout, shared by the grid and its skeleton. A phone gets three across. */
+export const useTileGridLayout = () => {
+    const phone = useMediaQuery("(max-width: 767.98px)")
+    return phone
+        ? {minColumnWidth: 100, estimateRowHeight: 108, className: "px-4 pb-6 pt-3"}
+        : {minColumnWidth: 132, estimateRowHeight: 124, className: "px-4 pb-6 pt-4"}
+}
+
+/** The list view's column tracks, shared by FolderList and its skeleton. */
+export const FOLDER_LIST_TRACKS = {
+    name: "minmax(64px,1fr)",
+    size: "64px",
+    modified: "72px",
+    download: "28px",
+} as const
 
 // A single tile placeholder — same box as the real FolderTile/DriveFileRow tile (4:3 thumb + name +
 // meta), so a tile lands exactly where content will. `box-border` is REQUIRED: the real tiles are
@@ -22,12 +39,12 @@ const bar = "animate-pulse rounded bg-colorFillSecondary"
 // off there's no global border-box reset — without it the padding+border would push the tile ~18px
 // past its grid cell, overflowing into the gap (looks like "larger tiles / no gap").
 const SkeletonTile = () => (
-    <div className="box-border flex w-full min-w-0 flex-col gap-2 rounded-lg border border-solid border-colorBorderSecondary bg-colorFillQuaternary p-2">
-        <div className={`aspect-[4/3] w-full ${bar}`} />
-        <div className="flex h-4 items-center justify-center">
+    <div className="box-border flex w-full min-w-0 flex-col items-center gap-1 px-1.5 pb-2 pt-1.5">
+        <div className={`h-14 w-11 ${bar}`} />
+        <div className="flex h-4 w-full items-center justify-center">
             <div className={`h-2.5 w-2/3 ${bar}`} />
         </div>
-        <div className="flex h-4 items-center justify-center">
+        <div className="flex h-3.5 w-full items-center justify-center">
             <div className={`h-2 w-1/3 ${bar}`} />
         </div>
     </div>
@@ -35,22 +52,45 @@ const SkeletonTile = () => (
 
 const SKELETON_TILES = Array.from({length: 24}, (_, i) => i)
 
-/**
- * Tile-grid placeholder rendered through the REAL {@link VirtualTileGrid} with the SAME grid params
- * the browse grid uses (`minColumnWidth` 200, `estimateRowHeight` 180, `gap` 8) — so columns, gap, and
- * row rhythm are identical BY CONSTRUCTION (no hand-copied grid CSS to drift). Needs a `min-h-0 flex-1`
- * slot in a flex-col parent, same as the real grid.
- */
-export const TileGridSkeleton = ({className = "p-4"}: {className?: string}) => (
-    <VirtualTileGrid
-        items={SKELETON_TILES}
-        minColumnWidth={200}
-        estimateRowHeight={180}
-        gap={8}
-        className={className}
-        getKey={(i) => String(i)}
-        renderTile={() => <SkeletonTile />}
-    />
+/** Tile-grid placeholder rendered through the REAL {@link VirtualTileGrid} with the grid's own layout. */
+export const TileGridSkeleton = () => {
+    const layout = useTileGridLayout()
+    return (
+        <VirtualTileGrid
+            items={SKELETON_TILES}
+            minColumnWidth={layout.minColumnWidth}
+            estimateRowHeight={layout.estimateRowHeight}
+            thumbAspect={0}
+            gap={4}
+            className={layout.className}
+            getKey={(i) => String(i)}
+            renderTile={() => <SkeletonTile />}
+        />
+    )
+}
+
+const LIST_SKELETON_COLUMNS: ListTableColumn[] = Object.entries(FOLDER_LIST_TRACKS).map(
+    ([key, width]) => ({key, label: key, srOnly: true, width}),
+)
+const noRows: ListTableGroup<string>[] = []
+
+/** List placeholder: the kit list's own skeleton in FolderList's frame and columns. */
+export const FolderListSkeleton = () => (
+    <div className="flex min-h-0 flex-1 flex-col pt-2">
+        <div className="min-h-0 flex-1 overflow-hidden px-4 pb-6">
+            <ListTable
+                columns={LIST_SKELETON_COLUMNS}
+                groups={noRows}
+                rowKey={(row) => row}
+                renderRow={() => null}
+                loading
+                skeletonRows={8}
+                density="compact"
+                stickyHeader
+                minWidth={0}
+            />
+        </div>
+    </div>
 )
 
 // Tree rows: {indent depth, name width} — varied so the left pane reads as a real file tree.
@@ -66,16 +106,22 @@ const TREE_ROWS: {depth: number; w: string}[] = [
     {depth: 1, w: "46%"},
 ]
 
-/** Left tree pane — matches the real list-view tree pane: 260px, `px-3 pb-3 pt-2`, and NO own search
- * box (the drawer toolbar above owns search), so rows start at the top. */
-const TreePaneSkeleton = () => (
-    <div className="w-[260px] shrink-0 border-0 border-r border-solid border-colorBorderSecondary px-3 pb-3 pt-2">
-        <div className="flex flex-col gap-2.5">
+/** The tree rail: 200px, its 36px search header, rows at the real 28px rhythm. */
+const TreePaneSkeleton = ({mirrored}: {mirrored: boolean}) => (
+    <div
+        className={`w-50 shrink-0 border-0 border-solid border-border-muted bg-muted ${
+            mirrored ? "border-l" : "border-r"
+        }`}
+    >
+        <div className="flex h-9 items-center border-0 border-b border-solid border-border-muted px-2">
+            <div className={`h-control-sm w-full rounded-md ${bar}`} />
+        </div>
+        <div className="flex flex-col px-2 py-2">
             {TREE_ROWS.map((r, i) => (
                 <div
                     key={i}
-                    className="flex items-center gap-2"
-                    style={{paddingLeft: r.depth * 14}}
+                    className="flex h-7 items-center gap-1.5"
+                    style={{paddingLeft: 6 + r.depth * 12}}
                 >
                     <div className={`h-3.5 w-3.5 shrink-0 ${bar}`} />
                     <div className={`h-3 ${bar}`} style={{width: r.w}} />
@@ -89,39 +135,63 @@ const TreePaneSkeleton = () => (
  * the drawer header owns the breadcrumb/name, matching DriveFilePreview in chrome mode. */
 const PreviewPaneSkeleton = () => (
     <div className="flex min-w-0 flex-1 flex-col p-4">
-        <div className={`h-full min-h-[60vh] w-full max-w-[760px] rounded-lg ${bar}`} />
+        <div className={`h-full min-h-[60vh] w-full max-w-content-md rounded-lg ${bar}`} />
     </div>
 )
 
-/** The content pane — no header band (the drawer's header owns breadcrumb/name/count). */
-const ContentPaneSkeleton = ({mode}: {mode: "grid" | "preview"}) =>
-    mode === "preview" ? (
-        <PreviewPaneSkeleton />
-    ) : (
-        <div className="flex min-w-0 flex-1 flex-col">
-            <TileGridSkeleton />
-        </div>
-    )
+/** Row 2's 36px band, matching DriveToolbar's folder row: the view pill, the sort, the ⋯. */
+const ToolbarSkeleton = () => (
+    <div className="flex h-9 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted pl-4 pr-2.5">
+        <div className={`h-control-sm w-15 rounded-md ${bar}`} />
+        <div className={`h-control-sm w-23 rounded-md ${bar}`} />
+        <div className={`ml-auto size-control-sm rounded-md ${bar}`} />
+    </div>
+)
 
-/** The header + toolbar bands, matching DriveHeader/DriveToolbar's own geometry (both are
- * `h-auto shrink-0 … border-b … px-3 py-2`), so the chrome does not appear out of nowhere when
- * the real explorer mounts. */
-const ChromeSkeleton = () => (
-    <>
-        <div className="flex shrink-0 items-center gap-2 border-0 border-b border-solid border-colorBorderSecondary px-3 py-2">
-            <div className={`h-6 w-6 shrink-0 ${bar}`} />
-            <div className={`h-3.5 w-40 ${bar}`} />
-            <div className="ml-auto flex items-center gap-2">
-                <div className={`h-6 w-6 ${bar}`} />
-                <div className={`h-6 w-6 ${bar}`} />
-            </div>
+/** The content column: row 2's band (not on a phone, whose one row holds it), then the body. */
+const ContentPaneSkeleton = ({
+    mode,
+    phone,
+}: {
+    mode: "grid" | "list" | "preview"
+    phone: boolean
+}) => (
+    <div className="flex min-w-0 flex-1 flex-col">
+        {phone ? null : <ToolbarSkeleton />}
+        {mode === "preview" ? (
+            <PreviewPaneSkeleton />
+        ) : mode === "list" ? (
+            <FolderListSkeleton />
+        ) : (
+            <TileGridSkeleton />
+        )}
+    </div>
+)
+
+/** Row 1's 48px band, matching DriveHeader: Back, Forward, the crumb, then `actions` buttons. */
+const ChromeSkeleton = ({actions}: {actions: number}) => (
+    <div className="flex h-12 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted pl-2.25 pr-2.5">
+        <div className={`size-control-sm shrink-0 rounded-md ${bar}`} />
+        <div className={`size-control-sm shrink-0 rounded-md ${bar}`} />
+        <div className={`ml-2.5 h-3.5 w-20 ${bar}`} />
+        <div className="ml-auto flex items-center gap-1">
+            {Array.from({length: actions}, (_, i) => (
+                <div key={i} className={`size-control-sm rounded-md ${bar}`} />
+            ))}
         </div>
-        <div className="flex shrink-0 items-center gap-2 border-0 border-b border-solid border-colorBorderSecondary px-3 py-2">
-            <div className={`h-6 w-6 shrink-0 ${bar}`} />
-            <div className={`h-6 w-[220px] max-w-[45%] ${bar}`} />
-            <div className={`ml-auto h-6 w-28 ${bar}`} />
+    </div>
+)
+
+/** A phone's one 40px row, matching DriveToolbar's: the crumb, the pill, the sort, the ⋯. */
+const PhoneRowSkeleton = () => (
+    <div className="box-border flex h-10 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted px-2.5">
+        <div className="flex min-w-0 flex-1 items-center">
+            <div className={`ml-1.5 h-3.5 w-20 ${bar}`} />
         </div>
-    </>
+        <div className={`h-control-sm w-15 rounded-md ${bar}`} />
+        <div className={`h-control-sm w-23 rounded-md ${bar}`} />
+        <div className={`size-control-sm rounded-md ${bar}`} />
+    </div>
 )
 
 /**
@@ -134,19 +204,38 @@ const ChromeSkeleton = () => (
  * content skeleton with no header or toolbar — which is not the shape it settles into.
  */
 export const DriveExplorerSkeleton = ({
-    mode = "grid",
+    mode,
     showTree = true,
     withChrome = false,
+    mirrored = false,
+    phone = false,
+    actions = 4,
 }: {
-    mode?: "grid" | "preview"
+    /** Omitted: the folder view the user last picked (grid or list). */
+    mode?: "grid" | "list" | "preview"
     showTree?: boolean
     withChrome?: boolean
-}) => (
-    <div className="flex min-h-0 w-full flex-1 flex-col" aria-hidden>
-        {withChrome ? <ChromeSkeleton /> : null}
-        <div className="flex min-h-0 w-full flex-1">
-            {showTree ? <TreePaneSkeleton /> : null}
-            <ContentPaneSkeleton mode={mode} />
+    /** Tree docked right. */
+    mirrored?: boolean
+    /** A phone: one 40px row stands for row 1 and row 2. */
+    phone?: boolean
+    /** Row 1's trailing buttons (Widen, View options, the tree, Close). */
+    actions?: number
+}) => {
+    const view = useDriveViewMode()
+    return (
+        <div className="flex min-h-0 w-full flex-1 flex-col" aria-hidden>
+            {withChrome ? (
+                phone ? (
+                    <PhoneRowSkeleton />
+                ) : (
+                    <ChromeSkeleton actions={actions} />
+                )
+            ) : null}
+            <div className={`flex min-h-0 w-full flex-1 ${mirrored ? "flex-row-reverse" : ""}`}>
+                {showTree ? <TreePaneSkeleton mirrored={mirrored} /> : null}
+                <ContentPaneSkeleton mode={mode ?? view} phone={phone} />
+            </div>
         </div>
-    </div>
-)
+    )
+}

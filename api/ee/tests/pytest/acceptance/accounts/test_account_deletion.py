@@ -48,7 +48,7 @@ def _create_account(ag_env, *, email, with_api_key=False):
 
     resp = requests.post(
         f"{ag_env['api_url']}/admin/simple/accounts/",
-        headers={"Authorization": f"Access {ag_env['auth_key']}"},
+        headers={"Authorization": f"Access {ag_env['admin_key']}"},
         json={
             "accounts": {
                 "u": {
@@ -196,7 +196,7 @@ class TestSelfServeAccountDeletion:
         invited = requests.post(
             f"{api_url}/organizations/{host_org_id}/workspaces/{host_ws_id}/invite",
             headers={"Authorization": host_bearer},
-            json=[{"email": guest_email, "roles": ["viewer"]}],
+            json=[{"email": guest_email, "roles": ["member"]}],
             timeout=BASE_TIMEOUT,
         )
         assert invited.status_code == 200, invited.text

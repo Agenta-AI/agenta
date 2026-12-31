@@ -147,7 +147,7 @@ def test_slug_path_leaves_a_keyless_record_resolving_to_nothing(resolve):
         ("anthropic", "anthropic/claude-haiku-4-5"),
         ("mistralai", "mistral/mistral-small"),
         ("perplexityai", "perplexity/sonar"),
-        ("openrouter", "openrouter/z-ai/glm-5"),
+        ("openrouter", "openrouter/z-ai/glm-5.3-flash"),
         ("minimax", "minimax/MiniMax-M3"),
         # Bare by design, and it stays bare.
         ("openai", "gpt-4o-mini"),
@@ -307,7 +307,15 @@ CUSTOM_VERTEX = _custom_provider(
     slug="myvertex",
     kind="vertex_ai",
     models=["gemini-2.5-pro"],
-    extras={"vertex_project": "proj", "vertex_location": "us-central1"},
+    extras={
+        "vertex_project": "proj",
+        "vertex_location": "us-central1",
+        "vertex_ai_credentials": {
+            "type": "service_account",
+            "project_id": "proj",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        },
+    },
 )
 
 # The collision case: a custom connection whose kind is also a standard family, and one of the

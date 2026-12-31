@@ -37,22 +37,14 @@ export {annotationMolecule, type AnnotationMolecule} from "./state/molecule"
 export {
     // Enums
     annotationChannelSchema,
-    type AnnotationChannel,
     annotationKindSchema,
-    type AnnotationKind,
     annotationOriginSchema,
-    type AnnotationOrigin,
     // Sub-schemas
     annotationLinkSchema,
-    type AnnotationLink,
     annotationReferenceSchema,
-    type AnnotationReference,
     annotationReferencesSchema,
-    type AnnotationReferences,
     annotationMetaSchema,
-    type AnnotationMeta,
     annotationDataSchema,
-    type AnnotationData,
     // Entity
     annotationSchema,
     type Annotation,
@@ -70,6 +62,7 @@ export type {
     AnnotationQueryLink,
     AnnotationQueryParams,
     AnnotationDetailParams,
+    AnnotationMetaPayload,
     CreateAnnotationPayload,
     UpdateAnnotationPayload,
 } from "./core"
@@ -85,6 +78,13 @@ export {
     deleteAnnotation,
     queryAnnotations,
     queryAnnotationsByInvocationLink,
+    CHAT_FEEDBACK_EVALUATOR_SLUG,
+    createChatFeedback,
+    editChatFeedback,
+    deleteChatFeedback,
+    querySessionChatFeedback,
+    type ChatFeedbackRating,
+    type ChatFeedbackValue,
 } from "./api"
 
 // ============================================================================
@@ -104,4 +104,13 @@ export {
     // Cache invalidation
     invalidateAnnotationCache,
     invalidateAnnotationCacheByLink,
+    // Chat feedback
+    sessionChatFeedbackQueryKey,
+    sessionChatFeedbackQueryKeyAtomFamily,
+    sessionChatFeedbackLoadFailedAtomFamily,
+    sessionChatFeedbackRecordsAtomFamily,
+    refetchSessionChatFeedbackAtom,
+    setSessionChatFeedbackRecordAtom,
+    type ChatFeedbackRecords,
+    type SessionChatFeedbackQueryKey,
 } from "./state"

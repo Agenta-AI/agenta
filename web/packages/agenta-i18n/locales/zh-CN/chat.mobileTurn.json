@@ -1,0 +1,10 @@
+{
+    "agentReply": "Agent 的回复",
+    "somethingWentWrong": "出了点问题。",
+    "entityOpenAgent": "打开智能体",
+    "entityOpenSkill": "打开技能",
+    "entityOpenAutomation": "打开自动化",
+    "entityOpenSession": "打开会话",
+    "entityDetailsFailed": "无法加载详情",
+    "entityNoDescription": "无描述"
+}

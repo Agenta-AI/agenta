@@ -6,16 +6,15 @@ import {
     type KeyboardEvent,
 } from "react"
 
-import clsx from "clsx"
+import {useT} from "@agenta/i18n"
+import otpVerifyCatalog from "@agenta/i18n/catalogs/auth.otpVerify"
+import {Input, cn} from "@agenta/ui/ui"
 
 export interface OtpInputHandle {
     focus: () => void
 }
 
-/**
- * Six one-character cells over one string value (antd `Input.OTP` replacement, plain
- * elements). Paste fills from the first cell; typing advances; Backspace walks back.
- */
+/** Six one-character `Input` cells over one string: paste fills, typing advances, Backspace walks back. */
 export const OtpInput = forwardRef<
     OtpInputHandle,
     {
@@ -23,10 +22,13 @@ export const OtpInput = forwardRef<
         onChange: (value: string) => void
         length?: number
         error?: boolean
+        /** Dims the cells while the code is checked, then rings them green once it passes. */
+        status?: "verifying" | "verified"
         autoFocus?: boolean
         disabled?: boolean
     }
->(({value, onChange, length = 6, error, autoFocus, disabled}, ref) => {
+>(({value, onChange, length = 6, error, status, autoFocus, disabled}, ref) => {
+    const t = useT(otpVerifyCatalog)
     const cellsRef = useRef<(HTMLInputElement | null)[]>([])
     const focusCell = (index: number) =>
         cellsRef.current[Math.max(0, Math.min(index, length - 1))]?.focus()
@@ -44,6 +46,12 @@ export const OtpInput = forwardRef<
     }
 
     const handleKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
+        // Six fields and no submit button: the browser does not submit on Enter by itself.
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+            return
+        }
         if (event.key === "Backspace") {
             event.preventDefault()
             const cut = index >= value.length ? value.length - 1 : index
@@ -64,14 +72,26 @@ export const OtpInput = forwardRef<
     }
 
     return (
-        <div className={clsx("auth-otp-group", error && "auth-otp-group-error")}>
+        <div
+            className="flex w-full gap-2"
+            role="group"
+            aria-label={t("auth.otpVerify.oneTimeCode")}
+        >
             {Array.from({length}, (_, index) => (
-                <input
+                <Input
                     key={index}
                     ref={(el) => {
                         cellsRef.current[index] = el
                     }}
-                    className="auth-otp-cell"
+                    aria-label={t("auth.otpVerify.characterN", {number: index + 1})}
+                    aria-invalid={error || undefined}
+                    size="lg"
+                    className={cn(
+                        "h-13 min-w-0 flex-1 rounded-md px-0 text-center text-heading font-medium uppercase transition-[border-color,box-shadow,opacity]",
+                        value[index] && "auth-otp-pop border-ring",
+                        status === "verifying" && "opacity-60",
+                        status === "verified" && "border-success",
+                    )}
                     inputMode="text"
                     autoComplete={index === 0 ? "one-time-code" : "off"}
                     autoFocus={autoFocus && index === 0}

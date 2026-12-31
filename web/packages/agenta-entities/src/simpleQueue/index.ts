@@ -79,6 +79,9 @@ export {
     type CreateSimpleQueuePayload,
     querySimpleQueues,
     fetchSimpleQueue,
+    fetchRunDefaultQueue,
+    editSimpleQueue,
+    type EditSimpleQueuePayload,
     deleteSimpleQueue,
     deleteSimpleQueues,
     querySimpleQueueScenarios,
@@ -96,6 +99,7 @@ export {
     simpleQueuesListDataAtom,
     // Single entity
     simpleQueueQueryAtomFamily,
+    runDefaultQueueIdQueryAtomFamily,
     simpleQueueDraftAtomFamily,
     simpleQueueEntityAtomFamily,
     simpleQueueIsDirtyAtomFamily,
@@ -104,6 +108,7 @@ export {
     discardSimpleQueueDraftAtom,
     // Server mutations
     createSimpleQueueAtom,
+    editSimpleQueueAtom,
     deleteSimpleQueueAtom,
     deleteSimpleQueuesAtom,
     addTracesToQueueAtom,

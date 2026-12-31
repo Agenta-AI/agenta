@@ -1,0 +1,10 @@
+{
+    "agent": "Agent",
+    "tomorrowAt": "morgen {{time}}",
+    "unassignedAgent": "Nicht zugewiesener Agent",
+    "eventAutomation": "Ereignis-Automatisierung",
+    "onEvent": "bei Ereignis",
+    "firesOn": "Wird bei {{eventKey}} ausgelöst",
+    "firesWhenEventArrives": "Wird ausgelöst, wenn das Ereignis eintrifft",
+    "sendToStart": "Senden Sie eine Nachricht, um zu beginnen."
+}

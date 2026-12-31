@@ -17,6 +17,8 @@ from pydantic import (
     model_validator,
 )
 
+from ..accounts import AccountSource
+
 
 def _empty_object_schema() -> Dict[str, Any]:
     return {"type": "object", "properties": {}}
@@ -111,10 +113,11 @@ def _shortest_distinct_prefix(digests: List[str], start: int = 6) -> int:
 Permission = Literal["allow", "ask", "deny"]
 PermissionMode = Literal["allow", "ask", "deny", "allow_reads"]
 
-# The four values a gateway connection policy saves. ``inherit`` is explicit here: an absent
+# The values a gateway connection policy saves. ``inherit`` is explicit here: an absent
 # tool key uses the connection default, while ``inherit`` skips that default and defers to
-# the agent-wide mode. The compiler applies it, so ``inherit`` never reaches the runner.
-GatewayPermission = Literal["inherit", "allow", "ask", "deny"]
+# the agent-wide mode. ``allow_reads`` runs a read-only tool and asks for every other one,
+# whatever the agent-wide mode is. The compiler resolves both, so neither reaches the runner.
+GatewayPermission = Literal["inherit", "allow", "ask", "deny", "allow_reads"]
 
 # The deleted pre-redesign vocabulary, still present in old dev-DB drafts. These literals
 # are the only place the SDK may spell them.
@@ -150,6 +153,37 @@ def effective_permission(
     if mode == "allow_reads":
         return "allow" if read_only is True else "ask"
     return mode
+
+
+_STRICTNESS: Dict[str, int] = {"allow": 0, "ask": 1, "deny": 2}
+
+
+def stricter_permission(first: Permission, second: Permission) -> Permission:
+    """The stricter of two permissions: ``deny`` over ``ask`` over ``allow``."""
+    return second if _STRICTNESS[second] > _STRICTNESS[first] else first
+
+
+def target_permission(
+    tool_permission: Permission,
+    entry_permission: Optional[Permission],
+) -> Permission:
+    """The permission of a session start or send for one target: the stricter of the
+    tool's permission and the permission on the target's Subagent entry. The tool's
+    permission when the target has no entry or the entry sets none. The one place that
+    computes it (design D12)."""
+    if entry_permission is None:
+        return tool_permission
+    return stricter_permission(tool_permission, entry_permission)
+
+
+# The session writes whose gate the runner asks the server about (`resolve_gate`, design
+# D34). The resolver sends them as ``ask`` unless ``deny``, with the two policy fields.
+START_SESSION_CALL_REF = "tools.agenta.start_session"
+SEND_SESSION_MESSAGE_CALL_REF = "tools.agenta.send_session_message"
+CANCEL_SESSION_CALL_REF = "tools.agenta.cancel_session"
+SESSION_WRITE_CALL_REFS = frozenset(
+    {START_SESSION_CALL_REF, SEND_SESSION_MESSAGE_CALL_REF, CANCEL_SESSION_CALL_REF}
+)
 
 
 class ToolConfigBase(BaseModel):
@@ -192,6 +226,9 @@ class GatewayToolConfig(ToolConfigBase):
         )
 
 
+GATEWAY_ACCOUNT_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,31}$"
+
+
 class GatewayConnectionRef(BaseModel):
     """The shared project connection a gateway entry points at.
 
@@ -205,7 +242,24 @@ class GatewayConnectionRef(BaseModel):
     # refused when the revision is parsed rather than at run start.
     provider: Literal["composio"] = "composio"
     integration: str = Field(min_length=1)
-    slug: str = Field(min_length=1)
+    # The connection the agent uses. A ``user`` reference names none: the run person's
+    # own connection to the integration fills it at run start.
+    slug: Optional[str] = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
+    # Left out of the dump when unset, so an "agent" reference keeps its saved shape.
+    account_source: Optional[AccountSource] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def _slug_matches_account_source(self) -> "GatewayConnectionRef":
+        if self.account_source == "user":
+            if self.slug is not None:
+                raise ValueError("a 'user' connection names no slug")
+        elif not self.slug:
+            raise ValueError("a connection needs a slug")
+        return self
 
 
 class GatewayPermissions(BaseModel):
@@ -213,7 +267,9 @@ class GatewayPermissions(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    default: GatewayPermission
+    # ``inherit`` is the safe absent value: the compiler defers every tool to the
+    # agent-wide runner mode, which is what an entry saved without a policy means.
+    default: GatewayPermission = "inherit"
     tools: Dict[Annotated[str, Field(min_length=1)], GatewayPermission] = Field(
         default_factory=dict
     )
@@ -225,7 +281,7 @@ class GatewayConnectionPolicy(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    permissions: GatewayPermissions
+    permissions: GatewayPermissions = Field(default_factory=GatewayPermissions)
 
 
 class GatewayConnectionToolConfig(BaseModel):
@@ -246,8 +302,126 @@ class GatewayConnectionToolConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["gateway_connection"] = "gateway_connection"
+    # The author's name for this entry, which the model passes as `run_tool.account`. Required
+    # on every entry of an integration that has several (see `coerce_tool_configs`).
+    account: Optional[str] = Field(
+        default=None,
+        pattern=GATEWAY_ACCOUNT_PATTERN,
+        exclude_if=lambda value: value is None,
+    )
     connection: GatewayConnectionRef
-    policy: GatewayConnectionPolicy
+    # Defaulted, not required. A delta commit parses the entry at the commit gate; other
+    # writes do not, so an entry written without ``policy`` must mean "inherit the runner
+    # policy" rather than fail the run at parse time.
+    policy: GatewayConnectionPolicy = Field(default_factory=GatewayConnectionPolicy)
+
+
+# The Agenta tools an ``agenta_tools`` entry can turn on, in every run of the agent. Every one is
+# a platform op; ``search_skills`` stays in the playground build kit only. The session tools at
+# the end are not in the build kit: an agent gets them only when its author lists them (design D12).
+AGENTA_TOOLS: tuple = (
+    "get_current_session",
+    "rename_session",
+    "rename_agent",
+    "suggest_replies",
+    "create_schedule",
+    "create_subscription",
+    "remove_schedule",
+    "remove_subscription",
+    "list_schedules",
+    "list_subscriptions",
+    "list_deliveries",
+    "test_subscription",
+    "discover_triggers",
+    "commit_revision",
+    "read_config",
+    "check_skill_updates",
+    "apply_skill_update",
+    "start_session",
+    "send_session_message",
+    "wait_for_sessions",
+    "cancel_session",
+    "list_sessions",
+    "read_session",
+    "read_session_spans",
+    "set_wakeup",
+)
+# The builder's Agenta tools beyond ``AGENTA_TOOLS``. The resolver expands them for any
+# agent. The API refuses a commit of another agent whose ``agenta_tools`` entry names one,
+# except the ops that are also in the playground build kit (the API's
+# ``DEFAULT_BUILD_KIT_OPS``), which every playground agent already runs. Only the drive
+# handlers refuse another agent at run time.
+ADDITIONAL_BUILDER_AGENT_TOOLS: tuple = (
+    "list_agents",
+    "read_agent_config",
+    "create_agent",
+    "edit_agent_config",
+    "list_connections",
+    "discover_tools",
+    "update_schedule",
+    "update_subscription",
+    "search_skills",
+    "read_skill",
+    "update_skill",
+    "list_agent_drives",
+    "read_drive",
+    "list_drives",
+    "create_drive",
+    "write_drive",
+    "write_agent_file",
+    "create_agent_schedule",
+    "create_agent_subscription",
+    "suggest_next_steps",
+    "export_agent_package",
+    "validate_template",
+)
+# What a new agent's entry holds. The defaults live in the saved entry, never in the resolver.
+DEFAULT_AGENTA_TOOLS: Dict[str, Literal["allow", "ask"]] = {
+    "get_current_session": "allow",
+    "rename_session": "allow",
+    "suggest_replies": "allow",
+}
+
+# Calls that are not the agent's work: a reader that picks a turn's final answer skips them, so
+# a line written after one adds to the answer instead of replacing it.
+HOUSEKEEPING_TOOLS = frozenset({"rename_session", "rename_agent", "suggest_replies"})
+# The wrappers the harnesses put around an Agenta tool name: Claude, Codex, and the reserved slug.
+_AGENTA_TOOL_NAME_PREFIXES = ("mcp__agenta-tools__", "mcp.agenta-tools.", "__ag__")
+
+
+def is_housekeeping_tool(tool_name: object) -> bool:
+    if not isinstance(tool_name, str):
+        return False
+    for prefix in _AGENTA_TOOL_NAME_PREFIXES:
+        if tool_name.startswith(prefix):
+            tool_name = tool_name[len(prefix) :]
+            break
+    return tool_name in HOUSEKEEPING_TOOLS
+
+
+# Platform ops whose result only a person in the app sees, by call ref: an author's own tool with
+# the same name stays. A session that a channel, a trigger, another session or an API key created
+# has no such person, so its runs never get them.
+SUGGEST_REPLIES_CALL_REF = "tools.agenta.suggest_replies"
+PERSON_ONLY_CALL_REFS = frozenset({SUGGEST_REPLIES_CALL_REF})
+# A session with no row yet reads ``manual``: the first turn of an API or channel session is the
+# known gap.
+_PERSON_ORIGINS = frozenset({"manual"})
+
+
+class AgentaToolsConfig(BaseModel):
+    """Which Agenta tools every run of this agent gets, and whether each one asks first.
+
+    A tool that is not in ``tools`` is off: the run leaves it out, so the model never sees it.
+    There is no ``deny``: an author who wants a visible, refused tool lists it as its own
+    platform entry, which wins. Like :class:`GatewayConnectionToolConfig`, it does not extend
+    :class:`ToolConfigBase`, so a top-level ``permission`` is refused.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["agenta_tools"] = "agenta_tools"
+    tools: Dict[str, Literal["allow", "ask"]] = Field(default_factory=dict)
 
 
 class CompiledTool(BaseModel):
@@ -274,8 +448,25 @@ class ResolvedGatewayIntegration(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    # Set only on an account entry, whose policy key is ``<integration>:<account>``. An entry
+    # without an account is keyed by its integration and leaves both out, so its wire shape
+    # stays the same.
+    integration: Optional[str] = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
+    account: Optional[str] = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
     provider: str = Field(min_length=1)
-    connection: str = Field(min_length=1)
+    # The project connection's slug; None for a ``user`` integration, whose account the
+    # run's own claim names.
+    connection: Optional[str] = Field(default=None, min_length=1)
+    account_source: Optional[AccountSource] = Field(
+        default=None,
+        validation_alias=AliasChoices("account_source", "accountSource"),
+        serialization_alias="accountSource",
+        exclude_if=lambda value: value is None,
+    )
     toolkit_version: str = Field(
         min_length=1,
         validation_alias=AliasChoices("toolkit_version", "toolkitVersion"),
@@ -303,7 +494,17 @@ class ResolvedGatewayPolicy(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    # Keyed by an opaque policy key: the integration, or ``<integration>:<account>``.
     integrations: Dict[str, ResolvedGatewayIntegration] = Field(default_factory=dict)
+
+    def accounts_by_integration(self) -> Dict[str, List[str]]:
+        """Each integration once, with its sorted account names (empty when none is named)."""
+        accounts: Dict[str, List[str]] = {}
+        for key, entry in self.integrations.items():
+            names = accounts.setdefault(entry.integration or key, [])
+            if entry.account:
+                names.append(entry.account)
+        return {name: sorted(names) for name, names in sorted(accounts.items())}
 
     def to_wire(self) -> Dict[str, Any]:
         """Serialize to the camelCase wire shape.
@@ -467,6 +668,7 @@ ToolConfig = Annotated[
         ClientToolConfig,
         ReferenceToolConfig,
         PlatformToolConfig,
+        AgentaToolsConfig,
     ],
     Field(discriminator="type"),
 ]
@@ -601,6 +803,20 @@ class CallbackToolSpec(ToolSpecBase):
         validation_alias=AliasChoices("ephemeral_args", "ephemeralArgs"),
         serialization_alias="ephemeralArgs",
     )
+    # Policy fields of the session writes (`SESSION_WRITE_CALL_REFS`), which the runner
+    # forwards to `resolve_gate` without reading them. ``configured_permission`` is the
+    # tool's permission before the resolver set ``ask``; ``target_permissions`` maps the
+    # slug of a Subagent entry to the permission set on it, for entries that set one.
+    configured_permission: Optional[Permission] = Field(
+        default=None,
+        validation_alias=AliasChoices("configured_permission", "configuredPermission"),
+        serialization_alias="configuredPermission",
+    )
+    target_permissions: Optional[Dict[str, Permission]] = Field(
+        default=None,
+        validation_alias=AliasChoices("target_permissions", "targetPermissions"),
+        serialization_alias="targetPermissions",
+    )
 
     @model_validator(mode="after")
     def _check_call_target(self) -> "CallbackToolSpec":
@@ -702,7 +918,9 @@ class GatewayToolResolution(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    tool_specs: List[CallbackToolSpec] = Field(default_factory=list)
+    tool_specs: List[Union[CallbackToolSpec, ClientToolSpec]] = Field(
+        default_factory=list
+    )
     tool_callback: ToolCallback
 
 
@@ -727,3 +945,16 @@ class GatewayConnectionResolution(BaseModel):
     gateway_policy: ResolvedGatewayPolicy
     # Configured keys the catalog no longer carries, ready for the resolver's warning list.
     warnings: List[str] = Field(default_factory=list)
+
+
+def drop_person_only_tools(
+    tool_specs: List[ToolSpec], origin: Optional[str]
+) -> List[ToolSpec]:
+    """The specs minus the person-only tools, unless the session belongs to a person."""
+    if origin in _PERSON_ORIGINS:
+        return tool_specs
+    return [
+        spec
+        for spec in tool_specs
+        if getattr(spec, "call_ref", None) not in PERSON_ONLY_CALL_REFS
+    ]

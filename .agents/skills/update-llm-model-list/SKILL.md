@@ -76,6 +76,12 @@ Alternatively, run the pytest unit test directly (requires agenta installed):
 pytest sdks/python/oss/tests/pytest/unit/test_supported_llm_models.py -v
 ```
 
+The test suite pins the price map bundled with the locked litellm (`LITELLM_LOCAL_MODEL_COST_MAP=True`
+in the root conftest), so CI does not change when upstream edits its map. That snapshot lags the live
+map. The API and services images set `LITELLM_OFFLINE_MODE=True`, so production also uses the bundled
+map; new prices arrive with a litellm version update. To audit against the live map, run the test with
+`LITELLM_LOCAL_MODEL_COST_MAP=False`.
+
 ---
 
 ## Step 2 — Find models missing from Agenta (big-3 audit)
@@ -92,7 +98,7 @@ cat > /tmp/find_missing.py << 'SCRIPT'
 import litellm, re
 
 AGENTA_ANTHROPIC = set()   # fill from assets.py (bare names, no prefix)
-AGENTA_OPENAI    = set()   # fill from assets.py
+AGENTA_OPENAI    = set()   # fill from assets.py, with the ids of retired_llm_models
 AGENTA_GEMINI    = set()   # fill from assets.py (with gemini/ prefix)
 
 mc = set(litellm.model_cost.keys())
@@ -148,7 +154,7 @@ File: `sdks/python/agenta/sdk/utils/assets.py`
 
 - Add models inside the correct provider list, newest first.
 - For **Gemini 1.5** models (still widely used): add under `"gemini"`.
-- For **OpenAI o-series pro tiers** (`o1-pro`, `o3-pro`): add after their base model.
+- When a provider **shuts a model down**, move its id from `supported_llm_models` to `retired_llm_models` in the same file. Pickers then stop offering it, and saved prompts still find their provider. Never add an id from `retired_llm_models` back while the provider refuses it.
 - For **Groq**: always cross-check `litellm.groq_models` — Groq rotates its model catalogue frequently.
 - For **DeepInfra / Together AI**: check `litellm.deepinfra_models` / `litellm.together_ai_models` for current names.
 

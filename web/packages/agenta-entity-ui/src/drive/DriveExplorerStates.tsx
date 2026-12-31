@@ -5,39 +5,73 @@
  */
 import {type DriveScope} from "@agenta/entities/drive"
 import {type SessionDriveData} from "@agenta/entities/drive"
-import {Tray, WarningCircle} from "@phosphor-icons/react"
+import {useT} from "@agenta/i18n"
+import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
+import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
+import {
+    Button,
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+    Spinner,
+} from "@agenta/ui/ui"
+import {ArrowClockwise, Tray, WarningCircle} from "@phosphor-icons/react"
 
-import {DriveRetryButton} from "./DriveFileRow"
-
-// Same centred icon + two lines as the empty state — the sibling terminal state in this slot; only
-// the glyph carries the warning tone, so a failed drive doesn't shout a full alert box at the user.
 export function DriveErrorState({drive}: {drive: SessionDriveData}) {
+    const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     return (
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-1 p-8 text-center">
-            <WarningCircle size={20} weight="fill" className="text-colorWarning" />
-            <div className="text-xs font-medium">Couldn&apos;t load this drive</div>
-            <div className="text-xs text-colorTextTertiary">
-                The file store may not be configured on this deployment.
-            </div>
+        <Empty className="flex-1 gap-2 p-8">
+            <EmptyHeader className="gap-1">
+                <EmptyMedia variant="icon">
+                    <WarningCircle />
+                </EmptyMedia>
+                <EmptyTitle className="text-label">
+                    {t("entityUi.driveBrowser.couldNotReachStore")}
+                </EmptyTitle>
+                <EmptyDescription className="text-meta">
+                    {t("entityUi.driveBrowser.noStoreConfigured")}
+                </EmptyDescription>
+            </EmptyHeader>
             {drive.retry ? (
-                <div className="mt-1">
-                    <DriveRetryButton onRetry={drive.retry} busy={drive.isFetching} />
-                </div>
+                <EmptyContent>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={drive.retry}
+                        disabled={drive.isFetching}
+                        aria-busy={drive.isFetching || undefined}
+                    >
+                        {drive.isFetching ? <Spinner aria-hidden /> : <ArrowClockwise />}
+                        {drive.isFetching
+                            ? t("entityUi.driveExplorer.loading")
+                            : t("entityUi.driveExplorer.tryAgain")}
+                    </Button>
+                </EmptyContent>
             ) : null}
-        </div>
+        </Empty>
     )
 }
 
 export function DriveEmptyState({scope}: {scope: DriveScope}) {
+    const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     return (
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-1 p-8 text-center">
-            <Tray size={28} className="text-colorTextQuaternary" />
-            <div className="text-xs font-medium">This drive is empty</div>
-            <div className="text-xs text-colorTextTertiary">
-                {scope === "session"
-                    ? "Created on the conversation's first run."
-                    : "Files the agent keeps across conversations land here."}
-            </div>
-        </div>
+        <Empty className="flex-1 gap-2 p-8">
+            <EmptyHeader className="gap-1">
+                <EmptyMedia variant="icon">
+                    <Tray />
+                </EmptyMedia>
+                <EmptyTitle className="text-label">
+                    {t("entityUi.driveBrowser.driveEmpty")}
+                </EmptyTitle>
+                <EmptyDescription className="text-meta">
+                    {scope === "session"
+                        ? t("entityUi.driveBrowser.createdOnFirstRun")
+                        : t("entityUi.driveBrowser.agentFilesLandHere")}
+                </EmptyDescription>
+            </EmptyHeader>
+        </Empty>
     )
 }

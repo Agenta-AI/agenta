@@ -1,7 +1,8 @@
 import os
 import importlib.metadata
 import re
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
+from urllib.parse import urlsplit, urlunsplit
 
 
 def get_current_version():
@@ -23,6 +24,8 @@ def parse_url(url: str) -> str:
     """
 
     url = url.rstrip("/")
+    if "://" not in url:
+        url = f"http://{url}"
 
     if "localhost" not in url and "0.0.0.0" not in url:
         return url
@@ -45,6 +48,62 @@ def parse_url(url: str) -> str:
         return url
 
     return url
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def url_origin(url: Optional[str]) -> Optional[Tuple[str, str, Optional[int]]]:
+    """``(scheme, host, port)`` of ``url``, with the default port filled in, or ``None`` when
+    it has no host or cannot be read. User info does not count: a caller that must refuse it
+    checks for it."""
+    try:
+        parts = urlsplit(url or "")
+        port = parts.port
+    except ValueError:
+        return None
+    if not parts.hostname:
+        return None
+    scheme = parts.scheme.lower()
+    return scheme, parts.hostname.lower(), port or _DEFAULT_PORTS.get(scheme)
+
+
+def api_internal_url() -> Optional[str]:
+    """``AGENTA_API_INTERNAL_URL``, or ``None`` when it is unset or blank."""
+    return (os.getenv("AGENTA_API_INTERNAL_URL") or "").strip() or None
+
+
+def strip_trailing_api_segment(url: str) -> str:
+    """Strip a trailing ``/api`` PATH segment from a URL.
+
+    Unlike a plain string ``replace("/api", "")``, this only removes ``/api``
+    when it is a trailing path segment, so it never corrupts a host literally
+    named ``api`` (e.g. ``http://api:8000/api`` -> ``http://api:8000``, not
+    ``http://:8000``).
+
+    Query string and fragment are deliberately DROPPED (not preserved): callers
+    use the result as a plain string-concatenation base (e.g.
+    ``f"{host}/api/otlp/v1/traces"``), not as a proper URL-join target. If a
+    query were preserved here, an appended path would be swallowed into the
+    query string instead of becoming a real path segment.
+    """
+    parts = urlsplit(url)
+    path = parts.path.rstrip("/").removesuffix("/api")
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
+
+def strip_query_and_fragment(url: str) -> str:
+    """Drop any query string and fragment from a URL, keeping the path intact.
+
+    Callers use the result as a plain string-concatenation base (e.g.
+    ``f"{api_url}/projects/current"``), not as a proper URL-join target. If a
+    query were preserved here, an appended path would be swallowed into the
+    query string instead of becoming a real path segment. Unlike
+    ``strip_trailing_api_segment``, the path (including a trailing ``/api``
+    segment) is kept unchanged.
+    """
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), "", ""))
 
 
 _PLACEHOLDER_RE = re.compile(r"\{\{\s*(.*?)\s*\}\}")

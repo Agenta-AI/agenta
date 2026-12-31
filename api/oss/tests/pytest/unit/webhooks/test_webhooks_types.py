@@ -24,11 +24,23 @@ from oss.src.core.webhooks.types import (
     WebhookSubscriptionEdit,
 )
 from oss.src.core.webhooks.service import WebhooksService
+from oss.src.utils import crypting
+from oss.src.utils.env import env
 
 
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+@pytest.fixture
+def _configured_crypt_key(monkeypatch):
+    monkeypatch.setattr(env.agenta, "crypt_key", "unit-test-crypt-key-32-bytes-000")
+    crypting._get_fernet.cache_clear()
+    try:
+        yield
+    finally:
+        crypting._get_fernet.cache_clear()
 
 
 # ---------------------------------------------------------------------------
@@ -94,15 +106,21 @@ def test_generate_secret_is_random():
 
 
 @pytest.mark.anyio
-async def test_test_subscription_persists_delivery_for_saved_subscription():
+async def test_test_subscription_persists_delivery_for_saved_subscription(
+    _configured_crypt_key,
+):
     project_id = uuid4()
     user_id = uuid4()
     subscription_id = uuid4()
     secret_id = uuid4()
 
     dao = MagicMock()
-    dao.fetch_subscription = AsyncMock(
-        return_value=SimpleNamespace(secret_id=secret_id)
+    dao.fetch_subscription_with_secret = AsyncMock(
+        return_value=SimpleNamespace(
+            secret_id=secret_id,
+            secret="persisted-secret",
+            data=WebhookSubscriptionData(url="https://example.com/webhook"),
+        )
     )
 
     expected_delivery = WebhookDelivery(
@@ -124,7 +142,6 @@ async def test_test_subscription_persists_delivery_for_saved_subscription():
         webhooks_dao=dao,
         vault_service=MagicMock(),
     )
-    service._resolve_secret = AsyncMock(return_value="persisted-secret")  # type: ignore[attr-defined]
 
     subscription = WebhookSubscriptionEdit(
         id=subscription_id,
@@ -141,13 +158,15 @@ async def test_test_subscription_persists_delivery_for_saved_subscription():
         data=WebhookDeliveryData(url="https://example.com/webhook"),
         resolved_ip="93.184.216.34",
     )
-    response = SimpleNamespace(status_code=200, text="ok", is_success=True)
+    response = SimpleNamespace(
+        status_code=200, text="ok", is_success=True, extensions={}
+    )
 
     with (
         patch(
             "oss.src.core.webhooks.service.prepare_webhook_request",
             return_value=prepared,
-        ),
+        ) as prepare,
         patch(
             "oss.src.core.webhooks.service.send_webhook_request",
             AsyncMock(return_value=response),
@@ -166,9 +185,7 @@ async def test_test_subscription_persists_delivery_for_saved_subscription():
     assert call_kwargs["user_id"] == user_id
     assert call_kwargs["delivery"].subscription_id == subscription_id
     assert call_kwargs["delivery"].status.code == "200"
-    service._resolve_secret.assert_awaited_once_with(
-        project_id=project_id, secret_id=secret_id
-    )  # type: ignore[attr-defined]
+    assert prepare.call_args.kwargs["signing_secret"] == "persisted-secret"
 
 
 @pytest.mark.anyio
@@ -176,7 +193,7 @@ async def test_test_subscription_raises_when_saved_subscription_missing():
     subscription_id = uuid4()
 
     dao = MagicMock()
-    dao.fetch_subscription = AsyncMock(return_value=None)
+    dao.fetch_subscription_with_secret = AsyncMock(return_value=None)
 
     service = WebhooksService(
         webhooks_dao=dao,
@@ -225,7 +242,9 @@ async def test_test_subscription_raises_when_saved_subscription_missing_even_wit
 
 
 @pytest.mark.anyio
-async def test_test_subscription_does_not_persist_for_new_subscription():
+async def test_test_subscription_does_not_persist_for_new_subscription(
+    _configured_crypt_key,
+):
     dao = MagicMock()
     dao.fetch_subscription = AsyncMock()
     dao.create_delivery = AsyncMock()
@@ -246,7 +265,9 @@ async def test_test_subscription_does_not_persist_for_new_subscription():
         data=WebhookDeliveryData(url="https://example.com/webhook"),
         resolved_ip="93.184.216.34",
     )
-    response = SimpleNamespace(status_code=200, text="ok", is_success=True)
+    response = SimpleNamespace(
+        status_code=200, text="ok", is_success=True, extensions={}
+    )
 
     with (
         patch(

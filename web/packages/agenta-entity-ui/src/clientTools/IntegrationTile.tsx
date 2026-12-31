@@ -43,14 +43,14 @@ export const IntegrationTile = ({label, logo, size = 20, className = ""}: Integr
                 // Brand marks are drawn for a light ground — GitHub's is a black glyph, invisible on
                 // a themed dark fill. Logos get a fixed light plate; initials follow the theme.
                 showLogo
-                    ? "bg-white p-px ring-1 ring-inset ring-colorBorderSecondary"
-                    : "bg-colorFillTertiary text-colorTextSecondary"
+                    ? "bg-white p-px ring-1 ring-inset ring-border-muted"
+                    : "bg-secondary text-muted-foreground"
             } ${className}`}
             style={{
                 width: size,
                 height: size,
                 borderRadius: Math.max(4, Math.round(size / 4)),
-                fontSize: size <= 16 ? 8 : size <= 22 ? 9 : 11,
+                fontSize: size <= 16 ? 9 : size <= 22 ? 9 : 11,
             }}
             aria-hidden
         >
@@ -62,7 +62,7 @@ export const IntegrationTile = ({label, logo, size = 20, className = ""}: Integr
                     onError={() => setBroken(true)}
                 />
             ) : (
-                initialsOf(label)
+                initialsOf(label).slice(0, size <= 16 ? 1 : 2)
             )}
         </span>
     )

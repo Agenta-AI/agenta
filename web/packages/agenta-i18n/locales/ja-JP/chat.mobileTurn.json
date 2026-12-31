@@ -1,0 +1,10 @@
+{
+    "agentReply": "エージェントの返信",
+    "somethingWentWrong": "問題が発生しました。",
+    "entityOpenAgent": "エージェントを開く",
+    "entityOpenSkill": "スキルを開く",
+    "entityOpenAutomation": "オートメーションを開く",
+    "entityOpenSession": "セッションを開く",
+    "entityDetailsFailed": "詳細を読み込めませんでした",
+    "entityNoDescription": "説明なし"
+}

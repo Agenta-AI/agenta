@@ -3,12 +3,15 @@ from enum import Enum
 from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from oss.src.core.tools.dtos import AgentError
+from oss.src.core.access.dtos import PrincipalRef, RunEnvelope
 from oss.src.core.gateway.catalog.dtos import (
     CatalogIntegration,
     CatalogProvider,
 )
+from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.gateway.connections.dtos import (
     Connection,
     ConnectionCreate,
@@ -37,6 +40,13 @@ TRIGGER_MAX_RETRIES = 5
 # unresolvable reference). Shared by the dedup pre-check and the atomic claim so
 # they can never disagree on what counts as retryable.
 TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE = "500"
+
+# The status of a delivery that a fire claimed and has not completed yet.
+TRIGGER_DELIVERY_CLAIMED_STATUS_CODE = "102"
+
+# The prefix of the queue key of the input that a schedule's fire stores in its
+# session: `ag:schedule:<event id>`.
+SCHEDULE_INPUT_KEY_PREFIX = "ag:schedule:"
 
 
 # ---------------------------------------------------------------------------
@@ -262,6 +272,8 @@ class TriggerSubscriptionData(BaseModel):
     # MAPPING — inputs-only template resolved into WorkflowServiceRequest.data.inputs.
     # A bare selector string (e.g. "$") is allowed at top level = whole context.
     inputs_fields: Optional[Union[Dict[str, Any], str]] = None
+    # Adds the event data to the agent's message.
+    include_event: bool = True
     #
     # DESTINATION — the bound workflow, by reference (the /retrieve shape).
     references: Optional[Dict[str, Reference]] = None
@@ -276,6 +288,11 @@ class TriggerSubscription(Identifier, Lifecycle, Header, Metadata):
     data: TriggerSubscriptionData
     #
     flags: TriggerSubscriptionFlags = Field(default_factory=TriggerSubscriptionFlags)
+    #
+    # Server-set, read-only: the principal the subscription runs as, and its direct
+    # target agent (NULL for an environment reference).
+    principal: Optional[PrincipalRef] = None
+    artifact_id: Optional[UUID] = None
 
 
 class TriggerSubscriptionCreate(Header, Metadata):
@@ -304,23 +321,61 @@ class TriggerSubscriptionQuery(BaseModel):
 # Trigger Schedules
 #
 # A cron-driven analogue to a trigger subscription. Same mapping + bound-workflow
-# reference, but fired by our own cron tick (``croniter.match`` on the rounded
-# trigger_datetime) instead of a Composio event. No connection_id, no trigger_id.
+# reference, but fired by our own cron tick (``croniter.match`` on the minute of
+# the tick) instead of a Composio event. No connection_id, no trigger_id.
 # ---------------------------------------------------------------------------
 
 
 class TriggerScheduleFlags(BaseModel):
     # No is_valid: a schedule has no external connection to invalidate.
     is_active: bool = True
+    # A schedule that server code created (`TriggersService.create_session_schedule`).
+    # The reads of the public routes leave it and its deliveries out, and the public
+    # create and edit routes refuse `true`. Like every server-created schedule, it is
+    # purged (removed from the table) after its fire.
+    is_hidden: bool = False
+
+
+class TriggerScheduleSetBy(BaseModel):
+    """The agent that set a wake-up. `agent_name` is a copy taken at create, so the
+    prefix line keeps the name the agent had then. It is None when the agent has no
+    stored name, and the prefix line then names no agent."""
+
+    agent_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
+
+
+class TriggerScheduleSessionInput(BaseModel):
+    """The input that a schedule with `data.session_id` sends into that session.
+    `content` is the turn's invoke request on the session, as `enqueue_session_input`
+    takes it. A wake-up's `content` has no `references`: the dispatcher adds them
+    from the target session at fire time."""
+
+    kind: PendingInputKind
+    content: Dict[str, Any]
+    set_by: Optional[TriggerScheduleSetBy] = None
+
+    @model_validator(mode="after")
+    def _check_set_by(self) -> "TriggerScheduleSessionInput":
+        if (self.set_by is not None) != (self.kind == PendingInputKind.wakeup):
+            raise ValueError(
+                "A session input has set_by exactly when its kind is wakeup."
+            )
+        return self
 
 
 class TriggerScheduleData(BaseModel):
     event_key: str
     #
-    # PERIOD — a 5-field cron expression (UTC, 1-minute floor); validated via croniter.
-    schedule: str
+    # PERIOD — exactly one of `schedule` and `run_at`.
+    # `schedule`: a 5-field cron expression (UTC, 1-minute floor); validated via croniter.
+    schedule: Optional[str] = None
+    # `run_at`: fire once, at the first tick at or after this time. Stored in the column
+    # `trigger_schedules.run_at`, not in `data`. Only server code sets it.
+    run_at: Optional[datetime] = None
     #
     # WINDOW — minute-aligned UTC bounds; [start_time, end_time), null = unbounded.
+    # A schedule with `run_at` has no window.
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
     #
@@ -328,15 +383,59 @@ class TriggerScheduleData(BaseModel):
     # A bare selector string (e.g. "$") is allowed at top level = whole context.
     inputs_fields: Optional[Union[Dict[str, Any], str]] = None
     #
-    # DESTINATION — the bound workflow, by reference (the /retrieve shape).
+    # DESTINATION — the bound workflow, by reference (the /retrieve shape), or an
+    # existing session of the same project (`session_id`), which gets `session_input`.
+    # Only server code sets `session_id` and `session_input`.
     references: Optional[Dict[str, Reference]] = None
     selector: Optional[Selector] = None
+    session_id: Optional[str] = None
+    session_input: Optional[TriggerScheduleSessionInput] = None
+
+    @model_validator(mode="after")
+    def _check_period(self) -> "TriggerScheduleData":
+        if (self.schedule is None) == (self.run_at is None):
+            raise ValueError(
+                "A schedule needs exactly one of data.schedule and data.run_at."
+            )
+        if self.run_at is not None and (
+            self.start_time is not None or self.end_time is not None
+        ):
+            raise ValueError(
+                "A schedule with run_at cannot have start_time or end_time."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _check_destination(self) -> "TriggerScheduleData":
+        if (self.session_id is None) != (self.session_input is None):
+            raise ValueError(
+                "A schedule has data.session_input exactly when it has data.session_id."
+            )
+        if self.session_id is not None and (
+            self.references is not None
+            or self.selector is not None
+            or self.inputs_fields is not None
+        ):
+            raise ValueError(
+                "A schedule with session_id cannot have references, selector or "
+                "inputs_fields."
+            )
+        return self
 
 
 class TriggerSchedule(Identifier, Lifecycle, Header, Metadata):
     data: TriggerScheduleData
     #
     flags: TriggerScheduleFlags = Field(default_factory=TriggerScheduleFlags)
+    #
+    # Server-set, read-only: the principal the schedule runs as, and its direct target
+    # agent (NULL for an environment reference).
+    principal: Optional[PrincipalRef] = None
+    artifact_id: Optional[UUID] = None
+    #
+    # The stored authority of a schedule that server code created
+    # (`trigger_schedules.run_envelope`). Internal: never in a response.
+    run_envelope: Optional[RunEnvelope] = Field(default=None, exclude=True)
 
 
 class TriggerScheduleCreate(Header, Metadata):
@@ -373,9 +472,14 @@ class TriggerDeliveryData(BaseModel):
     #
     references: Optional[Dict[str, Reference]] = None
     inputs: Optional[Dict[str, Any]] = None
+    # The normalized event context block (subscriptions only), for previews.
+    event: Optional[Dict[str, Any]] = None
     #
     result: Optional[Dict[str, Any]] = None
+    # The failure message (old readers keep reading a string); `error_details` holds
+    # the agent-visible envelope of a refused delivery.
     error: Optional[str] = None
+    error_details: Optional[AgentError] = None
     #
     # Self-describing test marker: a capture-and-skip delivery from an is_test
     # subscription, so the playground can filter without loading the subscription.
@@ -409,3 +513,10 @@ class TriggerDeliveryQuery(BaseModel):
     subscription_id: Optional[UUID] = None
     schedule_id: Optional[UUID] = None
     event_id: Optional[str] = None
+
+
+class TriggerWebhookRegistration(BaseModel):
+    """The provider project's delivery webhook: its signing secret and the URL it posts to."""
+
+    secret: str
+    webhook_url: Optional[str] = None

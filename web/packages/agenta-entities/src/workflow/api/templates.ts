@@ -36,6 +36,8 @@ export interface EvaluatorCatalogTemplate {
     archived?: boolean | null
     recommended?: boolean | null
     categories?: string[] | null
+    /** Catalog flags. `is_recommended` puts a template in the create picker. */
+    flags?: {is_recommended?: boolean | null} | null
     data?: {
         uri?: string
         schemas?: {
@@ -72,21 +74,6 @@ export interface EvaluatorCatalogPresetsResponse {
     count: number
     presets: EvaluatorCatalogPreset[]
 }
-
-// ============================================================================
-// BACKWARD-COMPAT RE-EXPORT
-// ============================================================================
-
-/**
- * @deprecated Use `EvaluatorCatalogTemplate` instead.
- * Kept temporarily so downstream imports don't break during migration.
- */
-export type EvaluatorTemplate = EvaluatorCatalogTemplate
-
-/**
- * @deprecated Use `EvaluatorCatalogTemplatesResponse` instead.
- */
-export type EvaluatorTemplatesResponse = EvaluatorCatalogTemplatesResponse
 
 // ============================================================================
 // API FUNCTIONS

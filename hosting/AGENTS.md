@@ -46,28 +46,25 @@ subscription logins. Because `run.sh` assembles the same set every time, a routi
 - `--compose-file <name>` appends an extra file (repeatable; bare name resolves in the edition
   dir like `-e`, or pass a path). Appended after the auto-included ones.
 
-### The mobile web app (`/m`) — on by default
+### The web app (`web-mobile`, served at `/m`)
 
-Every stack starts the `web-mobile` service, and both device gates are on, so a phone that
-opens the desktop app is redirected to `/m`. The compose files carry no profile for it and
-no env key is needed. Traefik routes ``Path(`/m`) || PathPrefix(`/m/`)`` to it; the nginx
-proxy has the same two `location` blocks.
+`web-mobile` is the only frontend service. Every stack starts it; the compose files carry no
+profile for it and no env key is needed. It owns the catch-all: Traefik routes
+``PathPrefix(`/`)`` to it with `priority=1000`, below the api and services routers
+(`priority=2000`) and the store router (`priority=3000`, so a bucket named `api` still reaches
+the store). The explicit 1000 beats the default priority (the rule length) of a leftover
+catch-all router, such as the old `web` container after an upgrade without `--remove-orphans`.
+nginx sends `location /` to it through a variable upstream, so nginx still starts when it is
+left out. The app answers `/m` itself and redirects legacy root paths into `/m`. A backend-only run
+(`--no-web` / `--web-mode none`) leaves it out; `--web-local` leaves it out and runs
+`web/mobile` from the checkout instead. The dev image builds from
+`web/mobile/docker/Dockerfile.dev`.
 
-Three opt-outs, from coarse to fine:
-
-- `run.sh --no-mobile`, or `AGENTA_MOBILE_ENABLED=false` in the shell or in the resolved env
-  file: the service starts with 0 replicas and the desktop redirect gate is forced off, so
-  phones stay on the desktop UI. `--no-web` / `--web-mode none` implies the same mobile
-  opt-out for backend-only runs. On a hand-rolled `docker compose up`, pass both
-  `--scale web-mobile=0` and `AGENTA_MOBILE_GATE=false`.
-- `AGENTA_MOBILE_GATE=false`: `/m` still runs and is reachable, but no redirect happens in
-  either direction.
-- `AGENTA_MOBILE_REVERSE_GATE=false`: phones still go to `/m`, and a desktop browser can open
-  `/m` instead of being bounced back. This is what a preview or review deployment wants.
-
-Only the exact string `false` opts out. The keys are read at request time, so a change plus a
-container recreate is enough — no rebuild. The dev stack pays a second Next dev server for
-`web-mobile` (about 0.5-1GB RAM); use `--no-mobile` on a small VM.
+The gate has no switch either. A phone on a desktop route goes to `/m`, a user with Classic mode
+off goes to `/m` for the pages it has, a user with Classic mode on who opens `/m` goes back to
+`/w`, and a desktop browser may open `/m`. `AGENTA_MOBILE_GATE`, `AGENTA_MOBILE_REVERSE_GATE`
+and `AGENTA_MOBILE_ENABLED` are gone, and so is `run.sh --no-mobile`; a stale value in an env
+file changes nothing.
 
 ### Restart one service (surgical)
 
@@ -76,11 +73,11 @@ single-service restarts. They run `up -d --no-deps --force-recreate <service>` (
 then recreate) with the **full assembled `-f` set** and the same env handling as a full run,
 so a targeted restart never drops a local override. Both are repeatable and reject unknown
 services. `--rebuild` honors `--no-cache`; a service with no build config of its own (e.g. the
-dev `web`/`runner`) is built via its `.<name>` anchor automatically.
+dev `api`/`runner`) is built via its `.<name>` anchor automatically.
 
 ```bash
 run.sh --ee --dev --env-file .env.ee.dev.local --recreate runner   # recreate with all overrides
-run.sh --ee --dev --env-file .env.ee.dev.local --rebuild web        # rebuilds the .web anchor, recreates web
+run.sh --ee --dev --env-file .env.ee.dev.local --rebuild web-mobile # rebuilds and recreates web-mobile
 ```
 
 ### Key difference
@@ -92,22 +89,12 @@ run.sh --ee --dev --env-file .env.ee.dev.local --rebuild web        # rebuilds t
 This separation prevents Docker Compose conflicts between the main-branch and worktree
 instances.
 
-### Recreating only `web` — always pass the env file (F-037)
+### Recreate a dev service with `run.sh`, never by hand (F-037)
 
-`web` runs `next dev` and reads its env at container-create time, so an env or config change
-needs a **recreate**, not a `restart`. The footgun: recreating it by hand with a raw
-`docker compose ... up -d --no-deps web` and forgetting the env file. Compose then falls back to
-the committed default `${ENV_FILE:-./.env.<license>.dev}`, which has **port-80 / no-port URLs**,
-so the recreated web container 404s every `/api` call with no obvious cause (same class as F-020).
-
-Use the helper, which always passes the env file on both planes (the shell `ENV_FILE` var and the
-`--env-file` CLI flag) so the trap cannot recur:
-
-```bash
-hosting/docker-compose/recreate-web.sh                              # ee / dev / .env.ee.dev.local
-PROJECT=agenta-ee-dev-wp-b2-rendering hosting/docker-compose/recreate-web.sh
-```
-
-If you must run `docker compose` directly, pass `ENV_FILE=<file>` **and**
-`--env-file <path>` — both, every time. `run.sh` now also fails loud when its resolved env file
-is missing instead of silently using the port-80 default.
+The dev `web-mobile` runs `next dev` and reads its env at container-create time, so an env or
+config change needs a **recreate**, not a `restart`. A raw `docker compose ... up -d --no-deps
+web-mobile` without the env file falls back to the committed default
+`${ENV_FILE:-./.env.<license>.dev}`, which has **port-80 / no-port URLs**, so every `/api` call
+404s with no obvious cause (same class as F-020). Use `run.sh --recreate web-mobile`, which
+passes the env file on both planes (the shell `ENV_FILE` var and the `--env-file` CLI flag).
+`run.sh` also fails loud when its resolved env file is missing.

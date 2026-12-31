@@ -1,61 +1,47 @@
 /**
- * Unit tests for the config-pane default rule.
- *
- * The load-bearing case is the stored `false` on a phone: the user asked for the config pane with
- * the `»` reveal button, and a per-device default that overruled that would make the button look
- * broken. `stored ?? phoneViewport` is the whole rule, and it exists because the atom's old plain
- * `false` default could not tell "I want the pane" apart from "I have never said".
+ * Unit tests for `revealConfigPaneAtom`, the "show me the configuration" action: it must clear
+ * every reason the config pane is hidden, and store the reveal against the viewport it was used on.
  */
 import {createStore} from "jotai"
 import {describe, expect, it} from "vitest"
 
 import {
+    chatPanelMaximizedAtom,
     configPanelCollapsedAtom,
+    configPanelCollapsedPhonePreferenceAtom,
     configPanelCollapsedPreferenceAtom,
     phoneViewportAtom,
-    resolveConfigPanelCollapsed,
+    revealConfigPaneAtom,
 } from "../../../src/state/panelLayout"
 
-describe("resolveConfigPanelCollapsed", () => {
-    it("keeps the config pane visible on a desktop with no preference stored", () => {
-        expect(resolveConfigPanelCollapsed(null, false)).toBe(false)
-    })
-
-    it("hides the config pane on a phone with no preference stored", () => {
-        expect(resolveConfigPanelCollapsed(null, true)).toBe(true)
-    })
-
-    it("honours a stored preference to show the pane, phone included", () => {
-        expect(resolveConfigPanelCollapsed(false, true)).toBe(false)
-    })
-
-    it("honours a stored preference to hide the pane, desktop included", () => {
-        expect(resolveConfigPanelCollapsed(true, false)).toBe(true)
-    })
-})
-
-describe("configPanelCollapsedAtom", () => {
-    it("reads the phone default and stops doing so once the user chooses", () => {
+describe("revealConfigPaneAtom", () => {
+    // #6381: Edit navigated and nothing else, so anyone who had collapsed the pane OR left
+    // Build/Chat maximized landed on a playground with no configuration and no explanation.
+    it("clears BOTH things that hide the pane", () => {
         const store = createStore()
-        store.set(phoneViewportAtom, true)
-        expect(store.get(configPanelCollapsedAtom)).toBe(true)
-
-        // The `»` reveal button: one tap turns the per-device default into a real preference.
-        store.set(configPanelCollapsedAtom, false)
-        expect(store.get(configPanelCollapsedPreferenceAtom)).toBe(false)
-        expect(store.get(configPanelCollapsedAtom)).toBe(false)
-    })
-
-    it("follows the viewport only while no preference is stored", () => {
-        const store = createStore()
-        expect(store.get(configPanelCollapsedAtom)).toBe(false)
-
-        // Rotating a phone, or resizing a desktop window down, moves the default with it.
-        store.set(phoneViewportAtom, true)
-        expect(store.get(configPanelCollapsedAtom)).toBe(true)
-
+        store.set(chatPanelMaximizedAtom, true)
         store.set(configPanelCollapsedAtom, true)
-        store.set(phoneViewportAtom, false)
-        expect(store.get(configPanelCollapsedAtom)).toBe(true)
+
+        store.set(revealConfigPaneAtom)
+
+        expect(store.get(chatPanelMaximizedAtom)).toBe(false)
+        expect(store.get(configPanelCollapsedAtom)).toBe(false)
+    })
+
+    it("is a no-op when the pane is already showing", () => {
+        const store = createStore()
+        store.set(revealConfigPaneAtom)
+        expect(store.get(configPanelCollapsedAtom)).toBe(false)
+    })
+
+    // The reveal writes through configPanelCollapsedAtom, so it stores against the viewport it
+    // was used on — Edit on a phone must not answer for the desktop.
+    it("stores the reveal against the viewport it happened on", () => {
+        const store = createStore()
+        store.set(phoneViewportAtom, true)
+        store.set(revealConfigPaneAtom)
+
+        expect(store.get(configPanelCollapsedPhonePreferenceAtom)).toBe(false)
+        expect(store.get(configPanelCollapsedPreferenceAtom)).toBeNull()
     })
 })

@@ -1,13 +1,12 @@
 /**
- * The drawer's footer, and the whole revert flow.
- *
- * Confirmation is inline, not a dialog: a modal over an open drawer stacks two focus traps for
- * one yes/no, and the sentence explaining what revert does needs the width the footer already has.
+ * The drawer's footer: the revert button and the revert's progress and outcome. The confirmation
+ * itself is an `AlertDialog` in `AgentVersionHistoryDrawer`.
  */
 
-import {cn, textColors} from "@agenta/ui/styles"
+import {richText, useT} from "@agenta/i18n"
+import versionCatalog from "@agenta/i18n/catalogs/playground.versionHistory"
 import {Button, Spinner} from "@agenta/ui/ui"
-import {CheckCircle, WarningCircle} from "@phosphor-icons/react"
+import {CheckCircle} from "@phosphor-icons/react"
 
 /** The footer's machine. `done`/`failed` are terminal until the user acts again. */
 export type RevertPhase = "idle" | "confirm" | "reverting" | "done" | "failed"
@@ -24,6 +23,8 @@ export interface RevertFooterProps {
     onCancel: () => void
     onConfirm: () => void
     onClose: () => void
+    /** Present when the selected version is newer than this view's: switch to it. */
+    onUpdate?: () => void
 }
 
 export const RevertFooter = ({
@@ -35,21 +36,26 @@ export const RevertFooter = ({
     onCancel,
     onConfirm,
     onClose,
+    onUpdate,
 }: RevertFooterProps) => {
+    const t = useT(versionCatalog)
     if (phase === "reverting") {
         return (
-            <div className={cn("flex items-center gap-2 text-xs", textColors.secondary)}>
+            <div className="flex items-center gap-2 text-label font-normal text-muted-foreground">
                 <Spinner className="size-3.5" />
-                Creating v{(latestVersion ?? 0) + 1} from v{selectedVersion}…
+                {t("playground.versionHistory.creating", {
+                    next: (latestVersion ?? 0) + 1,
+                    version: selectedVersion ?? "",
+                })}
             </div>
         )
     }
 
     if (phase === "done") {
         return (
-            <div className="flex items-center gap-2 text-xs text-[var(--ag-colorSuccess)]">
+            <div className="flex items-center gap-2 text-label font-normal text-success">
                 <CheckCircle size={14} />
-                Reverted. The latest version now holds v{selectedVersion}&apos;s configuration.
+                {t("playground.versionHistory.reverted", {version: selectedVersion ?? ""})}
             </div>
         )
     }
@@ -57,39 +63,18 @@ export const RevertFooter = ({
     if (phase === "failed") {
         return (
             <div className="flex items-center justify-between gap-4">
-                <span className="text-[11.5px] leading-snug text-[var(--ag-colorError)]">
-                    <strong className="font-semibold">Revert failed.</strong> Wait for any save to
-                    finish, then try again.
+                <span className="text-caption leading-snug text-destructive">
+                    {richText(t("playground.versionHistory.revertFailed"), {
+                        strong: (text) => <strong className="font-semibold">{text}</strong>,
+                    })}
                 </span>
                 <span className="flex shrink-0 gap-2">
-                    <Button variant="outline" onClick={onCancel}>
-                        Dismiss
+                    <Button variant="outline" size="compact" onClick={onCancel}>
+                        {t("playground.versionHistory.dismiss")}
                     </Button>
-                    <Button onClick={onConfirm}>Try again</Button>
-                </span>
-            </div>
-        )
-    }
-
-    if (phase === "confirm") {
-        return (
-            <div className="flex items-center justify-between gap-4">
-                <span className="flex min-w-0 gap-2">
-                    <WarningCircle
-                        size={15}
-                        className="mt-px shrink-0 text-[var(--ag-colorWarning)]"
-                    />
-                    <span className="text-[11.5px] leading-snug text-colorText">
-                        <strong className="font-semibold">Revert to v{selectedVersion}?</strong>{" "}
-                        This commits v{(latestVersion ?? 0) + 1} with v{selectedVersion}&apos;s
-                        configuration. Versions v1–v{latestVersion} stay exactly as they are.
-                    </span>
-                </span>
-                <span className="flex shrink-0 gap-2">
-                    <Button variant="outline" onClick={onCancel}>
-                        Cancel
+                    <Button size="compact" onClick={onConfirm}>
+                        {t("playground.versionHistory.tryAgain")}
                     </Button>
-                    <Button onClick={onConfirm}>Revert</Button>
                 </span>
             </div>
         )
@@ -97,11 +82,20 @@ export const RevertFooter = ({
 
     return (
         <div className="flex items-center justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
-                Cancel
+            <Button variant="outline" size="compact" onClick={onClose}>
+                {t("playground.versionHistory.cancel")}
             </Button>
-            <Button disabled={disabled} onClick={onRequestConfirm}>
-                {selectedVersion === null ? "Revert" : `Revert to v${selectedVersion}`}
+            {onUpdate ? (
+                <Button size="compact" onClick={onUpdate}>
+                    {t("playground.versionHistory.updateToVersion", {
+                        version: selectedVersion ?? "",
+                    })}
+                </Button>
+            ) : null}
+            <Button size="compact" disabled={disabled} onClick={onRequestConfirm}>
+                {selectedVersion === null
+                    ? t("playground.versionHistory.revert")
+                    : t("playground.versionHistory.revertToVersion", {version: selectedVersion})}
             </Button>
         </div>
     )

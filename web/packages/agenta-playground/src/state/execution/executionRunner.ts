@@ -439,6 +439,8 @@ interface ExecuteStepForSessionParams {
     targetNodeId?: string
     /** Cached chain results from a previous run (used to resolve inputs for targeted execution) */
     cachedChainResults?: Record<string, ExecutionResult>
+    /** The run id the caller stored on its results, so a cancel of those results aborts this run */
+    runId?: string
 }
 
 export async function executeStepForSessionWithExecutionItems(
@@ -465,7 +467,7 @@ export async function executeStepForSessionWithExecutionItems(
         return
     }
 
-    const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const runId = params.runId ?? `run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     const perSession = sessionOptions?.[session.id]
     const projectId = perSession?.projectId
     const rootExecutionHandle = createExecutionItemHandle({
@@ -750,6 +752,7 @@ export async function executeStepForSessionWithExecutionItems(
                         references: stageReferences,
                         links: stageLinks,
                         projectId,
+                        byReference: node.depth === 0 && perSession?.byReference,
                     })
                     if (!stageExecutionItem) {
                         throw new Error(`Failed to build execution item for ${stageRunnableId}`)
@@ -845,6 +848,7 @@ export async function executeStepForSessionWithExecutionItems(
                     repetitions: 1,
                     inputValues: nodeInputs2,
                     projectId: perSession2?.projectId ?? projectId,
+                    byReference: perSession2?.byReference,
                 })
                 if (!repetitionItem) break
 
@@ -857,6 +861,9 @@ export async function executeStepForSessionWithExecutionItems(
                             ...(perSession2?.headers ?? {}),
                         },
                         abortSignal: abortController.signal,
+                        // Read the response like the first run, so every repeat has one shape.
+                        normalizeResponse: (responseData) =>
+                            normalizeWorkflowResponse(responseData),
                     })
 
                     repetitions.push({

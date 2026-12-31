@@ -1,5 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from "react"
 
+import {createT} from "@agenta/i18n"
+import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
+import {browserDictationLanguage} from "@agenta/shared/state"
+
+const tNow = createT(chatMessagesCatalog)
+
 /**
  * Voice-to-text for the composer via the browser Web Speech API. Transcribes to plain text, so it
  * is independent of any model/audio capability — the composer receives words, not audio. Returns
@@ -35,6 +41,7 @@ interface SpeechRecognitionLike {
     interimResults: boolean
     lang: string
     onstart: (() => void) | null
+    onspeechstart: (() => void) | null
     onresult: ((e: SpeechRecognitionEventLike) => void) | null
     onerror: ((e: {error: string}) => void) | null
     onend: (() => void) | null
@@ -78,10 +85,15 @@ export interface VoiceInput {
      * second editor session over a recogniser that never restarted. */
     start: () => boolean
     stop: () => void
+    /** Ends now and drops the trailing result. */
+    abort: () => void
     reset: () => void
 }
 
-export function useVoiceInput(): VoiceInput {
+/** `lang` is a BCP 47 locale such as `en-IN`; empty follows the browser language. */
+export function useVoiceInput(lang?: string | null): VoiceInput {
+    const langRef = useRef(lang)
+    langRef.current = lang
     const ctorRef = useRef<SpeechRecognitionCtor | undefined>(undefined)
     if (ctorRef.current === undefined) ctorRef.current = getRecognitionCtor()
     const supported = !!ctorRef.current
@@ -93,6 +105,9 @@ export function useVoiceInput(): VoiceInput {
 
     const recRef = useRef<SpeechRecognitionLike | null>(null)
     const finalRef = useRef("")
+    const hasWordsRef = useRef(false)
+    /** Set when the browser detected speech; an empty session without it was just a silent stop. */
+    const heardSpeechRef = useRef(false)
     /** The person's intent, read by every callback below. The recogniser's events lag it. */
     const wantRef = useRef(false)
     const relaunchTimerRef = useRef<number | undefined>(undefined)
@@ -113,12 +128,19 @@ export function useVoiceInput(): VoiceInput {
             wantRef.current = false
             setRecording(false)
             setActive(false)
-            setError("Voice input stopped unexpectedly")
+            setError(tNow("chat.messages.voiceStopped"))
             return
         }
         attemptsRef.current += 1
         relaunchTimerRef.current = window.setTimeout(() => launchRef.current(), RELAUNCH_DELAY_MS)
     }, [clearRelaunch])
+
+    const finishSession = useCallback(() => {
+        setActive(false)
+        if (heardSpeechRef.current && !hasWordsRef.current) {
+            setError((previous) => previous ?? tNow("chat.messages.noSpeech"))
+        }
+    }, [])
 
     const launch = useCallback(() => {
         const Ctor = ctorRef.current
@@ -128,12 +150,16 @@ export function useVoiceInput(): VoiceInput {
         const rec = new Ctor()
         rec.continuous = true
         rec.interimResults = true
-        rec.lang = (typeof navigator !== "undefined" && navigator.language) || "en-US"
+        rec.lang = langRef.current || browserDictationLanguage()
 
         // The retry budget is for getting STARTED, not for the silence-restarts that follow.
         rec.onstart = () => {
             attemptsRef.current = 0
             setActive(true)
+        }
+
+        rec.onspeechstart = () => {
+            heardSpeechRef.current = true
         }
 
         rec.onresult = (e) => {
@@ -147,6 +173,7 @@ export function useVoiceInput(): VoiceInput {
                     interim += result[0].transcript
                 }
             }
+            if (finalRef.current.trim() || interim.trim()) hasWordsRef.current = true
             setTranscript({finalText: finalRef.current, interimText: interim.trim()})
         }
 
@@ -156,13 +183,19 @@ export function useVoiceInput(): VoiceInput {
             wantRef.current = false
             clearRelaunch()
             setRecording(false)
-            setError(e.error === "not-allowed" ? "Microphone access denied" : "Voice input error")
+            setError(
+                e.error === "not-allowed"
+                    ? tNow("chat.messages.micDenied")
+                    : e.error === "language-not-supported"
+                      ? tNow("chat.messages.dictationLanguageUnsupported")
+                      : tNow("chat.messages.voiceError"),
+            )
         }
 
         rec.onend = () => {
             if (recRef.current === rec) recRef.current = null
             if (!wantRef.current) {
-                setActive(false)
+                finishSession()
                 return
             }
             // Chrome ends on silence even with `continuous`, and a queued start waits here too.
@@ -177,11 +210,13 @@ export function useVoiceInput(): VoiceInput {
             recRef.current = null
             relaunch()
         }
-    }, [clearRelaunch, relaunch])
+    }, [clearRelaunch, relaunch, finishSession])
     launchRef.current = launch
 
     const reset = useCallback(() => {
         finalRef.current = ""
+        hasWordsRef.current = false
+        heardSpeechRef.current = false
         setTranscript({finalText: "", interimText: ""})
         setError(null)
     }, [])
@@ -192,6 +227,8 @@ export function useVoiceInput(): VoiceInput {
         attemptsRef.current = 0
         setError(null)
         finalRef.current = ""
+        hasWordsRef.current = false
+        heardSpeechRef.current = false
         setTranscript({finalText: "", interimText: ""})
         // Intent, not the recogniser's `onstart` — the control must latch on the press.
         setRecording(true)
@@ -207,8 +244,23 @@ export function useVoiceInput(): VoiceInput {
         // Unlatch now; `active` holds until `onend` so the trailing final result still lands.
         setRecording(false)
         if (recRef.current) recRef.current.stop()
-        else setActive(false)
-    }, [clearRelaunch])
+        else finishSession()
+    }, [clearRelaunch, finishSession])
+
+    // Cancel: end now and drop the trailing result, so it cannot land in the next session.
+    const abort = useCallback(() => {
+        if (!wantRef.current) return
+        wantRef.current = false
+        clearRelaunch()
+        setRecording(false)
+        // A cancel is not a silence: no "No speech was recognized" after it.
+        heardSpeechRef.current = false
+        const rec = recRef.current
+        if (!rec) return finishSession()
+        rec.onresult = null
+        rec.onspeechstart = null
+        rec.abort()
+    }, [clearRelaunch, finishSession])
 
     useEffect(
         () => () => {
@@ -228,6 +280,7 @@ export function useVoiceInput(): VoiceInput {
         error,
         start,
         stop,
+        abort,
         reset,
     }
 }

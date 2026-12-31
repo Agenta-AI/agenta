@@ -6,7 +6,7 @@ RELEASE="agenta"
 NAMESPACE="agenta"
 CHART="./hosting/kubernetes/helm"
 WAIT=false
-TIMEOUT="10m"
+TIMEOUT="75m"
 DRY_RUN=false
 NUKE=false
 VALUES_FILES=()
@@ -26,7 +26,7 @@ show_usage() {
     echo "  -f, --values <path>     Values file; can be repeated"
     echo "  --set <key=value>       Additional Helm --set value; can be repeated"
     echo "  --wait                  Wait for resources to become ready"
-    echo "  --timeout <duration>    Helm timeout when --wait is used (default: 10m)"
+    echo "  --timeout <duration>    Helm timeout, also for the migration hook Job (default: 75m)"
     echo "  --dry-run               Render manifests without contacting the cluster"
     echo "  --nuke                  Uninstall the release and delete its PVCs and kept Secrets before install"
     echo ""
@@ -156,7 +156,8 @@ else
         # Reads two shapes:
         #   v0.100.3+   agenta.license: oss|ee
         #   pre-v0.100.3 (compat layer)  global.agentaLicense: oss|ee
-        EXISTING_VALUES=$(helm get values "$RELEASE" --namespace "$NAMESPACE" -o yaml 2>/dev/null || true)
+        EXISTING_VALUES=$(helm get values "$RELEASE" --namespace "$NAMESPACE" -o yaml) ||
+            error_exit "Cannot read the values of release '$RELEASE'. The upgrade did not start."
         EXISTING_LICENSE=$(printf '%s\n' "$EXISTING_VALUES" \
             | awk '/^agenta:/{a=1; next} a && /^[^[:space:]]/{a=0} a && /^[[:space:]]+license:/{print $2; exit}' \
             | tr -d '"'"'"'')
@@ -168,7 +169,17 @@ else
         if [[ -n "$EXISTING_LICENSE" && "$EXISTING_LICENSE" != "$LICENSE" ]]; then
             error_exit "Release '$RELEASE' was installed as '$EXISTING_LICENSE'; refusing to switch to '$LICENSE'. Use --nuke to reinstall or pass --license $EXISTING_LICENSE."
         fi
+        # --reuse-values leaves out settings that a newer chart adds, and the chart needs its
+        # secretAccess lists. Pass that block alone, before the operator's files, so theirs win,
+        # and only when the release has no secretAccess values that it would replace.
+        # Do not load all new defaults: they can move the bundled PostgreSQL to a new major version.
         HELM_CMD+=(--reuse-values)
+        if ! grep -q '^secretAccess:' <<<"$EXISTING_VALUES"; then
+            SECRET_ACCESS_VALUES=$(mktemp)
+            trap 'rm -f "$SECRET_ACCESS_VALUES"' EXIT
+            awk '/^[^[:space:]#]/{on=/^secretAccess:/} on' "$CHART/values.yaml" >"$SECRET_ACCESS_VALUES"
+            HELM_CMD+=(-f "$SECRET_ACCESS_VALUES")
+        fi
     fi
 fi
 
@@ -184,8 +195,13 @@ if ((${#EXTRA_SET_ARGS[@]})); then
     HELM_CMD+=("${EXTRA_SET_ARGS[@]}")
 fi
 
-if [[ "$WAIT" == "true" && "$DRY_RUN" == "false" ]]; then
-    HELM_CMD+=(--wait --timeout "$TIMEOUT")
+if [[ "$DRY_RUN" == "false" ]]; then
+    # Helm waits for the migration hook Job under --timeout even without --wait.
+    # Keep it above alembic.activeDeadlineSeconds (3600 s by default).
+    HELM_CMD+=(--timeout "$TIMEOUT")
+    if [[ "$WAIT" == "true" ]]; then
+        HELM_CMD+=(--wait)
+    fi
 fi
 
 echo "Running: ${HELM_CMD[*]}"

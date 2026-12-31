@@ -13,24 +13,27 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from agenta.sdk.utils.net import insecure_egress_allowed, tenant_egress
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
 from oss.src.apis.fastapi.providers import router as router_module
 from oss.src.apis.fastapi.providers.models import ProbeProviderRequest
 from oss.src.apis.fastapi.providers.router import ProvidersRouter
 from oss.src.core.providers.dtos import ProviderCredentials
-from oss.src.core.secrets.dtos import SecretResponseDTO
 from oss.src.core.providers.exceptions import (
     ProviderEndpointNotAllowed,
     ProviderEndpointRequired,
     UnsupportedProviderKind,
 )
 from oss.src.core.providers.service import ProviderProbeService
-from oss.src.core.secrets.managed import SecretManagementDTO, SecretManager
+from oss.src.core.secrets.dtos import SecretResponseDTO
 from oss.src.core.secrets.enums import SecretKind
-from oss.src.core.secrets.redaction import PRIMARY_CREDENTIAL_FIELDS
-
+from oss.src.core.secrets.managed import SecretManagementDTO, SecretManager
+from oss.src.core.secrets.redaction import (
+    CREDENTIAL_FIELD_KINDS,
+    DATA_CREDENTIAL_FIELDS,
+    PRIMARY_CREDENTIAL_FIELDS,
+)
 
 CANARY = "sk-CANARY-DO-NOT-LEAK-abc123"
 PUBLIC_IP = "93.184.216.34"
@@ -55,6 +58,26 @@ def probe_service(responder) -> tuple[ProviderProbeService, Recorder]:
 
 def json_response(payload, status_code: int = 200):
     return lambda request: httpx.Response(status_code, json=payload)
+
+
+def bedrock_lists(foundation=(), profiles=()):
+    """Bedrock's two list calls: foundation models, then inference profiles."""
+
+    def respond(request):
+        if request.url.path == "/inference-profiles":
+            return httpx.Response(
+                200,
+                json={
+                    "inferenceProfileSummaries": [
+                        {"inferenceProfileId": profile} for profile in profiles
+                    ]
+                },
+            )
+        return httpx.Response(
+            200, json={"modelSummaries": [{"modelId": model} for model in foundation]}
+        )
+
+    return respond
 
 
 def status_response(status_code: int):
@@ -260,7 +283,10 @@ async def test_openrouter_valid_key_fetches_the_catalog():
     def responder(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/key"):
             return httpx.Response(200, json={"data": {"limit": None}})
-        return httpx.Response(200, json={"data": [{"id": "z-ai/glm-5.2"}]})
+        return httpx.Response(
+            200,
+            json={"data": [{"id": "z-ai/glm-5.2", "name": "Z.ai: GLM 5.2"}]},
+        )
 
     result, recorder = await run_probe(
         responder,
@@ -271,6 +297,7 @@ async def test_openrouter_valid_key_fetches_the_catalog():
     assert result.credential.status.value == "valid"
     assert result.discovery.status.value == "fetched"
     assert result.discovery.models == ["z-ai/glm-5.2"]
+    assert result.discovery.model_names == {"z-ai/glm-5.2": "Z.ai: GLM 5.2"}
     assert [request.url.path for request in recorder.requests] == [
         "/api/v1/key",
         "/api/v1/models",
@@ -340,17 +367,11 @@ async def test_providers_without_a_free_test_answer_unknown_and_send_nothing(kin
     assert recorder.requests == []
 
 
-async def test_bedrock_without_a_bearer_token_is_unknown_not_a_failed_test():
+async def test_bedrock_without_a_bedrock_api_key_is_unknown_not_a_failed_test():
     result, recorder = await run_probe(
         json_response({}),
         kind="bedrock",
-        credentials=ProviderCredentials(
-            extras={
-                "aws_region_name": "us-east-1",
-                "aws_access_key_id": "AKIA",
-                "aws_secret_access_key": CANARY,
-            }
-        ),
+        credentials=ProviderCredentials(extras={"aws_region_name": "us-east-1"}),
     )
 
     assert result.credential.status.value == "unknown"
@@ -358,9 +379,21 @@ async def test_bedrock_without_a_bearer_token_is_unknown_not_a_failed_test():
     assert recorder.requests == []
 
 
-async def test_bedrock_bearer_token_lists_foundation_models():
+async def test_bedrock_api_key_lists_foundation_models_then_claude_profiles():
+    """Classic prompts call the foundation models through LiteLLM; agents run the Claude
+    inference profiles, the ids bedrock-runtime accepts on demand, through the gateway."""
     result, recorder = await run_probe(
-        json_response({"modelSummaries": [{"modelId": "anthropic.claude-sonnet-5"}]}),
+        bedrock_lists(
+            foundation=[
+                "anthropic.claude-3-haiku-20240307-v1:0",
+                "meta.llama3-70b-instruct-v1:0",
+            ],
+            profiles=[
+                "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+                "eu.amazon.nova-lite-v1:0",
+                "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+            ],
+        ),
         kind="bedrock",
         credentials=ProviderCredentials(
             extras={
@@ -371,8 +404,58 @@ async def test_bedrock_bearer_token_lists_foundation_models():
     )
 
     assert result.credential.status.value == "valid"
-    assert result.discovery.models == ["anthropic.claude-sonnet-5"]
-    assert recorder.requests[0].url.host == "bedrock.eu-central-1.amazonaws.com"
+    assert result.discovery.models == [
+        "anthropic.claude-3-haiku-20240307-v1:0",
+        "meta.llama3-70b-instruct-v1:0",
+        "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+    ]
+    foundation, profiles = recorder.requests
+    assert (
+        foundation.url.host == profiles.url.host == "bedrock.eu-central-1.amazonaws.com"
+    )
+    assert foundation.url.path == "/foundation-models"
+    assert profiles.url.path == "/inference-profiles"
+    assert profiles.url.params["maxResults"] == "1000"
+    assert profiles.headers["authorization"] == f"Bearer {CANARY}"
+
+
+async def test_bedrock_reports_a_refused_key_without_listing_profiles():
+    result, recorder = await run_probe(
+        status_response(403),
+        kind="bedrock",
+        credentials=ProviderCredentials(
+            extras={"aws_region_name": "us-east-1", "aws_bearer_token_bedrock": CANARY}
+        ),
+    )
+
+    assert result.credential.status.value == "invalid"
+    assert [request.url.path for request in recorder.requests] == ["/foundation-models"]
+
+
+async def test_bedrock_keeps_the_foundation_list_when_profiles_cannot_be_listed():
+    def respond(request):
+        if request.url.path == "/inference-profiles":
+            return httpx.Response(403, json={"message": "not allowed"})
+        return httpx.Response(
+            200,
+            json={
+                "modelSummaries": [
+                    {"modelId": "anthropic.claude-3-haiku-20240307-v1:0"}
+                ]
+            },
+        )
+
+    result, _ = await run_probe(
+        respond,
+        kind="bedrock",
+        credentials=ProviderCredentials(
+            extras={"aws_region_name": "us-east-1", "aws_bearer_token_bedrock": CANARY}
+        ),
+    )
+
+    assert result.credential.status.value == "valid"
+    assert result.discovery.models == ["anthropic.claude-3-haiku-20240307-v1:0"]
 
 
 async def test_bedrock_rejects_a_region_that_could_forge_a_host():
@@ -389,6 +472,122 @@ async def test_bedrock_rejects_a_region_that_could_forge_a_host():
 
     assert result.credential.status.value == "unknown"
     assert recorder.requests == []
+
+
+# --- paged model lists ------------------------------------------------------ #
+
+PAGED_PROVIDERS = [
+    # kind, first-page query, page cursor, next-page query, first page, last page, models
+    (
+        "anthropic",
+        {"limit": "1000"},
+        {"after_id": "claude-a"},
+        {"data": [{"id": "claude-a"}], "has_more": True, "last_id": "claude-a"},
+        {"data": [{"id": "claude-b"}], "has_more": False, "last_id": "claude-b"},
+        ["claude-a", "claude-b"],
+    ),
+    (
+        "gemini",
+        {"pageSize": "1000"},
+        {"pageToken": "tok-2"},
+        {
+            "models": [
+                {
+                    "name": "models/g-a",
+                    "supportedGenerationMethods": ["generateContent"],
+                }
+            ],
+            "nextPageToken": "tok-2",
+        },
+        {
+            "models": [
+                {
+                    "name": "models/g-b",
+                    "supportedGenerationMethods": ["generateContent"],
+                }
+            ]
+        },
+        ["g-a", "g-b"],
+    ),
+    (
+        "cohere",
+        {"page_size": "1000"},
+        {"page_token": "tok-2"},
+        {"models": [{"name": "c-a"}], "next_page_token": "tok-2"},
+        {"models": [{"name": "c-b"}]},
+        ["c-a", "c-b"],
+    ),
+]
+
+
+@pytest.mark.parametrize("kind,size,cursor,first,last,models", PAGED_PROVIDERS)
+async def test_a_paged_provider_is_asked_for_its_largest_page(
+    kind, size, cursor, first, last, models
+):
+    result, recorder = await run_probe(
+        json_response(last),
+        kind=kind,
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert len(recorder.requests) == 1
+    query = dict(recorder.requests[0].url.params)
+    assert size.items() <= query.items()
+
+
+@pytest.mark.parametrize("kind,size,cursor,first,last,models", PAGED_PROVIDERS)
+async def test_a_paged_provider_is_followed_to_its_last_page(
+    kind, size, cursor, first, last, models
+):
+    def respond(request):
+        has_cursor = cursor.items() <= dict(request.url.params).items()
+        return httpx.Response(200, json=last if has_cursor else first)
+
+    result, recorder = await run_probe(
+        respond,
+        kind=kind,
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert result.discovery.models == models
+    assert len(recorder.requests) == 2
+    assert size.items() <= dict(recorder.requests[1].url.params).items()
+
+
+async def test_paging_stops_at_the_page_cap():
+    endless = {"models": [{"name": "c-a"}], "next_page_token": "again"}
+
+    result, recorder = await run_probe(
+        json_response(endless),
+        kind="cohere",
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert len(recorder.requests) == 5
+    assert result.discovery.status.value == "fetched"
+
+
+@pytest.mark.parametrize("later", ["error-status", "network-error"])
+async def test_a_failed_later_page_keeps_the_key_valid_and_the_pages_read(later):
+    first = {"models": [{"name": "c-a"}], "next_page_token": "tok-2"}
+
+    def respond(request):
+        if "page_token" not in request.url.params:
+            return httpx.Response(200, json=first)
+        if later == "network-error":
+            raise httpx.ConnectError("connection reset", request=request)
+        return httpx.Response(500, json={"message": "boom"})
+
+    result, recorder = await run_probe(
+        respond,
+        kind="cohere",
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert len(recorder.requests) == 2
+    assert result.credential.status.value == "valid"
+    assert result.discovery.status.value == "fetched"
+    assert result.discovery.models == ["c-a"]
 
 
 # --- caller-supplied endpoints ---------------------------------------------- #
@@ -439,8 +638,7 @@ async def test_custom_endpoint_authenticated_200_proves_the_key_there(public_dns
     assert result.discovery.models == ["local-model"]
 
     sent = recorder.requests[0]
-    # Pinned to the validated IP, with the original authority preserved for TLS and routing.
-    assert sent.url.host == PUBLIC_IP
+    assert sent.url.host == "llm.example.com"
     assert sent.url.path == "/v1/models"
     assert sent.headers["Host"] == "llm.example.com"
     assert sent.headers["Authorization"] == f"Bearer {CANARY}"
@@ -509,6 +707,44 @@ async def test_ssrf_targets_are_rejected_before_any_request(url):
     assert recorder.requests == []
 
 
+async def test_custom_probe_honors_provider_alias(monkeypatch):
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "")
+    monkeypatch.setenv("AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE", "true")
+    monkeypatch.setenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", "false")
+    service, recorder = probe_service(json_response({"data": []}))
+    await service.probe(
+        kind="custom",
+        credentials=ProviderCredentials(key=CANARY, url="http://127.0.0.1/v1"),
+    )
+    assert len(recorder.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "kind, allowed", [("custom", True), ("azure", True), ("openai", False)]
+)
+async def test_only_probes_of_a_named_url_honor_the_alias(
+    monkeypatch, public_dns, kind, allowed
+):
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "")
+    monkeypatch.setenv("AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE", "true")
+    monkeypatch.setenv("AGENTA_WEBHOOKS_ALLOW_INSECURE", "false")
+    seen = []
+
+    async def handle(self, request):
+        seen.append(insecure_egress_allowed())
+        return httpx.Response(200, json={"data": []}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    with tenant_egress(policy=lambda: not allowed):
+        await ProviderProbeService().probe(
+            kind=kind,
+            credentials=ProviderCredentials(
+                key=CANARY, url="http://llm.example.com", version="2024-10-21"
+            ),
+        )
+    assert seen and set(seen) == {allowed}
+
+
 async def test_a_hostname_resolving_to_a_private_address_is_rejected(monkeypatch):
     """The literal-IP check is not enough: the guard resolves before it connects."""
 
@@ -529,6 +765,71 @@ async def test_a_hostname_resolving_to_a_private_address_is_rejected(monkeypatch
             kind="custom",
             credentials=ProviderCredentials(
                 key=CANARY, url="https://rebind.example.com/v1"
+            ),
+        )
+
+    assert recorder.requests == []
+
+
+async def test_the_probe_checks_the_connected_address(monkeypatch):
+    import socket
+
+    answers = [PUBLIC_IP, "127.0.0.1"]
+    lookups = []
+
+    def _getaddrinfo(host, *args, **kwargs):
+        lookups.append(host)
+        address = answers.pop(0) if len(answers) > 1 else answers[0]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 443))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
+
+    result = await ProviderProbeService().probe(
+        kind="custom",
+        credentials=ProviderCredentials(
+            key=CANARY, url="https://pinned.example.com/v1"
+        ),
+    )
+    assert result.discovery.status.value == "failed"
+    assert lookups == ["pinned.example.com"] * 2
+
+
+@pytest.mark.parametrize(
+    "location", ["https://other.example.net/models", "http://10.0.0.5/models"]
+)
+async def test_the_probe_does_not_follow_a_redirect(public_dns, location):
+    result, recorder = await run_probe(
+        lambda request: httpx.Response(307, headers={"location": location}),
+        kind="custom",
+        credentials=ProviderCredentials(key=CANARY, url="https://llm.example.com/v1"),
+    )
+
+    assert len(recorder.requests) == 1
+    assert result.credential.status.value == "unknown"
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["::ffff:169.254.169.254", "::ffff:10.0.0.5", "64:ff9b::a9fe:a9fe", "fd00::5"],
+)
+async def test_an_ipv6_form_of_a_blocked_address_is_rejected(monkeypatch, address):
+    import socket
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, *a, **kw: [
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", (address, 443, 0, 0))
+        ],
+    )
+    monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
+    service, recorder = probe_service(json_response({"data": []}))
+
+    with pytest.raises(ProviderEndpointNotAllowed):
+        await service.probe(
+            kind="custom",
+            credentials=ProviderCredentials(
+                key=CANARY, url="https://v6.example.com/v1"
             ),
         )
 
@@ -741,7 +1042,11 @@ def test_probe_route_returns_both_statuses_and_a_timestamp(monkeypatch, path):
     assert response.status_code == 200
     body = response.json()
     assert body["credential"]["status"] == "valid"
-    assert body["discovery"] == {"status": "fetched", "models": ["gpt-5.6-luna"]}
+    assert body["discovery"] == {
+        "status": "fetched",
+        "models": ["gpt-5.6-luna"],
+        "model_names": {},
+    }
     assert body["fetched_at"].endswith("Z")
     assert CANARY not in response.text
 
@@ -837,9 +1142,8 @@ def test_the_stored_key_is_what_reaches_the_provider(monkeypatch):
     assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
 
 
-def test_a_typed_base_url_overrides_the_stored_one(monkeypatch, public_dns):
-    # Testing an edit before saving it: the card changed the URL, the key is still the
-    # stored one because it was never readable.
+def test_the_stored_key_is_not_sent_to_a_typed_url(monkeypatch, public_dns):
+    # The stored key is used only with the stored URL.
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(
@@ -856,12 +1160,240 @@ def test_a_typed_base_url_overrides_the_stored_one(monkeypatch, public_dns):
         },
     )
 
+    assert response.status_code == 422
+    assert (
+        response.json()["detail"] == router_module.PROBE_CHANGED_URL_NEEDS_KEY_MESSAGE
+    )
+    assert recorder.requests == []
+    assert STORED_KEY not in response.text
+
+
+def test_a_typed_url_is_tested_with_the_key_the_caller_brings(monkeypatch, public_dns):
+    # Testing an edit before saving it: the caller types the key with the new URL.
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id, PROJECT_ID, _stored_custom_provider(url="https://old.example.com/v1")
+    )
+    recorder = Recorder(json_response({"data": [{"id": "gpt-5.6-luna"}]}))
+    client = build_client(monkeypatch, recorder, vault=vault)
+
+    response = client.post(
+        "/providers/probe",
+        json={
+            "secret_id": str(secret_id),
+            "provider": {"url": "https://new.example.com/v1", "key": CANARY},
+        },
+    )
+
     assert response.status_code == 200
     (sent,) = recorder.requests
     # The egress guard pins the connection to the resolved address and carries the
     # hostname in the Host header, so that is where the typed URL shows up.
     assert sent.headers["host"] == "new.example.com"
+    assert sent.headers["authorization"] == f"Bearer {CANARY}"
+
+
+@pytest.mark.parametrize(
+    "typed_url",
+    [None, "", "https://old.example.com/v1", " https://old.example.com/v1/ "],
+)
+def test_the_stored_key_is_used_with_the_stored_url(monkeypatch, public_dns, typed_url):
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id, PROJECT_ID, _stored_custom_provider(url="https://old.example.com/v1")
+    )
+    recorder = Recorder(json_response({"data": [{"id": "gpt-5.6-luna"}]}))
+    client = build_client(monkeypatch, recorder, vault=vault)
+    provider = {} if typed_url is None else {"url": typed_url}
+
+    response = client.post(
+        "/providers/probe",
+        json={"secret_id": str(secret_id), "provider": provider},
+    )
+
+    assert response.status_code == 200
+    (sent,) = recorder.requests
+    assert sent.headers["host"] == "old.example.com"
     assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
+
+
+def test_an_azure_key_is_not_sent_to_a_typed_url(monkeypatch, public_dns):
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id,
+        PROJECT_ID,
+        SecretResponseDTO(
+            id=uuid4(),
+            slug="azure-stored",
+            kind="custom_provider",
+            data={
+                "kind": "azure",
+                "provider": {
+                    "key": STORED_KEY,
+                    "url": "https://resource.openai.azure.com",
+                    "version": "2024-06-01",
+                },
+                "models": [{"slug": "gpt-4o"}],
+            },
+            header={"name": "Azure"},
+            write_only=True,
+        ),
+    )
+    recorder = Recorder(json_response({"data": []}))
+    client = build_client(monkeypatch, recorder, vault=vault)
+
+    response = client.post(
+        "/providers/probe",
+        json={
+            "secret_id": str(secret_id),
+            "provider": {"url": "https://other.example.net"},
+        },
+    )
+
+    assert response.status_code == 422
+    assert recorder.requests == []
+
+
+async def test_a_typed_url_does_not_take_the_stored_credential_extras():
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id,
+        PROJECT_ID,
+        SecretResponseDTO(
+            id=uuid4(),
+            slug="gateway-stored",
+            kind="custom_provider",
+            data={
+                "kind": "custom",
+                "provider": {
+                    "key": STORED_KEY,
+                    "url": "https://old.example.com/v1",
+                    "extras": {"api_key": STORED_KEY, "aws_region_name": "eu-west-1"},
+                },
+                "models": [{"slug": "gpt-5.6-luna"}],
+            },
+            header={"name": "Gateway"},
+            write_only=True,
+        ),
+    )
+    router = ProvidersRouter(
+        provider_probe_service=probe_service(json_response({}))[0], vault_service=vault
+    )
+
+    _, merged = await router._merge_stored_secret(
+        project_id=PROJECT_ID,
+        secret_id=secret_id,
+        kind=None,
+        typed=ProviderCredentials(key=CANARY, url="https://new.example.com/v1"),
+    )
+
+    assert merged.key.get_secret_value() == CANARY
+    assert merged.extras == {"aws_region_name": "eu-west-1"}
+
+
+async def test_typed_credential_extras_with_a_typed_url_never_take_the_stored_key():
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id, PROJECT_ID, _stored_custom_provider(url="https://old.example.com/v1")
+    )
+    router = ProvidersRouter(
+        provider_probe_service=probe_service(json_response({}))[0], vault_service=vault
+    )
+
+    _, merged = await router._merge_stored_secret(
+        project_id=PROJECT_ID,
+        secret_id=secret_id,
+        kind=None,
+        typed=ProviderCredentials(
+            url="https://new.example.com/v1", extras={"api_key": CANARY}
+        ),
+    )
+
+    assert merged.key.get_secret_value() == CANARY
+    assert merged.extras == {"api_key": CANARY}
+
+
+async def test_other_typed_credential_extras_with_a_typed_url_leave_the_key_empty():
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id, PROJECT_ID, _stored_custom_provider(url="https://old.example.com/v1")
+    )
+    router = ProvidersRouter(
+        provider_probe_service=probe_service(json_response({}))[0], vault_service=vault
+    )
+
+    _, merged = await router._merge_stored_secret(
+        project_id=PROJECT_ID,
+        secret_id=secret_id,
+        kind=None,
+        typed=ProviderCredentials(
+            url="https://new.example.com/v1",
+            extras={"aws_bearer_token_bedrock": CANARY},
+        ),
+    )
+
+    assert merged.key is None
+
+
+def test_a_typed_url_with_a_typed_extras_key_sends_that_key(monkeypatch, public_dns):
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id, PROJECT_ID, _stored_custom_provider(url="https://old.example.com/v1")
+    )
+    recorder = Recorder(json_response({"data": []}))
+    client = build_client(monkeypatch, recorder, vault=vault)
+
+    response = client.post(
+        "/providers/probe",
+        json={
+            "secret_id": str(secret_id),
+            "provider": {
+                "url": "https://new.example.com/v1",
+                "extras": {"api_key": CANARY},
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    (sent,) = recorder.requests
+    assert sent.headers["authorization"] == f"Bearer {CANARY}"
+    assert STORED_KEY not in repr(sent.headers)
+
+
+def test_a_refused_probe_names_the_caller_and_the_secret(monkeypatch, public_dns):
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(
+        secret_id, PROJECT_ID, _stored_custom_provider(url="https://old.example.com/v1")
+    )
+    lines = []
+    monkeypatch.setattr(
+        router_module.log,
+        "warning",
+        lambda message, **fields: lines.append((message, fields)),
+    )
+    client = build_client(monkeypatch, json_response({}), vault=vault)
+
+    client.post(
+        "/providers/probe",
+        json={
+            "secret_id": str(secret_id),
+            "provider": {"url": "https://new.example.com/v1"},
+        },
+    )
+
+    ((message, fields),) = lines
+    assert fields["rule"] == "url_change_needs_key"
+    assert fields["secret_id"] == str(secret_id)
+    assert fields["project_id"] == str(PROJECT_ID)
+    assert STORED_KEY not in repr(lines)
 
 
 def test_a_typed_key_overrides_the_stored_one(monkeypatch):
@@ -1032,12 +1564,34 @@ def _stored_bedrock(token: str = STORED_KEY, region: str = "us-east-1"):
 
 def test_typing_one_extra_keeps_the_stored_credential(monkeypatch, public_dns):
     # The card sends only what the user touched. If extras replaced the stored dict
-    # wholesale, typing a region would drop the credential beside it and the probe would
-    # report a working connection as broken.
+    # wholesale, typing the region again would drop the credential beside it and the
+    # probe would report a working connection as broken.
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(bedrock_lists())
+    client = build_client(monkeypatch, recorder, vault=vault)
+
+    response = client.post(
+        "/providers/probe",
+        json={
+            "secret_id": str(secret_id),
+            "provider": {"extras": {"aws_region_name": "us-east-1"}},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["credential"]["status"] == "valid"
+    sent = recorder.requests[0]
+    assert "us-east-1" in str(sent.url)
+    assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
+
+
+def test_a_new_region_needs_a_typed_credential(monkeypatch, public_dns):
+    vault = _StubVault()
+    secret_id = uuid4()
+    vault.store(secret_id, PROJECT_ID, _stored_bedrock())
+    recorder = Recorder(bedrock_lists())
     client = build_client(monkeypatch, recorder, vault=vault)
 
     response = client.post(
@@ -1048,12 +1602,8 @@ def test_typing_one_extra_keeps_the_stored_credential(monkeypatch, public_dns):
         },
     )
 
-    assert response.status_code == 200
-    assert response.json()["credential"]["status"] == "valid"
-    (sent,) = recorder.requests
-    # The typed region routed the request; the stored token still authenticated it.
-    assert "eu-central-1" in str(sent.url)
-    assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
+    assert response.status_code == 422
+    assert recorder.requests == []
 
 
 def test_a_typed_extra_overrides_the_stored_one_of_the_same_name(
@@ -1062,7 +1612,7 @@ def test_a_typed_extra_overrides_the_stored_one_of_the_same_name(
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(bedrock_lists())
     client = build_client(monkeypatch, recorder, vault=vault)
 
     client.post(
@@ -1073,7 +1623,7 @@ def test_a_typed_extra_overrides_the_stored_one_of_the_same_name(
         },
     )
 
-    (sent,) = recorder.requests
+    sent = recorder.requests[0]
     assert sent.headers["authorization"] == f"Bearer {CANARY}"
     # The stored region survived: only the named key was replaced.
     assert "us-east-1" in str(sent.url)
@@ -1144,21 +1694,24 @@ def test_a_bedrock_connection_probes_with_its_stored_extras_credential(
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(bedrock_lists())
     client = build_client(monkeypatch, recorder, vault=vault)
 
     response = client.post("/providers/probe", json={"secret_id": str(secret_id)})
 
     assert response.status_code == 200
     assert response.json()["credential"]["status"] == "valid"
-    (sent,) = recorder.requests
+    sent = recorder.requests[0]
     assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
     assert "us-east-1" in str(sent.url)
     assert STORED_KEY not in response.text
 
 
 def test_every_secret_kind_has_a_credential_location():
-    assert set(PRIMARY_CREDENTIAL_FIELDS) == {kind.value for kind in SecretKind}
+    # A kind names its credential in the container map or in the data map, never in both
+    # and never in neither: a kind in neither is a kind nothing redacts.
+    assert CREDENTIAL_FIELD_KINDS == {kind.value for kind in SecretKind}
+    assert not set(PRIMARY_CREDENTIAL_FIELDS) & set(DATA_CREDENTIAL_FIELDS)
 
 
 @pytest.mark.parametrize("path", ["/providers/probe", "/vault/v1/providers/probe"])
@@ -1197,3 +1750,187 @@ def test_a_managed_secret_cannot_be_probed_even_with_caller_overrides(
     assert recorder.requests == []
     assert STORED_KEY not in response.text
     assert CANARY not in response.text
+
+
+# -- organization connections (M5) --------------------------------------------------
+
+
+ORGANIZATION_ID = uuid4()
+
+
+class _OrganizationVault(_StubVault):
+    """The organization rows by id: `organization` are available to the project,
+    `unavailable` are not. The available-only read misses the second kind; the
+    organization read (a manager's) finds both."""
+
+    def __init__(self):
+        super().__init__()
+        self.organization: dict = {}
+        self.unavailable: dict = {}
+        self.permissions: list = []
+
+    async def get_available_organization_secret_by_id(
+        self, *, organization_id, project_id, secret_id
+    ):
+        if str(organization_id) != str(ORGANIZATION_ID):
+            return None
+        return self.organization.get(str(secret_id))
+
+    async def fetch_organization_secret(self, *, organization_id, secret_id):
+        if str(organization_id) != str(ORGANIZATION_ID):
+            return None
+        return self.organization.get(str(secret_id)) or self.unavailable.get(
+            str(secret_id)
+        )
+
+
+def _organization_client(monkeypatch, responder, vault, *, manage: bool):
+    seen: list = []
+
+    async def _check_action_access(**kwargs) -> bool:
+        seen.append(kwargs["permission"])
+        return True
+
+    class _Decision:
+        allowed = manage
+
+    async def _decide(**_kwargs):
+        return _Decision()
+
+    monkeypatch.setattr(router_module, "check_action_access", _check_action_access)
+    monkeypatch.setattr(router_module, "decide_organization", _decide)
+    monkeypatch.setattr(router_module, "get_request_access", lambda: None)
+    service, _ = probe_service(responder)
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _scope(request, call_next):
+        request.state.user_id = str(uuid4())
+        request.state.project_id = str(PROJECT_ID)
+        request.state.organization_id = str(ORGANIZATION_ID)
+        return await call_next(request)
+
+    app.include_router(
+        ProvidersRouter(provider_probe_service=service, vault_service=vault).router
+    )
+    return TestClient(app), seen
+
+
+def test_a_member_tests_an_organization_connection_as_saved(monkeypatch):
+    from oss.src.core.access.permissions.types import Permission
+
+    vault = _OrganizationVault()
+    secret_id = uuid4()
+    vault.organization[str(secret_id)] = _stored_provider_key()
+    # A project row with the same id never answers an organization probe.
+    vault.store(secret_id, PROJECT_ID, _stored_provider_key(key="sk-project-0123"))
+    recorder = Recorder(json_response({"data": [{"id": "gpt-5.6-luna"}]}))
+    client, seen = _organization_client(monkeypatch, recorder, vault, manage=False)
+
+    response = client.post(
+        "/providers/probe",
+        json={"secret_id": str(secret_id), "secret_scope": "organization"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert seen == [Permission.VIEW_SECRET]
+    (sent,) = recorder.requests
+    assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
+    assert STORED_KEY not in response.text
+
+
+def test_testing_an_organization_connection_with_changes_needs_an_admin(monkeypatch):
+    vault = _OrganizationVault()
+    secret_id = uuid4()
+    vault.organization[str(secret_id)] = _stored_provider_key()
+    body = {
+        "secret_id": str(secret_id),
+        "secret_scope": "organization",
+        # Not the URL: the stored key never goes to a changed URL, for anyone.
+        "provider": {"version": "2024-06-01"},
+    }
+    member, _ = _organization_client(
+        monkeypatch, json_response({"data": []}), vault, manage=False
+    )
+    assert member.post("/providers/probe", json=body).status_code == 403
+    recorder = Recorder(json_response({"data": []}))
+    admin, _ = _organization_client(monkeypatch, recorder, vault, manage=True)
+    response = admin.post("/providers/probe", json=body)
+    assert response.status_code == 200, response.text
+    (sent,) = recorder.requests
+    assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
+
+
+def test_an_admin_cannot_send_an_organization_key_to_a_changed_url(monkeypatch):
+    vault = _OrganizationVault()
+    secret_id = uuid4()
+    vault.organization[str(secret_id)] = _stored_custom_provider(
+        url="https://gateway.example.com/v1"
+    )
+    recorder = Recorder(json_response({"data": []}))
+    admin, _ = _organization_client(monkeypatch, recorder, vault, manage=True)
+
+    response = admin.post(
+        "/providers/probe",
+        json={
+            "secret_id": str(secret_id),
+            "secret_scope": "organization",
+            "provider": {"url": "https://other.example.net/v1"},
+        },
+    )
+
+    assert response.status_code == 422
+    assert recorder.requests == []
+
+
+def test_an_unavailable_organization_connection_is_not_found(monkeypatch):
+    vault = _OrganizationVault()
+    client, _ = _organization_client(
+        monkeypatch, json_response({"data": []}), vault, manage=False
+    )
+    response = client.post(
+        "/providers/probe",
+        json={"secret_id": str(uuid4()), "secret_scope": "organization"},
+    )
+    assert response.status_code == 404
+
+
+def test_an_organization_probe_answer_that_echoes_the_key_is_refused(monkeypatch):
+    """A provider that puts the organization key in its model list (or anywhere in the
+    answer) gets the gateway's refusal: the member never sees the key (M5)."""
+    vault = _OrganizationVault()
+    secret_id = uuid4()
+    vault.organization[str(secret_id)] = _stored_provider_key()
+    recorder = Recorder(json_response({"data": [{"id": STORED_KEY}]}))
+    client, _ = _organization_client(monkeypatch, recorder, vault, manage=False)
+
+    response = client.post(
+        "/providers/probe",
+        json={"secret_id": str(secret_id), "secret_scope": "organization"},
+    )
+
+    assert response.status_code == 502, response.text
+    assert STORED_KEY not in response.text
+    assert response.json() == {"detail": router_module.PROBE_CREDENTIAL_ECHO_MESSAGE}
+
+
+def test_an_admin_tests_an_organization_connection_this_project_may_not_use(
+    monkeypatch,
+):
+    vault = _OrganizationVault()
+    secret_id = uuid4()
+    vault.unavailable[str(secret_id)] = _stored_provider_key()
+    body = {"secret_id": str(secret_id), "secret_scope": "organization"}
+
+    recorder = Recorder(json_response({"data": [{"id": "gpt-5.6-luna"}]}))
+    admin, _ = _organization_client(monkeypatch, recorder, vault, manage=True)
+    response = admin.post("/providers/probe", json=body)
+    assert response.status_code == 200, response.text
+    (sent,) = recorder.requests
+    assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
+    assert STORED_KEY not in response.text
+
+    member, _ = _organization_client(
+        monkeypatch, json_response({"data": []}), vault, manage=False
+    )
+    assert member.post("/providers/probe", json=body).status_code == 404

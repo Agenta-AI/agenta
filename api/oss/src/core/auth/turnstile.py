@@ -3,7 +3,7 @@ import httpx
 from supertokens_python.framework.request import BaseRequest
 
 from oss.src.utils.exceptions import UnauthorizedException
-from oss.src.utils.common import is_ee
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 
@@ -16,16 +16,7 @@ _turnstile_disabled_reason_logged = False
 
 
 def is_turnstile_enabled() -> bool:
-    return is_ee() and env.cloudflare.turnstile.enabled
-
-
-def get_client_ip(request: BaseRequest) -> str | None:
-    for header_name in ("cf-connecting-ip", "x-forwarded-for", "x-real-ip"):
-        header_value = request.get_header(header_name)
-        if header_value:
-            return header_value.split(",")[0].strip()
-
-    return None
+    return env.cloudflare.turnstile.enabled
 
 
 def has_turnstile_token(request: BaseRequest) -> bool:
@@ -36,16 +27,6 @@ def _normalize_hostname(hostname: str | None) -> str:
     return (hostname or "").strip().lower()
 
 
-def _get_turnstile_disabled_reason() -> str | None:
-    if not is_ee():
-        return "not_ee"
-
-    if not env.cloudflare.turnstile.enabled:
-        return "missing_keys"
-
-    return None
-
-
 async def verify_turnstile_or_raise(
     *,
     request: BaseRequest,
@@ -53,13 +34,21 @@ async def verify_turnstile_or_raise(
 ) -> None:
     global _turnstile_disabled_reason_logged
 
-    disabled_reason = _get_turnstile_disabled_reason()
-    if disabled_reason:
+    config = env.cloudflare.turnstile
+
+    # Required, or set up with one key only: the check cannot run, so it refuses.
+    if config.misconfigured:
+        log.error(
+            "[AUTH] Turnstile refused: the check is required or half configured "
+            "but its site key or secret key is missing auth_flow=%s",
+            auth_flow,
+        )
+        raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)
+
+    # Not configured at all (no key, not required): the bot check is off.
+    if not config.enabled:
         if not _turnstile_disabled_reason_logged:
-            log.info(
-                "[AUTH] Turnstile verification skipped reason=%s",
-                disabled_reason,
-            )
+            log.info("[AUTH] Turnstile verification skipped reason=not_configured")
             _turnstile_disabled_reason_logged = True
         return
 
@@ -105,6 +94,19 @@ async def verify_turnstile_or_raise(
                 auth_flow,
                 actual_hostname or None,
                 sorted(expected_hostnames),
+                remote_ip,
+            )
+            raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)
+
+        actual_action = (verification_result.get("action") or "").strip().lower()
+        expected_actions = env.cloudflare.turnstile.allowed_actions
+
+        if expected_actions and actual_action not in expected_actions:
+            log.warning(
+                "[AUTH] Turnstile verification rejected auth_flow=%s action=%s expected_actions=%s client_ip=%s",
+                auth_flow,
+                actual_action or None,
+                sorted(expected_actions),
                 remote_ip,
             )
             raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)

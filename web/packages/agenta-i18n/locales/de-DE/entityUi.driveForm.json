@@ -1,0 +1,11 @@
+{
+    "createTitle": "Volume erstellen",
+    "editTitle": "Volume bearbeiten",
+    "name": "Name",
+    "nameHelp": "Agenten öffnen dieses Volume unter drives/{{slug}}/.",
+    "slug": "Slug",
+    "slugTaken": "Ein anderes Volume verwendet diesen Slug.",
+    "description": "Beschreibung",
+    "descriptionPlaceholder": "Optional",
+    "saveFailed": "Das Volume konnte nicht gespeichert werden."
+}

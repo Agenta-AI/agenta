@@ -43,6 +43,8 @@ export interface SidebarSessionFilters {
     status: SidebarSessionStatusFilter
     activity: SidebarSessionActivityFilter
     type: SidebarSessionTypeFilter
+    /** Show sessions that an agent in another session started, under their parent. */
+    childSessions: boolean
 }
 
 export const DEFAULT_SIDEBAR_SESSION_FILTERS: SidebarSessionFilters = {
@@ -55,6 +57,8 @@ export const DEFAULT_SIDEBAR_SESSION_FILTERS: SidebarSessionFilters = {
     activity: "7d",
     // CHAT, not all: a schedule that runs hourly would bury the conversations you are having.
     type: "chat",
+    // On: the sessions an agent started sit under their parent. Off hides them, and dots the menu.
+    childSessions: true,
 }
 
 // Persisted, not in-memory: a hot module swap re-creates every atomFamily instance, so an
@@ -73,6 +77,36 @@ const toggledGroupsStorageAtom = atomWithStorage<Record<string, string[]>>(
 const storageScope = (scopeId: string, projectId: string | null) =>
     `${scopeId}:${projectId || NO_PROJECT_SCOPE}`
 
+// A scope's own defaults, over the shared ones. Registered by the host at module load, before
+// any read: the mobile rail groups by agent so every heading can carry its "+".
+const scopeDefaults = new Map<string, Partial<SidebarSessionFilters>>()
+
+/** Give one scope different defaults — its Reset returns to these, not the shared ones. */
+export const setSidebarSessionFilterDefaults = (
+    scopeId: string,
+    overrides: Partial<SidebarSessionFilters>,
+): void => {
+    scopeDefaults.set(scopeId, overrides)
+}
+
+// How many sessions each agent heading of a scope shows. Registered by the host at module load.
+const agentHeadingLimits = new Map<string, number>()
+
+/** Limit each agent heading of a scope to its latest `limit` sessions. */
+export const setSidebarSessionAgentHeadingLimit = (scopeId: string, limit: number): void => {
+    agentHeadingLimits.set(scopeId, limit)
+}
+
+/** The scope's agent heading limit, if it has one. */
+export const sidebarSessionAgentHeadingLimit = (scopeId: string): number | undefined =>
+    agentHeadingLimits.get(scopeId)
+
+/** The defaults a scope resets to. */
+export const sidebarSessionFilterDefaults = (scopeId: string): SidebarSessionFilters => ({
+    ...DEFAULT_SIDEBAR_SESSION_FILTERS,
+    ...scopeDefaults.get(scopeId),
+})
+
 /** Scoped per project so one project's agent filter never narrows another's list. */
 export const sidebarSessionFiltersAtomFamily = atomFamily((scopeId: string) =>
     atom(
@@ -81,18 +115,19 @@ export const sidebarSessionFiltersAtomFamily = atomFamily((scopeId: string) =>
             // MERGED, not `??`: state persisted before a field existed would otherwise come back
             // missing it, and the facet would render with no value.
             const stored = get(sessionFiltersStorageAtom)[scope] ?? {}
-            const merged = {...DEFAULT_SIDEBAR_SESSION_FILTERS, ...stored}
+            const defaults = sidebarSessionFilterDefaults(scopeId)
+            const merged = {...defaults, ...stored}
             // "Pinned first" was retired — pins lead under every grouping, so it grouped by
             // nothing. Anyone still holding it reads as the default rather than as a value the
             // menu cannot show or the grouper understands.
             return GROUP_BY_VALUES.has(merged.groupBy)
                 ? merged
-                : {...merged, groupBy: DEFAULT_SIDEBAR_SESSION_FILTERS.groupBy}
+                : {...merged, groupBy: defaults.groupBy}
         },
         (get, set, next: Partial<SidebarSessionFilters>) => {
             const scope = storageScope(scopeId, get(projectIdAtom))
             const storage = get(sessionFiltersStorageAtom)
-            const current = {...DEFAULT_SIDEBAR_SESSION_FILTERS, ...(storage[scope] ?? {})}
+            const current = {...sidebarSessionFilterDefaults(scopeId), ...(storage[scope] ?? {})}
             set(sessionFiltersStorageAtom, {...storage, [scope]: {...current, ...next}})
         },
     ),
@@ -107,6 +142,7 @@ const FILTER_KEYS = (
 export const sidebarSessionFiltersDirtyAtomFamily = atomFamily((scopeId: string) =>
     atom((get) => {
         const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
+        const defaults = sidebarSessionFilterDefaults(scopeId)
         return FILTER_KEYS.some((key) => {
             const value = filters[key]
             // An array default is a fresh [] every read, so identity would report dirty forever.
@@ -115,7 +151,7 @@ export const sidebarSessionFiltersDirtyAtomFamily = atomFamily((scopeId: string)
             // week, widening it back to everything is off-DEFAULT but not a filter — and a dot
             // that lights up for showing MORE rows says the opposite of what it means.
             if (value === "all") return false
-            return value !== DEFAULT_SIDEBAR_SESSION_FILTERS[key]
+            return value !== defaults[key]
         })
     }),
 )

@@ -1,20 +1,23 @@
 # Agenta Mobile (`web/mobile`) conventions
 
-Greenfield mobile web app served at `/m` (Next.js Pages Router, `basePath: "/m"`,
-standalone output). This is the always-loaded instruction layer for work under
-`web/mobile`. The general frontend conventions in `web/AGENTS.md` (Fern client,
+The Agenta frontend app, served at `/m` (Next.js Pages Router, `basePath: "/m"`,
+standalone output). The old desktop app (`web/oss`, `/w`) is deleted. This is the always-loaded instruction
+layer for work under `web/mobile`. The general frontend conventions in `web/AGENTS.md` (Fern client,
 state management, React practices) still apply EXCEPT where this file overrides
 them — styling and import rules here are deliberately different. Design doc:
 `docs/design/agenta-mobile/design.md`.
 
 ## Hard rules (lint-enforced — see `eslint.config.mjs`)
 
-- **No antd. Ever.** No `antd`, `@ant-design/*`, `@ant-design/x`, no Lexical.
-  UI comes from shadcn/ui components in `src/components/ui/` and (for chat,
-  WP3b+) Vercel AI Elements. Icons come from `lucide-react`.
+- **No antd. Ever.** No `antd`, `@ant-design/*`, `@ant-design/x`, and no direct
+  Lexical imports (the composer uses `@agenta/editor/rich-chat-input`).
+  No `@agenta/annotation-ui` either (it is built on antd); annotation state and helpers come
+  from `@agenta/annotation`.
+  UI comes from the shared shadcn kit in `@agenta/ui/ui`. Chat is built on `@agenta/chat`.
+  Icons come from `@phosphor-icons/react` only; `lucide-react` is removed and lint-banned.
 - **No app-layer imports.** Never import `@/oss/*`, `@agenta/oss`, or
   `@agenta/ee`. Data and state come from the `@agenta/*` packages only
-  (`@agenta/entities`, `@agenta/shared`, `@agenta/chat` when it exists).
+  (`@agenta/entities`, `@agenta/shared`, `@agenta/chat`, the `*-ui` packages, ...).
 - **One component per file**, exported with a name matching the file name.
 - **No slab components.** Pages under `src/pages/` are thin route shells only;
   each feature is a folder of small single-purpose components.
@@ -24,54 +27,39 @@ them — styling and import rules here are deliberately different. Design doc:
 ```text
 web/mobile/src/
   pages/                # thin route shells only (Pages Router)
-  features/<feature>/   # SessionCard.tsx, SessionSearchBar.tsx, ... one component per file
-    states/             # Skeleton.tsx, Empty.tsx, Error.tsx — designed sibling states
-  components/ui/        # shadcn registry components (installed, then owned)
+  features/<feature>/   # SessionListScreen.tsx, SessionRowMenu.tsx, ... one component per file
+    states/             # SessionsNoMatch.tsx, SessionsPageSkeleton.tsx — designed sibling states
+  components/           # app-wide shells (ScreenScaffold, PageTitle, ContentRail, ...)
+    ui/                 # local shadcn registry components (installed, then owned)
   lib/                  # motion presets, cn util, api glue — no JSX except tiny helpers
-  styles/               # globals.css + theme.generated.css (generated, committed)
+  styles/               # globals.css (imports the generated theme; Tailwind v4 CSS-first config)
 ```
 
-## States are designed, not defaulted
+## Design
 
-Every screen and every data-bearing component defines loading, empty, error
-(and partial, where relevant) states as first-class sibling components in the
-feature's `states/` folder. Skeletons mirror the final layout geometry so
-content replaces them without shift. Errors carry a retry affordance and never
-lose entered state (a failed send never loses the draft).
+**Before any UI change, read `web/DESIGN.md`**: the glossary, the principles, the layout and the patterns.
+The rules and the values are in `web/packages/agenta-ui/src/foundation/design/`: `rules.json`, grouped by topic (read
+the groups your change touches), and `theme.config.ts`. `/m/design-system` shows a Do and an Avoid example for
+each rule.
 
-## Motion
-
-All animation uses the `motion` package through the shared presets in
-`src/lib/motion/presets.ts`, consumed via `useMotionPresets()` (reduced-motion
-aware). Never hardcode durations, easings, or springs in components. Load the
-`mobile-motion-patterns` skill before writing any animation code.
-
-## Styling and theming
-
-- Tailwind v4, CSS-first config in `src/styles/globals.css`. No
-  `tailwind.config.*` file exists on purpose.
-- Style exclusively with the semantic tokens (`bg-background`,
-  `text-muted-foreground`, `border-border`, ...). Never hardcode hex/rgb values
-  in components.
-- The color source of truth is `web/oss/src/styles/theme/palette.ts`, bridged
-  by `scripts/generate-shadcn-tokens.ts` into `src/styles/theme.generated.css`
-  (committed, never hand-edited). To change a color: edit `palette.ts` or the
-  role map in the script, then run `pnpm --filter @agenta/mobile generate:tokens`.
-- Dark mode is class-based (`.dark` on `<html>`), keyed off the same
-  `agenta-theme` localStorage value as the desktop app.
+- View states (empty, loading, error) are sibling components in the feature's `states/` folder.
+  A failed send never loses the draft.
+- Animation uses the `motion` package through `useMotionPresets()` from `src/lib/motion`.
+- Tailwind v4, CSS-first config in `src/styles/globals.css`; no `tailwind.config.*` on purpose.
+- Fonts: Inter and JetBrains Mono load through `next/font` in `src/features/app/AppFonts.tsx`.
+- Dark mode is the `.dark` class on `<html>`, keyed off the `agenta-theme` localStorage value.
 
 ## shadcn registry workflow
 
 Install or update registry components with `pnpm dlx shadcn@latest add <name>`
 run from `web/mobile/`. Installed components live in `src/components/ui/` and
 are owned code — adapt them, but keep diffs from upstream minimal and
-token-driven. Load the `mobile-shadcn-conventions` skill for the full workflow.
+expressed in theme variables. The `mobile-shadcn-conventions` skill has the full workflow.
 
 ## Skills to load when working here
 
 - `mobile-app-structure` — feature folders, `states/` convention, data-flow rules.
-- `mobile-shadcn-conventions` — registry workflow, theming bridge, AI Elements.
-- `mobile-motion-patterns` — shared presets, when to animate, reduced motion.
+- `mobile-shadcn-conventions` — the registry workflow and chat UI.
 
 Also use the plugin skills when relevant: `vercel:nextjs` (Pages Router
 specifics), `vercel:shadcn`, `vercel:react-best-practices`.
@@ -81,4 +69,52 @@ specifics), `vercel:shadcn`, `vercel:react-best-practices`.
 - Dev: `pnpm dev-mobile` (→ http://localhost:3000/m)
 - Build: `pnpm build-mobile`
 - Lint / types: `pnpm --filter @agenta/mobile lint` / `pnpm --filter @agenta/mobile types:check`
-- Token bridge: `pnpm --filter @agenta/mobile generate:tokens`
+- Theme: `pnpm --filter @agenta/ui generate:theme` (check: `theme:check`, `design:ratchet`)
+
+## Translations (i18n)
+
+All user-visible text in `web/mobile` and the `@agenta/*` packages comes from `@agenta/i18n`.
+Languages: `en` and the languages listed in `SUPPORTED_LANGUAGES`. Detail, file layout and
+commands: `web/packages/agenta-i18n/README.md`.
+
+- Put each screen's text in its own catalog `locales/<lang>/<area>.<screen>.json` plus an entry
+  file in `src/catalogs/`. English is a static import. Do not edit another screen's catalog.
+- Use `const t = useT(catalog)` in components and `createT(catalog)` outside React. Use one key
+  per full sentence with `{{placeholders}}`. Never build a sentence from pieces.
+- Keep English text exactly as it was when you move it.
+- Never put `t` in a `useEffect`, `useCallback` or `useMemo` dependency list. Never use a `t()`
+  result as a check, id, key or boolean.
+- Never translate text that is saved to the API or sent to a third party.
+- Format dates and numbers with `formatDate` and `formatNumber`.
+- Never make English lazy. Run `speed:check` and keep first-load JS flat.
+- Add the text of every supported language, or leave the file out: a missing file shows English.
+
+## Speed budget
+
+/m must never get slower. Three things count: the JavaScript users download, the `next dev`
+cold compile time, and the `next build` time. The budget is in `scripts/speed/budget.json`.
+
+- **Size check.** Run `pnpm --filter @agenta/mobile exec next build`, then
+  `pnpm --filter @agenta/mobile speed:check`. It measures the first-load JavaScript (gzip) of
+  every page: the `/_app` shell plus the chunks of the page. It fails when a page is more than
+  3% or 5 KB (the larger value) over its baseline. CI runs it after the image build.
+  Run it before you open a PR that touches a shared page, `_app`, a provider, or a shared package.
+- **Timing check.** `pnpm --filter @agenta/mobile speed:timing`. It runs `next build` and a cold
+  `next dev` three times, and compares the medians with the baseline (15% margin). It takes about
+  15 minutes, is noisy, and runs locally only, never in CI. Run it on the dev box, one heavy command
+  at a time, when a change adds a large dependency or many files to the shared graph.
+- **Raise a budget only with Mahmoud's approval.** First find the cause and fix it: load the heavy
+  part with `next/dynamic`, keep developer views out of `_app` and the providers, and do not import
+  a barrel that pulls a view into a shared page. If he approves, run `speed:check --write`
+  after a fresh build, review the diff of `budget.json`, and say why in the PR body.
+  A new route has no budget until it is added the same way.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

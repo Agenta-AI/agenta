@@ -1,0 +1,19 @@
+{
+    "filesCount_one": "{{count}} Datei",
+    "filesCount_other": "{{count}} Dateien",
+    "linesAdded_one": "{{count}} Zeile hinzugefügt",
+    "linesAdded_other": "{{count}} Zeilen hinzugefügt",
+    "linesAddedRemoved": "{{added}}, {{removed}} entfernt",
+    "linesRemoved_one": "{{count}} Zeile entfernt",
+    "linesRemoved_other": "{{count}} Zeilen entfernt",
+    "readOnly": "Nur der Besitzer kann freigeben",
+    "readOnlyDetail": "Sie können diesen Chat lesen.",
+    "reasonAccessDenied": "Sie dürfen diesen Agent nicht ändern.",
+    "reasonFailed": "Die Änderung konnte nicht gespeichert werden.",
+    "reasonInvalidConfiguration": "Die neue Konfiguration kann nicht laufen.",
+    "reasonNoChange": "Der Agent hat diese Werte bereits.",
+    "valueFromTo": "{{old}} zu {{new}}",
+    "createdSchedule": "Zeitplan {{name}} erstellt",
+    "createdTrigger": "Auslöser {{name}} erstellt",
+    "wroteFile": "{{path}} geschrieben"
+}

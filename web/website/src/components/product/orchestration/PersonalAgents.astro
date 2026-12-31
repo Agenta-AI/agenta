@@ -1,0 +1,59 @@
+---
+// Beyond personal agents: side by side, one computer per person (dashed, quiet) against one platform for the company (the lifted hub), then three text cells.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import Person from "../workspace/Person.astro";
+import FileIcon from "../workspace/FileIcon.astro";
+import { icon } from "./icons";
+---
+
+<section class="nsec or-s3 or-paper" data-screen-label="Beyond personal agents">
+  <header class="nhd">
+    <Badge>Beyond personal agents</Badge>
+    <h2>Personal agents break down the moment you scale past one person.</h2>
+    <p class="pp-sub">Tools like Hermes and OpenClaw are built for one person on a dedicated computer. Running a company on agents requires shared context, one access policy, and serverless compute.</p>
+  </header>
+  
+<div class="or-wide-wrap">
+  <div class="fg or-vs" role="img" aria-label="With personal agents, each person has a separate computer, separate keys and separate files. With Agenta, the same people share one access policy, the same agents and the same files.">
+    <div class="or-vs-col">
+<span class="or-vs-t">Personal agents: one computer for each person</span>
+<div class="fg-card quiet or-solo"><Person letter="M" tone={0} size={34} /><i class="or-dash-w"></i><span class="fg-ic sq" set:html={icon("pc")} /><i class="or-dash-w"></i><span class="fg-ic sq" set:html={icon("key")} /><i class="or-dash-w"></i><FileIcon type="doc" size={28} /></div><div class="fg-card quiet or-solo"><Person letter="J" tone={1} size={34} /><i class="or-dash-w"></i><span class="fg-ic sq" set:html={icon("pc")} /><i class="or-dash-w"></i><span class="fg-ic sq" set:html={icon("key")} /><i class="or-dash-w"></i><FileIcon type="xls" size={28} /></div><div class="fg-card quiet or-solo"><Person letter="T" tone={2} size={34} /><i class="or-dash-w"></i><span class="fg-ic sq" set:html={icon("pc")} /><i class="or-dash-w"></i><span class="fg-ic sq" set:html={icon("key")} /><i class="or-dash-w"></i><FileIcon type="pdf" size={28} /></div>
+    </div>
+    <div class="or-vs-col">
+<span class="or-vs-t">Agenta: one platform for the company</span>
+<div class="fg-card lift or-hub">
+  <div class="or-hub-side"><Person letter="M" tone={0} size={38} /><Person letter="J" tone={1} size={38} /><Person letter="T" tone={2} size={38} /></div>
+  <svg class="or-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 16.67 C55 16.67 45 50 100 50 M0 50 H100 M0 83.33 C55 83.33 45 50 100 50"/></svg>
+  <div class="or-hub-core"><span class="or-core"><Mark name="agenta" size={36} /></span><b>One access policy</b></div>
+  <svg class="or-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C55 50 45 25 100 25 M0 50 C55 50 45 75 100 75"/></svg>
+  <div class="or-hub-side">
+    <div class="or-grp2"><span class="fg-lbl">Agents</span><div class="or-icons"><span class="fg-ic sq" set:html={icon("bot")} /><span class="fg-ic sq" set:html={icon("bot")} /><span class="fg-ic sq" set:html={icon("bot")} /></div></div>
+    <div class="or-grp2"><span class="fg-lbl">Company files</span><div class="or-files"><FileIcon type="doc" size={30} /><FileIcon type="xls" size={30} /><FileIcon type="pdf" size={30} /><FileIcon type="md" size={30} /></div></div>
+  </div>
+</div>
+    </div>
+  </div>
+</div>
+<div class="ngrid three or-vs-grid3">
+  <div class="nc">
+    <div class="ntx">
+<b>One access policy across every agent.</b>
+<p>Personal agents scatter keys and rules across separate machines. Agenta puts roles, sharing, and per-user tool logins in one place so security governs the whole agent force.</p>
+    </div>
+  </div>
+  <div class="nc">
+    <div class="ntx">
+<b>Shared context across teams and agents.</b>
+<p>When every agent runs on its own computer, files stay trapped in silos. Agenta connects agents to shared volumes so Engineering, Finance, and Support work from the same knowledge.</p>
+    </div>
+  </div>
+  <div class="nc">
+    <div class="ntx">
+<b>Scale to ten use cases without ten setups.</b>
+<p>Adding a personal agent means setting up and securing another machine. On Agenta, every new agent inherits the access rules, storage, and connections you set up once.</p>
+    </div>
+  </div>
+</div>
+
+</section>

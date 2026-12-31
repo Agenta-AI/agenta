@@ -1,0 +1,32 @@
+/**
+ * The "Needs setup" tag with the reason on a second line. Rows built on `ItemRow` get the same
+ * pair through their status; this is for the places that are not item rows (the model section,
+ * a secret attachment, the MCP connection field).
+ */
+import {Tag} from "@agenta/ui/components/presentational"
+import {cn} from "@agenta/ui/styles"
+
+import {needsSetupLabel} from "./needsSetupText"
+
+export interface NeedsSetupTagProps {
+    /** The reason line, from `needsSetupReasonText`. */
+    reason?: string | null
+    /** False shows the reason alone, where a section title already carries the tag. */
+    tag?: boolean
+    className?: string
+}
+
+export function NeedsSetupTag({reason, tag = true, className}: NeedsSetupTagProps) {
+    return (
+        <span className={cn("flex min-w-0 flex-col items-start gap-0.5", className)}>
+            {tag ? (
+                <Tag tone="warning" className="m-0 text-meta leading-[22.4px]">
+                    {needsSetupLabel()}
+                </Tag>
+            ) : null}
+            {reason ? (
+                <span className="truncate text-meta leading-tight text-warning">{reason}</span>
+            ) : null}
+        </span>
+    )
+}

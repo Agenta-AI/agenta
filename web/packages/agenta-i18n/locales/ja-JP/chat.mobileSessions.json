@@ -1,0 +1,13 @@
+{
+    "exportJson": "JSON をエクスポート",
+    "exportRecords": "セッションのレコードをエクスポート",
+    "inspectSession": "セッションを調査",
+    "inspectorTitle": "セッションインスペクター",
+    "linkCopied": "リンクをコピーしました",
+    "loadingRecords": "レコードを読み込み中…",
+    "noRecords": "このセッションにはまだレコードがありません。",
+    "recordsAndTurns": "{{records}} 件のレコード ・ {{turns}} ターン",
+    "recordsFailed": "セッションのレコードを読み込めませんでした。",
+    "refresh": "更新",
+    "refreshInspector": "セッションインスペクターを更新"
+}

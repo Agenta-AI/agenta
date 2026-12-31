@@ -78,10 +78,11 @@ export interface ElicitationForm {
     message: string
     steps: ElicitationStep[]
     /**
-     * `x-ag-stepper` off the schema. Carried, never read: the card always pages one question at a
-     * time, and this is reserved for the future "group up to three short questions" mode.
+     * `x-ag-stepper: true` off the schema: the agent asked for one question at a time. The card
+     * opens a form of several questions in that layout instead of all questions on one screen,
+     * unless the person already picked a layout in this browser.
      */
-    groupHint: boolean
+    prefersStepper: boolean
 }
 
 /** Hint copy for a shape the field itself can't show, so the user still knows what to type. */
@@ -217,9 +218,11 @@ const buildStep = (
     // toggle rows; without one there is nothing to list, so entries are collected as chips.
     if (field.type === "array") {
         if (options?.length) {
-            return {...withHint(base, "multiselect", "pick any"), options, allowOther: true}
+            // A required list never says "Pick any": one pick is the least it takes.
+            const hint = base.required ? "Pick one or more" : "Pick any"
+            return {...withHint(base, "multiselect", hint), options, allowOther: true}
         }
-        return withHint(base, "list", "one per entry")
+        return withHint(base, "list", "One per entry")
     }
 
     if (field.type === "boolean") return withHint(base, "boolean")
@@ -248,19 +251,34 @@ const buildStep = (
 }
 
 /**
- * The payload's questions, in the order the agent wrote them.
+ * The payload's questions: the required ones in the order of `required`, then the optional ones,
+ * then optional multiline free text ("Anything to change?") last.
  *
- * Deliberately NOT reordered (required first, say): the agent authored these as a narrative, and
- * reordering would also desynchronise the review rows from the message above them.
+ * The property order alone cannot be trusted: on the way from the harness to the API the
+ * `properties` object can arrive with its keys sorted alphabetically, and when the agent sent no
+ * `x-ag-order` the API builds one from that order. The `required` list is an array, so it keeps
+ * the order the agent wrote. Inside the optional groups `x-ag-order` decides, so an
+ * `x-ag-order` the agent sent itself is followed there.
  */
 export function buildElicitationSteps(payload: ElicitationRequestPayload): ElicitationForm {
-    const required = new Set(payload.requestedSchema.required ?? [])
+    const {properties} = payload.requestedSchema
+    // A required name with no property behind it would reach `buildStep` with no field.
+    const required = new Set(
+        (payload.requestedSchema.required ?? []).filter((name) => Object.hasOwn(properties, name)),
+    )
+    const order = payload.requestedSchema["x-ag-order"] ?? Object.keys(properties)
+    const isFreeText = (name: string) =>
+        normalizeStringFormat(properties[name].format) === "multiline"
+    const optional = order.filter((name) => !required.has(name))
+    const names = [
+        ...required,
+        ...optional.filter((name) => !isFreeText(name)),
+        ...optional.filter(isFreeText),
+    ]
     return {
         message: payload.message,
-        steps: Object.entries(payload.requestedSchema.properties).map(([name, field]) =>
-            buildStep(name, field, required.has(name)),
-        ),
-        groupHint: payload.requestedSchema["x-ag-stepper"] === true,
+        steps: names.map((name) => buildStep(name, properties[name], required.has(name))),
+        prefersStepper: payload.requestedSchema["x-ag-stepper"] === true,
     }
 }
 
@@ -284,44 +302,58 @@ export function isStepAnswered(step: ElicitationStep, value: unknown): boolean {
 }
 
 /**
+ * Why an answer cannot be sent. A code, not words: the dock that shows it translates it. `limit`
+ * is the bound the answer missed.
+ */
+export type ElicitationStepProblem =
+    | {code: "pick-one"}
+    | {code: "pick-some"}
+    | {code: "required"}
+    | {code: "whole-number"}
+    | {code: "min"; limit: number}
+    | {code: "max"; limit: number}
+    | {code: "date"}
+    | {code: "email"}
+    | {code: "min-length"; limit: number}
+    | {code: "max-length"; limit: number}
+    | {code: "pattern"}
+
+/**
  * The blocking problem with this answer, or null.
  *
  * Beyond `required` this enforces the bounds the dialect already carries (`minimum`/`maximum`,
- * `minLength`/`maxLength`, `pattern`) — NEW behaviour, not a port: the old `SchemaForm` built its
- * rules as `required ? [{required: true}] : []` and dropped the rest on the floor.
+ * `minLength`/`maxLength`, `pattern`).
  */
-export function validateStep(step: ElicitationStep, value: unknown): string | null {
+export function validateStep(step: ElicitationStep, value: unknown): ElicitationStepProblem | null {
     if (!isStepAnswered(step, value)) {
         if (!step.required) return null
-        return step.kind === "enum" ? "Pick one to continue" : "This one is required"
+        if (step.kind === "enum") return {code: "pick-one"}
+        if (step.kind === "multiselect") return {code: "pick-some"}
+        return {code: "required"}
     }
 
     if (step.kind === "number" && typeof value === "number") {
-        if (step.integer && !Number.isInteger(value)) return "Whole numbers only"
+        if (step.integer && !Number.isInteger(value)) return {code: "whole-number"}
         if (step.minimum !== undefined && value < step.minimum)
-            return `Must be ${step.minimum} or more`
+            return {code: "min", limit: step.minimum}
         if (step.maximum !== undefined && value > step.maximum)
-            return `Must be ${step.maximum} or less`
+            return {code: "max", limit: step.maximum}
     }
 
     if (typeof value === "string") {
         const text = value.trim()
-        // Format checks the dialect implies but never enforced. Two are deliberately absent: a
-        // valid-but-odd cron is a scheduling decision for the agent, not a typo to reject, and a
-        // uri check rejected "agenta.ai" — a real address that only a standards reading calls
-        // malformed. Neither is worth blocking a user over; the agent can re-ask.
+        // Cron and uri are not checked: a uri check rejected real addresses like "agenta.ai".
         if (step.kind === "date" || step.kind === "date-time") {
-            if (!dayjs(text).isValid()) return "That isn't a real date"
+            if (!dayjs(text).isValid()) return {code: "date"}
         }
-        if (step.format === "email" && !isEmailShaped(text)) return "Needs a valid email address"
+        if (step.format === "email" && !isEmailShaped(text)) return {code: "email"}
         if (step.minLength !== undefined && text.length < step.minLength)
-            return `At least ${step.minLength} characters`
+            return {code: "min-length", limit: step.minLength}
         if (step.maxLength !== undefined && text.length > step.maxLength)
-            return `At most ${step.maxLength} characters`
+            return {code: "max-length", limit: step.maxLength}
         if (step.pattern !== undefined && !isCatastrophicPattern(step.pattern)) {
             try {
-                if (!new RegExp(step.pattern).test(text))
-                    return "That doesn't match the expected format"
+                if (!new RegExp(step.pattern).test(text)) return {code: "pattern"}
             } catch {
                 // An author's bad regex must not block an otherwise fine answer.
             }

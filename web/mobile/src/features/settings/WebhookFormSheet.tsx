@@ -8,25 +8,37 @@ import {
     updateWebhookAtom,
     type WebhookEventType,
 } from "@agenta/entities/webhook"
-import {useAtom, useSetAtom} from "jotai"
-
-import {Button} from "@/components/ui/button"
-import {Input} from "@/components/ui/input"
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select"
+import {useT, type CatalogKey} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsWebhookFormSheetCatalog from "@agenta/i18n/catalogs/settings.webhookFormSheet"
 import {
+    Button,
+    Input,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
     Sheet,
     SheetContent,
     SheetDescription,
     SheetFooter,
     SheetHeader,
     SheetTitle,
-} from "@/components/ui/sheet"
+} from "@agenta/ui/ui"
+import {useAtom, useSetAtom} from "jotai"
 
 import {Field} from "./Field"
 
 /** The events a subscription can carry today — the desktop drawer offers the same one. */
-const EVENT_OPTIONS: {label: string; value: WebhookEventType}[] = [
-    {label: "Configuration deployed", value: "environments.revisions.committed"},
+const EVENT_OPTIONS: {
+    label: CatalogKey<typeof commonCatalog | typeof settingsWebhookFormSheetCatalog>
+    value: WebhookEventType
+}[] = [
+    {
+        label: "settings.webhookFormSheet.configurationDeployed",
+        value: "environments.revisions.committed",
+    },
 ]
 
 type AuthMode = "signature" | "authorization"
@@ -38,6 +50,7 @@ type AuthMode = "signature" | "authorization"
  * never rewrites one it did not create.
  */
 export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
+    const t = useT(commonCatalog, settingsWebhookFormSheetCatalog)
     const [open, setOpen] = useAtom(isWebhookDrawerOpenAtom)
     const [editing, setEditing] = useAtom(editingWebhookAtom)
     const createWebhook = useSetAtom(createWebhookAtom)
@@ -48,8 +61,11 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
     const [url, setUrl] = useState("")
     // The FULL list, not one value: a subscription created on the desktop or through the API
     // can carry several, and this sheet offers one option — saving must not silently drop the
-    // rest. Picking here is an explicit narrowing to the chosen one.
-    const [eventTypes, setEventTypes] = useState<WebhookEventType[]>([EVENT_OPTIONS[0].value])
+    // rest. Picking here is an explicit narrowing to the chosen one. `undefined` is a stored
+    // subscription without a list, which receives every event.
+    const [eventTypes, setEventTypes] = useState<WebhookEventType[] | undefined>([
+        EVENT_OPTIONS[0].value,
+    ])
     const [authMode, setAuthMode] = useState<AuthMode>("signature")
     const [authValue, setAuthValue] = useState("")
     const [saving, setSaving] = useState(false)
@@ -63,11 +79,9 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
         setSaving(false)
         setName(editing?.name ?? "")
         setUrl(editing?.data?.url ?? "")
-        setEventTypes(
-            editing?.data?.event_types?.length
-                ? [...editing.data.event_types]
-                : [EVENT_OPTIONS[0].value],
-        )
+        const storedEvents = editing?.data?.event_types
+        const everyEvent = Boolean(editing) && !storedEvents
+        setEventTypes(everyEvent || storedEvents?.length ? storedEvents : [EVENT_OPTIONS[0].value])
         setAuthMode((editing?.data?.auth_mode as AuthMode) ?? "signature")
         setAuthValue("")
     }, [open, editing])
@@ -93,7 +107,13 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
                         subscription: {
                             id: editing.id,
                             name: name.trim() || undefined,
-                            data,
+                            // The PUT replaces the subscription, so what this sheet does not
+                            // show goes back exactly as it was read.
+                            description: editing.description,
+                            tags: editing.tags,
+                            meta: editing.meta,
+                            flags: editing.flags,
+                            data: {...editing.data, ...data},
                             // An empty field on edit means "leave the stored secret alone".
                             ...(authMode === "authorization" && authValue.trim()
                                 ? {secret: authValue.trim()}
@@ -112,13 +132,13 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
                     },
                 })
                 // A signed subscription mints a secret the backend returns exactly once.
-                const secret = created.subscription?.secret || created.subscription?.secret_id
+                const secret = created.subscription?.secret
                 if (authMode === "signature" && secret) setCreatedSecret(secret)
             }
             onSuccess()
             close()
         } catch (cause) {
-            setError((cause as Error)?.message || "Could not save the subscription")
+            setError((cause as Error)?.message || t("settings.webhookFormSheet.saveFailed"))
         } finally {
             setSaving(false)
         }
@@ -136,38 +156,46 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
                 if (!next && !saving) close()
             }}
         >
-            <SheetContent side="responsive">
+            <SheetContent
+                side="responsive"
+                // The width every Settings drawer opens at (the view-stack drawers are 580).
+                className="gap-4 overflow-y-auto [--ag-sheet-responsive-width:580px]"
+            >
                 <SheetHeader>
-                    <SheetTitle>{isEdit ? "Edit subscription" : "Subscribe"}</SheetTitle>
+                    <SheetTitle>
+                        {isEdit
+                            ? t("settings.webhookFormSheet.editTitle")
+                            : t("settings.webhookFormSheet.subscribe")}
+                    </SheetTitle>
                     <SheetDescription>
-                        Agenta posts the event to your endpoint and retries on failure.
+                        {t("settings.webhookFormSheet.description")}
                     </SheetDescription>
                 </SheetHeader>
 
                 <div className="flex flex-col gap-3 px-4">
-                    <Field label="Name" hint="Optional — how the subscription is listed.">
+                    <Field label={t("common.name")} hint={t("settings.webhookFormSheet.nameHint")}>
                         <Input
                             autoFocus
                             value={name}
                             onChange={(event) => setName(event.target.value)}
-                            placeholder="Deploy notifier"
+                            placeholder={t("settings.webhookFormSheet.namePlaceholder")}
                         />
                     </Field>
 
-                    <Field label="Endpoint URL">
+                    <Field label={t("settings.webhookFormSheet.endpointUrl")}>
                         <Input
                             type="url"
                             value={url}
                             onChange={(event) => setUrl(event.target.value)}
-                            placeholder="https://example.com/hooks/agenta"
+                            placeholder={t("settings.webhookFormSheet.urlPlaceholder")}
                             autoComplete="off"
                             spellCheck={false}
                         />
                     </Field>
 
-                    <Field label="Event">
+                    <Field label={t("settings.webhookFormSheet.event")}>
                         <Select
-                            value={eventTypes[0]}
+                            value={eventTypes?.[0] ?? EVENT_OPTIONS[0].value}
                             onValueChange={(next) => setEventTypes([next as WebhookEventType])}
                         >
                             <SelectTrigger className="w-full">
@@ -176,26 +204,26 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
                             <SelectContent>
                                 {EVENT_OPTIONS.map((option) => (
                                     <SelectItem key={option.value} value={option.value}>
-                                        {option.label}
+                                        {t(option.label)}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
-                        {eventTypes.length > 1 ? (
-                            <p className="m-0 pt-1 text-xs text-muted-foreground">
-                                Also subscribed to {eventTypes.length - 1} event
-                                {eventTypes.length > 2 ? "s" : ""} this sheet cannot show. They are
-                                kept unless you pick a different event here.
+                        {eventTypes && eventTypes.length > 1 ? (
+                            <p className="m-0 pt-1 text-meta text-muted-foreground">
+                                {t("settings.webhookFormSheet.alsoSubscribed", {
+                                    count: eventTypes.length - 1,
+                                })}
                             </p>
                         ) : null}
                     </Field>
 
                     <Field
-                        label="Authentication"
+                        label={t("settings.webhookFormSheet.authentication")}
                         hint={
                             authMode === "signature"
-                                ? "Agenta signs each request with a secret shown once after you subscribe."
-                                : "Sent as the Authorization header on every request."
+                                ? t("settings.webhookFormSheet.signatureHint")
+                                : t("settings.webhookFormSheet.authorizationHint")
                         }
                     >
                         <Select
@@ -206,21 +234,29 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="signature">Signed payload</SelectItem>
-                                <SelectItem value="authorization">Authorization header</SelectItem>
+                                <SelectItem value="signature">
+                                    {t("settings.webhookFormSheet.signedPayload")}
+                                </SelectItem>
+                                <SelectItem value="authorization">
+                                    {t("settings.webhookFormSheet.authorizationHeader")}
+                                </SelectItem>
                             </SelectContent>
                         </Select>
                     </Field>
 
                     {authMode === "authorization" ? (
                         <Field
-                            label="Header value"
-                            hint={isEdit ? "Leave blank to keep the stored value." : undefined}
+                            label={t("settings.webhookFormSheet.headerValue")}
+                            hint={
+                                isEdit ? t("settings.webhookFormSheet.headerValueHint") : undefined
+                            }
                         >
                             <Input
                                 value={authValue}
                                 onChange={(event) => setAuthValue(event.target.value)}
-                                placeholder="Bearer …"
+                                placeholder={t(
+                                    "settings.webhookFormSheet.authorizationPlaceholder",
+                                )}
                                 autoComplete="off"
                                 spellCheck={false}
                                 className="font-mono"
@@ -228,15 +264,19 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
                         </Field>
                     ) : null}
 
-                    {error ? <p className="m-0 text-sm text-colorError">{error}</p> : null}
+                    {error ? <p className="m-0 text-body text-destructive">{error}</p> : null}
                 </div>
 
-                <SheetFooter>
+                <SheetFooter className="sm:flex-row-reverse sm:justify-start">
                     <Button disabled={!canSubmit} onClick={submit}>
-                        {saving ? "Saving…" : isEdit ? "Save" : "Subscribe"}
+                        {saving
+                            ? t("settings.webhookFormSheet.saving")
+                            : isEdit
+                              ? t("common.save")
+                              : t("settings.webhookFormSheet.subscribe")}
                     </Button>
                     <Button variant="outline" onClick={close} disabled={saving}>
-                        Cancel
+                        {t("common.cancel")}
                     </Button>
                 </SheetFooter>
             </SheetContent>

@@ -1,0 +1,8 @@
+{
+    "agent": "エージェント",
+    "chooseAgent": "エージェントを選択",
+    "clearTemplate": "このテンプレートをクリア",
+    "createPlaceholder": "作りたいエージェントを説明してください。何をするのか、いつ実行するのか…",
+    "newAgent": "新しいエージェント",
+    "taskPlaceholder": "タスクを説明してください"
+}

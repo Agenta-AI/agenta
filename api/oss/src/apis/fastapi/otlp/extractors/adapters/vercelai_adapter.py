@@ -1,5 +1,5 @@
 from typing import Dict, Optional, Any, Callable, Tuple, List
-from json import loads, JSONDecodeError
+from json import loads
 
 from oss.src.apis.fastapi.otlp.extractors.base_adapter import BaseAdapter
 from oss.src.apis.fastapi.otlp.extractors.canonical_attributes import (
@@ -20,21 +20,22 @@ def _try_parse_json(value: Any) -> Any:
     if isinstance(value, str):
         try:
             return loads(value)
-        except (JSONDecodeError, TypeError):
+        except (ValueError, RecursionError):
             return value
     return value
 
 
-# Operation ID -> node type mapping
+# Operation ID -> node type mapping. The `.do*` spans are the single model calls, which
+# are priced. Their parent span repeats the usage of all its steps, so it stays a task.
 OPERATION_TYPE_MAP: Dict[str, str] = {
     "ai.generateText": "task",
-    "ai.generateText.doGenerate": "task",
+    "ai.generateText.doGenerate": "chat",
     "ai.streamText": "task",
-    "ai.streamText.doStream": "task",
+    "ai.streamText.doStream": "chat",
     "ai.generateObject": "task",
-    "ai.generateObject.doGenerate": "task",
+    "ai.generateObject.doGenerate": "chat",
     "ai.streamObject": "task",
-    "ai.streamObject.doStream": "task",
+    "ai.streamObject.doStream": "chat",
     "ai.toolCall": "tool",
     "ai.embed": "embedding",
     "ai.embed.doEmbed": "embedding",
@@ -70,6 +71,15 @@ VERCELAI_ATTRIBUTES_EXACT: List[Tuple[str, str]] = [
     ("ai.usage.inputTokens", "ag.metrics.unit.tokens.prompt"),
     ("ai.usage.outputTokens", "ag.metrics.unit.tokens.completion"),
     ("ai.usage.totalTokens", "ag.metrics.unit.tokens.total"),
+    # Token usage — v6 inputTokenDetails
+    (
+        "ai.usage.inputTokenDetails.cacheWriteTokens",
+        "ag.metrics.unit.tokens.cache_creation",
+    ),
+    (
+        "ai.usage.inputTokenDetails.cacheReadTokens",
+        "ag.metrics.unit.tokens.cache_read",
+    ),
     # Extra token fields
     ("ai.usage.reasoningTokens", "ag.metrics.unit.tokens.reasoning"),
     ("ai.usage.cachedInputTokens", "ag.metrics.unit.tokens.cached"),
@@ -77,6 +87,94 @@ VERCELAI_ATTRIBUTES_EXACT: List[Tuple[str, str]] = [
     ("ai.response.text", "ag.data.outputs"),
     ("ai.response.reasoning", "ag.data.outputs.reasoning"),
 ]
+
+
+def _first_non_negative_int(*values: Any) -> Optional[int]:
+    for value in values:
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and 0 <= value < float("inf")
+        ):
+            return int(value)
+    return None
+
+
+def _extract_anthropic_cache_metadata(
+    raw_metadata: Any,
+    transformed: Dict[str, Any],
+    span_attributes: Dict[str, Any],
+    features: SpanFeatures,
+) -> None:
+    """Fill Anthropic cache counts and exclusivity marker from `ai.response.providerMetadata`.
+
+    Vercel AI SDK v5 omits cache-write counts (and in `generateText`, cache-read counts
+    too) from `ai.usage.*` and keeps them in `ai.response.providerMetadata.anthropic`.
+    Its `promptTokens` / `inputTokens` are Anthropic's raw exclusive input count, unlike
+    v6 where `ai.usage.inputTokens` includes cache and `ai.usage.inputTokenDetails.*`
+    is emitted.
+    """
+    provider_meta = _try_parse_json(raw_metadata)
+    anthropic = (
+        provider_meta.get("anthropic") if isinstance(provider_meta, dict) else None
+    )
+    if not isinstance(anthropic, dict):
+        return
+
+    anthropic_usage = (
+        anthropic.get("usage") if isinstance(anthropic.get("usage"), dict) else {}
+    )
+    cache_read = _first_non_negative_int(
+        anthropic.get("cacheReadInputTokens"),
+        anthropic_usage.get("cache_read_input_tokens"),
+    )
+    cache_write = _first_non_negative_int(
+        anthropic.get("cacheCreationInputTokens"),
+        anthropic_usage.get("cache_creation_input_tokens"),
+    )
+
+    if (
+        cache_read is not None
+        and "ag.metrics.unit.tokens.cache_read" not in transformed
+        and "unit.tokens.cache_read" not in features.metrics
+    ):
+        transformed["ag.metrics.unit.tokens.cache_read"] = cache_read
+    if (
+        cache_write is not None
+        and "ag.metrics.unit.tokens.cache_creation" not in transformed
+        and "unit.tokens.cache_creation" not in features.metrics
+    ):
+        transformed["ag.metrics.unit.tokens.cache_creation"] = cache_write
+
+    # The marker covers all cache writes of the span, so a mix of both TTLs keeps the default.
+    writes_by_ttl = anthropic_usage.get("cache_creation")
+    if (
+        isinstance(writes_by_ttl, dict)
+        and _first_non_negative_int(writes_by_ttl.get("ephemeral_1h_input_tokens"))
+        and not _first_non_negative_int(writes_by_ttl.get("ephemeral_5m_input_tokens"))
+    ):
+        transformed["ag.meta.usage.cache_write_ttl"] = "1h"
+
+    has_v6_details = any(
+        k.startswith("ai.usage.inputTokenDetails.") for k in span_attributes
+    )
+    if (
+        has_v6_details
+        or (cache_read in (None, 0) and cache_write in (None, 0))
+        or "usage.input_tokens_includes_cache" in features.meta
+    ):
+        return
+
+    raw_input = _first_non_negative_int(anthropic_usage.get("input_tokens"))
+    prompt = _first_non_negative_int(
+        transformed.get("ag.metrics.unit.tokens.prompt"),
+        features.metrics.get("unit.tokens.prompt"),
+    )
+    if raw_input is not None and prompt is not None and prompt != raw_input:
+        return
+
+    transformed["ag.meta.usage.input_tokens_includes_cache"] = False
+
 
 # ──────────────────────────────────────────────────────────────────────
 # Dynamic mappings  (source_key → transform(value) -> (ag_key, ag_value))
@@ -186,6 +284,16 @@ class VercelAIAdapter(BaseAdapter):
                     log.warning(
                         f"VercelAIAdapter: Error in dynamic transform for {key}: {e}"
                     )
+
+        # The parent span carries the metadata of its last step only, next to the usage of
+        # all steps, so the metadata is read from the model call spans.
+        if transformed_attributes.get("ag.type.node") == "chat":
+            _extract_anthropic_cache_metadata(
+                bag.span_attributes.get("ai.response.providerMetadata"),
+                transformed_attributes,
+                bag.span_attributes,
+                features,
+            )
 
         if not has_vercelai_data:
             return

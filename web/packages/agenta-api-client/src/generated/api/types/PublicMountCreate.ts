@@ -5,9 +5,8 @@ import type * as AgentaApi from "../index.js";
 export interface PublicMountCreate {
     name?: (string | null) | undefined;
     description?: (string | null) | undefined;
-    slug?: (string | null) | undefined;
+    slug: string;
     session_id?: (string | null) | undefined;
-    agent_id?: (string | null) | undefined;
     flags?: AgentaApi.MountFlags | undefined;
     tags?: (Record<string, unknown> | null) | undefined;
     meta?: (Record<string, unknown> | null) | undefined;

@@ -1,3 +1,5 @@
+import { isIPv4 } from "node:net";
+import { isOwnMcpGateway } from "../../tools/mcp-egress.ts";
 import type {
   HarnessCapabilities,
   McpServerConfig,
@@ -14,7 +16,10 @@ import {
 } from "../../tools/tool-mcp-env.ts";
 import {
   insecureEgressAllowed,
+  isBlockedHostName,
   isBlockedIpLiteral,
+  mcpHostAllowlist,
+  normalizeHostDots,
   resolveAndCheckHost,
 } from "../../tools/ssrf-guard.ts";
 import type { ToolMcpAssets } from "./tool-mcp-assets.ts";
@@ -89,11 +94,34 @@ export const RESERVED_MCP_SERVER_NAME_MESSAGE =
 export function assertNoReservedUserMcpName(
   servers: Array<{ name?: string }> | undefined,
 ): void {
+  const error = reservedUserMcpNameError(servers);
+  if (error) throw new Error(error);
+}
+
+/**
+ * Names that match the SDK's server-name pattern but are object-key specials in JavaScript.
+ * Several runner maps are keyed by server name, so these are refused at the boundary.
+ */
+const OBJECT_KEY_MCP_SERVER_NAMES = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+/** The refusal for the first user MCP server with a reserved name, or undefined. */
+export function reservedUserMcpNameError(
+  servers: Array<{ name?: string }> | undefined,
+): string | undefined {
   for (const server of servers ?? []) {
-    if (server?.name === INTERNAL_TOOL_MCP_SERVER_NAME) {
-      throw new Error(RESERVED_MCP_SERVER_NAME_MESSAGE);
+    const name = server?.name;
+    if (name === INTERNAL_TOOL_MCP_SERVER_NAME) {
+      return RESERVED_MCP_SERVER_NAME_MESSAGE;
+    }
+    if (typeof name === "string" && OBJECT_KEY_MCP_SERVER_NAMES.has(name)) {
+      return `MCP server name '${name}' is reserved; rename the MCP server.`;
     }
   }
+  return undefined;
 }
 
 /**
@@ -153,15 +181,6 @@ export function buildInternalToolMcpEntry(
  *
  * Returns an error message string when the URL is rejected, or `undefined` when it is allowed.
  */
-function mcpHostAllowlist(): Set<string> {
-  return new Set(
-    (process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST ?? "")
-      .split(",")
-      .map((h) => h.trim().toLowerCase())
-      .filter(Boolean),
-  );
-}
-
 export async function validateUserMcpUrl(
   rawUrl: string,
 ): Promise<string | undefined> {
@@ -171,6 +190,7 @@ export async function validateUserMcpUrl(
   } catch {
     return `http MCP server url is not a valid URL: ${rawUrl}`;
   }
+  if (isOwnMcpGateway(rawUrl)) return undefined;
   if (insecureEgressAllowed()) return undefined;
   const allowlist = mcpHostAllowlist();
   const host = parsed.hostname.toLowerCase();
@@ -178,22 +198,39 @@ export async function validateUserMcpUrl(
   if (parsed.protocol !== "https:" && !allowed) {
     return `http MCP server url must use https (got ${parsed.protocol.replace(":", "")}): ${rawUrl}`;
   }
-  if (allowed) return undefined;
 
-  if (host === "localhost" || host.endsWith(".localhost")) {
-    return `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+  // URL canonicalizes odd IPv4 forms before exposing the hostname.
+  const authority = rawUrl
+    .trim()
+    .replace(/[\t\r\n]/g, "")
+    .replace(/^https?:[/\\]*/i, "")
+    .split(/[/\\?#]/, 1)[0];
+  const hostPort = authority.slice(authority.lastIndexOf("@") + 1);
+  const blocked = `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+  let rawHost: string;
+  try {
+    rawHost = decodeURIComponent(hostPort.replace(/:\d*$/, ""));
+  } catch {
+    return blocked;
   }
-  if (isBlockedIpLiteral(host)) {
-    return `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+  if (isIPv4(host) && normalizeHostDots(rawHost).replace(/\.$/, "") !== host)
+    return blocked;
+  if (allowed) return undefined;
+  if (
+    isBlockedHostName(rawHost) ||
+    isBlockedHostName(host) ||
+    isBlockedIpLiteral(host)
+  ) {
+    return blocked;
   }
   const { error } = await resolveAndCheckHost(host);
   if (error) {
     // Distinguish a resolution failure (config error) from an SSRF block, so a plain ENOTFOUND
     // doesn't read as a security rejection to operators.
-    if (/could not be resolved/.test(error)) {
+    if (/could not be resolved|lookup_timeout/.test(error)) {
       return `http MCP server url host could not be resolved (${host}): ${rawUrl}`;
     }
-    return `http MCP server url targets an internal/metadata host (${host}); not allowed: ${rawUrl}`;
+    return blocked;
   }
   return undefined;
 }

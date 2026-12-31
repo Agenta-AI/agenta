@@ -1,0 +1,111 @@
+.sx-share .fg-hd { max-width:720px; margin:0px auto 72px; text-align:center; display:flex; flex-direction:column; gap:16px; align-items:center; }
+.sx-share .fg-hd h2 { margin:0px; font:400 52px / 1.06 "GT Alpina", serif; letter-spacing:-0.01em; }
+.sx-share .fg-hd p { margin:0px; max-width:560px; font-size:16px; line-height:25px; color:var(--lp-body); text-wrap:pretty; }
+.sx-share .s5 { position:relative; padding:112px 24px 120px; background:none var(--lp-surface-3); overflow:hidden; font-family:var(--font-sans); color:var(--lp-text); }
+.sx-share .s5 * { box-sizing:border-box; }
+.sx-share .s5 img, .sx-share .s5 svg { display:block; flex:0 0 auto; }
+.sx-share .s5 .fg-hd { max-width:860px; }
+.sx-share .g5 { max-width:1120px; margin:0px auto; display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.sx-share .t5 { border-radius:22px; display:flex; flex-direction:column; overflow:hidden; min-width:0px; }
+.sx-share .tx5 { padding:30px 32px 0px; display:flex; flex-direction:column; gap:8px; }
+.sx-share .tx5 b { font:400 24px / 1.2 "GT Alpina", serif; }
+.sx-share .tx5 p { margin:0px; font-size:14px; line-height:21px; color:var(--lp-body); max-width:420px; }
+.sx-share .vs5 { position:relative; height:auto; margin-top:22px; display:flex; justify-content:center; align-items:flex-start; padding-top:0px; padding-right:28px; padding-left:28px; padding-bottom:36px !important; }
+.sx-share .v7 { overflow:hidden; height:380px !important; padding:0px !important; }
+.sx-share .s5.hl .g5 { gap:0px; border-top:1px solid var(--lp-line); }
+.sx-share .s5.hl .t5 { border-radius:0px; border-bottom:1px solid var(--lp-line); background:transparent !important; }
+.sx-share .s5.hl .t5:nth-child(2n) { border-left:1px solid var(--lp-line); }
+.sx-share .s5.hl .tx5 { padding:40px 40px 0px; }
+.sx-share .s5.hl .vs5 { margin-top:28px; }
+
+/* ── the four channel figures, in the designer's figure language (styles/figures.css) ── */
+.sx-share .lc-st { width:100%; height:100%; padding:0 40px 24px; align-items:center; }
+.sx-share .lc-st .fg-card { padding:18px 20px 20px; }
+.sx-share .lc-st .fg-h { margin-bottom:16px; }
+.sx-share .lc-st .fg-h img, .sx-share .lc-st .fg-h svg { flex:none; }
+.sx-share .lc-st .fg-ic.ink svg path { fill:var(--lp-fixed-white); }
+.sx-share .lc-st .fg-ic.ink svg[stroke] path { fill:none; stroke:var(--lp-fixed-white); }
+.sx-share .lc-talk .fg-reply { margin-top:12px; }
+.sx-share .lc-talk { display:flex; flex-direction:column; }
+.sx-share .lc-file { display:flex; align-items:center; gap:10px; margin-top:14px; padding:10px 12px; border-radius:12px; box-shadow:inset 0 0 0 1px var(--fg-line); }
+.sx-share .lc-front { position:relative; z-index:1; }
+/* workspace: one session in front, a second one pushed back behind it */
+.sx-share .lc-ws .lc-front { width:min(400px, 78%); margin:40px auto 0 0; }
+.sx-share .lc-ws .lc-back { position:absolute; right:40px; top:calc(50% - 150px); width:min(340px, 62%); height:170px; }
+/* thread: one card, ghosts for the other workspaces, the three apps under it */
+.sx-share .lc-th { justify-content:center; }
+.sx-share .lc-col { position:relative; z-index:1; width:min(420px, 100%); display:flex; flex-direction:column; align-items:center; gap:14px; }
+.sx-share .lc-rot { align-self:stretch; display:grid; }
+.sx-share .lc-rot > .fg-card { grid-area:1 / 1; }
+.sx-share .lc-th .fg-row { align-items:flex-start; }
+.sx-share .lc-th .fg-row .fg-ic { font-size:12px; font-weight:500; }
+.sx-share .lc-gl, .sx-share .lc-gr { top:calc(50% - 130px); width:200px; height:190px; }
+.sx-share .lc-gl { right:calc(50% + 226px); }
+.sx-share .lc-gr { left:calc(50% + 226px); }
+.sx-share .lc-tiles { display:flex; gap:8px; }
+.sx-share .lc-tiles > .fg-card { display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:12px; }
+/* phones: a tall card with a speaker slot, cut off by the cell; the other app behind */
+.sx-share .lc-ph { justify-content:center; align-items:flex-start; padding-bottom:0; }
+.sx-share .lc-st .lc-phone { width:286px; height:440px; padding:14px 18px 0; border-radius:38px 38px 0 0; }
+.sx-share .lc-notch { display:block; width:64px; height:6px; margin:0 auto 18px; border-radius:3px; background:var(--fg-tray); box-shadow:inset 0 0 0 1px var(--fg-line); }
+.sx-share .lc-phone .fg-h { padding:0 4px 14px; margin-bottom:16px; border-bottom:1px solid var(--fg-line); }
+.sx-share .lc-ph .lc-front { margin:36px 0 0 120px; }
+.sx-share .lc-ph .lc-back { position:absolute; left:calc(50% - 250px); top:76px; }
+.sx-share .lc-bub { align-self:flex-start; max-width:92%; margin-top:10px !important; padding:10px 14px; border-radius:14px 14px 14px 4px; box-shadow:inset 0 0 0 1px var(--fg-line); }
+/* widget: the page behind, the assistant opening over it */
+.sx-share .lc-wd .lc-back { position:absolute; left:40px; right:120px; top:20px; height:420px; padding:22px 24px; }
+.sx-share .lc-wd .lc-back h3 { margin:26px 0 8px; font:400 26px / 1.15 "GT Alpina", serif; }
+.sx-share .lc-wd .lc-back p { max-width:260px; }
+.sx-share .lc-wcol { position:relative; z-index:1; width:min(340px, 72%); margin:56px 0 0 auto; display:flex; flex-direction:column; align-items:flex-end; gap:12px; }
+.sx-share .lc-wcol .lc-front { align-self:stretch; }
+.sx-share .lc-launch { display:grid; place-items:center; width:46px; height:46px; border-radius:50%; background:var(--lp-ink-bg); box-shadow:var(--fg-lift); }
+.sx-share .lc-launch svg path { stroke:var(--lp-on-ink); }
+
+/* Motion. Each loop keeps the length of the figure it replaces: 12 s in the workspace,
+   12 s for the three threads (4 s each: Slack, Teams, Discord), 10 s on the phone and
+   in the widget. The lines of a front card arrive one after the other. */
+.sx-share .lc-a1 { animation:lcIn1 10s ease infinite; }
+.sx-share .lc-a2 { animation:lcIn2 10s ease infinite; }
+.sx-share .lc-a3 { animation:lcIn3 10s ease infinite; }
+.sx-share .lc-ws .lc-a1, .sx-share .lc-ws .lc-a2, .sx-share .lc-ws .lc-a3 { animation-duration:12s; }
+@keyframes lcIn1 { 0%, 3% { opacity:0; transform:translateY(6px); } 8%, 94% { opacity:1; transform:none; } 100% { opacity:0; transform:none; } }
+@keyframes lcIn2 { 0%, 16% { opacity:0; transform:translateY(6px); } 21%, 94% { opacity:1; transform:none; } 100% { opacity:0; transform:none; } }
+@keyframes lcIn3 { 0%, 29% { opacity:0; transform:translateY(6px); } 34%, 94% { opacity:1; transform:none; } 100% { opacity:0; transform:none; } }
+/* the three threads take turns, and the tile of the one on show is lifted */
+.sx-share .lc-rot > .fg-card { animation:lcRot 12s ease infinite both; }
+.sx-share .lc-tiles > .fg-card { animation:lcTile 12s ease infinite both; }
+.sx-share .lc-r2, .sx-share .lc-t2 { animation-delay:-8s !important; }
+.sx-share .lc-r3, .sx-share .lc-t3 { animation-delay:-4s !important; }
+@keyframes lcRot { 0% { opacity:0; transform:translateY(8px); } 3%, 30% { opacity:1; transform:none; } 33.3%, 100% { opacity:0; transform:none; } }
+@keyframes lcTile { 0% { opacity:0.55; box-shadow:var(--fg-ring); } 3%, 30% { opacity:1; box-shadow:var(--fg-lift); } 33.3%, 100% { opacity:0.55; box-shadow:var(--fg-ring); } }
+/* the widget opens from its launcher, then the question and the answer arrive */
+.sx-share .lc-wd .lc-front { animation:lcOpen 10s ease infinite both; transform-origin:100% 100%; }
+.sx-share .lc-wd .lc-a1, .sx-share .lc-wd .lc-a2 { animation-delay:0.7s; animation-fill-mode:both; }
+@keyframes lcOpen { 0%, 2% { opacity:0; transform:translateY(10px) scale(0.96); } 7%, 96% { opacity:1; transform:none; } 100% { opacity:0; transform:none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sx-share .lc-a1, .sx-share .lc-a2, .sx-share .lc-a3, .sx-share .lc-wd .lc-front { animation:none; }
+  .sx-share .lc-rot > .fg-card, .sx-share .lc-tiles > .fg-card { animation:none; }
+  .sx-share .lc-r2, .sx-share .lc-r3 { opacity:0; }
+  .sx-share .lc-t2, .sx-share .lc-t3 { opacity:0.55; }
+  .sx-share .lc-t1 { box-shadow:var(--fg-lift); }
+}
+/* the front card is too narrow for the name and the pill on one line; the margin keeps
+   the taller card clear of the name on the card behind */
+@media (max-width: 1100px) {
+  .sx-share .lc-ws .lc-front { margin-top:62px; }
+  .sx-share .lc-ws .lc-front .fg-h { flex-wrap:wrap; row-gap:10px; }
+  .sx-share .lc-ws .lc-front .fg-h b { white-space:nowrap; }
+  .sx-share .lc-ws .lc-front .fg-h .fg-end { margin-left:0; }
+}
+@media (max-width: 860px) {
+  .sx-share .lc-st { padding:4px 16px 0; }
+  .sx-share .lc-ws .lc-front { width:100%; margin-top:40px; }
+  .sx-share .lc-wd .lc-back p { display:none; }
+  .sx-share .lc-ws .lc-back { right:16px; width:70%; }
+  .sx-share .lc-gl, .sx-share .lc-gr { display:none; }
+  .sx-share .lc-st .lc-phone { width:250px; }
+  .sx-share .lc-ph .lc-front { margin-left:84px; }
+  .sx-share .lc-ph .lc-back { left:12px; }
+  .sx-share .lc-wd .lc-back { left:16px; right:56px; }
+  .sx-share .lc-wcol { width:84%; margin-top:44px; }
+}

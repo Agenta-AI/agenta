@@ -3,14 +3,28 @@ import {
     type SessionRowStatus,
     type SessionStream,
 } from "@agenta/entities/session"
+import {createT} from "@agenta/i18n"
+import sessionsStatusCatalog from "@agenta/i18n/catalogs/sessions.status"
+
+const tNow = createT(sessionsStatusCatalog)
 
 export type {SessionRowStatus}
 
 export interface SessionRowStatusMeta {
     status: SessionRowStatus
     label: string
-    /** antd semantic token class for the dot. */
+    /**
+     * The dot's fill, as the run-status hues the nav rail already paints a blocked session with
+     * (`--ag-run-status-*`). NOT the semantic `colorWarning` / `colorSuccess`: those are TEXT
+     * colours, dark enough that a 7px dot reads as brown rather than as a call to action, and the
+     * rail and the list would disagree about the same session.
+     */
     dotClassName: string
+    /**
+     * The word beside that dot, where a surface has room for one. A readable semantic text
+     * colour, NOT the dot's hue: `#F79009` is a mark, and as 13px type on white it is a smear.
+     */
+    textClassName: string
     /** Only `waiting` and `running` justify a pulse; a warm sandbox is not activity. */
     pulse: boolean
     /** Text shown inline on the row. Set only where a colour alone would under-report the state. */
@@ -24,17 +38,62 @@ const META: Record<SessionRowStatus, Omit<SessionRowStatusMeta, "status">> = {
     // A blocked session is the only row that costs you something to miss, so it is the only one
     // that gets words — a 8px dot is not a call to action.
     waiting: {
-        label: "Waiting on you",
-        dotClassName: "bg-colorWarning",
+        get label() {
+            return tNow("sessions.status.waitingOnYou")
+        },
+        dotClassName: "bg-[var(--ag-run-status-warning)]",
+        textClassName: "text-warning",
         pulse: true,
-        chipLabel: "Waiting",
-        chipClassName: "bg-colorWarningBg text-colorWarningText",
+        get chipLabel() {
+            return tNow("sessions.status.waiting")
+        },
+        chipClassName: "bg-warning/10 text-warning",
     },
-    running: {label: "Running", dotClassName: "bg-colorSuccess", pulse: true},
-    alive: {label: "Ready to resume", dotClassName: "bg-colorInfoBorder", pulse: false},
-    ended: {label: "Ended", dotClassName: "bg-colorTextQuaternary", pulse: false},
-    archived: {label: "Archived", dotClassName: "bg-colorTextQuaternary", pulse: false},
-    idle: {label: "Idle", dotClassName: "bg-colorBorder", pulse: false},
+    running: {
+        get label() {
+            return tNow("sessions.status.running")
+        },
+        // The deep semantic green, not the run-status mint: the pulse dims the dot to half, and at
+        // 6px the mint's low half read as washed out rather than live.
+        dotClassName: "bg-success",
+        textClassName: "text-success",
+        pulse: true,
+    },
+    // The rest are states, not calls to action, so they read as muted as the timestamp beside them.
+    alive: {
+        get label() {
+            return tNow("sessions.status.readyToResume")
+        },
+        // Ink, as the nav rail paints it (a FILLED dot in the row's own colour): a warm sandbox
+        // is "there", not a colour-coded event. The old info-blue read as a stray tint.
+        dotClassName: "bg-foreground",
+        textClassName: "text-muted-foreground",
+        pulse: false,
+    },
+    ended: {
+        get label() {
+            return tNow("sessions.status.ended")
+        },
+        dotClassName: "bg-border-strong",
+        textClassName: "text-muted-foreground",
+        pulse: false,
+    },
+    archived: {
+        get label() {
+            return tNow("sessions.status.archived")
+        },
+        dotClassName: "bg-border-strong",
+        textClassName: "text-muted-foreground",
+        pulse: false,
+    },
+    idle: {
+        get label() {
+            return tNow("sessions.status.idle")
+        },
+        dotClassName: "bg-border",
+        textClassName: "text-muted-foreground",
+        pulse: false,
+    },
 }
 
 export function sessionRowStatus(
@@ -42,6 +101,11 @@ export function sessionRowStatus(
     pendingCount: number | undefined,
 ): SessionRowStatusMeta {
     const status = deriveSessionRowStatus(row, pendingCount)
+    return sessionRowStatusMeta(status)
+}
+
+/** The same presentation, for a row that has no stream to derive from yet (a pending tab). */
+export function sessionRowStatusMeta(status: SessionRowStatus): SessionRowStatusMeta {
     return {status, ...META[status]}
 }
 
@@ -56,16 +120,16 @@ export function sessionRowStatus(
  * decision on the surface that shows what is being decided.
  */
 export function pendingGateLabel(kinds: string[] | undefined): string {
-    if (!kinds?.length) return "Waiting"
-    if (kinds.length > 1) return "Multiple"
+    if (!kinds?.length) return tNow("sessions.status.waiting")
+    if (kinds.length > 1) return tNow("sessions.status.multiple")
     switch (kinds[0]) {
         case "user_approval":
-            return "Approval"
+            return tNow("sessions.status.approval")
         case "user_input":
-            return "Input"
+            return tNow("sessions.status.input")
         case "client_tool":
-            return "Tool call"
+            return tNow("sessions.status.toolCall")
         default:
-            return "Waiting"
+            return tNow("sessions.status.waiting")
     }
 }

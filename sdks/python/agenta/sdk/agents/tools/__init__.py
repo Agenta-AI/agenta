@@ -1,6 +1,7 @@
 """Public agent-tool configuration and resolution API."""
 
 from .compat import (
+    SINGLE_ENTRY_TOOL_TYPES,
     ToolConfigDiagnostic,
     ToolConfigParseResult,
     coerce_tool_config,
@@ -10,6 +11,7 @@ from .errors import (
     DuplicateToolNameError,
     GatewayToolResolutionError,
     MissingToolSecretError,
+    PlatformApiUnavailableError,
     ReservedToolNameError,
     ToolConfigError,
     ToolConfigurationError,
@@ -31,6 +33,9 @@ from .interfaces import (
     WorkflowToolResolver,
 )
 from .models import (
+    AGENTA_TOOLS,
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
+    AgentaToolsConfig,
     BuiltinToolConfig,
     CallbackToolSpec,
     ClientToolConfig,
@@ -38,6 +43,9 @@ from .models import (
     CodeToolConfig,
     CodeToolSpec,
     CompiledTool,
+    DEFAULT_AGENTA_TOOLS,
+    drop_person_only_tools,
+    is_housekeeping_tool,
     disambiguate_tool_names,
     GatewayConnectionPolicy,
     GatewayConnectionRef,
@@ -66,6 +74,7 @@ from .parsing import parse_tool_config
 from .resolver import EnvironmentToolSecretProvider, ToolResolver
 
 __all__ = [
+    "SINGLE_ENTRY_TOOL_TYPES",
     "ToolConfigBase",
     "ToolConfig",
     "BuiltinToolConfig",
@@ -81,6 +90,12 @@ __all__ = [
     "disambiguate_tool_names",
     "sanitize_tool_name",
     "PlatformToolConfig",
+    "AgentaToolsConfig",
+    "AGENTA_TOOLS",
+    "ADDITIONAL_BUILDER_AGENT_TOOLS",
+    "DEFAULT_AGENTA_TOOLS",
+    "drop_person_only_tools",
+    "is_housekeeping_tool",
     "ToolSpec",
     "CallbackToolSpec",
     "CodeToolSpec",
@@ -116,6 +131,7 @@ __all__ = [
     "ToolConfigurationError",
     "ToolResolutionError",
     "GatewayToolResolutionError",
+    "PlatformApiUnavailableError",
     "UnsupportedToolProviderError",
     "UnknownPlatformOpError",
     "MissingToolSecretError",

@@ -1,12 +1,13 @@
-import {useMemo} from "react"
-
 import {invalidateSessionListQueries} from "@agenta/entities/session"
-import {invalidateWorkflowsListCache} from "@agenta/entities/workflow"
+import {
+    invalidateAgentCommittedRevisionCache,
+    invalidateWorkflowsListCache,
+} from "@agenta/entities/workflow"
 import {getAgentaApiUrl, getHostQueryClient} from "@agenta/shared/api"
 import {projectIdAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 
-import {useWatchEventSource, type RefreshSession} from "./watchEventSource"
+import {useWatchEventSource, type RefreshSession, type WatchEventHandler} from "./watchEventSource"
 
 /** The events `GET /sessions/watch` emits. `ready` fires on every (re)connect. */
 export type ProjectWatchEvent = "ready" | "session-changed" | "workflow-changed"
@@ -23,15 +24,28 @@ export const projectWatchUrl = (projectId: string): string =>
  * exists only there; a token match reaches it without importing an app module into a package,
  * and matches nothing on `/m`.
  */
-const invalidateProjectWorkflowQueries = (): void => {
+const invalidateProjectWorkflowQueries = (workflowId?: string): void => {
     invalidateWorkflowsListCache()
+    // A change to a workflow is, as often as not, a new revision — committed by the agent, by
+    // this app's auto-save, or by another device — so the latest-revision caches must re-read.
+    invalidateAgentCommittedRevisionCache(workflowId)
     void getHostQueryClient().invalidateQueries({
         predicate: (query) => query.queryKey.includes("agents-workflows"),
     })
 }
 
+/** The workflow a `workflow-changed` event names (`{entity: "workflow", id}`), if any. */
+const changedWorkflowId = (event: MessageEvent<string>): string | undefined => {
+    try {
+        const id = (JSON.parse(event.data) as {id?: unknown})?.id
+        return typeof id === "string" && id ? id : undefined
+    } catch {
+        return undefined
+    }
+}
+
 /**
- * The project's live revalidation channel: one SSE stream per foregrounded app, mapping server
+ * The project's live revalidation channel: one SSE stream per browser, shared by its visible tabs, mapping server
  * change events onto the shared invalidators.
  *
  * This is the ONLY thing that tells a project list the server moved. The lists themselves are
@@ -43,21 +57,21 @@ const invalidateProjectWorkflowQueries = (): void => {
  * changed while the stream was down (a phone that was asleep, a backend that restarted). The two
  * change events stay narrow, so a busy chat does not refetch the agents list on every turn.
  */
+/** What each server event refreshes. Module scope: nothing here closes over a render. */
+export const projectWatchHandlers: Record<ProjectWatchEvent, WatchEventHandler> = {
+    ready: () => {
+        invalidateSessionListQueries()
+        invalidateProjectWorkflowQueries()
+    },
+    "session-changed": () => invalidateSessionListQueries(),
+    "workflow-changed": (event) => invalidateProjectWorkflowQueries(changedWorkflowId(event)),
+}
+
 export const useProjectWatch = ({refreshSession}: {refreshSession: RefreshSession}): void => {
     const projectId = useAtomValue(projectIdAtom)
     const url = projectId ? projectWatchUrl(projectId) : null
 
-    const handlers = useMemo(
-        (): Record<ProjectWatchEvent, () => void> => ({
-            ready: () => {
-                invalidateSessionListQueries()
-                invalidateProjectWorkflowQueries()
-            },
-            "session-changed": invalidateSessionListQueries,
-            "workflow-changed": invalidateProjectWorkflowQueries,
-        }),
-        [],
-    )
-
-    useWatchEventSource({url, on: handlers, refreshSession})
+    // Every tab of the app mounts this; the tabs elect one to hold the stream and relay its events
+    // (`tabLeader.ts`), so the browser normally holds one project watch however many tabs are open.
+    useWatchEventSource({url, on: projectWatchHandlers, refreshSession, shareAcrossTabs: true})
 }

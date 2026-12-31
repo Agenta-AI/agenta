@@ -1,6 +1,11 @@
+import {gatewayRefusalCode, gatewayRefusalMessage} from "@agenta/entities/mcpEndpoint/refusal"
+import {createT} from "@agenta/i18n"
+import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+
 export interface ParsedRunError {
     message: string
-    code?: number
+    /** An HTTP-ish status from a JSON error envelope, or a stable runner failure class string. */
+    code?: number | string
     /** The request never reached Agenta: no server verdict behind it, and retryable as-is. */
     transport?: boolean
 }
@@ -25,6 +30,9 @@ const ERROR_CLASS_PREFIX = /^[a-z]*error:\s*/
 /** One sentence with something to do in it, in place of a browser's internal wording. */
 export const TRANSPORT_ERROR_MESSAGE = "Could not reach Agenta. Check your connection and retry."
 
+export const ACCEPTED_SENDER_DISCONNECT_MESSAGE =
+    "Connection interrupted. The turn was accepted and is still running."
+
 /** Trailing periods and spaces, scanned rather than matched: `/[.\s]+$/` backtracks
  * quadratically on a long unmatched tail (CodeQL js/polynomial-redos). */
 const withoutTrailingStop = (text: string): string => {
@@ -45,12 +53,118 @@ export const isTransportFailure = (raw: string): boolean => {
     return TRANSPORT_MESSAGES.includes(bare)
 }
 
+// Keep this refusal contract byte-identical to the runner message.
+export const SESSION_TURN_IN_USE_CODE = "session_turn_in_use"
+
+export const SESSION_TURN_IN_USE_MESSAGE =
+    "This session is already running a turn. Your message was not sent. Wait for the reply, or stop the turn, then send again."
+
+/**
+ * The platform refused the turn's admission request itself (an invalid session id, a key without
+ * access). The message was not sent, and sending it again fails the same way.
+ */
+export const SESSION_ADMISSION_REJECTED_CODE = "session_admission_rejected"
+
+/**
+ * The sentence a refused invoke states about itself, or `null` when it states none.
+ *
+ * One refusal reaches the browser in two envelopes. The SDK's normalizer answers
+ * `{status: {code, message, failure_code, stacktrace}}`; the API and gateway layers in front of
+ * it answer FastAPI's `{detail: …}` or the relay's `{error: {…}}`. Both are read through
+ * `gatewayRefusalMessage` — the reader the MCP connect dialog and the permission editor already
+ * use — by handing it whichever of the two this body carries. That reader strips the runner's
+ * `⟦agenta_code:…⟧` marker and appends `next_step` when the refusal named one, so the reader of
+ * the chat learns what happened AND what to do about it.
+ *
+ * Reading the body is the whole point: the SDK envelope ships a multi-kilobyte stacktrace beside
+ * the message, so the body text is never something to show whole.
+ */
+const statedRefusal = (data: unknown): ParsedRunError | null => {
+    if (!data || typeof data !== "object") return null
+    const record = data as Record<string, unknown>
+    const status = record.status
+    const envelopes = status && typeof status === "object" ? [{detail: status}, record] : [record]
+    for (const candidate of envelopes) {
+        const shaped = {response: {data: candidate}}
+        const message = gatewayRefusalMessage(shaped)
+        if (!message) continue
+        // The failure CLASS outranks the HTTP status, same rule the stream path applies: `422`
+        // alone says only "refused", while the slug says which refusal it was.
+        const failureCode =
+            status && typeof status === "object"
+                ? (status as {failure_code?: unknown}).failure_code
+                : undefined
+        const code =
+            typeof failureCode === "string" && failureCode
+                ? failureCode
+                : (gatewayRefusalCode(shaped) ?? undefined)
+        return code ? {message, code} : {message}
+    }
+    return null
+}
+
+const tNow = createT(chatTranscriptCatalog)
+
+/** A send the server refused outright, carrying whatever reason the refusal stated. */
+export class SendRefusedError extends Error {
+    /** The refusal's own sentence, or `null` when the body carried none. */
+    readonly statedReason: string | null
+    /** The refusal's failure class, when it named one. */
+    readonly refusalCode: string | null
+    readonly status: number
+
+    constructor({
+        status,
+        statedReason,
+        refusalCode,
+    }: {
+        status: number
+        statedReason: string | null
+        refusalCode: string | null
+    }) {
+        super(statedReason ?? `The input was not accepted (${status}).`)
+        this.name = "SendRefusedError"
+        this.status = status
+        this.statedReason = statedReason
+        this.refusalCode = refusalCode
+    }
+}
+
+/** Build the refusal for a non-OK invoke response from its status and its (already read) body. */
+export const readSendRefusal = (status: number, body: string): SendRefusedError => {
+    let parsed: ParsedRunError | null = null
+    try {
+        parsed = statedRefusal(JSON.parse(body))
+    } catch {
+        // Not JSON — an HTML error page or an empty body states nothing to pass on.
+    }
+    return new SendRefusedError({
+        status,
+        statedReason: parsed?.message ?? null,
+        refusalCode: typeof parsed?.code === "string" ? parsed.code : null,
+    })
+}
+
+/** The sender may read this chat but may no longer run its agent. */
+export const isAgentAccessRefusal = (error: unknown): boolean =>
+    error instanceof SendRefusedError &&
+    (error.refusalCode === "access_denied" || error.status === 403 || error.status === 404)
+
+/** Why a message was not sent, as one sentence. */
+export const sendFailureReason = (error: unknown): string => {
+    if (isAgentAccessRefusal(error)) return tNow("chat.transcript.sendFailedNoAccess")
+    if (error instanceof SendRefusedError && error.statedReason) return error.statedReason
+    if (parseAgentRunError(error).transport) return TRANSPORT_ERROR_MESSAGE
+    return tNow("chat.transcript.sendFailedReason")
+}
+
+// Keep byte parity with the desktop parser until its duplicate is removed.
 /**
  * Best-effort human reason from a useChat stream error: a plain string or a `{status:{…}}`
  * envelope. An engine's own wording is translated — "Failed to fetch" under "The agent run
  * failed" read as a fault in the agent.
  */
-export const parseAgentRunError = (err: unknown): ParsedRunError => {
+export const parseAgentRunError = (err: unknown, serverErrorProvenance = false): ParsedRunError => {
     const raw =
         err instanceof Error ? err.message : typeof err === "string" ? err : String(err ?? "")
     const fallback = raw.trim() || "The agent run failed."
@@ -66,15 +180,45 @@ export const parseAgentRunError = (err: unknown): ParsedRunError => {
                 : typeof obj?.message === "string"
                   ? (obj.message as string)
                   : null
+        if (!message) {
+            // Neither `status.message` nor a top-level one: this refusal was written by a layer
+            // in FRONT of the SDK route, which answers in FastAPI's `detail` or the relay's
+            // `error` instead. Read through the same reader the MCP dialogs use, so one refusal
+            // cannot be a sentence in a dialog and a bare status number in the chat.
+            const stated = statedRefusal(obj)
+            if (stated) return stated
+        }
         if (message) {
-            return {message, code: typeof status?.code === "number" ? status.code : undefined}
+            const type = typeof status?.type === "string" ? status.type : undefined
+            // A failure CLASS outranks the HTTP status. The server sends both, and `422` alone
+            // says only "your request was refused" — the slug says which refusal it was, and it
+            // is the same word the runner puts on its in-stream error frame. Without this, a
+            // subscription that needs a new sign-in is indistinguishable from any other 422.
+            const failureCode =
+                typeof status?.failure_code === "string" && status.failure_code
+                    ? status.failure_code
+                    : undefined
+            const code = type?.endsWith("#continuation-resumed")
+                ? "continuation_resumed"
+                : (failureCode ??
+                  (typeof status?.code === "number" || typeof status?.code === "string"
+                      ? status.code
+                      : undefined))
+            return {
+                message,
+                code,
+            }
         }
     } catch {
         // raw isn't JSON — it's already the human message.
     }
-    // After the envelope: a server that reports those words means them, and its code is worth more
-    // than this translation. A bare engine string has no envelope to lose.
-    if (isTransportFailure(fallback)) return {message: TRANSPORT_ERROR_MESSAGE, transport: true}
+    if (fallback.trim() === SESSION_TURN_IN_USE_MESSAGE) {
+        // Carry the class so the bubble can say "not sent" rather than "the agent run failed".
+        return {message: fallback, code: SESSION_TURN_IN_USE_CODE}
+    }
+    // A server envelope outranks transport-phrase translation.
+    if (!serverErrorProvenance && isTransportFailure(fallback))
+        return {message: TRANSPORT_ERROR_MESSAGE, transport: true}
     return {message: fallback}
 }
 
@@ -82,3 +226,24 @@ export const parseAgentRunError = (err: unknown): ParsedRunError => {
  * alert; swallow the floating `sendMessage`/`regenerate` rejection so it doesn't bubble to the
  * Next.js dev Runtime Error overlay (F-033). */
 export const ignoreStreamRejection = () => {}
+
+export interface RunErrorMetadata {
+    runError?: ParsedRunError
+}
+
+export interface AgentRunErrorBoundary {
+    runError?: ParsedRunError
+    connectionWarning?: string
+}
+
+/** Keep an accepted sender disconnect out of conversation content; the shared run continues. */
+export const classifyAgentRunError = (
+    error: unknown,
+    turnAccepted: boolean,
+    serverErrorProvenance = false,
+): AgentRunErrorBoundary => {
+    const parsed = parseAgentRunError(error, serverErrorProvenance)
+    return turnAccepted && parsed.transport
+        ? {connectionWarning: ACCEPTED_SENDER_DISCONNECT_MESSAGE}
+        : {runError: parsed}
+}

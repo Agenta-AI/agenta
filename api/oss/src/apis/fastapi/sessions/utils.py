@@ -1,11 +1,18 @@
 from json import dumps
 from typing import Any, Callable, Optional, TypeVar
+from urllib.parse import urlencode
+from uuid import UUID
 
 from fastapi import HTTPException, status
 from pydantic import BaseModel, ConfigDict
 
-from oss.src.apis.fastapi.sessions.models import SessionQueryRequest
+from oss.src.apis.fastapi.sessions.models import (
+    CurrentSessionResponse,
+    SessionCallingSessionRequest,
+    SessionQueryRequest,
+)
 from oss.src.core.sessions.dtos import (
+    SessionCallingSessionQuery,
     SessionQuery,
     SessionQueryLifecycle,
     SessionQueryOptions,
@@ -15,8 +22,40 @@ from oss.src.core.shared.dtos import Windowing
 from oss.src.dbs.postgres.sessions.streams.mappings import (
     SESSION_RESERVED_TAG_NAMESPACE,
 )
+from oss.src.utils.env import env
+from oss.src.utils.web_links import web_base_url, web_path
 
 SessionStreamT = TypeVar("SessionStreamT", bound=SessionStream)
+
+
+def current_session_response(
+    *, stream: SessionStream, workspace_id: UUID | None, web_url: str
+) -> CurrentSessionResponse:
+    result = CurrentSessionResponse(session_id=stream.session_id, name=stream.name)
+    workflow_id = next(
+        (ref.id for ref in stream.references or [] if ref.key == "workflow" and ref.id),
+        None,
+    )
+    if workflow_id is None:
+        result.url_unavailable_reason = "agent_reference_missing"
+    elif workspace_id is None:
+        result.url_unavailable_reason = "workspace_missing"
+    elif (base := web_base_url(web_url)) is None:
+        result.url_unavailable_reason = "web_url_unavailable"
+    else:
+        # Link the `/m` session page. `?agent=` lets the mobile gate send a Classic mode
+        # user to the agent's playground (web/packages/agenta-shared/src/utils/mobileGate).
+        path = web_path(
+            "m",
+            "w",
+            workspace_id,
+            "p",
+            stream.project_id,
+            "sessions",
+            stream.session_id,
+        )
+        result.url = f"{base}/{path}?{urlencode({'agent': workflow_id})}"
+    return result
 
 
 class NormalizedSessionQuery(BaseModel):
@@ -75,6 +114,17 @@ def _unique_sorted(values: Any) -> Any:
         return None
     return sorted(
         set(values), key=lambda value: value.value if hasattr(value, "value") else value
+    )
+
+
+def _calling_session_query(
+    request: Optional[SessionCallingSessionRequest],
+) -> Optional[SessionCallingSessionQuery]:
+    if request is None or (request.ids is None and request.agent_ids is None):
+        return None
+    return SessionCallingSessionQuery(
+        ids=_unique_sorted(request.ids),
+        agent_ids=_unique_sorted(request.agent_ids),
     )
 
 
@@ -189,6 +239,9 @@ def normalize_session_query_request(
             exclude_session_ids=_unique_sorted(exclude_session_ids),
             origins=final_origins,
             exclude_origins=final_exclude_origins,
+            calling_session=_calling_session_query(
+                session.calling_session if session else None
+            ),
         ),
         lifecycle=SessionQueryLifecycle(
             include_ended=body.include_ended,
@@ -266,4 +319,11 @@ def sanitize_session_stream(
 ) -> Optional[SessionStreamT]:
     if stream is None:
         return None
-    return stream.model_copy(update={"tags": sanitize_session_tags(stream.tags)})
+    return stream.model_copy(
+        update={
+            "tags": sanitize_session_tags(stream.tags),
+            "capabilities": stream.capabilities.model_copy(
+                update={"shared_reader": env.sessions.shared_reader}
+            ),
+        }
+    )

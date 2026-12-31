@@ -1,9 +1,12 @@
+import {AUTH_FAILURE_COPY} from "./authError"
+import {SIGNUPS_PAUSED_MESSAGE} from "./signupsPaused"
+
 /**
  * Pure state machine + status mapping for the passwordless (email OTP) flow.
  *
  * Kept free of SuperTokens imports so the whole flow — including every error
- * branch the desktop's SendOTP component handles — is unit-testable. The
- * network wrappers live in ./index.ts and only feed statuses in here.
+ * branch — is unit-testable. The network wrappers live in ./client.ts and only
+ * feed statuses in here.
  */
 
 export type OtpPhase = "email" | "sending" | "code" | "verifying"
@@ -77,14 +80,7 @@ export function otpReducer(state: OtpState, event: OtpEvent): OtpState {
 /** 60s, matching the desktop resend cooldown. */
 export const OTP_RESEND_COOLDOWN_MS = 60_000
 
-const GENERIC_ERROR = "Something went wrong. Try again."
-
-export type OtpOutcome =
-    | {kind: "ok"}
-    /** Recoverable: stay on the code step and let the user retype. */
-    | {kind: "retry"; message: string}
-    /** Unrecoverable: drop the attempt and go back to the email step. */
-    | {kind: "restart"; message: string}
+const GENERIC_ERROR = AUTH_FAILURE_COPY.unknown
 
 export function describeCreateCode(
     result: {status: string; reason?: string} | null,
@@ -97,47 +93,15 @@ export function describeCreateCode(
 }
 
 export function describeResendCode(
-    result: {status: string} | null,
-): {kind: "ok"} | {kind: "restart"; message: string} {
+    result: {status: string; reason?: string} | null,
+): {kind: "ok"} | {kind: "failed"; message: string} | {kind: "restart"; message: string} {
     if (result?.status === "OK") return {kind: "ok"}
+    // Only the paused sign-up rule refuses a resend.
+    if (result?.status === "SIGN_IN_UP_NOT_ALLOWED") {
+        return {kind: "failed", message: result.reason || SIGNUPS_PAUSED_MESSAGE}
+    }
     if (result?.status === "RESTART_FLOW_ERROR") {
         return {kind: "restart", message: "That code expired. Request a new one."}
     }
     return {kind: "restart", message: GENERIC_ERROR}
-}
-
-export function describeConsumeCode(
-    result: {
-        status: string
-        reason?: string
-        failedCodeInputAttemptCount?: number
-        maximumCodeInputAttempts?: number
-    } | null,
-): OtpOutcome {
-    switch (result?.status) {
-        case "OK":
-            return {kind: "ok"}
-        case "INCORRECT_USER_INPUT_CODE_ERROR": {
-            const left =
-                (result.maximumCodeInputAttempts ?? 0) - (result.failedCodeInputAttemptCount ?? 0)
-            return {
-                kind: "retry",
-                message:
-                    left > 0
-                        ? `Incorrect code. ${left} attempt${left === 1 ? "" : "s"} left.`
-                        : "Incorrect code.",
-            }
-        }
-        case "EXPIRED_USER_INPUT_CODE_ERROR":
-            return {kind: "retry", message: "That code expired. Request a new one."}
-        case "RESTART_FLOW_ERROR":
-            return {kind: "restart", message: "That sign-in attempt expired. Start again."}
-        case "SIGN_IN_UP_NOT_ALLOWED":
-            return {
-                kind: "restart",
-                message: result?.reason || "Sign-in is not allowed for this email.",
-            }
-        default:
-            return {kind: "restart", message: GENERIC_ERROR}
-    }
 }

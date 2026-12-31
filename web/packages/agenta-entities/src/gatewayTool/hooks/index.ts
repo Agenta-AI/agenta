@@ -24,6 +24,10 @@ export {invalidateToolConnections, useToolConnectionActions} from "./useToolConn
 export {toolConnectionQueryAtomFamily, useToolConnectionQuery} from "./useToolConnectionQuery"
 export {toolConnectionsQueryAtom, useToolConnectionsQuery} from "./useToolConnectionsQuery"
 export {
+    personalToolConnectionsQueryAtom,
+    usePersonalToolConnections,
+} from "./usePersonalToolConnections"
+export {
     toolIntegrationConnectionsAtomFamily,
     useToolIntegrationConnections,
 } from "./useToolIntegrationConnections"
@@ -35,5 +39,5 @@ export {
     toolIntegrationCatalogQueryFamily,
     useToolIntegrationCatalog,
 } from "./useToolIntegrationCatalog"
-export {buildToolSlug, useToolExecution} from "./useToolExecution"
+export {buildToolSlug} from "./buildToolSlug"
 export {useToolsConnections, type CreateConnectionInput} from "./useToolsConnections"

@@ -6,6 +6,7 @@ middleware: requests with the `x-test-grant` header carry the secret-resolve gra
 platform runtime); requests without it are ordinary user principals (session/ApiKey).
 """
 
+import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -20,20 +21,52 @@ from oss.src.apis.fastapi.vault import router as vault_router_module
 from oss.src.apis.fastapi.vault.router import VaultRouter
 from oss.src.core.secrets.dtos import SecretResponseDTO
 from oss.src.core.secrets.services import VaultService
+from oss.src.core.secrets.claude_token import ClaudeTokenClient
+from oss.src.core.secrets.subscription_login import SubscriptionLoginRunnerClient
+from oss.src.core.secrets.subscription_service import SubscriptionLoginService
 from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT
+from oss.tests.pytest.utils.principals import envelope_for_claims
+from oss.tests.pytest.utils.organization_secrets import (
+    load_effective_from_list,
+    open_plain_effective,
+    owner_scope,
+)
+
+
+def _vault_router(vault_service: VaultService) -> VaultRouter:
+    """The router as the entrypoint wires it, with a runner client nothing here calls."""
+    return VaultRouter(
+        vault_service=vault_service,
+        subscription_login_service=SubscriptionLoginService(
+            vault_service=vault_service,
+            runner_client=SubscriptionLoginRunnerClient(base_url="", token=""),
+            claude_token_client=ClaudeTokenClient(),
+        ),
+    )
 
 
 PROJECT_ID = str(uuid4())
 USER_ID = str(uuid4())
+ORGANIZATION_ID = str(uuid4())
 
 KEY = "sk-test-openai-secret"
 
 
 class _FakeSecretsDAO:
+    load_effective = load_effective_from_list
+    open_effective = open_plain_effective
+
     def __init__(self):
         self.records: dict = {}
 
-    async def create(self, project_id, organization_id, create_secret_dto):
+    async def create(
+        self,
+        *,
+        owner,
+        create_secret_dto,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         record = SecretResponseDTO(
             id=uuid4(),
             slug=create_secret_dto.slug,
@@ -45,13 +78,33 @@ class _FakeSecretsDAO:
         self.records[str(record.id)] = record
         return record
 
-    async def list(self, project_id, organization_id):
+    async def list(
+        self,
+        *,
+        owner,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         return list(self.records.values())
 
-    async def get_by_id(self, secret_id, project_id, organization_id):
+    async def get_by_id(
+        self,
+        *,
+        owner,
+        secret_id,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         return self.records.get(str(secret_id))
 
-    async def get_by_slug(self, secret_slug, project_id, organization_id):
+    async def get_by_slug(
+        self,
+        *,
+        owner,
+        secret_slug,
+        **_kwargs,
+    ):
+        project_id, organization_id = owner_scope(owner)
         return next(
             (r for r in self.records.values() if r.slug == secret_slug),
             None,
@@ -59,13 +112,15 @@ class _FakeSecretsDAO:
 
     async def update(
         self,
+        *,
+        owner,
         secret_id,
         update_secret_dto,
-        project_id,
-        organization_id,
         user_id=None,
         resolve_update=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         stored = self.records.get(str(secret_id))
         if stored is None:
             return None
@@ -88,8 +143,14 @@ class _FakeSecretsDAO:
         return updated
 
     async def delete(
-        self, secret_id, project_id, organization_id, authorize_delete=None
+        self,
+        *,
+        owner,
+        secret_id,
+        authorize_delete=None,
+        **_kwargs,
     ):
+        project_id, organization_id = owner_scope(owner)
         stored = self.records.get(str(secret_id))
         if stored is not None and authorize_delete is not None:
             authorize_delete(stored)
@@ -115,7 +176,7 @@ def _harness(monkeypatch):
             request.state.token_grants = (SECRET_RESOLVE_GRANT,)
         return await call_next(request)
 
-    app.include_router(VaultRouter(vault_service=VaultService(dao)).router)
+    app.include_router(_vault_router(VaultService(dao)).router)
 
     return TestClient(app)
 
@@ -159,15 +220,31 @@ def test_create_without_the_flag_defaults_to_write_only(harness):
     assert "key" not in created["data"]["provider"]
 
 
-def test_create_with_explicit_false_keeps_todays_response(harness):
+def _create_custom_secret(client, write_only=None, content="readable-custom-value"):
+    body = {
+        "header": {"name": "Custom Secret"},
+        "secret": {
+            "kind": "custom_secret",
+            "data": {"secret": {"format": "text", "content": content}},
+        },
+    }
+    if write_only is not None:
+        body["write_only"] = write_only
+    response = client.post("/secrets/", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_create_with_explicit_false_returns_no_value(harness):
     client = harness
 
-    created = _create(client, write_only=False)
+    created = _create_custom_secret(client, write_only=False)
 
-    assert created["write_only"] is False
-    assert created["data"]["provider"]["key"] == KEY
+    assert "content" not in created["data"]["secret"]
+    assert created["write_only"] is True
     assert created["value_status"]["configured"] is True
-    assert "preview" not in created["value_status"]
+    assert created["value_status"]["preview"] == "rea****ue"
+    assert "readable-custom-value" not in json.dumps(created)
 
 
 def test_read_is_redacted_for_users_and_plaintext_for_the_grant(harness):
@@ -258,14 +335,35 @@ def test_write_only_cannot_be_disabled_over_the_api(harness):
     assert "cannot be updated" in response.text
 
 
-def test_readable_secret_lists_with_its_value_as_today(harness):
+def test_readable_secret_is_masked_on_every_user_read(harness):
     client = harness
-    _create(client, write_only=False)
+    created = _create_custom_secret(client, write_only=False)
 
-    (secret,) = client.get("/secrets/").json()
+    listed = client.get("/secrets/")
+    read = client.get(f"/secrets/{created['id']}")
+    by_slug = client.get(f"/secrets/{created['slug']}")
+    updated = client.put(
+        f"/secrets/{created['id']}", json={"header": {"name": "Renamed"}}
+    )
 
-    assert secret["data"]["provider"]["key"] == KEY
-    assert secret["write_only"] is False
+    for response in (listed, read, by_slug, updated):
+        assert response.status_code == 200, response.text
+        assert "readable-custom-value" not in response.text
+    (secret,) = listed.json()
+    assert secret["value_status"]["configured"] is True
+    assert secret["write_only"] is True
+
+
+def test_readable_secret_reaches_the_grant_in_full(harness):
+    client = harness
+    created = _create_custom_secret(client, write_only=False)
+
+    runtime_read = client.get(f"/secrets/{created['id']}", headers=GRANT)
+    (runtime_listed,) = client.get("/secrets/", headers=GRANT).json()
+
+    assert runtime_read.json()["data"]["secret"]["content"] == "readable-custom-value"
+    assert runtime_read.json()["write_only"] is False
+    assert runtime_listed["data"]["secret"]["content"] == "readable-custom-value"
 
 
 def test_delete_still_works(harness):
@@ -346,7 +444,7 @@ def _token_client(monkeypatch):
             return JSONResponse({"detail": "Unauthorized"}, status_code=exc.status_code)
         return await call_next(request)
 
-    app.include_router(VaultRouter(vault_service=VaultService(dao)).router)
+    app.include_router(_vault_router(VaultService(dao)).router)
 
     return TestClient(app)
 
@@ -357,11 +455,24 @@ def _auth(token):
 
 @pytest.mark.asyncio
 async def test_real_tokens_grant_and_deny_plaintext(token_client):
-    plain = await auth_module.sign_secret_token(user_id=USER_ID, project_id=PROJECT_ID)
+    plain = await auth_module.sign_secret_token(
+        run_deadline_at=None,
+        user_id=USER_ID,
+        project_id=PROJECT_ID,
+        organization_id=ORGANIZATION_ID,
+        envelope=envelope_for_claims(
+            user_id=USER_ID, project_id=PROJECT_ID, organization_id=ORGANIZATION_ID
+        ),
+    )
     granted = await auth_module.sign_secret_token(
+        run_deadline_at=None,
         user_id=USER_ID,
         project_id=PROJECT_ID,
         grants=[SECRET_RESOLVE_GRANT],
+        organization_id=ORGANIZATION_ID,
+        envelope=envelope_for_claims(
+            user_id=USER_ID, project_id=PROJECT_ID, organization_id=ORGANIZATION_ID
+        ),
     )
 
     created = token_client.post(
@@ -448,3 +559,60 @@ def test_malformed_create_never_echoes_the_submitted_key(harness):
 
     assert response.status_code == 422
     assert CANARY not in response.text
+
+
+def test_write_only_custom_secret_keeps_default_environment_metadata(harness):
+    response = harness.post(
+        "/secrets/",
+        json={
+            "header": {"name": "GitHub token"},
+            "slug": "github-token",
+            "write_only": True,
+            "secret": {
+                "kind": "custom_secret",
+                "data": {
+                    "secret": {
+                        "format": "text",
+                        "content": "github-secret-value",
+                        "default_env_var": "GITHUB_TOKEN",
+                    }
+                },
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["data"]["secret"]["default_env_var"] == "GITHUB_TOKEN"
+    assert "content" not in body["data"]["secret"]
+
+
+def test_custom_secret_update_keeps_omitted_default_environment_metadata(harness):
+    created = harness.post(
+        "/secrets/",
+        json={
+            "header": {"name": "GitHub token"},
+            "slug": "github-token-update",
+            "write_only": True,
+            "secret": {
+                "kind": "custom_secret",
+                "data": {
+                    "secret": {
+                        "format": "text",
+                        "content": "old",
+                        "default_env_var": "GITHUB_TOKEN",
+                    }
+                },
+            },
+        },
+    ).json()
+    updated = harness.put(
+        f"/secrets/{created['id']}",
+        json={
+            "secret": {
+                "kind": "custom_secret",
+                "data": {"secret": {"format": "text", "content": "new"}},
+            }
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["data"]["secret"]["default_env_var"] == "GITHUB_TOKEN"

@@ -1,13 +1,23 @@
 import {useState} from "react"
 
+import {useT} from "@agenta/i18n"
+import billingPlanChooserSheetCatalog from "@agenta/i18n/catalogs/billing.planChooserSheet"
 import {
     checkoutBillingSubscription,
-    PricingPlans,
     switchBillingPlan,
     type BillingPlanOption,
 } from "@agenta/settings-ui"
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    SkeletonBlock,
+} from "@agenta/ui/ui"
 
-import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@/components/ui/sheet"
+import {sharedFeatures} from "./planCatalog"
+import {PlanOptionCard} from "./PlanOptionCard"
 
 interface Props {
     open: boolean
@@ -18,15 +28,12 @@ interface Props {
     currentPlan?: string | null
     freePlanSlug?: string | null
     isCurrentPlanCustom?: boolean
-    /** Moving down to the free tier is a cancellation, which has its own sheet. */
+    /** Moving down to the free tier is a cancellation, which has its own modal. */
     onCancelSubscription: () => void
     onChanged: () => void
 }
 
-/**
- * The plan chooser as a bottom sheet. Picking a paid plan from the free tier hands off to
- * Stripe Checkout in a new tab; paid → paid switches server-side and closes.
- */
+/** The plan chooser: free → paid opens Stripe Checkout in a new tab; paid → paid switches in place. */
 export const PlanChooserSheet = ({
     open,
     onOpenChange,
@@ -39,6 +46,7 @@ export const PlanChooserSheet = ({
     onCancelSubscription,
     onChanged,
 }: Props) => {
+    const t = useT(billingPlanChooserSheetCatalog)
     const [pendingPlan, setPendingPlan] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
@@ -59,6 +67,7 @@ export const PlanChooserSheet = ({
                 const checkoutUrl = await checkoutBillingSubscription({
                     plan: plan.plan,
                     successUrl: `${window.location.origin}${window.location.pathname}?tab=billing`,
+                    projectId,
                 })
                 if (checkoutUrl) window.open(checkoutUrl, "_blank")
             } else {
@@ -67,32 +76,61 @@ export const PlanChooserSheet = ({
             onChanged()
             onOpenChange(false)
         } catch {
-            setError("We couldn't change your plan. Try again, or contact support if it persists.")
+            setError(t("billing.planChooserSheet.changeFailed"))
         } finally {
             setPendingPlan(null)
         }
     }
 
+    const included = sharedFeatures(plans)
+
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="responsive">
-                <SheetHeader>
-                    <SheetTitle>Plans</SheetTitle>
-                    <SheetDescription>Choose the plan for this organization.</SheetDescription>
-                </SheetHeader>
-                <div className="px-4 pb-4">
-                    {error ? <p className="m-0 pb-2 text-sm text-colorError">{error}</p> : null}
-                    <PricingPlans
-                        plans={plans}
-                        loading={loading}
-                        currentPlan={currentPlan}
-                        freePlanSlug={freePlanSlug}
-                        isCurrentPlanCustom={isCurrentPlanCustom}
-                        pendingPlan={pendingPlan}
-                        onSelectPlan={(plan) => void selectPlan(plan)}
-                    />
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            {/* On a desktop the cards keep their buttons in view and scroll their lists instead. */}
+            <DialogContent className="max-w-content-lg">
+                <DialogHeader className="pr-6">
+                    <DialogTitle>{t("billing.planChooserSheet.title")}</DialogTitle>
+                    <DialogDescription>
+                        {t("billing.planChooserSheet.description")}
+                    </DialogDescription>
+                </DialogHeader>
+                {error ? <p className="text-destructive m-0 text-body">{error}</p> : null}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
+                    {loading
+                        ? Array.from({length: 3}, (_, index) => (
+                              <SkeletonBlock key={index} className="h-90 rounded-lg" />
+                          ))
+                        : plans.map((plan) => (
+                              <PlanOptionCard
+                                  key={plan.plan ?? plan.title}
+                                  plan={plan}
+                                  isCurrent={Boolean(plan.plan) && plan.plan === currentPlan}
+                                  isFree={Boolean(freePlanSlug) && plan.plan === freePlanSlug}
+                                  isCurrentPlanCustom={Boolean(isCurrentPlanCustom)}
+                                  pending={pendingPlan === plan.plan}
+                                  busy={Boolean(pendingPlan) && pendingPlan !== plan.plan}
+                                  onSelect={() => void selectPlan(plan)}
+                              />
+                          ))}
                 </div>
-            </SheetContent>
-        </Sheet>
+                {included.length ? (
+                    <div className="bg-muted flex shrink-0 flex-col gap-2 rounded-lg px-4 py-3">
+                        <span className="text-label font-medium">
+                            {t("billing.planChooserSheet.includedOnEveryPlan")}
+                        </span>
+                        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                            {included.map((feature) => (
+                                <li
+                                    key={feature}
+                                    className="bg-background border-border rounded-sm border border-solid px-2.5 py-0.5 text-label"
+                                >
+                                    {feature}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
+            </DialogContent>
+        </Dialog>
     )
 }

@@ -3,6 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, status, Request, Depends, HTTPException
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
 from oss.src.utils.caching import invalidate_cache
@@ -11,6 +12,7 @@ from oss.src.core.events.utils import publish_revision_event
 
 from oss.src.core.git.utils import build_retrieval_info
 from oss.src.apis.fastapi.git.exceptions import handle_git_exceptions
+from oss.src.apis.fastapi.workflows.exceptions import handle_workflow_exceptions
 from oss.src.core.shared.dtos import (
     Reference,
 )
@@ -72,6 +74,7 @@ from oss.src.apis.fastapi.applications.models import (
     PlaygroundBuildKitContext,
 )
 from oss.src.apis.fastapi.applications.overlay import build_agent_template_overlay
+from oss.src.core.workflows.build_kit import build_kit_op_access
 from oss.src.apis.fastapi.applications.utils import (
     parse_application_variant_query_request_from_params,
     parse_application_variant_query_request_from_body,
@@ -91,6 +94,23 @@ from oss.src.resources.workflows.catalog import (
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+from oss.src.apis.fastapi.sharing.utils import (
+    agent_owner_for_request,
+    agent_read_scope_for_request,
+    allow_agent,
+    artifact_id_of,
+    visible_by_agent,
+)
+from oss.src.core.git.types import VariantForkError, VariantNotFound
+from oss.src.core.shared.exceptions import EntityCreationConflict
+
+
+def _variant_id_of(entity) -> Optional[UUID]:
+    return (
+        getattr(entity, "application_variant_id", None)
+        or getattr(entity, "workflow_variant_id", None)
+        or getattr(entity, "variant_id", None)
+    )
 
 
 log = get_module_logger(__name__)
@@ -112,7 +132,7 @@ class ApplicationsRouter:
         self.applications_service = applications_service
         self.environments_service = environments_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # APPLICATION CATALOG --------------------------------------------------
 
@@ -414,6 +434,42 @@ class ApplicationsRouter:
 
     # APPLICATION CATALOG ------------------------------------------------------
 
+    async def _allow_variant_agent(
+        self,
+        request: Request,
+        *,
+        action: Permission,
+        application_variant_id: UUID,
+        unknown_allowed: bool = True,
+    ) -> bool:
+        """The policy of the agent a variant belongs to, read from the variant. An
+        unknown variant is allowed (the route's own not-found path answers), unless
+        `unknown_allowed` is False: a commit then answers `VariantNotFound` for an
+        unknown and a hidden variant alike."""
+        variant = await self.applications_service.fetch_application_variant(
+            project_id=UUID(request.state.project_id),
+            application_variant_ref=Reference(id=application_variant_id),
+        )
+        if variant is None:
+            return unknown_allowed
+        return await allow_agent(
+            request, action=action, artifact_id=artifact_id_of(variant)
+        )
+
+    async def _allow_revision_agent(
+        self, request: Request, *, action: Permission, application_revision_id: UUID
+    ) -> bool:
+        """The policy of the agent a revision belongs to, read from the revision."""
+        revision = await self.applications_service.fetch_application_revision(
+            project_id=UUID(request.state.project_id),
+            application_revision_ref=Reference(id=application_revision_id),
+        )
+        if revision is None:
+            return True
+        return await allow_agent(
+            request, action=action, artifact_id=artifact_id_of(revision)
+        )
+
     @intercept_exceptions()
     async def list_application_catalog_types(
         self,
@@ -596,7 +652,7 @@ class ApplicationsRouter:
         )
 
     @intercept_exceptions()
-    @suppress_exceptions(default=ApplicationResponse())
+    @suppress_exceptions(default=ApplicationResponse(), exclude=[HTTPException])
     async def fetch_application(
         self,
         request: Request,
@@ -621,6 +677,10 @@ class ApplicationsRouter:
             #
             application_ref=Reference(id=application_id),
         )
+        if application and not await allow_agent(
+            request, action=Permission.VIEW_APPLICATIONS, artifact_id=application.id
+        ):
+            application = None
 
         return ApplicationResponse(
             count=1 if application else 0,
@@ -656,6 +716,11 @@ class ApplicationsRouter:
                 detail="Application ID in path does not match application ID in request body.",
             )
 
+        if not await allow_agent(
+            request, action=Permission.EDIT_APPLICATIONS, artifact_id=application_id
+        ):
+            return ApplicationResponse(count=0, application=None)
+
         application = await self.applications_service.edit_application(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -690,6 +755,11 @@ class ApplicationsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
+        if not await allow_agent(
+            request, action=Permission.EDIT_APPLICATIONS, artifact_id=application_id
+        ):
+            return ApplicationResponse(count=0, application=None)
+
         application = await self.applications_service.archive_application(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -722,6 +792,11 @@ class ApplicationsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
+        if not await allow_agent(
+            request, action=Permission.EDIT_APPLICATIONS, artifact_id=application_id
+        ):
+            return ApplicationResponse(count=0, application=None)
+
         application = await self.applications_service.unarchive_application(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -735,7 +810,7 @@ class ApplicationsRouter:
         )
 
     @intercept_exceptions()
-    @suppress_exceptions(default=ApplicationsResponse())
+    @suppress_exceptions(default=ApplicationsResponse(), exclude=[HTTPException])
     async def query_applications(
         self,
         request: Request,
@@ -758,6 +833,7 @@ class ApplicationsRouter:
 
         applications = await self.applications_service.query_applications(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             application_query=application_query_request.application,
             #
@@ -798,6 +874,15 @@ class ApplicationsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
+        artifact_id = artifact_id_of(
+            application_variant_create_request.application_variant
+        )
+        if not await allow_agent(
+            request, action=Permission.EDIT_APPLICATIONS, artifact_id=artifact_id
+        ):
+            # What a variant of an unknown application answers.
+            raise EntityCreationConflict(conflict={"artifact_id": str(artifact_id)})
+
         application_variant = await self.applications_service.create_application_variant(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -837,6 +922,12 @@ class ApplicationsRouter:
             #
             application_variant_ref=Reference(id=application_variant_id),
         )
+        if application_variant and not await allow_agent(
+            request,
+            action=Permission.VIEW_APPLICATIONS,
+            artifact_id=artifact_id_of(application_variant),
+        ):
+            application_variant = None
 
         application_variant_response = ApplicationVariantResponse(
             count=1 if application_variant else 0,
@@ -875,6 +966,13 @@ class ApplicationsRouter:
                 detail="Application variant ID in path does not match application variant ID in request body.",
             )
 
+        if not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_variant_id=application_variant_id,
+        ):
+            return ApplicationVariantResponse(count=0, application_variant=None)
+
         application_variant = await self.applications_service.edit_application_variant(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -908,6 +1006,12 @@ class ApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_variant_id=application_variant_id,
+        ):
+            return ApplicationVariantResponse(count=0, application_variant=None)
 
         application_variant = (
             await self.applications_service.archive_application_variant(
@@ -939,6 +1043,12 @@ class ApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_variant_id=application_variant_id,
+        ):
+            return ApplicationVariantResponse(count=0, application_variant=None)
 
         application_variant = (
             await self.applications_service.unarchive_application_variant(
@@ -1001,6 +1111,7 @@ class ApplicationsRouter:
 
         application_variants = await self.applications_service.query_application_variants(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             application_variant_query=workflow_variant_query_request.application_variant,
             #
@@ -1061,6 +1172,19 @@ class ApplicationsRouter:
                 )
             if not application_variant_ref.id:
                 application_variant_ref = Reference(id=application_variant_id)
+
+        source = await self.applications_service.fetch_application_revision(
+            project_id=UUID(request.state.project_id),
+            application_variant_ref=application_variant_ref,
+            application_revision_ref=application_variant_fork_request.application_revision_ref,
+        )
+        if source and not await allow_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            artifact_id=artifact_id_of(source),
+        ):
+            # What a fork of an unknown source answers.
+            raise VariantForkError("Fork source variant could not be resolved.")
 
         application_variant = await self.applications_service.fork_application_variant(
             project_id=UUID(request.state.project_id),
@@ -1140,6 +1264,12 @@ class ApplicationsRouter:
             application_variant_ref=application_deploy_request.application_variant_ref,
             application_revision_ref=application_deploy_request.application_revision_ref,
         )
+        if application_revision and not await allow_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            artifact_id=artifact_id_of(application_revision),
+        ):
+            application_revision = None
 
         if not application_revision:
             raise HTTPException(
@@ -1357,7 +1487,21 @@ class ApplicationsRouter:
             application_revision_ref=application_revision_ref,
             #
             resolve=application_revision_retrieve_request.resolve or False,
+            #
+            include_archived=(
+                application_revision_retrieve_request.include_archived
+                if application_revision_retrieve_request.include_archived is not None
+                else True
+            ),
         )
+
+        if application_revision and not await allow_agent(
+            request,
+            action=Permission.VIEW_APPLICATIONS,
+            artifact_id=artifact_id_of(application_revision),
+        ):
+            # What a retrieve of an unknown reference answers.
+            application_revision, resolution_info, retrieval_info = None, None, None
 
         if environment_lookup_requested and not application_revision:
             raise HTTPException(
@@ -1384,6 +1528,7 @@ class ApplicationsRouter:
 
     @intercept_exceptions()
     @handle_git_exceptions()
+    @handle_workflow_exceptions()
     async def create_application_revision(
         self,
         request: Request,
@@ -1402,6 +1547,16 @@ class ApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        create_variant_id = _variant_id_of(
+            application_revision_create_request.application_revision
+        )
+        if create_variant_id and not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_variant_id=create_variant_id,
+            unknown_allowed=False,
+        ):
+            raise VariantNotFound(variant_id=create_variant_id)
 
         application_revision = await self.applications_service.commit_application_revision(
             project_id=UUID(request.state.project_id),
@@ -1416,6 +1571,8 @@ class ApplicationsRouter:
             ),
             #
             initial=True,
+            #
+            first_agent_owner_user_id=agent_owner_for_request(request),
         )
 
         return ApplicationRevisionResponse(
@@ -1450,6 +1607,12 @@ class ApplicationsRouter:
                 application_revision_ref=Reference(id=application_revision_id),
             )
         )
+        if application_revision and not await allow_agent(
+            request,
+            action=Permission.VIEW_APPLICATIONS,
+            artifact_id=artifact_id_of(application_revision),
+        ):
+            application_revision = None
 
         response = ApplicationRevisionResponse(
             count=1 if application_revision else 0,
@@ -1497,6 +1660,13 @@ class ApplicationsRouter:
                 detail="Application revision ID in path does not match application revision ID in request body.",
             )
 
+        if not await self._allow_revision_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_revision_id=application_revision_id,
+        ):
+            return ApplicationRevisionResponse(count=0, application_revision=None)
+
         application_revision = await self.applications_service.edit_application_revision(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -1528,6 +1698,12 @@ class ApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_revision_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_revision_id=application_revision_id,
+        ):
+            return ApplicationRevisionResponse(count=0, application_revision=None)
 
         application_revision = (
             await self.applications_service.archive_application_revision(
@@ -1557,6 +1733,12 @@ class ApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_revision_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_revision_id=application_revision_id,
+        ):
+            return ApplicationRevisionResponse(count=0, application_revision=None)
 
         application_revision = (
             await self.applications_service.unarchive_application_revision(
@@ -1573,7 +1755,9 @@ class ApplicationsRouter:
         )
 
     @intercept_exceptions()
-    @suppress_exceptions(default=ApplicationRevisionsResponse())
+    @suppress_exceptions(
+        default=ApplicationRevisionsResponse(), exclude=[HTTPException]
+    )
     async def query_application_revisions(
         self,
         request: Request,
@@ -1596,6 +1780,7 @@ class ApplicationsRouter:
 
         application_revisions = await self.applications_service.query_application_revisions(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             application_revision_query=application_revision_query_request.application_revision,
             #
@@ -1604,6 +1789,8 @@ class ApplicationsRouter:
             application_revision_refs=application_revision_query_request.application_revision_refs,
             #
             include_archived=application_revision_query_request.include_archived,
+            #
+            grouping=application_revision_query_request.grouping,
             #
             windowing=application_revision_query_request.windowing,
         )
@@ -1624,6 +1811,8 @@ class ApplicationsRouter:
         return response
 
     @intercept_exceptions()
+    @handle_git_exceptions()
+    @handle_workflow_exceptions()
     async def commit_application_revision(
         self,
         request: Request,
@@ -1643,12 +1832,25 @@ class ApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        commit_variant_id = _variant_id_of(
+            application_revision_commit_request.application_revision
+        )
+        # The agent comes from the variant, never from the body's own application id.
+        if commit_variant_id and not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_APPLICATIONS,
+            application_variant_id=commit_variant_id,
+            unknown_allowed=False,
+        ):
+            raise VariantNotFound(variant_id=commit_variant_id)
 
         application_revision = await self.applications_service.commit_application_revision(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
             #
             application_revision_commit=application_revision_commit_request.application_revision,
+            #
+            first_agent_owner_user_id=agent_owner_for_request(request),
         )
 
         response = ApplicationRevisionResponse(
@@ -1685,6 +1887,9 @@ class ApplicationsRouter:
             project_id=UUID(request.state.project_id),
             #
             application_revisions_log=application_revisions_log_request.application_revisions,
+        )
+        application_revisions = await visible_by_agent(
+            request, application_revisions, action=Permission.VIEW_APPLICATIONS
         )
 
         revisions_response = ApplicationRevisionsResponse(
@@ -1745,6 +1950,12 @@ class ApplicationsRouter:
             return ApplicationRevisionResolveResponse()
 
         application_revision, resolution_info = result
+        if application_revision and not await allow_agent(
+            request,
+            action=Permission.VIEW_APPLICATIONS,
+            artifact_id=artifact_id_of(application_revision),
+        ):
+            return ApplicationRevisionResolveResponse()
         retrieval_info = None
         if application_revision_resolve_request.application_revision is None:
             retrieval_info = build_retrieval_info(
@@ -1771,7 +1982,7 @@ class SimpleApplicationsRouter:
             self.simple_applications_service.applications_service
         )
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # SIMPLE APPLICATIONS --------------------------------------------------
 
@@ -1838,6 +2049,7 @@ class SimpleApplicationsRouter:
     # SIMPLE APPLICATIONS ------------------------------------------------------
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def create_simple_application(
         self,
         request: Request,
@@ -1869,6 +2081,8 @@ class SimpleApplicationsRouter:
             simple_application_create=simple_application_create_request.application,
             #
             application_id=application_id,
+            #
+            first_agent_owner_user_id=agent_owner_for_request(request),
         )
 
         simple_application_response = SimpleApplicationResponse(
@@ -1879,7 +2093,7 @@ class SimpleApplicationsRouter:
         return simple_application_response
 
     @intercept_exceptions()
-    @suppress_exceptions(default=SimpleApplicationResponse())
+    @suppress_exceptions(default=SimpleApplicationResponse(), exclude=[HTTPException])
     async def fetch_simple_application(
         self,
         request: Request,
@@ -1904,6 +2118,10 @@ class SimpleApplicationsRouter:
             #
             application_id=application_id,
         )
+        if simple_application and not await allow_agent(
+            request, action=Permission.VIEW_APPLICATIONS, artifact_id=application_id
+        ):
+            simple_application = None
 
         # Build the read-only playground overlay defensively: this handler returns a controlled
         # default on error (``@suppress_exceptions``), so letting overlay synthesis raise would
@@ -1914,6 +2132,7 @@ class SimpleApplicationsRouter:
                 additional_context = SimpleApplicationAdditionalContext(
                     playground_build_kit=PlaygroundBuildKitContext(
                         agent_template_overlay=build_agent_template_overlay(),
+                        op_access=build_kit_op_access(),
                     ),
                 )
             except Exception:  # noqa: BLE001 - overlay is best-effort; never blank the response
@@ -1932,6 +2151,7 @@ class SimpleApplicationsRouter:
         return simple_application_response
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_simple_application(
         self,
         request: Request,
@@ -1962,12 +2182,19 @@ class SimpleApplicationsRouter:
                 detail="Application ID in path does not match application ID in request body.",
             )
 
+        if not await allow_agent(
+            request, action=Permission.EDIT_APPLICATIONS, artifact_id=application_id
+        ):
+            return SimpleApplicationResponse(count=0, application=None)
+
         # TEMPORARY: Disabling name editing
         simple_application = await self.simple_applications_service.edit(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
             #
             simple_application_edit=simple_application_edit_request.application,
+            #
+            first_agent_owner_user_id=agent_owner_for_request(request),
         )
 
         simple_application_response = SimpleApplicationResponse(
@@ -1996,6 +2223,11 @@ class SimpleApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+
+        if not await allow_agent(
+            request, action=Permission.EDIT_APPLICATIONS, artifact_id=application_id
+        ):
+            return SimpleApplicationResponse(count=0, application=None)
 
         simple_application = await self.simple_applications_service.archive(
             project_id=UUID(request.state.project_id),
@@ -2029,6 +2261,11 @@ class SimpleApplicationsRouter:
             permission=Permission.EDIT_APPLICATIONS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+
+        if not await allow_agent(
+            request, action=Permission.EDIT_APPLICATIONS, artifact_id=application_id
+        ):
+            return SimpleApplicationResponse(count=0, application=None)
 
         simple_application = await self.simple_applications_service.unarchive(
             project_id=UUID(request.state.project_id),
@@ -2068,6 +2305,7 @@ class SimpleApplicationsRouter:
 
         simple_applications = await self.simple_applications_service.query(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             simple_application_query=simple_application_query_request.application,
             #

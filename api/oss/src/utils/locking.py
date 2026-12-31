@@ -277,8 +277,10 @@ async def acquire_lock(
             if claimed and abandoned_key is not None:
                 try:
                     await _release_if_owner(abandoned_key, lock_owner)
-                except Exception as cleanup_error:  # pragma: no cover - best effort
-                    log.error(
+                except Exception as cleanup_error:
+                    # A warning, not an error: the key expires by its TTL, and when Redis
+                    # is down the failed claim above has already logged the error.
+                    log.warning(
                         f"[lock] {label} CLEANUP ERROR: namespace={namespace} "
                         f"key={key} error={cleanup_error}",
                         exc_info=True,

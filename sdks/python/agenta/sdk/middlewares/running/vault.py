@@ -1,9 +1,10 @@
-from os import getenv
+from os import environ, getenv
 from json import dumps
 from typing import Callable, Dict, Optional, List, Any
 
 import httpx
 
+from agenta.sdk.utils.http_clients import async_api_http_client
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.constants import TRUTHY
 from agenta.sdk.utils.cache import TTLLRUCache
@@ -55,6 +56,216 @@ _CACHE_ENABLED = (
 ).lower() in TRUTHY
 
 _cache = TTLLRUCache()
+
+_ENV_PROVIDER_KEYS_FLAG = "AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED"
+
+
+def env_provider_keys_enabled() -> bool:
+    """Whether the provider keys in this process's environment may serve a request.
+
+    `OPENAI_API_KEY` and its siblings belong to whoever runs the process. A self-hosted
+    deployment may share them with its own users, which is what the OSS edition has always
+    done. The EE edition also runs hosted, where every project would then run on the
+    operator's keys, so it starts with them off. The flag overrides the default either way.
+    """
+    value = (getenv(_ENV_PROVIDER_KEYS_FLAG) or "").strip().lower()
+    if value:
+        return value in TRUTHY
+
+    return (getenv("AGENTA_LICENSE") or "").strip().lower() != "ee"
+
+
+# Provider credentials a deployment can set (`llm.*` in Helm, the compose env files, or by hand
+# for Azure and Vertex) whose spelling no standard provider kind produces. They never become
+# local secrets, but litellm and the OpenAI client still read them from the environment (an
+# Azure AD token even wins over a key the call carries, and a Bedrock call without a key
+# takes the Bedrock bearer token), so they are held with the rest.
+_DEPLOYED_PROVIDER_KEY_NAMES = (
+    "TOGETHERAI_API_KEY",
+    "XAI_API_KEY",
+    "AZURE_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "AZURE_AI_API_KEY",
+    "AZURE_AD_TOKEN",
+    "AZURE_OPENAI_AD_TOKEN",
+    "VERTEXAI_CREDENTIALS",
+    "VERTEX_CREDENTIALS",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "BEDROCK_MANTLE_API_KEY",
+    "AZURE_SPEECH_API_KEY",
+)
+
+
+def env_provider_key_names() -> List[str]:
+    names = [f"{provider_kind.upper()}_API_KEY" for provider_kind in _PROVIDER_KINDS]
+    return names + [name for name in _DEPLOYED_PROVIDER_KEY_NAMES if name not in names]
+
+
+# None until `hold_env_provider_keys` runs, and then the keys it moved out of the environment.
+_held_env_provider_keys: Optional[Dict[str, str]] = None
+
+
+def hold_env_provider_keys() -> List[str]:
+    """Move the provider keys out of this process's environment and hold them here.
+
+    litellm and the OpenAI client both read `<PROVIDER>_API_KEY` from the environment when a
+    call carries no key of its own, so any call without a stored key (a custom connection
+    saved without one, a project with an empty vault) would silently run on them, against
+    whatever endpoint the call names. Held here, they reach a call only as an explicit key
+    from `get_secrets`, and only when `env_provider_keys_enabled()`. Returns the names moved.
+    """
+    global _held_env_provider_keys  # pylint: disable=global-statement
+
+    held = dict(_held_env_provider_keys or {})
+    for name in env_provider_key_names():
+        value = environ.pop(name, None)
+        if value:
+            held[name] = value
+
+    _held_env_provider_keys = held
+
+    return sorted(held)
+
+
+# The variables litellm and boto3 read to pick an AWS identity when a call names none of
+# its own, or to add to the keys it names (a session token, a role, a profile).
+_HOST_AWS_CREDENTIAL_NAMES = (
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_SECURITY_TOKEN",
+    "AWS_SESSION_NAME",
+    "AWS_ROLE_NAME",
+    "AWS_ROLE_ARN",
+    "AWS_PROFILE",
+    "AWS_PROFILE_NAME",
+    "AWS_WEB_IDENTITY_TOKEN",
+    "AWS_WEB_IDENTITY_TOKEN_FILE",
+    "AWS_STS_ENDPOINT",
+    "AWS_EXTERNAL_ID",
+    "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+    "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
+    "AWS_SHARED_CREDENTIALS_FILE",
+    "AWS_CONFIG_FILE",
+    "AWS_BATCH_ROLE_ARN",
+)
+
+
+def drop_host_aws_credentials() -> List[str]:
+    """Remove the host's AWS credentials from this process's environment in hosted mode.
+
+    Where the host's provider keys may not serve requests, its AWS identity may not either.
+    A Bedrock or SageMaker call then signs only with the keys it carries. Self-hosted, the
+    variables stay, so a connection without keys can run on the host's AWS role. Returns
+    the names removed.
+    """
+    if env_provider_keys_enabled():
+        return []
+
+    return sorted(
+        name
+        for name in _HOST_AWS_CREDENTIAL_NAMES
+        if environ.pop(name, None) is not None
+    )
+
+
+# The variables litellm and the Azure identity library read to sign a call in as the host's
+# Azure identity when the call carries no key of its own, or alongside the key it carries.
+_HOST_AZURE_CREDENTIAL_NAMES = (
+    "AZURE_USERNAME",
+    "AZURE_PASSWORD",
+    "AZURE_CLIENT_ID",
+    "AZURE_CLIENT_SECRET",
+    "AZURE_TENANT_ID",
+    "AZURE_CLIENT_CERTIFICATE_PATH",
+    "AZURE_FEDERATED_TOKEN_FILE",
+    "AZURE_AUTHORITY_HOST",
+    "AZURE_SCOPE",
+    "AZURE_CREDENTIAL",
+    "AZURE_CERTIFICATE_PATH",
+    "AZURE_CERTIFICATE_PASSWORD",
+    "IDENTITY_ENDPOINT",
+    "IDENTITY_HEADER",
+    "MSI_ENDPOINT",
+    "MSI_SECRET",
+)
+
+
+def drop_host_azure_credentials() -> List[str]:
+    """Remove the host's Azure identity from this process's environment in hosted mode.
+
+    Same rule as `drop_host_aws_credentials`: where the host's provider keys may not serve
+    requests, an Azure call signs only with what it carries. Returns the names removed.
+    """
+    if env_provider_keys_enabled():
+        return []
+
+    return sorted(
+        name
+        for name in _HOST_AZURE_CREDENTIAL_NAMES
+        if environ.pop(name, None) is not None
+    )
+
+
+# Other names under which litellm reads a provider key, or a workload identity setting, for a
+# provider a connection can name.
+_HOST_ALTERNATE_PROVIDER_KEY_NAMES = (
+    "ANTHROPIC_AUTH_TOKEN",
+    "GOOGLE_API_KEY",
+    "CO_API_KEY",
+    "OR_API_KEY",
+    "PERPLEXITY_API_KEY",
+    "MISTRAL_AZURE_API_KEY",
+    "TOGETHER_API_KEY",
+    "TOGETHER_AI_TOKEN",
+    "PALM_API_KEY",
+    "ANTHROPIC_AWS_API_KEY",
+    "ANTHROPIC_IDENTITY_TOKEN",
+    "AGENTCORE_GATEWAY_TOKEN",
+    "BING_GROUNDING_TOKEN",
+    "OPENAI_ADMIN_KEY",
+    "ANTHROPIC_AWS_WORKSPACE_ID",
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_FEDERATION_WORKSPACE_ID",
+    "ANTHROPIC_IDENTITY_SOURCE",
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+    "BING_GROUNDING_CONNECTION_ID",
+    "OPENAI_IDENTITY_PROVIDER_ID",
+    "OPENAI_IDENTITY_TOKEN_FILE",
+    "OPENAI_SERVICE_ACCOUNT_ID",
+    "XAI_OAUTH_AUTH_FILE",
+    "OPENAI_LIKE_API_KEY",
+    "LITELLM_PROXY_API_KEY",
+    "XAI_OAUTH_TOKEN_DIR",
+)
+
+
+def drop_host_alternate_provider_keys() -> List[str]:
+    """Remove the provider keys stored under litellm's other names, in hosted mode.
+
+    Same rule as `drop_host_aws_credentials`. Returns the names removed.
+    """
+    if env_provider_keys_enabled():
+        return []
+
+    return sorted(
+        name
+        for name in _HOST_ALTERNATE_PROVIDER_KEY_NAMES
+        if environ.pop(name, None) is not None
+    )
+
+
+def _env_provider_key(name: str) -> Optional[str]:
+    if _held_env_provider_keys is not None:
+        return _held_env_provider_keys.get(name)
+
+    return getenv(name)
+
 
 _INVALID_SECRETS_STATUS_TYPE = "#v0:schemas:invalid-secrets"
 
@@ -176,7 +387,7 @@ async def _allow_local_secrets(
                 raise access
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with async_api_http_client(host) as client:
                 try:
                     response = await client.get(
                         f"{host}/api/access/permissions/check",
@@ -309,10 +520,10 @@ async def get_secrets(
     local_secrets: List[Dict[str, Any]] = []
 
     try:
-        for provider_kind in _PROVIDER_KINDS:
+        for provider_kind in _PROVIDER_KINDS if env_provider_keys_enabled() else []:
             provider = provider_kind
             key_name = f"{provider.upper()}_API_KEY"
-            key = getenv(key_name)
+            key = _env_provider_key(key_name)
 
             if not key:
                 continue
@@ -332,7 +543,7 @@ async def get_secrets(
     vault_secrets: List[Dict[str, Any]] = []
 
     try:
-        async with httpx.AsyncClient() as client:
+        async with async_api_http_client(api_url) as client:
             response = await client.get(
                 f"{api_url}/secrets/",
                 headers=headers,
@@ -430,8 +641,10 @@ def _split_write_only_redacted(
     """Drop entries whose value the vault redacted (write-only secret, non-granted caller).
 
     A redacted entry has no usable credential, so keeping it would either pass an empty key
-    to a provider or shadow a working env-var key of the same provider family. Returns the
-    usable entries and the display names of the dropped ones.
+    to a provider or shadow a working env-var key of the same provider family. A custom
+    provider with no configured credential (a keyless self-hosted endpoint) has nothing
+    redacted and stays in ``usable``. Returns the usable entries and the display names of the
+    dropped ones.
     """
     usable: List[Dict[str, Any]] = []
     redacted_names: List[str] = []
@@ -455,6 +668,8 @@ def _split_write_only_redacted(
                     redacted_names.append(
                         header.get("name") or secret.get("slug") or kind
                     )
+                elif kind == "custom_provider":
+                    usable.append(secret)
                 continue
 
         usable.append(secret)
@@ -479,7 +694,67 @@ def _has_invalid_secrets_error(response: Any) -> bool:
     return False
 
 
+# The top-level keys `AgentTemplateSchema` defines (`sdk/utils/types.py`), which is what
+# `parameters.agent` holds for an agent. Kept as names rather than by importing the model,
+# because this is a recognition test and must not fail a request by validating it.
+_AGENT_TEMPLATE_KEYS = frozenset(
+    {
+        "instructions",
+        "llm",
+        "tools",
+        "mcps",
+        "skills",
+        "harness",
+        "runner",
+        "sandbox",
+        "has_session_drive",
+        "drives",
+        "home_drive",
+    }
+)
+
+
 class VaultMiddleware:
+    @staticmethod
+    def _is_agent_request(request: WorkflowServiceRequest) -> bool:
+        """Agent model connections resolve in API core, never from a vault prefetch.
+
+        The legacy vault middleware predates gateway routing and loads the complete project
+        vault into the service process.  An agent request carries its configuration under
+        ``data.parameters.agent``; its model route is instead resolved by the dedicated,
+        non-secret gateway-core endpoint.
+
+        Recognised by the shape of that block rather than by the parameter name alone.
+        A workflow's parameter names are its author's to choose, so "there is a parameter
+        called ``agent`` and it is an object" also described an ordinary workflow that
+        happened to have one, and such a workflow ran with an empty vault and no
+        explanation (M10).  Requiring at least one key only an agent template defines
+        makes the match say what it means.
+
+        Still a recognition rather than a declaration, and that is the real closure this
+        is standing in for: the request carries no field saying which kind of workflow it
+        is, so both directions of this check are guesses about a shape.  Recording a
+        declared kind on the wire is a change for the API and the SDK together, and until
+        it exists an ordinary workflow collides only by naming a parameter ``agent`` and
+        giving it nothing but keys from an agent template.
+        """
+        data = request.data
+        parameters = data.parameters if data is not None else None
+        if not isinstance(parameters, dict):
+            return False
+
+        agent = parameters.get("agent")
+        if not isinstance(agent, dict):
+            return False
+
+        # Every key it has, and nothing else. An agent template's fields all default, so
+        # an agent may legitimately arrive as `{}` and requiring one of them to be
+        # present sent a real agent to the vault — the opposite mistake to the one this
+        # check was narrowed to avoid. A subset admits the empty block and still refuses
+        # a workflow whose author happened to name a parameter `agent`, because that
+        # block carries keys of its own.
+        return agent.keys() <= _AGENT_TEMPLATE_KEYS
+
     async def __call__(
         self,
         request: WorkflowServiceRequest,
@@ -492,21 +767,22 @@ class VaultMiddleware:
 
         credentials = None
 
-        with suppress():
-            ctx = RunningContext.get()
-            credentials = ctx.credentials
+        if not self._is_agent_request(request):
+            with suppress():
+                ctx = RunningContext.get()
+                credentials = ctx.credentials
 
-            secrets, vault_secrets, local_secrets = await get_secrets(
-                api_url,
-                credentials,
-                host,
-                scope_type,
-                scope_id,
-            )
+                secrets, vault_secrets, local_secrets = await get_secrets(
+                    api_url,
+                    credentials,
+                    host,
+                    scope_type,
+                    scope_id,
+                )
 
-            ctx.secrets = secrets
-            ctx.vault_secrets = vault_secrets
-            ctx.local_secrets = local_secrets
+                ctx.secrets = secrets
+                ctx.vault_secrets = vault_secrets
+                ctx.local_secrets = local_secrets
 
         response = await call_next(request)
 

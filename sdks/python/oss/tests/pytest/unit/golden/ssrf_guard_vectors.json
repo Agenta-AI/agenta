@@ -1,0 +1,1478 @@
+[
+  {
+    "host": "ｍetadata.google.internal",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "８.８.８.８",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "８.８",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "8.0x.0.8",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.1.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "0.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0.255.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "1.0.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "10.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "10.255.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "9.255.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "11.0.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "100.64.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "100.64.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "100.127.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "100.63.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "100.128.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127.255.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "126.255.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "128.0.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "169.254.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "169.254.169.254",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "169.254.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "169.253.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "169.255.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "172.16.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "172.31.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "172.15.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "172.32.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.0.7",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.0.8",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.0.170",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.0.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.1.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.2.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.2.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.3.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.168.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.168.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.167.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.169.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.18.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.19.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.17.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.20.0.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.51.100.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.51.100.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.51.101.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "203.0.113.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "203.0.113.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "203.0.114.0",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "224.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "239.255.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "223.255.255.255",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "240.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "255.255.255.254",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "255.255.255.255",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "8.8.8.8",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "1.1.1.1",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "93.184.216.34",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::2",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fe80::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fe80::ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fec0::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fc00::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "ff00::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "ff02::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "feff::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001:db8::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "100::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001:2::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001:10::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2606:4700:4700::1111",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:127.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:169.254.169.254",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:93.184.216.34",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0:0:0:0:0:ffff:10.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:100.64.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001:4860:4860::8888",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2130706433",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "ssrfguard"
+  },
+  {
+    "host": "0177.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "ssrfguard"
+  },
+  {
+    "host": "127.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "ssrfguard"
+  },
+  {
+    "host": "0.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "request-filtering-agent"
+  },
+  {
+    "host": "::",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "request-filtering-agent"
+  },
+  {
+    "host": "169.254.169.254",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "owasp-ssrf-cheatsheet"
+  },
+  {
+    "host": "metadata.google.internal",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "owasp-ssrf-cheatsheet"
+  },
+  {
+    "host": "0x7f.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0x7f000001",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0x7f.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "010.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:7f00:1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:a00:1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::8.8.8.8",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::127.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "64:ff9b::8.8.8.8",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "64:ff9b:1::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2002:7f00:1::",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "[::1]",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fd00:ec2::254",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.0.192",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "localhost",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "LOCALHOST",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "localhost.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "foo.localhost",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "localhost.localdomain",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "metadata.google.internal.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "LOCALHOST.LOCALDOMAIN.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "a.b.localhost.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "METADATA.GOOGLE.INTERNAL",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127.1.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0X7F000001",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "00.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "256.1.1.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "1.2.3.4.5",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "008.008.008.008",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0x08.8.8.8",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "[::ffff:7f00:1]",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:6440:1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:c0a8:101",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:0:0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:8.8.8.999",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2606:4700::gggg",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2606:4700::1::2",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2606:4700::12345",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fec0::",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "3fff::",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "64:ff9b::7f00:1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "64:ff9b:1:ffff:ffff:ffff:ffff:ffff",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "fd00:ec2::253",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "169.254.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:8.8.8.8",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "172.32.0.1",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "192.0.1.1",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "198.20.0.1",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "example.com",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "::ffff:808:808",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "[::ffff:8.8.8.8]",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "[2606:4700:4700::1111]",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "8.8.8.8.",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2001:200::",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "2003::",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "3fff:1000::",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "localhost.example.com",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "metadata.google.internal.example",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127.1.example",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "0xhost",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "123.example.com",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "foo.localhost..",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "localhost.localdomain.example",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "metadata。google。internal",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "foo。localhost",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127。1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "localhost。",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "foo．localhost",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127｡1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127。0。0。1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "agenta-ranges"
+  },
+  {
+    "host": "127.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "0.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "::1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "::ffff:127.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "10.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "192.168.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "169.254.169.254",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "172.16.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "0x7f000001",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "2130706433",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "017700000001",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "127.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "advocate"
+  },
+  {
+    "host": "100.64.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "httpx-secure"
+  },
+  {
+    "host": "64:ff9b::7f00:1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "httpx-secure"
+  },
+  {
+    "host": "::ffff:10.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "httpx-secure"
+  },
+  {
+    "host": "2002:7f00:1::",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "httpx-secure"
+  },
+  {
+    "host": "0.0.0.0",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "httpx-secure"
+  },
+  {
+    "host": "metadata.google.internal",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "httpx-secure"
+  },
+  {
+    "host": "localhost．",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "localhost｡",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "localhost﹒",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "localhost․",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "localhost‥",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "localhost…",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "localhost︰",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒈",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒉",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒊",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒋",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒌",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒍",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒎",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒏",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒐",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒑",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒒",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒓",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒔",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒕",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒖",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒗",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒘",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒙",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒚",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.⒛",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "example㏂.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "example㏇.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "example㏘.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "foo.localhost﹒",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "metadata.google.internal﹒",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.1﹒",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.1﹒",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "0x7f.1﹒",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%31%32%37.0.0.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%31%36%39.254.169.254",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%30x7f.1",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%6cocalhost",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%6detadata.google.internal",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%38.8",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%30x08.8.8.8",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "%65xample.com",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "127.0.0.1..",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "a b.org",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "a b.org",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "a\u0000b.org",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "a_b.org",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "my_app.example.org",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "-a.org",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "a-.org",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "a..org",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "example.org..",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "example.org﹒.",
+    "blocked": true,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "example.org.",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  },
+  {
+    "host": "bücher.example.",
+    "blocked": false,
+    "blocked_opt_out": false,
+    "source": "normalization"
+  }
+]

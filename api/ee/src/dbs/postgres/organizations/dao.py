@@ -1,7 +1,7 @@
 from typing import Optional, List
 from datetime import datetime, timezone
 
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from oss.src.dbs.postgres.shared.engine import (
@@ -155,12 +155,14 @@ class OrganizationDomainsDAO:
     ) -> Optional[OrganizationDomainDBE]:
         """Get a verified domain by slug (domain name), across organizations."""
         is_verified = OrganizationDomainDBE.flags["is_verified"].astext == "true"
+        # Domain names are case-insensitive; stored slugs keep the case they were added with.
+        same_slug = func.lower(OrganizationDomainDBE.slug) == slug.strip().lower()
 
         if self.session:
             result = await self.session.execute(
                 select(OrganizationDomainDBE).where(
                     and_(
-                        OrganizationDomainDBE.slug == slug,
+                        same_slug,
                         is_verified,
                     )
                 )
@@ -173,7 +175,7 @@ class OrganizationDomainsDAO:
                 result = await session.execute(
                     select(OrganizationDomainDBE).where(
                         and_(
-                            OrganizationDomainDBE.slug == slug,
+                            same_slug,
                             is_verified,
                         )
                     )
@@ -474,18 +476,29 @@ class OrganizationProvidersDAO:
         #
         provider_id: str,
         #
+        slug: Optional[str] = None,
+        #
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+        #
         flags: Optional[dict] = None,
         #
         secret_id: Optional[str] = None,
         #
     ) -> Optional[OrganizationProviderDBE]:
-        """Update a provider's secret reference or flags."""
+        """Update a provider's slug, header, secret reference or flags."""
         now = datetime.now(timezone.utc)
 
         if self.session:
             provider = await self.session.get(OrganizationProviderDBE, provider_id)
 
             if provider:
+                if slug is not None:
+                    provider.slug = slug
+                if name is not None:
+                    provider.name = name
+                if description is not None:
+                    provider.description = description
                 if secret_id is not None:
                     provider.secret_id = secret_id
                 if flags is not None:
@@ -504,6 +517,12 @@ class OrganizationProvidersDAO:
                 provider = await session.get(OrganizationProviderDBE, provider_id)
 
                 if provider:
+                    if slug is not None:
+                        provider.slug = slug
+                    if name is not None:
+                        provider.name = name
+                    if description is not None:
+                        provider.description = description
                     if secret_id is not None:
                         provider.secret_id = secret_id
                     if flags is not None:

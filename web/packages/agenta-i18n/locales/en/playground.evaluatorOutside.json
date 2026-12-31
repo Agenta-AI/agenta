@@ -1,0 +1,6 @@
+{
+    "runsOutside": "This evaluator runs outside Agenta, in your own code. Agenta stores its results.",
+    "outputFields": "Output fields",
+    "noOutputFields": "This evaluator lists no output fields.",
+    "judgeQuestion": "Judge question"
+}

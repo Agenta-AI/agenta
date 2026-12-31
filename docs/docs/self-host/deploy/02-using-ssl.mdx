@@ -1,6 +1,5 @@
 ---
 title: Using SSL with Agenta Self-Hosted
-slug: /self-host/guides/using-ssl
 sidebar_label: Using SSL
 ---
 This guide explains how to configure SSL for your self-hosted Agenta deployment using Traefik as a reverse proxy with automatic Let's Encrypt certificates.
@@ -81,23 +80,29 @@ traefik:
 ```
 
 ### Service Labels for SSL:
-All web services include proper Traefik labels:
+The web app runs in the `web-mobile` service. Its labels in `docker-compose.gh.ssl.yml`:
+
 ```yaml
-web:
+web-mobile:
   labels:
     - "traefik.enable=true"
-    - "traefik.http.routers.web.rule=Host(`${TRAEFIK_DOMAIN}`) && PathPrefix(`/`)"
-    - "traefik.http.routers.web.entrypoints=web,web-secure"
-    - "traefik.http.services.web.loadbalancer.server.port=3000"
-    - "traefik.http.routers.web.tls=true"
-    - "traefik.http.routers.web.tls.certresolver=myResolver"
+    - "traefik.http.routers.web-mobile.rule=Host(`${TRAEFIK_DOMAIN}`) && PathPrefix(`/`)"
+    - "traefik.http.routers.web-mobile.priority=1000"
+    - "traefik.http.routers.web-mobile.entrypoints=web,web-secure"
+    - "traefik.http.services.web-mobile.loadbalancer.server.port=3000"
+    - "traefik.http.routers.web-mobile.tls=true"
+    - "traefik.http.routers.web-mobile.tls.certresolver=myResolver"
 ```
+
+The priority of `1000` keeps a leftover `web` container from an older install from answering `/`.
+
+Traefik routes only to services with the label `traefik.enable=true`: `web-mobile`, `api` and `services`, and the store when `AGENTA_STORE_TRAEFIK_ENABLE=true`. Internal services such as the database and the SuperTokens core get no route. If you add your own service behind Traefik, give it this label next to its router labels.
 
 ## Step 5: Deploy Your SSL Configuration
 
 ### Start the SSL-enabled services:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.ssl.yml --env-file=hosting/docker-compose/oss/.env.oss.gh --profile with-web --profile with-traefik up -d
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --ssl --up
 ```
 
 ### Monitor certificate generation:
@@ -157,7 +162,7 @@ docker-compose -f docker-compose.gh.ssl.yml down
 rm /home/$(whoami)/ssl_certificates/acme.json
 touch /home/$(whoami)/ssl_certificates/acme.json
 chmod 600 /home/$(whoami)/ssl_certificates/acme.json
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.ssl.yml --env-file=hosting/docker-compose/oss/.env.oss.gh --profile with-web --profile with-traefik up -d
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --ssl --up
 ```
 
 ### Cloudflare-Specific Issues:

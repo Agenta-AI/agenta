@@ -1,38 +1,53 @@
 import {useCallback, useState} from "react"
 
+import {uploadAttachment} from "@agenta/chat/assets"
 import {
     agentTemplateByKey,
-    agentTemplateSeed,
+    agentTemplatesAtom,
     invalidateWorkflowsListCache,
+    type AgentTemplateSource,
 } from "@agenta/entities/workflow"
-import {useCreateAgent} from "@agenta/home-ui"
+import {useCreateAgent, type CreatedAgent} from "@agenta/home-ui"
+import {createT} from "@agenta/i18n"
+import agentsNewAgentErrors from "@agenta/i18n/catalogs/agents.newAgentErrors"
+import {projectIdAtom} from "@agenta/shared/state"
+import {extractApiErrorMessage} from "@agenta/shared/utils"
 import type {FileUIPart} from "ai"
-import {useSetAtom} from "jotai"
+import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
+import {captureIntent} from "@/features/analytics/client"
 import {newId} from "@/lib/ids"
 
-import {stashPendingTaskAtom, takePendingTaskAtom} from "../home/pendingTask"
+import {useOpenBuilderWithMessage} from "../builder/openBuilderWithMessage"
+import {agentPageContext, withContextLine} from "../builder/pageContext"
 
-import {agentHandoffPath, isSeededCreate} from "./agentHandoff"
+import {isSeededCreate} from "./agentHandoff"
 
 /**
- * Create an agent from this app, over the SHARED mint+commit core — blank, seeded from a starter
- * template, or seeded from what the user typed on the first-run hero. One hook so every entry runs
- * the same create rather than three copies of it.
- *
- * A template pick means what it means everywhere (`agentTemplateSeed`: the template's name, its
- * builder instruction). Only the DELIVERY is this app's: the desktop stashes a first-run seed and
- * lands in the playground, so here it stashes a pending task against a freshly minted session and
- * lands in the conversation that sends it — the same hand-off Home's composer uses.
+ * Every creation entry of this app opens the builder (design D12). A blank create opens a new
+ * builder chat and creates nothing. A typed request creates nothing either: it becomes the first
+ * message of a new builder chat. A template or a package creates the agent only (a create-only load),
+ * then opens the builder on it with the setup message the load composed. One hook, so every
+ * entry runs the same hand-off.
  */
+const tNow = createT(agentsNewAgentErrors)
+
 export const useNewAgentAction = (base: string) => {
     const router = useRouter()
     const [creating, setCreating] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const createAgent = useCreateAgent({onError: setError})
-    const stashTask = useSetAtom(stashPendingTaskAtom)
-    const dropTask = useSetAtom(takePendingTaskAtom)
+    const openBuilder = useOpenBuilderWithMessage(base)
+    // The fetched catalogue, read at call time — a key is only ever resolved against what loaded.
+    const templates = useAtomValue(agentTemplatesAtom)
+    const projectId = useAtomValue(projectIdAtom)
+
+    /** The builder page with a new chat for a new agent; nothing is created. */
+    const openNewBuilderChat = useCallback(
+        () => router.push(`${base}/builder?new=agent`).catch(() => false),
+        [base, router],
+    )
 
     const run = useCallback(
         async (params?: {
@@ -40,75 +55,186 @@ export const useNewAgentAction = (base: string) => {
             seedMessage?: string
             /**
              * A session id the caller already minted, because it needed a stable scope to stage
-             * attachments against before the agent existed. Without one, a seed mints its own.
+             * attachments against. It becomes the builder chat, so the staged files travel with
+             * the first message.
              */
             sessionId?: string
             seedParts?: FileUIPart[]
+            templateKey?: string
+            /** A template package from outside the catalog (an upload or a GitHub repository). */
+            source?: AgentTemplateSource
+            /**
+             * Load the template over THIS already-minted ephemeral instead of minting a fresh one
+             * (onboarding configures the agent before it exists, see `useEphemeralAgent`).
+             */
+            entityId?: string
+            /** Fires once a template or package created the agent, before the hand-off. */
+            onCreated?: (agent: CreatedAgent) => void
         }): Promise<boolean> => {
             if (creating) return false
+            const template = params?.templateKey
+                ? agentTemplateByKey(templates, params.templateKey)
+                : undefined
+            // A template create whose key the catalogue cannot resolve (not loaded, or gone) must
+            // not fall through to a typed request under the template's name.
+            if (params?.templateKey && !template) {
+                setError(tNow("agents.newAgentErrors.templateRetry"))
+                return false
+            }
+            const seed = params?.seedMessage?.trim() ?? ""
+            const seedParts = params?.seedParts
+            const loads = Boolean(template || params?.source)
+            if (!loads && !isSeededCreate({seed, partCount: seedParts?.length ?? 0})) {
+                return openNewBuilderChat()
+            }
             setCreating(true)
             setError(null)
-            const created = await createAgent({name: params?.name})
+            const chatId = params?.sessionId ?? newId()
+            const fail = (
+                key:
+                    | "agents.newAgentErrors.openFailed"
+                    | "agents.newAgentErrors.builderOpenFailed" = "agents.newAgentErrors.openFailed",
+            ) => {
+                setError(tNow(key))
+                setCreating(false)
+                return false
+            }
+
+            if (!loads) {
+                // No agent exists yet on this path, so the error must not say one was created.
+                return (
+                    (await openBuilder({chatId, text: seed, parts: seedParts})) ||
+                    fail("agents.newAgentErrors.builderOpenFailed")
+                )
+            }
+
+            // Create only: the builder, not a first session, finishes the setup. The staged files
+            // go with the builder message, so the load carries none.
+            const created = await createAgent({
+                name: params?.name,
+                entityId: params?.entityId,
+                template,
+                source: params?.source,
+                initialMessage: params?.seedMessage,
+            })
             if (!created) {
                 setCreating(false)
                 return false
             }
-            // The agents list is a filtered view over the workflows list query; invalidate it or the
-            // new agent is missing from the roster until something else refetches.
+            params?.onCreated?.(created)
+            const message = created.firstMessage
+            if (!message) return fail()
+            const agent = {id: created.appId, name: created.name}
+            const navigated = await openBuilder({
+                chatId,
+                text: message.displayContent,
+                executionText: withContextLine(agentPageContext(agent, false), message.content),
+                parts: seedParts,
+                agent,
+            })
+            // AFTER the navigation, deliberately: Home's first-run surface flips to the overview
+            // the moment the agents list refetches, which raced the hand-off.
             void invalidateWorkflowsListCache()
-
-            const seed = params?.seedMessage?.trim() ?? ""
-            const seedParts = params?.seedParts
-            const seeded = isSeededCreate({seed, partCount: seedParts?.length ?? 0})
-            const sessionId = seeded ? (params?.sessionId ?? newId()) : null
-            if (sessionId) {
-                // The session does not exist server-side until its first turn — mint the id, stash
-                // the instruction, and let the chat screen's engine send it once.
-                stashTask({
-                    sessionId,
-                    task: {agentId: created.appId, text: seed, parts: seedParts},
-                })
-            }
-
-            // A cancelled navigation RESOLVES false rather than throwing, so both outcomes have to
-            // land here — otherwise the caller is told the hand-off worked and clears its draft.
-            const navigated = await router
-                .push(agentHandoffPath({base, appId: created.appId, sessionId}))
-                .catch(() => false)
-            if (!navigated) {
-                // The agent exists; only the navigation failed. Release the latch, or the button
-                // stays dead for the rest of the mount.
-                if (sessionId) dropTask(sessionId)
-                setError("Agent created, but couldn't open it — find it under Agents")
-                setCreating(false)
-                return false
-            }
-            return true
+            return navigated || fail()
         },
-        [base, createAgent, creating, dropTask, router, stashTask],
+        [createAgent, creating, openBuilder, openNewBuilderChat, templates],
     )
 
-    const create = useCallback(() => void run(), [run])
+    const create = useCallback(() => {
+        captureIntent({source: "skipped"})
+        void openNewBuilderChat()
+    }, [openNewBuilderChat])
 
+    /** A template pick creates the agent and opens the builder on it. */
     const createFromTemplate = useCallback(
         (templateKey: string) => {
-            const template = agentTemplateByKey(templateKey)
+            const template = agentTemplateByKey(templates, templateKey)
             if (!template) return
-            void run(agentTemplateSeed(template))
+            captureIntent({
+                source: "template",
+                properties: {
+                    template: template.name,
+                    templateId: template.key,
+                    templateCategory: template.category,
+                },
+                intentValue: template.category || template.name,
+            })
+            void run({name: template.name, templateKey})
         },
-        [run],
+        [run, templates],
     )
 
     /**
-     * The first-run hero's submit: what the user typed IS the agent's first instruction. The name
-     * is left to the create core's own default ("New agent"), the same default desktop onboarding
-     * mints its ephemeral with — naming from the prompt is the agent's job, not the composer's.
+     * A typed request: what the user typed is the builder's first message, and the builder
+     * creates the agent. With a template, the template loads and the typed text is its message.
      */
     const createFromPrompt = useCallback(
-        (input: {text: string; sessionId?: string; parts?: FileUIPart[]}) =>
-            run({seedMessage: input.text, sessionId: input.sessionId, seedParts: input.parts}),
+        (input: {
+            text: string
+            /** A template pick carries the template's name; a plain description carries none. */
+            name?: string
+            /** And its key, so the create loads the template's package. */
+            templateKey?: string
+            sessionId?: string
+            parts?: FileUIPart[]
+            entityId?: string
+            onCreated?: (agent: CreatedAgent) => void
+        }) =>
+            run({
+                name: input.name,
+                templateKey: input.templateKey,
+                seedMessage: input.text,
+                sessionId: input.sessionId,
+                seedParts: input.parts,
+                entityId: input.entityId,
+                onCreated: input.onCreated,
+            }),
         [run],
     )
 
-    return {create, createFromTemplate, createFromPrompt, creating, error}
+    /** Load an uploaded or GitHub template package, then open the builder on it. */
+    const createFromSource = useCallback(
+        (source: AgentTemplateSource) =>
+            run({source, seedMessage: "Set up this agent from its template."}),
+        [run],
+    )
+
+    /** Stage a template .zip in a fresh scope (the agent does not exist yet), then load it. */
+    const createFromUpload = useCallback(
+        async (file: File) => {
+            if (!projectId) return false
+            const stagingSessionId = newId()
+            setCreating(true)
+            setError(null)
+            try {
+                const {attachment} = await uploadAttachment({
+                    file,
+                    sessionId: stagingSessionId,
+                    projectId,
+                    idempotencyKey: newId(),
+                })
+                setCreating(false)
+                return await createFromSource({
+                    kind: "upload",
+                    staging_session_id: stagingSessionId,
+                    attachment_id: attachment.attachment_id,
+                })
+            } catch (err) {
+                setError(extractApiErrorMessage(err))
+                setCreating(false)
+                return false
+            }
+        },
+        [createFromSource, projectId],
+    )
+
+    return {
+        create,
+        createFromTemplate,
+        createFromPrompt,
+        createFromSource,
+        createFromUpload,
+        creating,
+        error,
+    }
 }

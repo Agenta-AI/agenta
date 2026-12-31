@@ -1,6 +1,8 @@
 // Mirror of api/oss/src/core/webhooks/types.py
 // IMPORTANT: Do not add fields that don't exist in the backend.
 
+import type {AgentaApi} from "@agentaai/api-client"
+
 // --- EVENT TYPES ----------------------------------------------------------- //
 
 export type WebhookEventType = "environments.revisions.committed" | "webhooks.subscriptions.tested"
@@ -47,6 +49,8 @@ export interface WebhookSubscription {
     slug?: string
     name?: string
     description?: string
+    tags?: AgentaApi.WebhookSubscriptionEdit["tags"]
+    meta?: AgentaApi.WebhookSubscriptionEdit["meta"]
     created_at: string
     updated_at: string
     data: WebhookSubscriptionData
@@ -75,12 +79,17 @@ export interface WebhookSubscriptionCreateRequest {
 
 /** PUT /api/webhooks/{subscription_id}
  *  subscription.id MUST match the path param.
+ *  Replaces the subscription: a field left out is cleared (`flags` resets to active). Only
+ *  `secret` keeps its stored value.
  */
 export interface WebhookSubscriptionEditRequest {
     subscription: {
         id: string
         name?: string
         description?: string
+        tags?: AgentaApi.WebhookSubscriptionEdit["tags"]
+        meta?: AgentaApi.WebhookSubscriptionEdit["meta"]
+        flags?: WebhookSubscriptionFlags
         secret?: string
         data: {
             url: string

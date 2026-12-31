@@ -44,26 +44,20 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   fi
 fi
 
-# --- install turbo globally if missing ---
-if ! command -v turbo >/dev/null 2>&1; then
-  echo "📦 Installing turbo globally..."
-  pnpm add -g turbo
-fi
-
 # --- install web workspace dependencies (prettier, eslint, etc.) ---
 echo "📦 Installing web workspace dependencies..."
 (cd web && pnpm install)
 
-# --- install hooks into .git/hooks/ ---
-echo "⚙️  Installing pre-commit hooks..."
-pre-commit install --install-hooks
-pre-commit install --hook-type pre-push
+# --- install the hooks into .git/hooks/ (gitleaks on commit, all checks on push) ---
+# pre-commit refuses to install while core.hooksPath is set. Older setups point it at .husky.
+case "$(git config --local --get core.hooksPath || true)" in
+  .husky | */.husky)
+    echo "ℹ️  Unsetting core.hooksPath (.husky) so pre-commit can install the hooks."
+    echo "   Other hooks kept in .husky/ (for example from GitButler or Entire) stop running. Reinstall them with their own tools."
+    git config --local --unset core.hooksPath
+    ;;
+esac
+echo "⚙️  Installing pre-commit and pre-push hooks..."
+pre-commit install --install-hooks --hook-type pre-commit --hook-type pre-push
 
-# --- verify all hooks pass ---
-echo "🔍 Running all pre-commit hooks to verify setup..."
-pre-commit run --all-files || {
-  echo "❌ Some hooks failed. Please fix the issues above and re-run."
-  exit 1
-}
-
-echo "✅ Setup complete! Hooks installed and all checks passed. You are safe to commit."
+echo "✅ Setup complete! Commits scan staged changes for secrets. Other checks run on push, only on the files you changed."

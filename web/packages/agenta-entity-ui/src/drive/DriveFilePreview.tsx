@@ -1,16 +1,19 @@
-import {useState} from "react"
+import {useRef, useState} from "react"
 
+import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import {META_REVEAL} from "@agenta/entities/drive"
 import {fileOrigin} from "@agenta/entities/drive"
 import {type Mount} from "@agenta/entities/session"
-import {CopyButton} from "@agenta/ui/components/presentational"
-import {EnhancedButton as Button} from "@agenta/ui/components/presentational"
-import {SimpleTooltip as Tooltip} from "@agenta/ui/ui"
-import {Info} from "@phosphor-icons/react"
+import {useT} from "@agenta/i18n"
+import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
+import {CopyTooltip, SimpleTooltip as Tooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
+import {Copy, Info} from "@phosphor-icons/react"
 import {AnimatePresence, motion} from "motion/react"
 
 import {DriveBreadcrumb} from "./DriveBreadcrumb"
 import {DriveFileContentViewer, DriveFileDownloadButton} from "./DriveFileContentViewer"
+import {useDriveSessionId} from "./driveSessionContext"
 import {DriveFileMetaList} from "./fileMeta"
 import {OriginTag} from "./OriginTag"
 
@@ -23,11 +26,13 @@ export const DriveFilePreview = ({
     displayPath,
     rootLabel,
     showOrigin,
+    otherDrives,
     touchedAt,
     size,
     hideHeader,
     detailsOpen,
     onSelect,
+    linkExists,
 }: {
     mount: Mount | null
     /** Path relative to `mount` — used for reading (content/meta/download). */
@@ -38,6 +43,8 @@ export const DriveFilePreview = ({
     rootLabel: string
     /** Tag the file's origin next to its name — only when the drive holds both kinds. */
     showOrigin?: boolean
+    /** The session's drives other than the home: they tell a drive file from a session file. */
+    otherDrives?: readonly {slug: string}[]
     touchedAt?: number
     size?: number
     /** Chrome mode: the drawer's single header owns the breadcrumb/name/actions, so drop this pane's
@@ -46,9 +53,15 @@ export const DriveFilePreview = ({
     detailsOpen?: boolean
     /** Navigate to a folder (breadcrumb) or file — same selection callback the tree uses. */
     onSelect: (path: string) => void
+    /** Is this presented path in the tree already loaded? Picks between a link's readings. */
+    linkExists?: (path: string) => boolean
 }) => {
+    const t = useT(drivePreviewCatalog)
     const shown = displayPath ?? path
     const name = shown.split("/").pop() ?? shown
+    // Null outside a conversation, which leaves the quote layer inert.
+    const quoteRootRef = useRef<HTMLDivElement>(null)
+    const quoteSessionId = useDriveSessionId()
     const [metaExpanded, setMetaExpanded] = useState(false)
     const metaOpen = hideHeader ? Boolean(detailsOpen) : metaExpanded
 
@@ -68,7 +81,7 @@ export const DriveFilePreview = ({
                             {...META_REVEAL}
                             className="shrink-0 overflow-hidden"
                         >
-                            <div className="border-0 border-b border-solid border-colorBorderSecondary px-4 py-3">
+                            <div className="border-0 border-b border-solid border-border-muted px-4 py-3">
                                 <DriveFileMetaList
                                     mount={mount}
                                     path={path}
@@ -83,43 +96,43 @@ export const DriveFilePreview = ({
             ) : (
                 // Fixed header (breadcrumb + name + actions + metadata) — stays put while the content
                 // scrolls; the action cluster [copy · details · download] matches the chat file view.
-                <div className="flex shrink-0 flex-col gap-2 border-0 border-b border-solid border-colorBorderSecondary p-4 pb-3">
+                <div className="flex shrink-0 flex-col gap-2 border-0 border-b border-solid border-border-muted p-4 pb-3">
                     <DriveBreadcrumb shown={shown} rootLabel={rootLabel} onNavigate={onSelect} />
 
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-mono text-[13px] font-semibold">
+                            <span className="truncate font-mono text-label font-semibold">
                                 {name}
                             </span>
-                            {showOrigin ? <OriginTag origin={fileOrigin(shown)} /> : null}
+                            {showOrigin ? (
+                                <OriginTag origin={fileOrigin(shown, otherDrives)} />
+                            ) : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                            <Tooltip title="Copy path">
-                                <CopyButton
-                                    text={shown}
-                                    buttonText={null}
-                                    icon
-                                    size="icon-sm"
-                                    aria-label="Copy file path"
-                                    successMessage=""
-                                    className="!h-7 !w-7 !p-0 !text-colorTextTertiary hover:!text-colorText"
-                                />
-                            </Tooltip>
-                            <Tooltip title="File details">
+                            <CopyTooltip
+                                copyText={shown}
+                                title={t("entityUi.drivePreview.copyPath")}
+                            >
                                 <Button
-                                    type="text"
-                                    size="small"
-                                    aria-label="File details"
+                                    variant="outline"
+                                    size="icon-sm"
+                                    aria-label={t("entityUi.drivePreview.copyFilePath")}
+                                    className="!text-muted-foreground hover:!text-foreground"
+                                >
+                                    <Copy size={14} />
+                                </Button>
+                            </CopyTooltip>
+                            <Tooltip title={t("entityUi.drivePreview.fileDetails")}>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label={t("entityUi.drivePreview.fileDetails")}
                                     aria-pressed={metaExpanded}
                                     onClick={() => setMetaExpanded((v) => !v)}
-                                    icon={
-                                        <Info
-                                            size={16}
-                                            weight={metaExpanded ? "fill" : "regular"}
-                                        />
-                                    }
-                                    className={`!h-7 !w-7 !p-0 ${metaExpanded ? "!text-colorPrimary" : "!text-colorTextTertiary hover:!text-colorText"}`}
-                                />
+                                    className={`!h-7 !w-7 !p-0 ${metaExpanded ? "!text-primary" : "!text-muted-foreground hover:!text-foreground"}`}
+                                >
+                                    <Info size={16} weight={metaExpanded ? "fill" : undefined} />
+                                </Button>
                             </Tooltip>
                             <DriveFileDownloadButton mount={mount} path={path} />
                         </div>
@@ -135,13 +148,15 @@ export const DriveFilePreview = ({
                 </div>
             )}
 
-            <div className="flex min-h-0 flex-1 flex-col p-4 pt-3">
+            <div ref={quoteRootRef} className="relative flex min-h-0 flex-1 flex-col p-4 pt-3">
+                <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={quoteSessionId} />
                 <DriveFileContentViewer
                     mount={mount}
                     path={path}
                     size={size}
                     displayPath={shown}
                     onNavigate={onSelect}
+                    linkExists={linkExists}
                 />
             </div>
         </div>

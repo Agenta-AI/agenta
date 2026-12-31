@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional
 
+from agenta.sdk.agents.tools.models import is_housekeeping_tool
+
 Message = Dict[str, Any]
 FoldedEvent = Dict[str, Any]
 
@@ -149,20 +151,43 @@ def _is_trailing_tool_unit(message: Message) -> bool:
     return message.get("role") == "tool"
 
 
-def trim_to_trailing_unit(messages: List[Message]) -> List[Message]:
-    """Trailing unit of a folded turn: last text message, or the trailing tool run + its opener."""
-    if not messages:
-        return []
-
-    last = messages[-1]
-    if not _is_trailing_tool_unit(last):
-        return [last]
-
-    # Walk back over the trailing tool run, plus its initiating assistant message.
-    end = len(messages)
+def _unit_start(messages: List[Message], end: int) -> int:
+    """Where the unit ending at ``end`` starts: the last text message, or the tool run before
+    ``end`` plus the assistant message that opened it."""
+    if not _is_trailing_tool_unit(messages[end - 1]):
+        return end - 1
     start = end - 1
     while start > 0 and _is_trailing_tool_unit(messages[start - 1]):
         start -= 1
     if start > 0:
         start -= 1  # include the initiating assistant message
-    return messages[start:end]
+    return start
+
+
+def trim_to_trailing_unit(messages: List[Message]) -> List[Message]:
+    """Trailing unit of a folded turn: last text message, or the trailing tool run + its opener.
+
+    Housekeeping calls (``rename_session``, ``suggest_replies``) that end the turn are not the
+    unit: the answer written before them is. A text written after one is the unit, as before.
+    """
+    if not messages:
+        return []
+
+    housekeeping_ids = {
+        message.get("tool_call_id")
+        for message in messages
+        if is_housekeeping_tool(message.get("tool_name"))
+    } - {None}
+
+    def is_housekeeping_message(message: Message) -> bool:
+        return _is_trailing_tool_unit(message) and (
+            is_housekeeping_tool(message.get("tool_name"))
+            or message.get("tool_call_id") in housekeeping_ids
+        )
+
+    end = len(messages)
+    while end > 0 and is_housekeeping_message(messages[end - 1]):
+        end -= 1
+    if end == 0:
+        end = len(messages)
+    return messages[_unit_start(messages, end) : end]

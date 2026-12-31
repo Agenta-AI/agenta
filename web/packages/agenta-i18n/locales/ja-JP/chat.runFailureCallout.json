@@ -1,0 +1,6 @@
+{
+    "modelUnavailable": "このモデルはあなたの組織では利用できません",
+    "outOfCredits": "クレジットがなくなりました",
+    "taskTookTooLong": "このタスクは時間がかかりすぎました",
+    "tooManyTasks": "同時に実行中のタスクが多すぎます"
+}

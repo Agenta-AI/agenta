@@ -36,6 +36,8 @@ from typing import Any, ClassVar, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .dtos import AgentDriveAccess
+
 
 class _WireModel(BaseModel):
     """Base for every wire model: camelCase aliases, accept-by-name, allow extra.
@@ -91,6 +93,9 @@ class WireConnection(_WireModel):
 
     mode: Literal["agenta", "self_managed"] = "agenta"
     slug: Optional[str] = None
+    # Whose connection `slug` names (M5); omitted for the project's. Routing does not
+    # depend on it: the resolved route already points at the organization namespace.
+    scope: Optional[Literal["project", "organization"]] = None
 
 
 class WireCredentialBinding(_WireModel):
@@ -100,12 +105,65 @@ class WireCredentialBinding(_WireModel):
     name: str
 
 
+class WireSandboxCredential(_WireModel):
+    """One resolved credential delivered to the sandbox environment."""
+
+    binding: WireCredentialBinding
+    value: str
+
+
 class WireCredential(_WireModel):
     """One model credential, its binding, and its consumer usage contract."""
 
     binding: WireCredentialBinding
     value: str
     usage: Literal["opaque_http", "local_use"]
+
+
+class WireSubscriptionLogin(_WireModel):
+    """The harness's own OAuth credential file, as the runner writes it to disk.
+
+    Mirrors ``SubscriptionLogin`` in ``protocol.ts``: the four fields below are required there,
+    and ``extra="allow"`` carries the provider's own keys the same way its index signature does.
+    A login that is missing one of them is not one the runner can sign in with, so the schema
+    says so rather than describing an open bag.
+    """
+
+    type: str
+    access: str
+    refresh: str
+    expires: int
+    account_id: Optional[str] = Field(default=None, alias="accountId")
+
+
+class WireSubscription(_WireModel):
+    """The hosted subscription login delivered with a runtime-provided connection.
+
+    Not a credential binding: ``login`` is the harness's own OAuth credential file, which the
+    runner writes to disk before the session starts and reads back after a turn. ``version``
+    and ``generation`` order two logins; the runner pushes a newer login home against
+    ``version`` and folds ``generation`` into the warm-session fingerprint.
+
+    Every field is required, as in ``protocol.ts``. A default of ``0`` on either counter would
+    let a producer that forgot one emit a real generation and a real version by accident.
+    """
+
+    id: str
+    slug: str
+    provider: str
+    version: int
+    generation: int
+    login: WireSubscriptionLogin
+
+
+class WireSubscriptionFence(_WireModel):
+    """The marker sent in ``subscription`` beside an organization subscription login (M5).
+
+    A runner older than M5 does not read ``organizationSubscription``; it reads this marker
+    as an unusable subscription and refuses the run instead of using an operator login.
+    """
+
+    fence: Literal["organization"]
 
 
 class WireModelConnection(_WireModel):
@@ -119,6 +177,14 @@ class WireModelConnection(_WireModel):
     )
     environment: Optional[Dict[str, str]] = None
     credentials: List[WireCredential] = Field(default_factory=list)
+    subscription: Optional[Union[WireSubscription, WireSubscriptionFence]] = None
+    # An organization's subscription login (M5). The runner uses it like a project login;
+    # `subscription` then holds the fence.
+    organization_subscription: Optional[WireSubscription] = Field(
+        default=None, alias="organizationSubscription"
+    )
+    # "gemini" when the gateway route also serves Google's native protocol; omitted otherwise.
+    protocol: Optional[str] = None
 
 
 class WireModelCapabilities(_WireModel):
@@ -150,6 +216,7 @@ class WireChatMessage(_WireModel):
 
     role: str
     content: Union[str, List[WireContentBlock]] = ""
+    display_content: Optional[str] = None
 
 
 class WirePropagation(_WireModel):
@@ -319,6 +386,13 @@ class WireResolvedToolSpec(_WireModel):
     render: Optional[WireRenderHint] = None
     read_only: Optional[bool] = Field(default=None, alias="readOnly")
     permission: Optional[str] = None
+    # Session writes only: what the runner forwards to `resolve_gate`.
+    configured_permission: Optional[str] = Field(
+        default=None, alias="configuredPermission"
+    )
+    target_permissions: Optional[Dict[str, str]] = Field(
+        default=None, alias="targetPermissions"
+    )
 
 
 class WireGatewayTool(_WireModel):
@@ -336,19 +410,18 @@ class WireGatewayTool(_WireModel):
 
 
 class WireGatewayIntegration(_WireModel):
-    """One configured integration inside ``gatewayPolicy``: its routing plus its tool table."""
+    """One configured integration inside ``gatewayPolicy``: its routing plus its tool table.
 
+    An account entry is keyed ``<integration>:<account>`` and carries both fields. Any other
+    entry is keyed by its integration and leaves them out. A reader never splits the key.
+    """
+
+    integration: Optional[str] = None
+    account: Optional[str] = None
     provider: str
     connection: str
     toolkit_version: str = Field(alias="toolkitVersion")
     tools: Dict[str, WireGatewayTool] = Field(default_factory=dict)
-
-
-class WireGatewayGuidance(_WireModel):
-    """The derived gateway-tools instruction section (``gatewayGuidance`` on the request)."""
-
-    text: str
-    carrier: Literal["appendSystemPrompt", "agentsMd"]
 
 
 class WireGatewayPolicy(_WireModel):
@@ -443,6 +516,13 @@ class WireSandboxPermission(_WireModel):
     enforcement: Literal["strict", "best_effort"] = "strict"
 
 
+class WireAgentDrive(_WireModel):
+    """One configured drive entry (mirrors ``AgentDrive.to_wire``), ``access`` filled in."""
+
+    slug: str
+    access: AgentDriveAccess
+
+
 class WireHarnessFile(_WireModel):
     """One file the active harness's config renders into the session cwd before a run."""
 
@@ -517,10 +597,17 @@ class WireRunRequest(_WireModel):
     harness: Optional[str] = None
     sandbox: Optional[str] = None
     session_id: Optional[str] = Field(default=None, alias="sessionId")
+    detached: Optional[bool] = None
     # Session-owned (detached) turn identity: the runner uses these to own the alive lock and
     # persist the transcript independently of any client connection. Omitted on ad-hoc runs.
     turn_id: Optional[str] = Field(default=None, alias="turnId")
+    # turn_id above is the execution id. session_turn_id is the session turn that execution
+    # belongs to; it differs from turn_id only on an approval resume. Omitted otherwise.
+    session_turn_id: Optional[str] = Field(default=None, alias="sessionTurnId")
     project_id: Optional[str] = Field(default=None, alias="projectId")
+    # Stable id of the durable continuation command that caused this run. The runner admits one
+    # execution per id even when delivery is retried.
+    control_command_id: Optional[str] = Field(default=None, alias="controlCommandId")
     agents_md: Optional[str] = Field(default=None, alias="agentsMd")
     # Model id stays scalar. The author's connection CHOICE and what that choice RESOLVED to are
     # two separate fields: `connection` is non-secret routing config the runner reads directly,
@@ -529,6 +616,9 @@ class WireRunRequest(_WireModel):
     connection: Optional[WireConnection] = None
     model_connection: Optional[WireModelConnection] = Field(
         default=None, alias="modelConnection"
+    )
+    sandbox_credentials: Optional[List[WireSandboxCredential]] = Field(
+        default=None, alias="sandboxCredentials"
     )
     harness_mode: Optional[str] = Field(default=None, alias="harnessMode")
     # Resolved model input modalities. Omitted when the resolver cannot determine them.
@@ -545,6 +635,10 @@ class WireRunRequest(_WireModel):
     # The run's own context (trace + variant identity), refreshed per turn; consumed only by a
     # tool's ``call.context`` binding at dispatch (direct-call tools, Phase 3a). Omitted when unset.
     run_context: Optional[WireRunContext] = Field(default=None, alias="runContext")
+    # The agent's display name, the session name, and whether this is the first turn. Rendered
+    # into ``platformInstructions`` by the SDK, so the runner reads it from there and never from
+    # here. Excluded from lifecycle identity, like ``platformInstructions`` itself.
+    turn_context: Optional[str] = Field(default=None, alias="turnContext")
     # Tools + skills.
     tools: Optional[List[str]] = None
     custom_tools: Optional[List[WireResolvedToolSpec]] = Field(
@@ -562,11 +656,10 @@ class WireRunRequest(_WireModel):
     gateway_policy: Optional[WireGatewayPolicy] = Field(
         default=None, alias="gatewayPolicy"
     )
-    # The derived gateway-tools guidance and its prompt carrier. Its own field so the runner
-    # splices it at environment build and the session fingerprint can exclude it (an integration
-    # add must not evict a warm session). Omitted when the agent configures no connection.
-    gateway_guidance: Optional[WireGatewayGuidance] = Field(
-        default=None, alias="gatewayGuidance"
+    # Agenta-owned static and configuration-derived guidance. The runner selects the existing
+    # harness delivery channel. Excluded from lifecycle identity, like legacy gateway guidance.
+    platform_instructions: Optional[str] = Field(
+        default=None, alias="platformInstructions"
     )
     system_prompt: Optional[str] = Field(default=None, alias="systemPrompt")
     append_system_prompt: Optional[str] = Field(
@@ -578,6 +671,12 @@ class WireRunRequest(_WireModel):
     harness_files: Optional[List[WireHarnessFile]] = Field(
         default=None, alias="harnessFiles"
     )
+    # The drives the configuration names, its home drive, and whether the session keeps its
+    # working folder in the store. A request without ``drives`` is a legacy configuration or
+    # comes from an older service.
+    drives: Optional[List[WireAgentDrive]] = None
+    home_drive: Optional[str] = Field(default=None, alias="homeDrive")
+    has_session_drive: Optional[bool] = Field(default=None, alias="hasSessionDrive")
     # The post-hydration config this turn runs, opaque to the runner: it echoes the blob onto
     # the interaction row of any HITL gate the turn parks, so the answering client can replay
     # the exact config instead of re-hydrating references. Session runs only.

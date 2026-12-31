@@ -357,6 +357,7 @@ describe("buildRunPlan", () => {
           (log ?? (() => {}))("resolved alpha");
           return {
             skills: [{ name: "alpha", dir: "/skills/alpha" }],
+            dropped: [],
             cleanup: () => {},
           };
         },
@@ -706,10 +707,39 @@ describe("buildRunPlan", () => {
     assert.equal(result.error, RESERVED_MCP_SERVER_NAME_MESSAGE);
   });
 
-  it("errors LOUD on a Pi run carrying a user HTTP MCP server (F-032 silent-drop fix)", () => {
-    // The core of F-032: an http user MCP on Pi previously passed the stdio gate, then
-    // buildSessionMcpServers returned [] for Pi -> the server was dropped with NO log and an
-    // HTTP 200. It must now fail loud, not silently succeed. Fails before any cwd is created.
+  it.each(["__proto__", "constructor", "prototype"])(
+    "refuses a user MCP server named '%s'",
+    (name) => {
+      const result = buildRunPlan(
+        {
+          harness: "claude",
+          sandbox: "local",
+          messages: [{ role: "user", content: "hello" }],
+          mcpServers: [
+            {
+              name,
+              connection: {
+                type: "http",
+                url: "https://mcp.example.com/mcp",
+                headers: { "X-Probe-Header": "value" },
+              },
+              policy: { tools: { mode: "all" } },
+            },
+          ],
+        } as AgentRunRequest,
+        { createLocalCwd: () => "/tmp/local-cwd" },
+      );
+      assert.equal(result.ok, false);
+      if (result.ok) return;
+      assert.match(result.error, new RegExp(`MCP server name '${name}' is reserved`));
+      assert.equal(
+        (({}) as Record<string, unknown>)["X-Probe-Header"],
+        undefined,
+      );
+    },
+  );
+
+  it("accepts a Pi run carrying a registered gateway HTTP MCP server", () => {
     let created = false;
     const result = buildRunPlan(
       {
@@ -718,8 +748,18 @@ describe("buildRunPlan", () => {
         messages: [{ role: "user", content: "hello" }],
         mcpServers: [
           {
-            name: "linear",
-            connection: { type: "http", url: "https://mcp.linear.app/sse" },
+            name: "mock",
+            connection: {
+              type: "http",
+              url: "https://api.example.test/gateways/mcps/standard/mock",
+              credentials: [
+                {
+                  binding: { kind: "header", name: "X-AG-Credentials" },
+                  value: "short-lived-gateway-token",
+                  usage: "opaque_http",
+                },
+              ],
+            },
             policy: { tools: { mode: "all" } },
           },
         ],
@@ -732,14 +772,46 @@ describe("buildRunPlan", () => {
       },
     );
 
+    assert.equal(result.ok, true);
+    assert.equal(created, true);
+  });
+
+  it("rejects a direct Pi MCP URL before creating a cwd", () => {
+    let created = false;
+    const result = buildRunPlan(
+      {
+        harness: "pi_agenta",
+        sandbox: "local",
+        messages: [{ role: "user", content: "hello" }],
+        mcpServers: [
+          {
+            name: "direct",
+            connection: {
+              type: "http",
+              url: "https://mcp.example.test/mcp",
+              credentials: [
+                {
+                  binding: { kind: "header", name: "X-AG-Credentials" },
+                  value: "short-lived-gateway-token",
+                  usage: "opaque_http",
+                },
+              ],
+            },
+            policy: { tools: { mode: "all" } },
+          },
+        ],
+      } as AgentRunRequest,
+      {
+        createLocalCwd: () => {
+          created = true;
+          return "/tmp/local-cwd";
+        },
+      },
+    );
     assert.equal(result.ok, false);
     if (result.ok) return;
-    assert.match(result.error, /not supported on the Pi harness/);
-    assert.equal(
-      created,
-      false,
-      "fails before any cwd is created (up-front gate)",
-    );
+    assert.match(result.error, /registered Agenta gateway route/);
+    assert.equal(created, false);
   });
 
   it("allows a non-Pi (claude) run with a user HTTP MCP server (Pi gate is Pi-only)", () => {
@@ -1134,6 +1206,7 @@ describe("buildRunPlan", () => {
         resolveSkillDirs: (_skills, log) => {
           (log ?? (() => {}))("resolved claude skills");
           return {
+            dropped: [],
             skills: [
               { name: "alpha", dir: "/skills/alpha" },
               { name: "beta", dir: "/skills/beta" },
@@ -1516,6 +1589,31 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
     });
   });
 
+  it("accepts a local mock runtime_provided run with no subscription mount", () => {
+    withEnv(
+      {
+        PI_CODING_AGENT_DIR: undefined,
+        CLAUDE_CONFIG_DIR: undefined,
+        CODEX_HOME: undefined,
+      },
+      () => {
+        const result = buildRunPlan({
+          harness: "mock",
+          sandbox: "local",
+          messages: [{ role: "user", content: "hello" }],
+          modelConnection: {
+            provider: "mock",
+            deployment: "direct",
+            credentialMode: "runtime_provided",
+            credentials: [],
+          },
+        });
+
+        assert.equal(result.ok, true, result.ok ? "" : result.error);
+      },
+    );
+  });
+
   it("accepts a local Codex runtime_provided run when CODEX_HOME names a mount", () => {
     withEnv({ CODEX_HOME: "/agenta/harness/codex" }, () => {
       const result = buildRunPlan({
@@ -1840,23 +1938,29 @@ describe("modelConnection validation", () => {
   });
 });
 
-describe("gateway guidance splice", () => {
+describe("platform instructions splice", () => {
   const base = {
     harness: "pi_core",
     messages: [{ role: "user", content: "hi" }],
   } as unknown as AgentRunRequest;
   const deps = { createLocalCwd: () => "local-cwd" };
 
-  it("splices the guidance ahead of the authored append prompt for Pi", () => {
+  it("rejects a non-string platform instructions value", () => {
+    const result = buildRunPlan(
+      { ...base, platformInstructions: null } as unknown as AgentRunRequest,
+      deps,
+    );
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /must be a string/);
+  });
+
+  it("splices platform instructions ahead of the authored append prompt for Pi", () => {
     const result = buildRunPlan(
       {
         ...base,
         appendSystemPrompt: "Be terse.",
-        gatewayGuidance: {
-          text: "## Connected integrations\nuse search_tools",
-          carrier: "appendSystemPrompt",
-        },
-      } as unknown as AgentRunRequest,
+        platformInstructions: "## Connected integrations\nuse search_tools",
+      },
       deps,
     );
     assert.equal(result.ok, true);
@@ -1866,12 +1970,12 @@ describe("gateway guidance splice", () => {
     );
   });
 
-  it("carries the guidance alone when nothing is authored on the carrier", () => {
+  it("carries platform instructions alone when Pi has no authored append prompt", () => {
     const result = buildRunPlan(
       {
         ...base,
-        gatewayGuidance: { text: "guide", carrier: "appendSystemPrompt" },
-      } as unknown as AgentRunRequest,
+        platformInstructions: "guide",
+      },
       deps,
     );
     assert.equal(result.ok, true);
@@ -1879,26 +1983,96 @@ describe("gateway guidance splice", () => {
     assert.equal(result.ok && result.plan.prompt.hasSystemPrompt, true);
   });
 
-  it("splices into agentsMd for the file-based carrier", () => {
+  for (const harness of ["claude", "codex"]) {
+    it(`splices into authored instructions for ${harness}`, () => {
+      const result = buildRunPlan(
+        {
+          ...base,
+          harness,
+          agentsMd: "My rules.",
+          appendSystemPrompt: "Pi only.",
+          platformInstructions: "guide",
+        },
+        deps,
+      );
+      assert.equal(result.ok, true);
+      assert.equal(
+        result.ok && result.plan.prompt.agentsMd,
+        "guide\n\nMy rules.",
+      );
+      assert.equal(
+        result.ok && result.plan.prompt.appendSystemPrompt,
+        undefined,
+      );
+    });
+  }
+
+  it("prefers the new field over legacy guidance without duplicating it", () => {
     const result = buildRunPlan(
       {
         ...base,
-        harness: "claude",
-        agentsMd: "My rules.",
-        gatewayGuidance: { text: "guide", carrier: "agentsMd" },
-      } as unknown as AgentRunRequest,
+        appendSystemPrompt: "Author text.",
+        platformInstructions: "new platform text",
+        gatewayGuidance: {
+          text: "legacy gateway text",
+          carrier: "appendSystemPrompt",
+        },
+      },
       deps,
     );
     assert.equal(result.ok, true);
     assert.equal(
-      result.ok && result.plan.prompt.agentsMd,
-      "guide\n\nMy rules.",
+      result.ok && result.plan.prompt.appendSystemPrompt,
+      "new platform text\n\nAuthor text.",
     );
-    // Claude never takes the Pi-only append field.
-    assert.equal(result.ok && result.plan.prompt.appendSystemPrompt, undefined);
   });
 
-  it("leaves the prompts untouched without a guidance field", () => {
+  it("treats an explicitly empty new field as authoritative over legacy guidance", () => {
+    const result = buildRunPlan(
+      {
+        ...base,
+        appendSystemPrompt: "Author text.",
+        platformInstructions: "   ",
+        gatewayGuidance: {
+          text: "legacy gateway text",
+          carrier: "appendSystemPrompt",
+        },
+      },
+      deps,
+    );
+    assert.equal(result.ok, true);
+    assert.equal(
+      result.ok && result.plan.prompt.appendSystemPrompt,
+      "Author text.",
+    );
+  });
+
+  for (const [harness, legacyCarrier, effectiveCarrier] of [
+    ["pi_core", "agentsMd", "appendSystemPrompt"],
+    ["claude", "appendSystemPrompt", "agentsMd"],
+  ] as const) {
+    it(`accepts legacy guidance but infers the carrier for ${harness}`, () => {
+      const result = buildRunPlan(
+        {
+          ...base,
+          harness,
+          gatewayGuidance: { text: "legacy", carrier: legacyCarrier },
+        },
+        deps,
+      );
+      assert.equal(result.ok, true);
+      assert.equal(result.ok && result.plan.prompt[effectiveCarrier], "legacy");
+      assert.equal(
+        result.ok &&
+          result.plan.prompt[
+            effectiveCarrier === "agentsMd" ? "appendSystemPrompt" : "agentsMd"
+          ],
+        undefined,
+      );
+    });
+  }
+
+  it("leaves prompts untouched without platform instructions", () => {
     const result = buildRunPlan(
       {
         ...base,

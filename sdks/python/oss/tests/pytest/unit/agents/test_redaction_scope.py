@@ -20,6 +20,7 @@ from agenta.sdk.agents import AgentResult, HarnessKind
 from agenta.sdk.agents.connections import ResolvedConnection
 from agenta.sdk.agents.handler import AgentComposition, make_agent_handler
 from agenta.sdk.agents.interfaces import Backend, Sandbox, Session
+from agenta.sdk.agents.mcp.models import ResolvedMCPServer
 from agenta.sdk.agents.streaming import AgentStream
 from agenta.sdk.models.workflows import WorkflowServiceRequest
 from agenta.sdk.redaction.context import get_active_redactor
@@ -96,10 +97,18 @@ class _CapturingBackend(Backend):
         secrets=None,
         trace=None,
         run_context=None,
+        turn_context=None,
         session_id=None,
+        detached=False,
+        turn_id=None,
+        session_turn_id=None,
+        project_id=None,
+        control_command_id=None,
         # Interface parity only; these tests assert on the redaction scope, not the wire.
         effective_parameters=None,
         gateway_policy=None,
+        runner_address=None,
+        runner_replica_id=None,
     ) -> _FakeSession:
         self.captured_redactors.append(get_active_redactor())
         return _FakeSession(AgentResult(output=self._output, events=[], usage={}))
@@ -187,6 +196,47 @@ async def test_pasted_credential_material_still_enters_the_run_deny_set():
     )
 
     assert _knows(backend.captured_redactors[0], material)
+
+
+async def test_stored_mcp_header_values_are_scrubbed_from_the_live_events():
+    value = "stored-header-value"
+
+    async def _resolve_mcp(mcp_servers, **_):
+        return [
+            ResolvedMCPServer(
+                name="search",
+                url="https://mcp.example.com/mcp",
+                headers={"Authorization": f"Bearer {value}", "Accept": "text/plain"},
+            )
+        ]
+
+    async def _resolve_connection(*, model, context):
+        return ResolvedConnection(
+            provider="openai",
+            model="gpt-5-mini",
+            deployment="direct",
+            credential_mode="none",
+            credentials=[],
+        )
+
+    backend = _CapturingBackend(output=f"{value} text/plain")
+    handler = make_agent_handler(
+        AgentComposition(
+            select_backend=lambda template: backend,
+            resolve_connection=_resolve_connection,
+            resolve_mcp_servers=_resolve_mcp,
+        )
+    )
+
+    stream = await handler(
+        request=WorkflowServiceRequest(flags={"stream": True}),
+        messages=_messages(),
+        parameters=_params(),
+    )
+    events = str([event async for event in stream])
+
+    assert value not in events
+    assert "text/plain" in events
 
 
 # --------------------------------------------------------------------------- #

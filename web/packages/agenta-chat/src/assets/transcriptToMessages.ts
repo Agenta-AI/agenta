@@ -16,7 +16,11 @@ import type {
 } from "@agenta/entities/session"
 import {getAgentaApiUrl} from "@agenta/shared/api"
 import {CLIENT_TOOL_INTERACTION_ENDED_OUTPUT} from "@agenta/shared/clientTools"
+import {projectIdAtom} from "@agenta/shared/state"
 import type {UIMessage} from "ai"
+import {getDefaultStore} from "jotai"
+
+import {childUpdateOfRecord, type ChildUpdate} from "./childUpdate"
 
 /**
  * Replay adapter — durable session-record `AgentEvent`s → v6 `UIMessage[]`.
@@ -36,8 +40,14 @@ import type {UIMessage} from "ai"
 type Part = Record<string, unknown>
 
 /** Content URL for one durable attachment. Mirrors the OSS original's `attachmentMedia.ts`. */
-export function attachmentContentUrl(sessionId: string, attachmentId: string): string {
+export function attachmentContentUrl(
+    sessionId: string,
+    attachmentId: string,
+    projectId: string | null = getDefaultStore().get(projectIdAtom),
+): string {
     const params = new URLSearchParams({session_id: sessionId})
+    // Replay supplies the record's project so navigation cannot change the content scope.
+    if (projectId) params.set("project_id", projectId)
     return `${getAgentaApiUrl()}/sessions/attachments/${encodeURIComponent(attachmentId)}/content?${params.toString()}`
 }
 
@@ -50,7 +60,25 @@ export const APPROVED_EXECUTION_RESULT_UNKNOWN_PREFIX = APPROVED_EXECUTION_RESUL
     APPROVED_EXECUTION_RESULT_UNKNOWN.indexOf(":"),
 )
 
+/**
+ * The fields a `mcp_server_failed` record contributes to its replayed part.
+ *
+ * Deliberately the same allow-list the live egress applies (`_mcp_server_failed_part`,
+ * sdks/python/agenta/sdk/agents/adapters/vercel/stream.py), so a replayed turn and a streamed
+ * one hand `readMcpServerNotice` the identical payload. A field added on one side and not the
+ * other is silent, which is how `detail` — and with it the reconnect endpoint — was lost the
+ * first time (OR85).
+ */
+const MCP_SERVER_FAILED_FIELDS = [
+    "serverName",
+    "reasonCode",
+    "status",
+    "message",
+    "detail",
+] as const
+
 interface DraftMessage {
+    displayContent?: string | null
     id: string
     role: "user" | "assistant"
     parts: Part[]
@@ -59,6 +87,8 @@ interface DraftMessage {
     reasoning: Map<string, Part>
     /** The turn's observability trace id, if the durable record carries one (see below). */
     traceId?: string
+    /** Every trace of the turn, oldest first: each resume after a pause has its own. */
+    traceIds?: Set<string>
     /** Token/cost totals from the turn's persisted `usage` event, in the raw stream shape. */
     usage?: {input?: number; output?: number; total?: number; cost?: number}
     /** The turn's terminal `done` carried `stopReason:"paused"` — it ended mid-approval, not at a
@@ -66,16 +96,87 @@ interface DraftMessage {
     paused?: boolean
     /** The turn paused for approval and then RESUMED to completion (a second, non-paused `done`). */
     resumed?: boolean
+    /** A non-paused durable `done` closed this turn. */
+    recordTerminal?: boolean
+    /** The durable approval resumed under a separate execution; queue release follows this one. */
+    approvalContinuation?: {
+        sourceExecutionId: string
+        executionId: string
+        state: "running" | "done" | "error"
+        approvalIds: string[]
+    }
+    /** Execution id of the paused approval turn, kept internal while replay associates its resume. */
+    pausedExecutionId?: string
+    /** The record's `turn_id`. Emitted on USER rows only, so a client can recognise its own send. */
+    executionId?: string
+    /** When the server saved a user row: the run it opens started then, before any agent output. */
+    createdAt?: number
     /** The turn's persisted `error` event — replayed through the same `metadata.runError` channel
      *  the live stream stamps, so a failure renders as the error bubble, not as body text. */
     runError?: string
     /** That error's stable failure class (`error.code`), so a reload keeps the callout's action. */
     runErrorCode?: string
+    /** The terminal `done` carried `stopReason:"cancelled"` — a user Stop, not a failure. */
+    runStopped?: boolean
+    /** A Steer cancelled the turn: the reader's next message replaced the run, not a Stop. */
+    runInterrupted?: boolean
+    /** A user row whose turn a child update started: the server part its record carries. */
+    childUpdate?: ChildUpdate
 }
 
 interface TranscriptIndex {
     tools: Map<string, Part>
     approvals: Map<string, Part>
+    /**
+     * `tool_result` payloads whose `tool_call` has not been seen yet, by tool call id. Two record
+     * writers can commit concurrently, so the durable log can store a result before its call. The
+     * result waits here and settles the part when the call arrives.
+     */
+    pendingResults: Map<string, Record<string, unknown>>
+    /** Tool calls a parked client tool or elicitation owns; their row state settles them. */
+    interactive: Set<string>
+}
+
+const newTranscriptIndex = (): TranscriptIndex => ({
+    tools: new Map(),
+    approvals: new Map(),
+    pendingResults: new Map(),
+    interactive: new Set(),
+})
+
+/** Settle a tool part from its `tool_result` payload. */
+function applyToolResult(part: Part, payload: Record<string, unknown>): void {
+    if (payload.denied) {
+        part.state = "output-denied"
+    } else if (payload.isError) {
+        part.state = "output-error"
+        part.errorText =
+            typeof payload.output === "string"
+                ? payload.output
+                : payload.output == null
+                  ? ""
+                  : String(payload.output)
+    } else {
+        part.state = "output-available"
+        part.output = payload.data !== undefined ? payload.data : payload.output
+    }
+}
+
+const OPEN_TOOL_STATES = new Set(["input-available", "input-streaming"])
+
+/**
+ * Close the tool parts a finished turn left open. A turn that ended (done or cancelled) runs no
+ * more tools, so a part still waiting for input there lost its result and would show as running
+ * forever. Parked client tools and elicitations are left alone: their interaction rows own them.
+ */
+function settleOpenToolParts(draft: DraftMessage, index: TranscriptIndex): void {
+    for (const part of draft.parts) {
+        const toolCallId = part.toolCallId
+        if (typeof toolCallId !== "string" || !toolCallId) continue
+        if (!OPEN_TOOL_STATES.has(part.state as string)) continue
+        if (index.interactive.has(toolCallId)) continue
+        part.state = "output-available"
+    }
 }
 
 const roleOf = (sender?: string | null): "user" | "assistant" =>
@@ -121,6 +222,14 @@ const newDraft = (id: string, role: "user" | "assistant"): DraftMessage => ({
     reasoning: new Map(),
 })
 
+const pendingApprovalIds = (draft: DraftMessage): string[] =>
+    draft.parts.flatMap((part) => {
+        const approval = part.approval as {id?: unknown} | undefined
+        return part.state === "approval-requested" && typeof approval?.id === "string"
+            ? [approval.id]
+            : []
+    })
+
 const toolPartType = (name?: string | null): string => (name ? `tool-${name}` : "dynamic-tool")
 
 /** Envelope keys an MCP-style `tool_call` record wraps its real arguments in. */
@@ -133,6 +242,14 @@ const TOOL_ARGUMENT_ENVELOPE_KEYS = new Set([
     "tool_name",
     "server_name",
 ])
+
+/** Whether args say anything; Python truthiness, as stream.py's `elif real_input` reads them. */
+function hasArguments(input: unknown): boolean {
+    if (input == null || input === "" || input === false || input === 0) return false
+    if (Array.isArray(input)) return input.length > 0
+    if (typeof input === "object") return Object.keys(input).length > 0
+    return true
+}
 
 /**
  * Unwrap a `{tool, server, arguments}` record wrapper to the bare arguments. Card bodies read their
@@ -194,8 +311,8 @@ const isRunnerSentinelError = (part: Part): boolean => {
     )
 }
 
-function settleClientToolPart(part: Part, row: SessionInteractionRowState): void {
-    if (part.state !== "input-available") return
+function settleClientToolPart(part: Part, row: SessionInteractionRowState): boolean {
+    if (part.state !== "input-available") return false
 
     if (row.resolution) {
         if (row.resolution.outcome === "error") {
@@ -211,13 +328,22 @@ function settleClientToolPart(part: Part, row: SessionInteractionRowState): void
                     ? output
                     : {...CLIENT_TOOL_INTERACTION_ENDED_OUTPUT}
         }
-        return
+        return true
     }
 
     if (row.status === "cancelled" || row.status === "responded" || row.status === "resolved") {
         part.state = "output-available"
         part.output = {...CLIENT_TOOL_INTERACTION_ENDED_OUTPUT}
+        return true
     }
+    return false
+}
+
+/** The stored answer in each known form: `approved` (chat, widget, channels), `verdict` (runner), `outcome` (old rows). */
+function approvedOf(resolution: SessionInteractionRowState["resolution"]): boolean | undefined {
+    const word = resolution?.verdict ?? resolution?.outcome
+    if (word !== undefined) return word === "approved" || (word === "denied" ? false : undefined)
+    return typeof resolution?.approved === "boolean" ? resolution.approved : undefined
 }
 
 /**
@@ -228,27 +354,32 @@ function settleClientToolPart(part: Part, row: SessionInteractionRowState): void
  * a dead gate left `approval-requested` holds the message queue forever once the scans that read
  * it cover the whole transcript.
  */
-function settleApprovalPart(part: Part, row: SessionInteractionRowState): void {
-    if (part.state !== "approval-requested") return
+function settleApprovalPart(part: Part, row: SessionInteractionRowState): boolean {
+    if (part.state !== "approval-requested") return false
 
-    const verdict = row.resolution?.verdict
-    if (verdict === "approved" || verdict === "denied") {
+    const approved = approvedOf(row.resolution)
+    if (approved !== undefined) {
         part.state = "approval-responded"
-        part.approval = {id: row.token, approved: verdict === "approved"}
-        return
+        part.approval = {id: row.token, approved}
+        return true
     }
     if (row.status === "cancelled") {
         part.state = "output-denied"
-        return
+        return true
     }
-    if (row.status === "responded" || row.status === "resolved") part.state = "approval-responded"
+    if (row.status === "responded" || row.status === "resolved") {
+        part.state = "approval-responded"
+        return true
+    }
+    return false
 }
 
 function applyInteractionRowStates(
     index: TranscriptIndex,
     interactionRowStates: SessionInteractionRowStates | undefined,
-): void {
-    if (!interactionRowStates || interactionRowStates.size === 0) return
+): boolean {
+    if (!interactionRowStates || interactionRowStates.size === 0) return false
+    let changed = false
     for (const row of interactionRowStates.values()) {
         // Token equality supports rows written before the runner stamped the tool-call id; an
         // approval gate is also indexed under its interaction id, which IS the row token.
@@ -256,10 +387,69 @@ function applyInteractionRowStates(
         const part = index.tools.get(toolCallId) ?? index.approvals.get(row.token)
         if (!part) continue
 
-        if (row.kind === "user_approval") settleApprovalPart(part, row)
+        if (row.kind === "user_approval") changed = settleApprovalPart(part, row) || changed
         else if (row.kind === "client_tool" || row.kind === "user_input")
-            settleClientToolPart(part, row)
+            changed = settleClientToolPart(part, row) || changed
     }
+    return changed
+}
+
+/**
+ * A gate the runner never saved a row for, in a paused turn that a later user turn followed. That
+ * later turn's start cancels every older unanswered row, so a saved gate there would replay as a
+ * cancelled row. With no row nothing cancels it, and left `approval-requested` it stays docked
+ * above the composer for good. It settles the way a cancelled row does. An empty map (a session
+ * with no rows, or a failed rows read) settles it too: no row stays pending past a later user
+ * turn, so the read has nothing to add. Only a row read as pending keeps its gate open.
+ */
+function settleLostApprovals(drafts: DraftMessage[], rowStates: SessionInteractionRowStates) {
+    const saved = new Set<string>()
+    for (const row of rowStates.values()) {
+        saved.add(row.token)
+        if (row.toolCallId) saved.add(row.toolCallId)
+    }
+    let laterUserTurn = false
+    for (let i = drafts.length - 1; i >= 0; i--) {
+        const draft = drafts[i]
+        if (draft.role === "user") laterUserTurn = true
+        if (!laterUserTurn || !draft.paused) continue
+        for (const part of draft.parts) {
+            const approvalId = (part.approval as {id?: unknown} | undefined)?.id
+            if (
+                part.state === "approval-requested" &&
+                !saved.has(approvalId as string) &&
+                !saved.has(part.toolCallId as string)
+            )
+                part.state = "output-denied"
+        }
+    }
+}
+
+/** Apply row lifecycle changes to an already-rendered transcript without waiting for a record. */
+export function reconcileInteractionRowStates(
+    messages: UIMessage[],
+    interactionRowStates: SessionInteractionRowStates | undefined,
+): UIMessage[] {
+    if (!interactionRowStates || interactionRowStates.size === 0) return messages
+
+    const cloned = messages.map((message) => ({
+        ...message,
+        parts: message.parts.map((part) => ({...part})) as UIMessage["parts"],
+    }))
+    const index = newTranscriptIndex()
+    for (const message of cloned) {
+        for (const rawPart of message.parts) {
+            const part = rawPart as Part
+            const toolCallId = part.toolCallId
+            if (typeof toolCallId === "string" && toolCallId) index.tools.set(toolCallId, part)
+            const approval = part.approval as {id?: unknown} | undefined
+            if (typeof approval?.id === "string" && approval.id) {
+                index.approvals.set(approval.id, part)
+            }
+        }
+    }
+
+    return applyInteractionRowStates(index, interactionRowStates) ? cloned : messages
 }
 
 /**
@@ -281,6 +471,7 @@ function replayClientTool(
         reqPayload.toolCallId ?? toolCall.id ?? toolCall.toolCallId ?? payload.id,
     )
     if (!toolCallId) return
+    index.interactive.add(toolCallId)
     const toolName = str(reqPayload.toolName ?? toolCall.name ?? toolCall.title)
     const input = unwrapToolArguments(reqPayload.input ?? toolCall.rawInput ?? toolCall.input)
     let part = index.tools.get(toolCallId)
@@ -313,12 +504,16 @@ function applyEvent(
     payload: Record<string, unknown>,
     index: TranscriptIndex,
     sessionId: string,
+    projectId: string,
 ): void {
     const type = payload.type as string | undefined
     const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v))
 
     switch (type) {
         case "message": {
+            if (payload.display_content === null || typeof payload.display_content === "string") {
+                draft.displayContent = payload.display_content
+            }
             draft.parts.push({type: "text", text: str(payload.text)})
             const attachments = Array.isArray(payload.attachments) ? payload.attachments : []
             for (const raw of attachments) {
@@ -328,7 +523,7 @@ function applyEvent(
                 if (!attachmentId) continue
                 draft.parts.push({
                     type: "file",
-                    url: attachmentContentUrl(sessionId, attachmentId),
+                    url: attachmentContentUrl(sessionId, attachmentId, projectId),
                     mediaType: str(attachment.mediaType) || "application/octet-stream",
                     filename: str(attachment.filename) || undefined,
                     providerMetadata: {
@@ -385,20 +580,23 @@ function applyEvent(
             }
             draft.parts.push(part)
             index.tools.set(toolCallId, part)
+            // Its result was stored first: settle the part with it now.
+            const earlyResult = index.pendingResults.get(toolCallId)
+            if (earlyResult) {
+                index.pendingResults.delete(toolCallId)
+                applyToolResult(part, earlyResult)
+            }
             return
         }
         case "tool_result": {
-            const part = index.tools.get(str(payload.id))
-            if (!part) return
-            if (payload.denied) {
-                part.state = "output-denied"
-            } else if (payload.isError) {
-                part.state = "output-error"
-                part.errorText = str(payload.output)
-            } else {
-                part.state = "output-available"
-                part.output = payload.data !== undefined ? payload.data : payload.output
+            const toolCallId = str(payload.id)
+            const part = index.tools.get(toolCallId)
+            if (!part) {
+                // The log stored this result before its call. Keep it for the call.
+                if (toolCallId) index.pendingResults.set(toolCallId, payload)
+                return
             }
+            applyToolResult(part, payload)
             return
         }
         case "interaction_request": {
@@ -408,6 +606,15 @@ function applyEvent(
                 replayClientTool(draft, payload, index, str)
                 return
             }
+            if (payload.kind === "user_input") {
+                const reqPayload = (payload.payload ?? {}) as Record<string, unknown>
+                const toolCall = (reqPayload.toolCall ?? {}) as Record<string, unknown>
+                const toolCallId = str(
+                    reqPayload.toolCallId ?? toolCall.id ?? toolCall.toolCallId ?? payload.id,
+                )
+                if (toolCallId) index.interactive.add(toolCallId)
+                return
+            }
             if (payload.kind !== "user_approval") return
             const reqPayload = (payload.payload ?? {}) as Record<string, unknown>
             const toolCall = (reqPayload.toolCall ?? {}) as Record<string, unknown>
@@ -415,6 +622,7 @@ function applyEvent(
                 reqPayload.toolCallId ?? toolCall.id ?? toolCall.toolCallId ?? payload.id,
             )
             const toolName = approvalToolName(toolCall)
+            const gateInput = unwrapToolArguments(toolCall.rawInput ?? toolCall.input)
             let part = index.tools.get(toolCallId)
             if (!part) {
                 // The runner parked without first surfacing the tool call — synthesize one.
@@ -422,17 +630,21 @@ function applyEvent(
                     type: toolPartType(toolName),
                     toolCallId,
                     state: "input-available",
-                    input: unwrapToolArguments(toolCall.rawInput ?? toolCall.input),
+                    input: gateInput,
                 }
                 draft.parts.push(part)
                 index.tools.set(toolCallId, part)
-            } else if (toolName) {
+            } else {
                 // Live re-stamps an already-surfaced call with the gate's resolved name
                 // (stream.py:711-726), so the card never shows the durable row's harness-wrapped
                 // name. Rename here too, or the same gate replays under a different name than it
                 // streamed — and `useAlwaysAllowTool` keys the grant off that name verbatim.
-                if (part.type === "dynamic-tool") part.toolName = toolName
-                else part.type = toolPartType(toolName)
+                if (toolName) {
+                    if (part.type === "dynamic-tool") part.toolName = toolName
+                    else part.type = toolPartType(toolName)
+                }
+                // Live re-sends the gate's args too: a call announced before its args has `{}`.
+                if (hasArguments(gateInput)) part.input = gateInput
             }
             index.approvals.set(str(payload.id), part)
             const canRequestApproval =
@@ -454,6 +666,52 @@ function applyEvent(
                         toolCallId,
                         approvalId: str(payload.id),
                         manifest: reqPayload.manifest,
+                    },
+                })
+            }
+            // The server preview of an agent write rides the same event: the card shows its old
+            // and new values from the records the durable send path renders.
+            if (reqPayload.preview !== undefined) {
+                draft.parts.push({
+                    type: "data-approval-preview",
+                    id: `${toolCallId}:preview`,
+                    data: {toolCallId, approvalId: str(payload.id), preview: reqPayload.preview},
+                })
+            }
+            // A gateway `run_tool` gate's integration, configured tool key and account, as the
+            // live egress sends them (stream.py `data-approval-gateway-tool`): the card's grant
+            // writes that entry's policy under that key. The runner names the key `tool`.
+            if (typeof reqPayload.integration === "string" && typeof reqPayload.tool === "string") {
+                draft.parts.push({
+                    type: "data-approval-gateway-tool",
+                    id: `${toolCallId}:gateway-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        gatewayTool: {
+                            integration: reqPayload.integration,
+                            toolKey: reqPayload.tool,
+                            ...(typeof reqPayload.account === "string"
+                                ? {account: reqPayload.account}
+                                : {}),
+                        },
+                    },
+                })
+            }
+            // A user MCP tool's server and the tool name that server advertises, as the live
+            // egress sends them (stream.py `data-approval-mcp-tool`): the card's grant writes that
+            // server's per-tool policy under that name.
+            if (
+                typeof reqPayload.mcpServer === "string" &&
+                typeof reqPayload.mcpToolName === "string"
+            ) {
+                draft.parts.push({
+                    type: "data-approval-mcp-tool",
+                    id: `${toolCallId}:mcp-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        mcpTool: {server: reqPayload.mcpServer, toolName: reqPayload.mcpToolName},
                     },
                 })
             }
@@ -479,6 +737,8 @@ function applyEvent(
             // it created — an executed result supersedes the approval-responded state.
             const duplicate = index.tools.get(toolCallId)
             index.tools.set(toolCallId, part)
+            // The server knows the run by this id (a started session names it), as the live stream does.
+            part.toolCallId = toolCallId
             if (!duplicate || duplicate === part) return
             const at = draft.parts.indexOf(duplicate)
             if (at >= 0) draft.parts.splice(at, 1)
@@ -497,6 +757,27 @@ function applyEvent(
                 mediaType: str(payload.mediaType),
                 filename: str(payload.filename) || undefined,
             })
+            return
+        }
+        case "mcp_server_failed": {
+            // A configured MCP server that failed its handshake. The live stream projects the
+            // same runner event as a `data-mcp-server-failed` part
+            // (`_mcp_server_failed_part`, sdks/python/agenta/sdk/agents/adapters/vercel/stream.py)
+            // and the chat reads it from there (`model/mcpServerNotice.ts`). Replay must rebuild
+            // that part or the notice survives only until the durable log overtakes the live
+            // messages: `adoptServerTranscript` (hooks/useAgentConversation.ts) replaces the
+            // streamed transcript with this one as soon as the record watermark moves, which on a
+            // settled turn is seconds. Dropping it there also un-suppresses the harness's own
+            // "No such tool available" card, so the reader of a disconnected connection's turn is
+            // left with the one wording that says nothing about authorization and offers nothing
+            // to do (UI QA round 4, D2).
+            const notice: Part = {}
+            for (const key of MCP_SERVER_FAILED_FIELDS) {
+                if (payload[key] !== undefined && payload[key] !== null) notice[key] = payload[key]
+            }
+            if (typeof notice.serverName === "string" && notice.serverName.trim()) {
+                draft.parts.push({type: "data-mcp-server-failed", data: notice})
+            }
             return
         }
         case "error": {
@@ -551,13 +832,19 @@ export function transcriptToMessages(
 ): UIMessage[] | null {
     const drafts: DraftMessage[] = []
     let current: DraftMessage | null = null
+    let latestPaused: DraftMessage | null = null
+    const draftsByExecution = new Map<
+        string,
+        {user?: DraftMessage; assistant?: DraftMessage; hasUser: boolean}
+    >()
     // Paused resumes close the draft, but later answers and results still target its tool part.
-    const index: TranscriptIndex = {tools: new Map(), approvals: new Map()}
+    const index = newTranscriptIndex()
 
     for (const row of records) {
         const payload = row.payload
         if (!payload || typeof payload !== "object") continue
         const p = payload as Record<string, unknown>
+        const executionId = row.turn_id ?? undefined
         // Speculative trace link (no-op until the backend stamps one) — the id can ride the `done`
         // row too, so read it before the turn closes.
         const traceId = extractTraceId(row, p)
@@ -565,64 +852,174 @@ export function transcriptToMessages(
         // this every turn folds into one assistant bubble; closing the draft here starts a
         // fresh message per turn.
         if (row.session_update === "done" || p.type === "done") {
+            const target: DraftMessage | null =
+                (executionId ? draftsByExecution.get(executionId)?.assistant : undefined) ?? current
             // Last-wins: a paused turn folds into its resume (below), and that turn has two `done`s
             // with two traceIds — prefer the RESUME trace, where the approved tool actually executed.
             // A normal turn has a single `done`, so this is unchanged for it.
-            if (current && traceId) current.traceId = traceId
-            if (current && p.stopReason === "paused") {
+            if (target && traceId) {
+                target.traceId = traceId
+                target.traceIds = (target.traceIds ?? new Set()).add(traceId)
+            }
+            if (target && p.stopReason === "paused") {
                 // Paused mid-approval: the resume turn's records (the re-emitted call, its result,
                 // the follow-up text) belong to the SAME assistant turn the user saw live, so keep
                 // the draft OPEN and let them fold into it instead of splitting into a dangling
                 // "awaiting approval" bubble + a resumed bubble. A paused turn blocks the session,
                 // so it's always followed by its own resume or is the last (abandoned) turn. Mark it
                 // paused for the adoption heuristic; the normal `done` below clears it on resume.
-                current.paused = true
+                target.paused = true
+                target.pausedExecutionId = executionId
+                latestPaused = target
+                continue
+            }
+            if (p.stopReason === "cancelled") {
+                // A cancelled continuation is still a TERMINAL record for that execution. Settle it
+                // here too, or the durable-continuation hold waits for a `done` that never comes.
+                if (
+                    target?.approvalContinuation &&
+                    target.approvalContinuation.executionId === executionId
+                ) {
+                    target.approvalContinuation.state = "done"
+                }
+                // Keep a carrier so a content-free cancellation still says how it ended. A Steer's
+                // cancel is the reader's next message replacing the run: Interrupted, not Stopped.
+                if (!current || current.role !== "assistant") {
+                    current = newDraft(row.id, "assistant")
+                    drafts.push(current)
+                }
+                if (p.cancelledBy === "steer") current.runInterrupted = true
+                else current.runStopped = true
+                current.paused = false
+                for (const part of current.parts) {
+                    if (part.state === "approval-requested") part.state = "output-denied"
+                }
+                current = null
                 continue
             }
             // A resumed-then-completed turn is no longer paused.
-            if (current?.paused) current.resumed = true
-            if (current) current.paused = false
-            current = null
+            if (
+                target?.approvalContinuation &&
+                target.approvalContinuation.executionId === executionId
+            ) {
+                target.approvalContinuation.state = "done"
+            }
+            if (target?.paused) target.resumed = true
+            if (target) {
+                target.paused = false
+                target.recordTerminal = true
+            }
+            if (latestPaused === target) latestPaused = null
+            if (current === target) current = null
             continue
         }
         const role = roleOf(row.sender)
-        if (!current || current.role !== role) {
+        if (executionId) {
+            let execution = draftsByExecution.get(executionId)
+            if (!execution) {
+                execution = {hasUser: false}
+                draftsByExecution.set(executionId, execution)
+            }
+            if (role === "user") execution.hasUser = true
+            current = execution[role] ?? null
+            if (!current && role === "assistant" && latestPaused && !execution.hasUser) {
+                current = latestPaused
+                execution.assistant = current
+                if (
+                    latestPaused.pausedExecutionId &&
+                    latestPaused.pausedExecutionId !== executionId
+                ) {
+                    latestPaused.approvalContinuation = {
+                        sourceExecutionId: latestPaused.pausedExecutionId,
+                        executionId,
+                        state: "running",
+                        approvalIds: pendingApprovalIds(latestPaused),
+                    }
+                }
+            }
+            if (!current) {
+                current = newDraft(row.id, role)
+                current.executionId = executionId
+                execution[role] = current
+                drafts.push(current)
+            }
+        } else if (!current || current.role !== role) {
             current = newDraft(row.id, role)
             drafts.push(current)
         }
+        if (role === "user" && current.createdAt === undefined && row.created_at) {
+            const at = Date.parse(row.created_at)
+            if (Number.isFinite(at)) current.createdAt = at
+        }
         if (traceId && !current.traceId) current.traceId = traceId
-        applyEvent(current, p, index, row.session_id)
+        if (role === "user") {
+            const childUpdate = childUpdateOfRecord(row)
+            if (childUpdate) current.childUpdate = childUpdate
+        }
+        applyEvent(current, p, index, row.session_id, row.project_id)
+        if (
+            p.type === "error" &&
+            current.approvalContinuation &&
+            current.approvalContinuation.executionId === executionId
+        ) {
+            current.approvalContinuation.state = "error"
+        }
     }
 
     // Recorded results win; otherwise saved answers, neutral terminal state, then pending.
     applyInteractionRowStates(index, options?.interactionRowStates)
+    if (options?.interactionRowStates) settleLostApprovals(drafts, options.interactionRowStates)
 
-    // A RESUMED turn's gate was answered by definition — the runner only emits post-pause records
-    // once the user responded (a deny settles its own part via `tool_result denied`). The durable
-    // log doesn't always persist the `interaction_response`, so settle whatever is left awaiting:
-    // otherwise a completed turn replays as still parked and the reload keeps the approval dock up.
-    // Runs AFTER the rows on purpose: this sweep knows only THAT a gate was answered, never how, so
-    // ahead of them it consumed the `approval-requested` state the row's verdict is applied to, and
-    // every denied gate replayed as approved.
+    // A finished turn (done, not paused, or cancelled) runs no more tools.
     for (const d of drafts) {
-        if (!d.resumed) continue
+        if (d.paused || !(d.recordTerminal || d.runStopped || d.runInterrupted)) continue
+        settleOpenToolParts(d, index)
+    }
+
+    // A resumed turn's remaining approval gate was answered even when its response row is absent.
+    // A continuation turn proves the same thing: the runner emits no records under its new
+    // execution before the durable answer owns it, so an observer retires the card on the first
+    // continuation frame instead of waiting for that optional event or `done`.
+    for (const d of drafts) {
+        if (!d.resumed && !d.approvalContinuation) continue
+        const continuationApprovalIds = d.approvalContinuation
+            ? new Set(d.approvalContinuation.approvalIds)
+            : null
         for (const part of d.parts) {
-            if (part.state === "approval-requested") part.state = "approval-responded"
+            const approval = part.approval as {id?: unknown} | undefined
+            if (
+                part.state === "approval-requested" &&
+                (!continuationApprovalIds ||
+                    (typeof approval?.id === "string" && continuationApprovalIds.has(approval.id)))
+            ) {
+                part.state = "approval-responded"
+            }
         }
     }
 
     const messages = drafts
         // A turn whose only content was the failure has no parts — keep it, or the error vanishes.
-        .filter((d) => d.parts.length > 0 || d.runError)
+        .filter((d) => d.parts.length > 0 || d.runError || d.runStopped || d.runInterrupted)
         .map((d) => {
             // `getMessageTraceId`/`getMessageUsage` read exactly these, so the hover trace actions
             // and metrics bar light up on reload. traceId stays absent until the backend stamps one;
             // usage is present whenever the turn persisted a `usage` event.
             const metadata: Record<string, unknown> = {}
+            if (d.displayContent !== undefined) metadata.display_content = d.displayContent
             if (d.traceId) metadata.traceId = d.traceId
+            if (d.traceIds && d.traceIds.size > 1) metadata.traceIds = [...d.traceIds]
             if (d.usage) metadata.usage = d.usage
             if (d.paused) metadata.paused = true
-            if (d.runError)
+            if (d.runStopped) metadata.runStopped = true
+            if (d.runInterrupted) metadata.runInterrupted = true
+            if (d.recordTerminal) metadata.recordTerminal = true
+            if (d.approvalContinuation) metadata.approvalContinuation = d.approvalContinuation
+            // User rows only: an assistant `turnId` is the live stream's Stop guard, and minting
+            // one here from records would change what `latestTurnId` reports.
+            if (d.role === "user" && d.executionId) metadata.turnId = d.executionId
+            if (d.role === "user" && d.createdAt !== undefined) metadata.createdAt = d.createdAt
+            if (d.role === "user" && d.childUpdate) metadata.childUpdate = d.childUpdate
+            if (d.runError && !d.runStopped && !d.runInterrupted)
                 metadata.runError = {
                     message: d.runError,
                     ...(d.runErrorCode ? {code: d.runErrorCode} : {}),

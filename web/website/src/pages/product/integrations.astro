@@ -1,0 +1,68 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import IntegrationsHero from "../../components/product/integrations/IntegrationsHero.astro";
+import ModelsSection from "../../components/product/integrations/ModelsSection.astro";
+import ToolIntegrations from "../../components/product/integrations/ToolIntegrations.astro";
+import AccessLimits from "../../components/product/integrations/AccessLimits.astro";
+import IntegrationsFaq from "../../components/product/integrations/IntegrationsFaq.astro";
+import { DOCS, INTEGRATION_FAQS, START_FREE } from "../../lib/productIntegrations";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/figures.css";
+import "../../styles/product/integrations.css";
+
+const title = "AI Agent Integrations: 1,000+ Apps, MCP Gateway & Any Model | Agenta";
+const description =
+  "Connect AI agents to 1,000+ apps, internal systems through an MCP gateway, and your Claude or ChatGPT plan, AWS Bedrock, Azure, or self-hosted models. Limit access per integration.";
+const url = new URL("/product/integrations", Astro.site).toString();
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: INTEGRATION_FAQS.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", Astro.site).toString() },
+      { "@type": "ListItem", position: 2, name: "Product" },
+      { "@type": "ListItem", position: 3, name: "Integrations", item: url },
+    ],
+  },
+];
+---
+
+<Site
+  cta={{
+    eyebrow: "Open source · MIT licensed",
+    title: "Connect your first tool.",
+    body: "Plug in 1,000+ apps, custom MCP servers, and the models or AI subscriptions you already pay for. Start free on Agenta Cloud or self-host under MIT.",
+    primaryLabel: "Start free",
+    primaryHref: START_FREE,
+    secondaryLabel: "Read the docs",
+    secondaryHref: DOCS,
+  }}
+  title={title}
+  description={description}
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+
+  <div class="lp pp pin">
+    <IntegrationsHero />
+    <ModelsSection />
+    <ToolIntegrations />
+    <AccessLimits />
+    <IntegrationsFaq />
+  </div>
+</Site>

@@ -1,0 +1,14 @@
+{
+    "anAgent": "un agent",
+    "createAgentSchedule": "Créer une planification pour l’agent {{agent}} : {{when}}. La planification démarre une session de cet agent à chaque exécution.",
+    "createAgentSubscription": "Créer un déclencheur pour l’agent {{agent}} : {{name}}. Le déclencheur démarre une session de cet agent chaque fois qu’il se déclenche.",
+    "itemContent": "Contenu",
+    "itemEvent": "Événement",
+    "itemName": "Nom",
+    "startSession": "Démarrer une session pour {{agent}}. La nouvelle session s’exécute seule.",
+    "startSessionMessage": "Premier message",
+    "startSessionName": "Nom de la session",
+    "writeAgentFile": "Écrire le fichier {{path}} dans le volume de l’agent {{agent}}. Si le fichier existe, il est remplacé.",
+    "writeVolumeFile": "Enregistrer le fichier {{path}} dans un volume. Si le fichier existe, il est remplacé.",
+    "deleteVolumeFile": "Supprimer {{path}} d'un volume."
+}

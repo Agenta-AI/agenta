@@ -1,21 +1,31 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
-import {copyToClipboard} from "@agenta/ui"
 import {
     DrillInContent,
     DrillInRootToolbar,
-    JsonEditorWithLocalState,
     type DataType,
     type FieldViewModeOption,
     type PropertyType,
     type RootViewMode,
-} from "@agenta/ui/drill-in"
-import {EditorProvider} from "@agenta/ui/editor"
-import {SharedEditor} from "@agenta/ui/shared-editor"
+} from "@agenta/editor/drill-in"
+import {EditorProvider} from "@agenta/editor/editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
+import {createT, useT} from "@agenta/i18n"
+import testcaseCatalog from "@agenta/i18n/catalogs/entityUi.testcase"
+import {isPlainObject} from "@agenta/shared/utils"
 import {TypeChip} from "@agenta/ui/type-chip"
+import {copyToClipboard} from "@agenta/ui/utils"
 import deepEqual from "fast-deep-equal"
 
-import {parseCodeString, toCodeString, type RootDrawerViewMode} from "./codeFormat"
+import {
+    codeErrorText,
+    codeParseError,
+    parseCodeString,
+    textMatchesValue,
+    type CodeParseError,
+    toCodeString,
+    type RootDrawerViewMode,
+} from "./codeFormat"
 import type {TestcaseDataEditorColumn, TestcaseDataEditorProps} from "./TestcaseDataEditor.types"
 import {
     buildTestcaseCodeEditorValue,
@@ -36,9 +46,12 @@ const DEFAULT_VALUE_BY_TYPE: Record<PropertyType, unknown> = {
     array: [],
 }
 
+const tNow = createT(testcaseCatalog)
+
+// Built when a field asks, so the labels are in the active language.
 // Chat-specific view mode and chip variants are scoped for v2.
-const TESTCASE_VIEW_OPTIONS: FieldViewModeOption[] = [
-    {value: "text", label: "Text"},
+const testcaseViewOptions = (): FieldViewModeOption[] => [
+    {value: "text", label: tNow("entityUi.testcase.viewText")},
     {value: "markdown", label: "Markdown"},
     {value: "json", label: "JSON"},
     {value: "yaml", label: "YAML"},
@@ -46,14 +59,14 @@ const TESTCASE_VIEW_OPTIONS: FieldViewModeOption[] = [
 
 // Messages render as a schema-aware form, so Text/Markdown collapse to the
 // same view and are misleading. Surface only Form / JSON / YAML.
-const MESSAGES_VIEW_OPTIONS: FieldViewModeOption[] = [
-    {value: "form", label: "Form"},
+const messagesViewOptions = (): FieldViewModeOption[] => [
+    {value: "form", label: tNow("entityUi.testcase.viewForm")},
     {value: "json", label: "JSON"},
     {value: "yaml", label: "YAML"},
 ]
 
 const getTestcaseViewOptions = ({dataType}: {dataType: DataType}): FieldViewModeOption[] =>
-    dataType === "messages" ? MESSAGES_VIEW_OPTIONS : TESTCASE_VIEW_OPTIONS
+    dataType === "messages" ? messagesViewOptions() : testcaseViewOptions()
 const renderTestcaseTypeChip = (value: unknown) => <TypeChip value={value} />
 
 function FullPayloadCodeEditor({
@@ -81,61 +94,68 @@ function FullPayloadCodeEditor({
 
     const displayValue = useMemo(() => toCodeString(editableValue, format), [editableValue, format])
     const editorId = `testcase-root-${format}-editor`
+    // Text that does not parse stays in the editor and says why; it never reaches the testcase.
+    const [parseError, setParseError] = useState<CodeParseError | null>(null)
+    const [codeText, setCodeText] = useState(displayValue)
+    const typedText = useRef(displayValue)
+    // Resync only on an outside change, so the user's own edit is never rewritten.
+    useEffect(() => {
+        if (textMatchesValue(typedText.current, format, editableValue)) return
+        typedText.current = displayValue
+        setCodeText(displayValue)
+        setParseError(null)
+    }, [displayValue, editableValue, format])
 
     const handleChange = useCallback(
         (next: string) => {
             if (!editable || !onChange) return
-            const parsed = parseCodeString<unknown>(next, format, editableValue)
-            if (parsed === editableValue) return
-            const parsedRecord = normalizeTestcaseData(parsed as Record<string, unknown>)
-            if (deepEqual(parsedRecord, editableValue)) return
-            onChange(mergeTestcaseCodeEditorValue(value, parsedRecord, columns))
+            typedText.current = next
+            setCodeText(next)
+            const error = codeParseError(next, format)
+            const parsed = error ? null : parseCodeString<unknown>(next, format, null)
+            // A test case is an object: a list, a text or an empty text never replaces it.
+            const record = isPlainObject(parsed) ? parsed : null
+            setParseError(error ?? (record ? null : {line: null, problem: "notObject"}))
+            if (!record || deepEqual(record, editableValue)) return
+            onChange(mergeTestcaseCodeEditorValue(value, record, columns))
         },
         [columns, editable, editableValue, format, onChange, value],
     )
 
-    if (format === "json") {
-        return (
-            <div className="px-6 py-4">
-                <JsonEditorWithLocalState
-                    editorKey={editorId}
-                    initialValue={displayValue}
-                    onValidChange={handleChange}
-                    readOnly={!editable}
-                />
-            </div>
-        )
-    }
+    const errorNote = parseError ? (
+        <p role="alert" className="m-0 mt-2 text-meta text-destructive">
+            {codeErrorText(parseError, format, "testcase")}
+        </p>
+    ) : null
 
+    // The editor shows the text as given and sends it as shown (`exactText`): in YAML the
+    // spaces and line breaks at the end can be part of the last value.
     return (
         <div className="px-6 py-4">
-            <EditorProvider
-                key={`${editorId}-provider`}
-                id={editorId}
-                initialValue={displayValue}
-                showToolbar={false}
-                codeOnly
-                language="yaml"
-            >
+            <EditorProvider key={editorId} codeOnly language={format} showToolbar={false}>
                 <SharedEditor
-                    id={editorId}
-                    initialValue={displayValue}
-                    value={displayValue}
+                    key={`${editorId}-shared`}
+                    initialValue={codeText}
                     handleChange={editable ? handleChange : undefined}
                     editorType="border"
-                    className="min-h-[200px] overflow-hidden"
+                    className={
+                        format === "json" ? "min-h-15 overflow-hidden" : "min-h-50 overflow-hidden"
+                    }
                     disableDebounce
                     noProvider
+                    syncWithInitialValueChanges
                     disabled={!editable}
                     state={editable ? undefined : "readOnly"}
                     editorProps={{
                         codeOnly: true,
-                        language: "yaml",
+                        language: format,
                         showLineNumbers: true,
                         disableLongText: true,
+                        exactText: format === "yaml",
                     }}
                 />
             </EditorProvider>
+            {errorNote}
         </div>
     )
 }
@@ -150,7 +170,7 @@ export function TestcaseDataEditor({
     initialPath,
     onPathChange,
     className,
-    label = "Testcase Data",
+    label,
     headerSlot,
     columnOptions,
     mappedPaths,
@@ -159,7 +179,10 @@ export function TestcaseDataEditor({
     getDefaultValueForType,
     rootViewMode: controlledRootViewMode,
     collapseSignal: controlledCollapseSignal,
+    fieldOrder = "sorted",
+    fieldControls = true,
 }: TestcaseDataEditorProps) {
+    const t = useT(testcaseCatalog)
     const isRootViewControlled = controlledRootViewMode !== undefined
     const [uncontrolledRootViewMode, setUncontrolledRootViewMode] = useState<RootViewMode>("text")
     const [uncontrolledCollapseSignal, setUncontrolledCollapseSignal] = useState(0)
@@ -194,8 +217,8 @@ export function TestcaseDataEditor({
     )
 
     const getRootItems = useCallback(
-        () => getTestcaseRootItems(resolvedValue, columns),
-        [columns, resolvedValue],
+        () => getTestcaseRootItems(resolvedValue, columns, fieldOrder),
+        [columns, fieldOrder, resolvedValue],
     )
 
     const defaultValueForType = useCallback(
@@ -219,6 +242,8 @@ export function TestcaseDataEditor({
         return (
             <div className={className}>
                 <FullPayloadCodeEditor
+                    // Each format has its own draft: the JSON text is not the YAML editor's text.
+                    key={controlledRootViewMode}
                     value={resolvedValue}
                     onChange={editable ? onChange : undefined}
                     format={controlledRootViewMode as "json" | "yaml"}
@@ -237,7 +262,7 @@ export function TestcaseDataEditor({
         <div className={className}>
             {!isRootViewControlled && resolvedFeatures.rootViewMode && (
                 <DrillInRootToolbar
-                    label={label}
+                    label={label ?? t("entityUi.testcase.testcaseData")}
                     headerSlot={headerSlot}
                     viewMode={activeRootViewMode as RootViewMode}
                     onViewModeChange={setUncontrolledRootViewMode}
@@ -252,10 +277,10 @@ export function TestcaseDataEditor({
                 getRootItems={getRootItems}
                 FieldRenderer={TestcaseDrillInFieldRenderer}
                 valueMode="native"
-                rootTitle="Root"
+                rootTitle={t("entityUi.testcase.root")}
                 editable={editable}
-                showAddControls={editable && !columns?.length}
-                showDeleteControls={editable && !columns?.length}
+                showAddControls={editable && !columns?.length && fieldControls}
+                showDeleteControls={editable && !columns?.length && fieldControls}
                 initialPath={initialPath}
                 onPathChange={onPathChange}
                 columnOptions={

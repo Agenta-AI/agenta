@@ -30,11 +30,13 @@ import {atomWithQuery, queryClientAtom} from "jotai-tanstack-query"
 // Node-side execution. Pure molecule utilities are Node-safe.
 // instrumentedAtomFamily wraps jotai-family's atomFamily with size/clear
 // visibility — see ../../shared/molecule/instrumentedAtomFamily.
+import {canViewSpansAtom} from "../../access"
 import {
     createEntityDraftState,
     normalizeValueForComparison,
 } from "../../shared/molecule/createEntityDraftState"
 import {instrumentedAtomFamily} from "../../shared/molecule/instrumentedAtomFamily"
+import {isRecord} from "../../shared/utils/revisionUtils"
 import {fetchAllPreviewTraces} from "../api"
 import {isSpansResponse} from "../api/helpers"
 import type {SpanRequest, TraceRequest, TracesApiResponse} from "../core"
@@ -54,6 +56,7 @@ export const invalidateTraceEntityCache = () => {
     const queryClient = store.get(queryClientAtom)
     queryClient.invalidateQueries({queryKey: ["trace-entity"]})
     queryClient.invalidateQueries({queryKey: ["trace-summary"]})
+    queryClient.invalidateQueries({queryKey: ["trace-tool-times"]})
 }
 
 // ============================================================================
@@ -68,10 +71,43 @@ const freshTraceMarks = new Map<string, number>()
 
 const canonicalTraceKey = (traceId: string) => traceId.replace(/-/g, "")
 
+/**
+ * Forget what a trace looked like before its run finished.
+ *
+ * A turn met mid-flight reads its trace WHILE the run is still going, to count from the run's
+ * start instead of from the tab (#7013). A run's spans all reach the backend in one batch when it
+ * ends, so that read finds no such trace — and these queries keep whatever they learn for the life
+ * of the page (`staleTime: Infinity`, `retryOnMount: false`, no refetch on focus). The turn would
+ * otherwise carry that pre-run answer for good: no duration, no timestamp, no latency, however
+ * long the run ran. By the time this is called the run is over, so that answer is obsolete.
+ */
+const dropPreSettleTraceAnswer = (traceId: string) => {
+    const key = canonicalTraceKey(traceId)
+    const queryClient = getDefaultStore().get(queryClientAtom)
+    // Invalidating refetches only what is still being watched, which is enough: a turn nobody
+    // watches carries no failed read, because the query loses its state when its last observer
+    // goes. `trace-summary-settle.test.ts` pins that. If it ever stopped holding, this would have
+    // to CLEAR the error rather than mark it stale, since a query that errored with no data does
+    // not fetch on its next mount either (`retryOnMount: false` blocks exactly that).
+    void queryClient.invalidateQueries({
+        predicate: (query) => {
+            const [kind, , id] = query.queryKey
+            return (
+                (kind === "trace-summary" || kind === "trace-entity") &&
+                typeof id === "string" &&
+                canonicalTraceKey(id) === key
+            )
+        },
+    })
+}
+
 /** Call at run completion (stream finish / invocation success) with the run's trace id. */
 export const markTraceAsFresh = (traceId: string | null | undefined) => {
     if (!traceId) return
+    // Order matters: the mark is what gives the refetch on the next line the full not-found
+    // retry ladder, which covers the lag between the stream closing and the spans landing.
     freshTraceMarks.set(canonicalTraceKey(traceId), Date.now())
+    dropPreSettleTraceAnswer(traceId)
 }
 
 const isTraceFresh = (traceId: string) => {
@@ -534,7 +570,7 @@ export const spanQueryAtomFamily = instrumentedAtomFamily(
                 // Use cached data as initial data - prevents fetch if already in cache
                 initialData: cachedData ?? undefined,
                 // Always fetch if we have projectId and spanId (cache redirect handles deduplication)
-                enabled: Boolean(get(sessionAtom) && projectId && spanId),
+                enabled: Boolean(get(sessionAtom) && projectId && spanId) && get(canViewSpansAtom),
                 staleTime: 60_000, // 1 minute
                 gcTime: 5 * 60_000, // 5 minutes
                 // Retry configuration for spans not yet ingested
@@ -591,10 +627,6 @@ const traceSpanDraftState = createEntityDraftState<TraceSpan, TraceSpanAttribute
 
 // Export draft atoms
 export const traceSpanDraftAtomFamily = traceSpanDraftState.draftAtomFamily
-export const traceSpanHasDraftAtomFamily = traceSpanDraftState.hasDraftAtomFamily
-export const traceSpanIsDirtyAtomFamily = traceSpanDraftState.isDirtyAtomFamily
-export const discardTraceSpanDraftAtom = traceSpanDraftState.discardDraftAtom
-export const updateTraceSpanAtom = traceSpanDraftState.updateAtom
 
 // ============================================================================
 // COMBINED ENTITY ATOM FAMILY
@@ -698,7 +730,7 @@ export const traceEntityAtomFamily = instrumentedAtomFamily(
 
             return {
                 queryKey: ["trace-entity", projectId, traceId ?? "none"],
-                enabled: Boolean(get(sessionAtom) && traceId && projectId),
+                enabled: Boolean(get(sessionAtom) && traceId && projectId) && get(canViewSpansAtom),
                 // Traces are immutable once ingested — never refetch a found one.
                 // invalidateTraceEntityCache still forces a refresh after runs.
                 staleTime: Infinity,
@@ -765,7 +797,7 @@ export const traceSummaryQueryAtomFamily = instrumentedAtomFamily(
 
             return {
                 queryKey: ["trace-summary", projectId, traceId ?? "none"],
-                enabled: Boolean(get(sessionAtom) && traceId && projectId),
+                enabled: Boolean(get(sessionAtom) && traceId && projectId) && get(canViewSpansAtom),
                 // Class A persistence: reloads restore summaries from IDB, no refetch.
                 persister: immutablePersister.persisterFn<TraceSummarySpans | null, QueryKey>,
                 // Immutable once ingested; invalidateTraceEntityCache covers reruns.
@@ -787,6 +819,62 @@ export const traceSummaryQueryAtomFamily = instrumentedAtomFamily(
             }
         }),
     {name: "trace.traceSummaryQueryAtomFamily"},
+)
+
+/** How long each tool call of a trace took, in ms, by its call id. */
+export type ToolCallTimes = Readonly<Record<string, number>>
+
+const toolCallId = (span: TraceSpan): string | null => {
+    const id = ["ag", "meta", "tool", "call", "id"].reduce<unknown>(
+        (value, key) => (isRecord(value) ? value[key] : undefined),
+        span.attributes,
+    )
+    return typeof id === "string" ? id : null
+}
+
+/** The tool spans of one finished trace, read only when someone opens its steps. */
+export const traceToolTimesQueryAtomFamily = instrumentedAtomFamily(
+    (traceId: string | null) =>
+        atomWithQuery<ToolCallTimes>((get) => {
+            const projectId = get(projectIdAtom)
+
+            return {
+                queryKey: ["trace-tool-times", projectId, traceId ?? "none"],
+                enabled: Boolean(get(sessionAtom) && traceId && projectId) && get(canViewSpansAtom),
+                persister: immutablePersister.persisterFn<ToolCallTimes, QueryKey>,
+                staleTime: Infinity,
+                gcTime: 5 * 60_000,
+                refetchOnWindowFocus: false,
+                retryOnMount: false,
+                queryFn: async (): Promise<ToolCallTimes> => {
+                    if (!traceId || !projectId) return {}
+                    const filter = {
+                        operator: "and",
+                        conditions: [
+                            {field: "trace_id", operator: "is", value: canonicalTraceKey(traceId)},
+                            {field: "span_type", operator: "is", value: "tool"},
+                        ],
+                    }
+                    const data = await fetchAllPreviewTraces(
+                        {size: 500, focus: "span", filter: JSON.stringify(filter)},
+                        "",
+                        projectId,
+                    )
+                    const spans = isSpansResponse(data) ? data.spans : []
+                    if (!spans.length) throw new TraceNotFoundError(traceId)
+                    const times: Record<string, number> = {}
+                    for (const span of spans) {
+                        const id = toolCallId(span)
+                        const ms = Date.parse(`${span.end_time}`) - Date.parse(`${span.start_time}`)
+                        if (id && ms >= 0) times[id] = ms
+                    }
+                    return times
+                },
+                retry: traceNotFoundRetry(traceId),
+                retryDelay: (attemptIndex: number) => Math.min(1000 * 2 ** attemptIndex, 10000),
+            }
+        }),
+    {name: "trace.traceToolTimesQueryAtomFamily"},
 )
 
 // ============================================================================

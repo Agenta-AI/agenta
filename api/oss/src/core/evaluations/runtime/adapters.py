@@ -2,12 +2,18 @@ from asyncio import Semaphore, gather
 from typing import Any, Callable, Dict, List, Optional
 from uuid import UUID
 
+from agenta.sdk.engines.running.utils import (
+    has_pinned_revision_reference,
+    is_agent_uri,
+    is_code_execution_uri,
+)
 from agenta.sdk.evaluations.runtime.models import (
     WorkflowExecutionRequest,
     WorkflowExecutionResult,
 )
 from agenta.sdk.models.evaluations import EvaluationStatus as SDKEvaluationStatus
 
+from oss.src.core.access.dtos import RunEnvelope
 from oss.src.core.evaluations.runtime.cache import RunnableCacheResolver
 from oss.src.core.evaluations.types import (
     EvaluationClosedConflict,
@@ -45,8 +51,10 @@ def _project_inputs(inputs: Any, data: Any) -> Any:
     so filter ``inputs`` down to the keys present in
     ``data.schemas.inputs.properties``.
 
-    If the revision declares no input schema (no ``properties``), inputs pass
-    through unchanged so untyped/legacy revisions are not broken.
+    Inputs pass through unchanged unless the schema declares ``properties`` and
+    sets ``additionalProperties`` to false. Prompt apps accept their template
+    variables as undeclared keys (e.g. a chat revision declares only
+    ``messages``), so filtering them would drop the variables.
     """
     if not isinstance(inputs, dict):
         return inputs
@@ -57,6 +65,8 @@ def _project_inputs(inputs: Any, data: Any) -> Any:
         _read_field(inputs_schema, "properties") if inputs_schema is not None else None
     )
     if not isinstance(properties, dict) or not properties:
+        return inputs
+    if _read_field(inputs_schema, "additionalProperties") is not False:
         return inputs
 
     return {key: value for key, value in inputs.items() if key in properties}
@@ -76,6 +86,94 @@ def _dump_json(source: Any) -> Any:
     if isinstance(source, list):
         return [_dump_json(value) for value in source]
     return source
+
+
+def _response_outputs(response: Any) -> Any:
+    """Read workflow output from the batch-response envelope.
+
+    ``/invoke`` returns ``WorkflowServiceBatchResponse(data={outputs: ...})``.
+    Keep the direct attribute as a compatibility fallback for lightweight
+    adapters that have not adopted that envelope yet.
+    """
+    data = _read_field(response, "data")
+    outputs = _read_field(data, "outputs")
+    return outputs if outputs is not None else _read_field(response, "outputs")
+
+
+def _force_batch_mode(request: Any) -> None:
+    """Make an evaluation workflow invocation return one completed response."""
+    if request is None:
+        return
+
+    flags = _read_field(request, "flags")
+    batch_flags = {**(flags if isinstance(flags, dict) else {}), "stream": False}
+    if isinstance(request, dict):
+        request["flags"] = batch_flags
+    else:
+        request.flags = batch_flags
+
+
+def _ensure_pinned_code_evaluator_references(
+    *,
+    request: WorkflowExecutionRequest,
+    revision: Any,
+    references: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Ensure a stored code evaluator carries a pinned revision reference.
+
+    Returns *references* unchanged if it already pins a revision by id or
+    non-latest version. Otherwise derives a pinned revision reference from
+    *revision*'s own id/version under the matching reference family.
+    """
+    if has_pinned_revision_reference(references):
+        return references
+
+    rev_id = _read_field(revision, "id")
+    rev_version = _read_field(revision, "version")
+    rev_slug = _read_field(revision, "slug")
+
+    has_id = rev_id is not None and str(rev_id).strip() != ""
+    has_version = (
+        rev_version is not None
+        and str(rev_version).strip() != ""
+        and str(rev_version).strip().lower() != "latest"
+    )
+    if not (has_id or has_version):
+        return references
+
+    pinned: Dict[str, Any] = {}
+    if has_id:
+        pinned["id"] = str(rev_id)
+    if rev_slug is not None:
+        pinned["slug"] = rev_slug
+    if has_version:
+        pinned["version"] = str(rev_version)
+
+    if any(
+        k in references
+        for k in ("evaluator", "evaluator_variant", "evaluator_revision")
+    ):
+        target_key = "evaluator_revision"
+    elif any(
+        k in references
+        for k in ("application", "application_variant", "application_revision")
+    ):
+        target_key = "application_revision"
+    elif any(
+        k in references for k in ("workflow", "workflow_variant", "workflow_revision")
+    ):
+        target_key = "workflow_revision"
+    elif _read_field(request.step, "type") == "annotation":
+        target_key = "evaluator_revision"
+    else:
+        target_key = "workflow_revision"
+
+    existing = references.get(target_key)
+    merged_ref = {
+        **(existing if isinstance(existing, dict) else {}),
+        **pinned,
+    }
+    return {**references, target_key: merged_ref}
 
 
 class APIWorkflowServiceRunner:
@@ -101,6 +199,7 @@ class APIWorkflowServiceRunner:
             if self.request_builder
             else request.model_dump(mode="python", exclude_none=True)
         )
+        _force_batch_mode(kwargs.get("request"))
         response = await self.workflows_service.invoke_workflow(**kwargs)
         status = getattr(response, "status", None)
         status_code = getattr(status, "code", None)
@@ -122,7 +221,7 @@ class APIWorkflowServiceRunner:
             ),
             error=error,
             #
-            outputs=getattr(response, "outputs", None),
+            outputs=_response_outputs(response),
             #
             trace_id=getattr(response, "trace_id", None),
             span_id=getattr(response, "span_id", None),
@@ -403,6 +502,7 @@ class APIWorkflowRunner:
         *,
         project_id: UUID,
         user_id: UUID,
+        envelope: RunEnvelope,
         #
         request: WorkflowExecutionRequest,
     ) -> WorkflowExecutionResult:
@@ -410,6 +510,7 @@ class APIWorkflowRunner:
             await self.execute_batch(
                 project_id=project_id,
                 user_id=user_id,
+                envelope=envelope,
                 #
                 requests=[request],
             )
@@ -420,6 +521,7 @@ class APIWorkflowRunner:
         *,
         project_id: UUID,
         user_id: UUID,
+        envelope: RunEnvelope,
         #
         requests: List[WorkflowExecutionRequest],
         #
@@ -433,12 +535,14 @@ class APIWorkflowRunner:
                     return await self._execute_one(
                         project_id=project_id,
                         user_id=user_id,
+                        envelope=envelope,
                         #
                         request=request,
                     )
             return await self._execute_one(
                 project_id=project_id,
                 user_id=user_id,
+                envelope=envelope,
                 #
                 request=request,
             )
@@ -450,6 +554,7 @@ class APIWorkflowRunner:
         *,
         project_id: UUID,
         user_id: UUID,
+        envelope: RunEnvelope,
         #
         request: WorkflowExecutionRequest,
     ) -> WorkflowExecutionResult:
@@ -475,6 +580,10 @@ class APIWorkflowRunner:
             if flags
             else None
         )
+        # An evaluation step consumes a completed value as the next step's
+        # input. It must therefore invoke the workflow in batch mode, even when
+        # the revision's interactive default is streaming.
+        flags = {**(flags or {}), "stream": False}
 
         testcase = request.source.testcase
         if hasattr(testcase, "model_dump"):
@@ -490,9 +599,26 @@ class APIWorkflowRunner:
                 exclude_none=True,
             )
 
+        uri = _read_field(data, "uri") if data else None
+        raw_references = _dump_json(request.references)
+        references: Dict[str, Any] = (
+            dict(raw_references) if isinstance(raw_references, dict) else {}
+        )
+        send_by_reference = False
+        # Stored code evaluators and saved agents go by reference: configuration in the
+        # request is the caller's own and needs an edit permission the evaluation's acting
+        # user may not have. The invoke reads an agent's revision itself and signs it.
+        if is_code_execution_uri(uri) or is_agent_uri(uri):
+            references = _ensure_pinned_code_evaluator_references(
+                request=request,
+                revision=revision,
+                references=references,
+            )
+            send_by_reference = has_pinned_revision_reference(references)
+
         request_data = WorkflowServiceRequestData(
-            revision=revision_dump,
-            parameters=parameters,
+            revision=None if send_by_reference else revision_dump,
+            parameters=None if send_by_reference else parameters,
             testcase=testcase,
             inputs=_project_inputs(request.source.inputs, data),
             trace=trace,
@@ -501,7 +627,7 @@ class APIWorkflowRunner:
         service_request = WorkflowServiceRequest(
             flags=flags,
             data=request_data,
-            references=_dump_json(request.references),
+            references=references,
             links=request.links or {},
         )
 
@@ -510,6 +636,7 @@ class APIWorkflowRunner:
             user_id=user_id,
             #
             request=service_request,
+            envelope=envelope,
         )
 
         status = getattr(response, "status", None)
@@ -536,7 +663,7 @@ class APIWorkflowRunner:
             trace_id=getattr(response, "trace_id", None),
             span_id=getattr(response, "span_id", None),
             error=error,
-            outputs=getattr(response, "outputs", None),
+            outputs=_response_outputs(response),
         )
 
 
@@ -568,6 +695,7 @@ class APICachedRunner:
         *,
         project_id: UUID,
         user_id: UUID,
+        envelope: RunEnvelope,
         #
         request: WorkflowExecutionRequest,
     ) -> WorkflowExecutionResult:
@@ -575,6 +703,7 @@ class APICachedRunner:
             await self.execute_batch(
                 project_id=project_id,
                 user_id=user_id,
+                envelope=envelope,
                 #
                 requests=[request],
             )
@@ -585,6 +714,7 @@ class APICachedRunner:
         *,
         project_id: UUID,
         user_id: UUID,
+        envelope: RunEnvelope,
         #
         requests: List[WorkflowExecutionRequest],
         #
@@ -627,6 +757,7 @@ class APICachedRunner:
             executed = await self.runner.execute_batch(
                 project_id=project_id,
                 user_id=user_id,
+                envelope=envelope,
                 #
                 requests=missing,
                 #

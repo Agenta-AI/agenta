@@ -1,0 +1,14 @@
+{
+    "anAgent": "einem Agent",
+    "createAgentSchedule": "Einen Zeitplan für den Agent {{agent}} erstellen: {{when}}. Der Zeitplan startet bei jeder Ausführung eine Sitzung dieses Agent.",
+    "createAgentSubscription": "Einen Auslöser für den Agent {{agent}} erstellen: {{name}}. Der Auslöser startet bei jedem Auslösen eine Sitzung dieses Agent.",
+    "itemContent": "Inhalt",
+    "itemEvent": "Ereignis",
+    "itemName": "Name",
+    "startSession": "Eine Sitzung von {{agent}} starten. Die neue Sitzung läuft selbstständig.",
+    "startSessionMessage": "Erste Nachricht",
+    "startSessionName": "Name der Sitzung",
+    "writeAgentFile": "Die Datei {{path}} in das Volume des Agent {{agent}} schreiben. Wenn die Datei existiert, wird sie ersetzt.",
+    "writeVolumeFile": "Die Datei {{path}} in einem Volume speichern. Wenn die Datei existiert, wird sie ersetzt.",
+    "deleteVolumeFile": "{{path}} aus einem Volume löschen."
+}

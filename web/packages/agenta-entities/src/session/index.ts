@@ -7,29 +7,45 @@
  */
 export {
     querySessionRecords,
+    querySessionTranscript,
+    querySessionTurns,
+    fetchSessionSnapshot,
     queryInteractions,
     fetchInteraction,
     respondInteraction,
     transitionInteraction,
+    interactionConflictCode,
     isInteractionConflict,
+    isSettledInteractionConflict,
     querySessionStreams,
+    readAliveStreams,
     querySessionsPage,
+    querySessionsFlatPage,
+    MAX_SESSION_IDS_PER_QUERY,
     querySessions,
     setSessionHeader,
     fetchSessionStream,
-    commandSessionStream,
+    removePendingSessionInput,
+    sendPendingSessionInputNow,
+    updatePendingSessionInput,
+    type PendingInputAdmission,
+    type PendingInputWriteOutcome,
+    cancelSessionExecution,
+    resumeSessionContinuation,
     killSession,
     deleteSession as deleteSessionRemote,
     archiveSession as archiveSessionRemote,
     unarchiveSession as unarchiveSessionRemote,
     querySessionMounts,
     queryAgentMounts,
+    queryMountsBySlugs,
     queryMountFiles,
     queryLatestMountFiles,
     readMountFile,
     type MountFilesPage,
     type LatestMountFilesParams,
     type QueryRecordsParams,
+    type QuerySessionTranscriptParams,
     type QuerySessionsPageParams,
     type QuerySessionsParams,
     type SessionScopedParams,
@@ -37,7 +53,9 @@ export {
     type InteractionScopedParams,
     type RespondInteractionParams,
     type TransitionInteractionParams,
-    type CommandSessionStreamParams,
+    type CancelSessionExecutionParams,
+    type CancelSessionExecutionResult,
+    type ResumeSessionContinuationParams,
 } from "./api/api"
 export {
     getSessionsClient,
@@ -45,22 +63,36 @@ export {
     projectScopedRequest,
     callFern,
     isAbortError,
+    isConflictError,
 } from "./api/client"
 export {
     sessionRecordSchema,
     sessionRecordsQueryResponseSchema,
     sessionInteractionSchema,
     sessionStreamSchema,
+    sessionLiveFrameSchema,
+    sessionDurableEventSchema,
+    sessionDurableEventTypeSchema,
+    sessionRecordsReadStateSchema,
+    sessionSnapshotSchema,
+    pendingSessionInputSchema,
     sessionsQueryResponseSchema,
+    sessionTurnSchema,
+    sessionTurnsResponseSchema,
+    type SessionTurn,
+    type SessionTurnUsage,
     type SessionRecord,
     type SessionRecordsQueryResponse,
     type SessionInteraction,
     type SessionInteractionKind,
     type SessionInteractionStatusCode,
     type SessionStream,
+    type SessionLiveFrame,
+    type SessionDurableEvent,
+    type SessionRecordsReadState,
+    type SessionSnapshot,
     type SessionsQueryResponse,
     type SessionReference,
-    type SessionReferenceKey,
     type SessionOrigin,
     type SessionTriggerKind,
     type SessionExpansion,
@@ -68,8 +100,7 @@ export {
     type SessionDelivery,
     type SessionMessagePreview,
     type SessionWindowing,
-    type SessionStreamCommandResponse,
-    type StreamStatusCode,
+    type PendingSessionInput,
     type CommandMode,
     mountFileSchema,
     mountSchema,
@@ -77,9 +108,19 @@ export {
     type Mount,
 } from "./core/schema"
 export {
+    fetchSessionSnapshotAtom,
+    removePendingSessionInputAtom,
+    sendPendingSessionInputNowAtom,
+    updatePendingSessionInputAtom,
+} from "./state/pendingInputs"
+export {
     deriveStreamNest,
     deriveSessionLifecycle,
     refineLifecycleWithSandbox,
+    livenessPollInterval,
+    livenessRefetchInterval,
+    SESSION_IDLE_POLL_MS,
+    type LivenessPollInterval,
     type SessionLifecycle,
     type SessionStreamNest,
     type SandboxLiveness,
@@ -93,10 +134,30 @@ export {
     type SessionListCursor,
     type SessionListFilters,
 } from "./state/listOptions"
-export {invalidateSessionListQueries, invalidateSessionLivenessQueries} from "./state/invalidate"
+export {
+    invalidateProjectSessionListQueries,
+    invalidateSessionListQueries,
+    invalidateSessionLivenessQueries,
+} from "./state/invalidate"
 export {shouldAdoptServerTranscript, type TranscriptAdoptionInput} from "./core/transcriptAdoption"
 export {deriveMountRows, mountBreadcrumbs, type MountRow} from "./core/mountBrowser"
 export {pickCwdMount} from "./core/mountSelection"
+export {listedEntryAt, parentFolderOf} from "./core/pathUtils"
+export {
+    revalidateSessionTurnsAtom,
+    revalidateSessionTurnsOnTurnEndAtom,
+    sessionTurnsByTraceAtomFamily,
+    sessionTurnsPendingAtomFamily,
+    sessionTurnsQueryFamily,
+    sessionTurnsQueryKey,
+} from "./state/turns"
+export {
+    normalizeTraceId,
+    turnFigures,
+    turnsByTraceId,
+    turnsMayChange,
+    type TurnFigures,
+} from "./core/turnFigures"
 export {
     sessionRecordsQueryFamily,
     sessionRecordFileRecencyAtomFamily,
@@ -106,13 +167,35 @@ export {
     type SessionRecordsFetchResult,
 } from "./state/records"
 export {
+    sessionLivePreviewAtomFamily,
+    clearSessionLivePreviewAtom,
+    createSessionLivePreviewState,
+    type SessionLivePreviewExecution,
+    type SessionLivePreviewEntityState,
+    type SessionLivePreviewState,
+} from "./state/livePreview"
+export {
     fetchSessionInteractionStatesAtom,
     hasWaitingInteraction,
+    interactionStatesFromRows,
+    interactionStatesFromWatchEvent,
     revalidateSessionInteractionsAtom,
     type SessionInteractionRowState,
     type SessionInteractionRowStates,
 } from "./state/interactionStatus"
-export {recordInteractionAnswerAtom} from "./state/interactionAnswer"
+export {
+    APPROVAL_NOT_PENDING,
+    ApprovalLostError,
+    ApprovalNotPendingError,
+    ApprovalNotResumedError,
+    isApprovalLostError,
+    isApprovalNotPendingError,
+    isRequestEndedError,
+    isApprovalNotResumedError,
+    respondInteractionAnswerAtom,
+    respondInteractionAnswersAtom,
+    resumeSessionContinuationAtom,
+} from "./state/interactionAnswer"
 export {
     sessionMountsQueryFamily,
     mountFilesQueryFamily,
@@ -120,11 +203,15 @@ export {
     mountRootQueryFamily,
     mountDirQueryFamily,
     mountFileContentQueryFamily,
+    mountFolderListingQueryFamily,
+    mountFileExistsAtomFamily,
+    retryFailedMountDirsAtom,
     revalidateSessionMountsAtom,
     sessionMountsQueryKey,
     mountFilesQueryKey,
     latestMountFilesQueryKey,
     mountFileContentQueryKey,
+    mountFolderListingQueryKey,
 } from "./state/mounts"
 export {
     detectFileActivity,
@@ -146,7 +233,18 @@ export {
 } from "./state/fileActivity"
 export {
     clearSessionFresh,
+    forgetSessionCreatedHere,
     freshSessionIds,
+    isSessionCreatedHere,
     isSessionFresh,
     markSessionFresh,
 } from "./core/freshSessions"
+export {
+    dropUnacceptedLocalSessionAtom,
+    forgetLocalSessionsAtom,
+    localSessionNameFromText,
+    localSessionsAtom,
+    markLocalSessionAcceptedAtom,
+    registerLocalSessionAtom,
+    type LocalSession,
+} from "./core/localSessions"

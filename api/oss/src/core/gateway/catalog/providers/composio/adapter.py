@@ -23,6 +23,12 @@ from oss.src.core.gateway.catalog.dtos import (
 )
 from oss.src.core.gateway.catalog.interfaces import CatalogGatewayInterface
 from oss.src.core.gateway.connections.exceptions import AdapterError
+from oss.src.core.gateway.providers.composio.client import (
+    ComposioIdentifierError,
+    composio_http_client,
+    composio_timeout,
+    path_segment,
+)
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
 from oss.src.utils.env import env
 
@@ -44,7 +50,7 @@ class ComposioCatalogAdapter(CatalogGatewayInterface):
     ):
         self.api_key = api_key
         self.api_url = (api_url or env.composio.api_url).rstrip("/")
-        self._client = httpx.AsyncClient(timeout=30.0)
+        self._client = composio_http_client()
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -58,7 +64,7 @@ class ComposioCatalogAdapter(CatalogGatewayInterface):
                 f"{self.api_url}/toolkits",
                 headers=self._headers(),
                 params={"limit": 1},
-                timeout=10.0,
+                timeout=composio_timeout(10.0),
             )
             resp.raise_for_status()
             data = resp.json()
@@ -89,13 +95,15 @@ class ComposioCatalogAdapter(CatalogGatewayInterface):
     ) -> Optional[CatalogIntegration]:
         try:
             resp = await self._client.get(
-                f"{self.api_url}/toolkits/{integration_key}",
+                f"{self.api_url}/toolkits/{path_segment(integration_key)}",
                 headers=self._headers(),
-                timeout=15.0,
+                timeout=composio_timeout(15.0),
             )
             if resp.status_code == 404:
                 return None
             resp.raise_for_status()
+        except ComposioIdentifierError:
+            return None
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 return None
@@ -139,7 +147,7 @@ class ComposioCatalogAdapter(CatalogGatewayInterface):
                 f"{self.api_url}/toolkits",
                 headers=self._headers(),
                 params=params,
-                timeout=30.0,
+                timeout=composio_timeout(30.0),
             )
             resp.raise_for_status()
             data = resp.json()
@@ -185,7 +193,7 @@ class ComposioCatalogAdapter(CatalogGatewayInterface):
                 f"{self.api_url}/toolkits",
                 headers=self._headers(),
                 params={"limit": self._CATEGORY_SAMPLE_SIZE, "sort_by": "usage"},
-                timeout=30.0,
+                timeout=composio_timeout(30.0),
             )
             resp.raise_for_status()
             data = resp.json()

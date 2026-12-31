@@ -1,152 +1,170 @@
-import {useMemo} from "react"
+import {useEffect, useMemo, useRef} from "react"
 
-import {agentWorkflowsListQueryStateAtom, type Workflow} from "@agenta/entities/workflow"
-import {NextTriggersSection} from "@agenta/entity-ui/agent"
-import {AgentsPanel, HomeOverview, UsageCard, type AgentsPanelEntry} from "@agenta/home-ui"
-import {pageContentWidthClass} from "@agenta/ui/components/page-width"
-import {useAtomValue} from "jotai"
-import {AnimatePresence, motion} from "motion/react"
+import {useProfile} from "@agenta/entities/profile"
+import {
+    agentTemplatesAtom,
+    agentTemplatesStatusAtom,
+    agentWorkflowsListQueryStateAtom,
+    invalidateWorkflowsListCache,
+    refetchAgentTemplatesAtom,
+    type Workflow,
+} from "@agenta/entities/workflow"
+import {HomeFocus, type HomeListAgent} from "@agenta/home-ui"
+import {useT} from "@agenta/i18n"
+import screenCatalog from "@agenta/i18n/catalogs/home.screen"
+import {getUnseenReleases, isWhatsNewOptedOut} from "@agenta/navigation"
+import {LoadError} from "@agenta/ui/components/presentational"
+import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {PageTitle} from "@/components/PageTitle"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
-import {useMotionPresets} from "@/lib/motion/presets"
 
 import {NewAgentAction} from "../agents/NewAgentAction"
-import {useNewAgentAction} from "../agents/useNewAgentAction"
 import {useBindProjectContext} from "../context/useBindProjectContext"
-import {useCurrentProject} from "../context/useCurrentProject"
+import {whatsNewAtom} from "../education/whatsNewAtom"
 import {AppShell} from "../nav/AppShell"
-import {NavDrawer} from "../nav/NavDrawer"
-import {FirstRunScreen} from "../onboarding/FirstRunScreen"
-import {resolveHomeSurface} from "../onboarding/homeSurface"
-import {FirstRunLoading} from "../onboarding/states/FirstRunStates"
-import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
+import {
+    clearOnboardingPending,
+    isOnboardingPending,
+    resolvePendingOnboarding,
+} from "../onboarding/onboardingPending"
+import {PageCompactBar} from "../page-layout/PageCompactBar"
 
-import {HomeComposer} from "./HomeComposer"
-import {HomeSectionEmpty} from "./states/HomeStates"
+import {resolveHomeSurface} from "./homeSurface"
+import {HOME_PAGE_FRAME} from "./pageFrame"
+import {HomeSkeleton} from "./states/HomeSkeleton"
+import {HomeListSkeleton, HomeSectionEmpty} from "./states/HomeStates"
+import {useHomeHandoff} from "./useHomeHandoff"
 
 /**
- * The project's home — the SHARED page (`@agenta/home-ui`), the same one the desktop app
- * renders: the hero, then what is in flight (sessions, automation runs), with what you could
- * start (agents, next triggers, usage) in the rail beside it at lg and beneath it on a phone.
+ * The page's shape is the shared `HomeFocus` (`@agenta/home-ui`); only what this app alone owns
+ * arrives here — the routing verbs behind the composer and its designed states.
  *
- * The composer mints a session id, stashes the task and navigates to the chat route, which is
- * where the conversation engine lives — the first send is what creates the session server-side.
- *
- * A project with no agents gets [[FirstRunScreen]] in this same frame instead. Home has nothing
- * to offer that user: its composer runs a task with an agent that already exists, so it does not
- * render at all, leaving one button on an empty page. See `homeSurface` for the decision.
+ * EVERY project gets this page, empty or not; with no agents it opens on the templates tab.
+ * `homeSurface` only decides whether we know enough to draw it yet.
  */
 export const HomeScreen = ({workspaceId, projectId}: {workspaceId: string; projectId: string}) => {
+    const t = useT(screenCatalog)
     useBindProjectContext(projectId)
-    const project = useCurrentProject(workspaceId, projectId)
     const base = `/w/${workspaceId}/p/${projectId}`
-    const router = useRouter()
-    const sessionMenu = useSessionRowMenu(base)
-    const newAgent = useNewAgentAction(base)
     const agentsQuery = useAtomValue(agentWorkflowsListQueryStateAtom)
     const agents = useMemo<Workflow[]>(() => agentsQuery.data ?? [], [agentsQuery.data])
-    const presets = useMotionPresets()
-    const surface = resolveHomeSurface({
+    const handoff = useHomeHandoff(base, projectId)
+    const templates = useAtomValue(agentTemplatesAtom)
+    const templatesStatus = useAtomValue(agentTemplatesStatusAtom)
+    const refetchTemplates = useSetAtom(refetchAgentTemplatesAtom)
+    // Existing users only (they have an agent), once per new minor release, unless they opted out.
+    const openWhatsNew = useSetAtom(whatsNewAtom)
+    const agentsSettled = !agentsQuery.isPending && !agentsQuery.isError
+    const hasAgents = agents.length > 0
+    const whatsNewCheckedRef = useRef(false)
+    useEffect(() => {
+        if (!agentsSettled || whatsNewCheckedRef.current) return
+        whatsNewCheckedRef.current = true
+        // Called for new users too: the first call seeds what already shipped as seen.
+        const unseen = getUnseenReleases()
+        // Unseen minor releases only, newest first: open on the newest one.
+        if (hasAgents && unseen.length > 0 && !isWhatsNewOptedOut())
+            openWhatsNew({releaseId: unseen[0].id})
+    }, [agentsSettled, hasAgents, openWhatsNew])
+    const router = useRouter()
+    const profile = useProfile()
+    const userId = profile.user?.id ?? null
+    const pendingOnboarding = resolvePendingOnboarding({
+        pending: profile.isPending ? null : userId !== null && isOnboardingPending(userId),
         agentCount: agents.length,
-        isPending: agentsQuery.isPending,
-        isError: agentsQuery.isError,
+        agentsPending: agentsQuery.isPending,
+        agentsError: agentsQuery.isError,
     })
-    const agentNames = useMemo(
-        () => new Map(agents.map((agent) => [agent.id, agent.name || agent.slug || "Agent"])),
-        [agents],
-    )
+    useEffect(() => {
+        if (pendingOnboarding === "start") void router.replace(`${base}/onboarding`)
+        if (pendingOnboarding === "dismiss" && userId) clearOnboardingPending(userId)
+    }, [pendingOnboarding, base, userId, router])
+    const surface =
+        pendingOnboarding === "wait" || pendingOnboarding === "start"
+            ? "loading"
+            : resolveHomeSurface({
+                  agentCount: agents.length,
+                  isPending: agentsQuery.isPending,
+                  isError: agentsQuery.isError,
+              })
 
-    // Rename/archive/playground have no mobile surface, so their menu entries are simply not
-    // offered — the card renders without them rather than with dead actions.
-    const agentEntries = useMemo<AgentsPanelEntry[]>(
+    // Newest first: the query's order is arbitrary, and the composer binds the head of this list
+    // by default.
+    const untitledAgent = t("home.screen.untitledAgent")
+    const listAgents = useMemo<HomeListAgent[]>(
         () =>
-            agents.map((agent) => ({
-                agent: {
+            [...agents]
+                .sort(
+                    (a, b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? "") || 0,
+                )
+                .map((agent) => ({
                     id: agent.id,
-                    name: agent.name || agent.slug || "Untitled agent",
+                    name: agent.name || agent.slug || untitledAgent,
                     description: agent.description,
-                    updatedAt: agent.updated_at ?? undefined,
-                },
-                createdAt: agent.created_at ?? undefined,
-                onOpenOverview: () => void router.push(`${base}/agents/${agent.id}`),
-            })),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [agents, base],
+                })),
+        [agents, untitledAgent],
     )
 
-    // A first run swaps only the BODY: the shell, its header and the nav drawer stay put, so a
-    // user with no agents can still reach Settings — which is where they land if the key gate
-    // sends them there. The two pre-Home states crossfade into each other rather than popping;
-    // Home itself is left unanimated, exactly as it has always rendered.
-    const firstRunBody = (
-        <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-                key={surface}
-                variants={presets.crossfade}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-            >
-                {surface === "loading" ? <FirstRunLoading /> : <FirstRunScreen base={base} />}
-            </motion.div>
-        </AnimatePresence>
-    )
+    // The skeleton takes the SAME frame, or the hold sits somewhere the page does not.
+    const frame = HOME_PAGE_FRAME
 
     const homeBody = (
-        <HomeOverview
-            // The frame every screen here applies: the shared column plus a phone's
-            // own gutters below `lg`, widening to the page gutters above it — the
-            // desktop app's `PageLayout` gives its copy of this page the same box.
-            // No top inset below `lg`: this box is the scroller there, and a
-            // padding-top on a scroller pushes its `sticky` section headers down.
-            className={`${pageContentWidthClass} px-4 pb-6 lg:px-16 lg:pb-8 lg:pt-14`}
-            title="What do you want to do?"
-            action={
+        <HomeFocus
+            className={frame}
+            agents={listAgents}
+            preferredAgentId={handoff.preferredAgentId}
+            templates={templates}
+            templatesLoading={templatesStatus === "pending"}
+            templatesErrorSlot={
+                templatesStatus === "error" ? (
+                    <LoadError title={t("home.screen.templatesError")} onRetry={refetchTemplates} />
+                ) : undefined
+            }
+            attachments={handoff.attachments}
+            onStartTask={handoff.onStartTask}
+            onCreateFromPrompt={handoff.onCreateFromPrompt}
+            sending={handoff.sending}
+            templatesHref={`${base}/templates`}
+            newAction={
                 <NewAgentAction
-                    create={() => void newAgent.create()}
-                    createFromTemplate={newAgent.createFromTemplate}
+                    newAgent={handoff.newAgent}
                     base={base}
                     align="end"
-                    creating={newAgent.creating}
-                    error={newAgent.error}
+                    variant="outline"
+                    size="sm"
                 />
             }
-            composer={agents.length > 0 ? <HomeComposer agents={agents} base={base} /> : null}
-            sessionsHref={`${base}/sessions`}
-            onOpenSession={sessionMenu.open}
-            sessionMenuFor={sessionMenu.menuFor}
-            onSessionMenuSelect={sessionMenu.onMenuSelect}
-            alwaysShowPin
-            agentsPanel={
-                <AgentsPanel
-                    entries={agentEntries}
-                    loading={agentsQuery.isPending}
-                    allAgentsHref={`${base}/agents`}
-                    empty={<HomeSectionEmpty text="Agents you create will show up here." />}
-                />
+            loading={agentsQuery.isPending}
+            loadingSlot={<HomeListSkeleton />}
+            emptySlot={<HomeSectionEmpty text={t("home.screen.agentsEmpty")} />}
+            errorSlot={
+                agentsQuery.isError ? (
+                    // The list atom exposes no refetch; invalidating its cache is what re-runs it.
+                    <LoadError
+                        title={t("home.screen.agentsError")}
+                        onRetry={() => void invalidateWorkflowsListCache()}
+                    />
+                ) : undefined
             }
-            triggersPanel={<NextTriggersSection agentNames={agentNames} />}
-            usagePanel={<UsageCard />}
         />
     )
 
     return (
         <>
-            <PageTitle title="Home" />
+            <PageTitle title={t("home.screen.title")} />
             <AppShell workspaceId={workspaceId} projectId={projectId}>
                 <ScreenScaffold
                     header={
-                        <div className="border-border flex shrink-0 items-center gap-2 border-b px-4 pb-3 pt-2 lg:hidden">
-                            <NavDrawer workspaceId={workspaceId} projectId={projectId} />
-                            <h1 className="m-0 text-sm font-semibold">
-                                {project?.project_name ?? "Home"}
-                            </h1>
-                        </div>
+                        <PageCompactBar
+                            workspaceId={workspaceId}
+                            projectId={projectId}
+                            width="md"
+                        />
                     }
                 >
-                    {surface === "home" ? homeBody : firstRunBody}
+                    {surface === "home" ? homeBody : <HomeSkeleton className={frame} />}
                 </ScreenScaffold>
             </AppShell>
         </>

@@ -285,6 +285,9 @@ function walkSpan(span: unknown, path: string): unknown {
     return undefined
 }
 
+const MESSAGES_INPUT_PATH = "data.inputs.messages"
+const MESSAGES_COLUMN_PATH = "data.messages"
+
 /**
  * Resolver for `input`-type steps. Reads from the joined testcase.
  *
@@ -294,7 +297,12 @@ function walkSpan(span: unknown, path: string): unknown {
  */
 export const resolveFromTestcase: StepResolver = ({row, path}) => {
     if (!row.testcase) return null
-    const value = getAtPath(row.testcase, path)
+    // A test case holds chat messages at `data.messages` or at `data.inputs.messages`.
+    // The top-level column wins when both exist.
+    const value =
+        path === MESSAGES_INPUT_PATH
+            ? (getAtPath(row.testcase, MESSAGES_COLUMN_PATH) ?? getAtPath(row.testcase, path))
+            : getAtPath(row.testcase, path)
     if (value === undefined) return null
     return {value, source: "testcase"}
 }
@@ -308,9 +316,21 @@ export const resolveFromTrace: StepResolver = ({result, row, path}) => {
     if (!result?.trace_id) return null
     const trace = row.traces[result.trace_id]
     if (trace === undefined) return null
-    const value = findInTrace(trace, path)
-    if (value === undefined) return null
-    return {value, source: "trace"}
+    for (const candidate of storedPaths(path)) {
+        const value = findInTrace(trace, candidate)
+        if (value !== undefined) return {value, source: "trace"}
+    }
+    return null
+}
+
+/**
+ * The paths a mapping's value can be stored at. A human annotation step maps
+ * `data.outputs.<field>`, but its metric row and its span keep the value under
+ * `attributes.ag.data.outputs.<field>`, so a `data.` path also tries that one.
+ * (The /w app adds the same prefix on read.)
+ */
+function storedPaths(path: string): string[] {
+    return path.startsWith("data.") ? [path, `attributes.ag.${path}`] : [path]
 }
 
 /**
@@ -358,8 +378,10 @@ export const resolveFromMetric: StepResolver = ({step, row, path}) => {
         const data = m.data as Record<string, unknown> | undefined
         if (!data) continue
         const bucket = data[step.key] as Record<string, unknown> | undefined
-        if (bucket && bucket[path] !== undefined) {
-            const value = bucket[path]
+        if (!bucket) continue
+        for (const candidate of storedPaths(path)) {
+            if (bucket[candidate] === undefined) continue
+            const value = bucket[candidate]
             if (isStringTypeMetricPlaceholder(value)) return null
             return {value, source: "metric"}
         }

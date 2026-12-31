@@ -1,0 +1,28 @@
+# Cloudflare Workers Static Assets edge redirects.
+# https://developers.cloudflare.com/workers/static-assets/redirects/
+#
+# These give a hard 308 at the CDN edge (Astro's static `redirects` only emits a
+# client-side <meta http-equiv="refresh"> page). This file is the ONLY place the
+# redirects live — astro.config.mjs has no `redirects` block.
+#
+# IMPORTANT: Cloudflare does not apply these to responses served by worker code.
+# Every path below must therefore stay OUT of the `run_worker_first` allowlist in
+# wrangler.jsonc / wrangler.production.jsonc, or it will 404 instead of redirect
+# (scripts/verify-deployment.sh asserts /terms still 308s).
+#
+# Source of truth for destinations:
+#   docs/design/marketing-website/research/live-url-link-map.md
+
+# Legal policy slugs → docs (owner decision to unify to docs URLs, matching the
+# footer Legal links). Previously pointed to termly.io; updated 2026-06-27.
+# Footer uses the same docs URLs (see src/components/Footer.astro Legal column).
+/terms            https://agenta.ai/docs/administration/security/terms-of-service   308
+/privacy-policy   https://agenta.ai/docs/administration/security/privacy-policy     308
+
+# Campaign archive pages → blog (we do not rebuild the Framer launch-week pages).
+/launch-week-1    /blog   308
+/launch-week-2    /blog   308
+
+# Trailing slashes need no rule here: `html_handling: "drop-trailing-slash"` in the
+# wrangler configs redirects /<path>/ to /<path> for every page, /authors/<slug>
+# included. Do not add a rule that puts the slash back; it would loop.

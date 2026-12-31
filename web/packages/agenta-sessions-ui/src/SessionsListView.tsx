@@ -7,8 +7,11 @@
  */
 import {Fragment, useCallback, useMemo} from "react"
 
+import {useT} from "@agenta/i18n"
+import sessionsListStatesCatalog from "@agenta/i18n/catalogs/sessions.listStates"
 import {type SessionRowVm} from "@agenta/sessions/row"
 import {useSessionPins, useSessionsList} from "@agenta/sessions/state"
+import {LoadError} from "@agenta/ui/components/presentational"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
 
 import {ROW_VARIANTS, SESSION_SPRING} from "./assets/motion"
@@ -16,7 +19,6 @@ import {type SessionMenuEntry} from "./menu"
 import {
     SessionGroupHeader,
     SessionListEmpty,
-    SessionListError,
     SessionListLoadMore,
     SessionListSkeleton,
 } from "./SessionListStates"
@@ -76,10 +78,10 @@ const SessionsListRow = ({
 
     const onSelect = useCallback(
         (key: string) => {
-            if (key === "rename" && onRename) {
-                rename.start()
-                return
-            }
+            // Deferred, not run here: the editor must not mount inside the menu's focus trap.
+            // See `SessionRowContextMenu`. The row's kebab calls this too, where nothing defers
+            // it — the returned function is simply dropped and the menu's own close focuses it.
+            if (key === "rename" && onRename) return () => rename.start()
             onMenuSelect?.(vm, key)
         },
         [onMenuSelect, onRename, rename, vm],
@@ -112,6 +114,7 @@ export const SessionsListView = ({
     revealActionsOnHover = true,
     className,
 }: SessionsListViewProps) => {
+    const t = useT(sessionsListStatesCatalog)
     const list = useSessionsList({
         agentId: scopedAgentId,
         // Release contract: the human list hides automation runs; the "show triggered" toggle
@@ -166,7 +169,7 @@ export const SessionsListView = ({
     if (list.isError)
         return (
             <div className={className}>
-                <SessionListError onRetry={list.refetch} />
+                <LoadError title={t("sessions.listStates.loadFailed")} onRetry={list.refetch} />
             </div>
         )
     if (list.isPending)

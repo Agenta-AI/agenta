@@ -1,29 +1,44 @@
-import {queryInteractions, querySessions, type SessionStream} from "@agenta/entities/session"
+import {
+    livenessPollInterval,
+    MAX_SESSION_IDS_PER_QUERY,
+    querySessions,
+    SESSION_IDLE_POLL_MS,
+    querySessionsFlatPage,
+    type SessionStream,
+} from "@agenta/entities/session"
 import {
     agentWorkflowsListQueryStateAtom,
     appWorkflowsListQueryAtom,
+    builderAgentWorkflowIdAtom,
     workflowMolecule,
 } from "@agenta/entities/workflow"
-import {isAutomationSession, sessionOpenTarget} from "@agenta/sessions/row"
-import {pinnedSessionIdsAtom} from "@agenta/sessions/state"
+import {isAutomationSession, sessionActivityAt, sessionOpenTarget} from "@agenta/sessions/row"
+import {actionableInteractionsQueryOptions, pinnedSessionIdsAtom} from "@agenta/sessions/state"
+import {
+    pinnedSubtreeQueryOptions,
+    pinnedSubtreeState,
+    readAt,
+    splitPinnedSubtree,
+} from "@agenta/sessions/tree"
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
 import {atom, type Getter} from "jotai"
 import {atomFamily} from "jotai-family"
-import {atomWithQuery} from "jotai-tanstack-query"
+import {atomWithQuery, queryClientAtom} from "jotai-tanstack-query"
 
 import {MAIN_SIDEBAR_SCOPE_ID, SESSIONS_SIDEBAR_KEY} from "../constants"
 import {
     applyManualOrder,
+    applyManualOrderByActivity,
     SIDEBAR_AGENT_GROUP_ZONE,
-    SIDEBAR_AGENT_ORDER_ZONE,
     SIDEBAR_STATUS_GROUP_ZONE,
     sidebarManualOrderAtomFamily,
     sidebarManualOrdersAtom,
+    sidebarReorderActiveAtom,
     sidebarSessionZone,
-    withManualAgentRanks,
 } from "../reorder"
 import {
     sidebarAlwaysOpenGroupsAtomFamily,
+    sidebarOpenFilterMenusAtomFamily,
     sidebarOpenGroupsAtomFamily,
     sidebarPopupGroupsAtomFamily,
 } from "../state"
@@ -35,8 +50,16 @@ import {
     sidebarSessionFiltersAtomFamily,
     type SidebarSessionGroupBy,
     sidebarSessionFiltersDirtyAtomFamily,
+    sidebarSessionAgentHeadingLimit,
     type SidebarSessionFilters,
 } from "./sessionFilters"
+import {
+    sidebarSessionTreeCollapsedAtomFamily,
+    sidebarSessionTreeFocusAtomFamily,
+    sidebarSessionTreeReportedAtomFamily,
+    withSidebarSessionTree,
+    type SidebarSessionTreeRow,
+} from "./sessionTree"
 import type {SidebarEntityGroup, SidebarEntityRef, SidebarEntityReorder} from "./types"
 
 /** A session row as the sidebar needs it: enough to label it, dot it, and open it. */
@@ -45,6 +68,8 @@ export interface SessionSidebarRef extends SidebarEntityRef {
     /** Null until the session resolves an open target (a client-created row has none yet). */
     appId: string | null
     pinned: boolean
+    /** Below a pinned session while child sessions show: it sits in Pinned, under its pin. */
+    underPin?: boolean
     alive: boolean
     /** The owning agent's workflow id — the grouping key, and what the agent facet filters on. */
     agentId: string | null
@@ -57,6 +82,8 @@ export interface SessionSidebarRef extends SidebarEntityRef {
     waiting?: boolean
     /** Deliberately hidden. The row fades and its menu drops the verbs that make no sense. */
     archived: boolean
+    /** Sharing (M3): the owner (null = ownerless). */
+    ownerUserId?: string | null
     /** Last activity, for the date buckets. */
     activityAt?: string | null
     /** Which heading this row sits under, resolved against the active `groupBy`. */
@@ -65,6 +92,10 @@ export interface SessionSidebarRef extends SidebarEntityRef {
     groupLabel?: string
     /** Where that heading sorts, ascending. Resolved with the bucket — see `sidebarSessionGroup`. */
     groupRank?: number
+    /** The session that started this one, when an agent did. */
+    parentId?: string | null
+    /** The row's place in its heading's session tree. Set only while the tree shows. */
+    tree?: SidebarSessionTreeRow
 }
 
 /** Deliberately small — the sidebar shows the top of the list, and the sessions page owns
@@ -82,18 +113,18 @@ const SCOPE_SESSION_LIMIT: Record<string, number> = {
 
 const scopeLimit = (scopeId: string) => SCOPE_SESSION_LIMIT[scopeId] ?? SIDEBAR_SESSION_LIMIT
 
-/** The fetched window, for a rail that renders all of it — so the two numbers cannot drift and
- * leave rows silently dropped between the request and the render. */
-export const sidebarSessionScopeLimit = scopeLimit
-
 /** Scopes whose rail groups and filters. Everything below is gated on this so a scope that does
  * neither issues exactly the request, and takes exactly the subscriptions, it always did. */
 const GROUPED_SCOPES = new Set(["mobile-main", MAIN_SIDEBAR_SCOPE_ID])
 const scopeGroups = (scopeId: string) => GROUPED_SCOPES.has(scopeId)
 
-/** Every filter is a server predicate: narrowing a fetched page would filter the window, not
- * the set. Liveness maps onto the row's mirrored flags; the agent onto the turns' references. */
-const requestFilters = (filters: SidebarSessionFilters) => {
+/**
+ * A sidebar's filters as the session list's server predicates. The main sidebar and the agent
+ * sidebar both send these. Every filter is a server predicate: narrowing a fetched page would
+ * filter the window, not the set. Liveness maps onto the row's mirrored flags; the agent onto
+ * the turns' references. "Waiting" is not here: it is an id set from the pending interactions.
+ */
+export const sidebarSessionRequestFilters = (filters: SidebarSessionFilters) => {
     const flags: {is_running?: boolean; is_alive?: boolean} = {}
     if (filters.status === "running") flags.is_running = true
     if (filters.status === "idle") flags.is_alive = false
@@ -110,36 +141,21 @@ const requestFilters = (filters: SidebarSessionFilters) => {
         // Chat and automation SWAP the list; `all` mixes them. Every direction is the server's
         // own `origin` predicate, so none of them narrows a page after fetching it.
         origin: filters.type === "automation" ? ("trigger" as const) : undefined,
-        excludeOrigin: filters.type === "chat" ? ("trigger" as const) : undefined,
+        // Child sessions sit under their parent only when the filter shows them.
+        excludeOrigins: [
+            ...(filters.type === "chat" ? (["trigger"] as const) : []),
+            ...(filters.childSessions ? [] : (["calling_session"] as const)),
+        ],
         oldest: hours ? new Date(Date.now() - hours * 3_600_000).toISOString() : undefined,
     }
 }
 
-/** Fast enough that a dot clears about when the stream does. */
-const LIVE_POLL_MS = 15_000
-
-/** Slow enough to be background noise, quick enough to notice a run you did not start. */
-const IDLE_POLL_MS = 60_000
-
-/**
- * Poll fast while something can still change, slowly the rest of the time.
- *
- * A row's dot is driven by `is_alive`/`is_running`, which the server flips when the stream ends —
- * with no request, the dot stays filled until you reload. The BASELINE matters just as much: a
- * turn started under another agent (a trigger, another browser) is invisible to this client, so a
- * rail that stopped polling when it looked quiet could never discover it, and only the session you
- * were driving yourself ever appeared to run.
- *
- * Both intervals are gated: the source only subscribes while the Sessions group is open and the
- * rail is expanded, and React Query holds the timer while the window is unfocused.
- */
+/** Poll fast for running work and keep a slow baseline for cross-client discovery. */
 export const livePollInterval = (rows: SessionStream[] | null | undefined) =>
-    (rows ?? []).some((row) => row.flags?.is_alive || row.flags?.is_running)
-        ? LIVE_POLL_MS
-        : IDLE_POLL_MS
+    livenessPollInterval(rows, {idle: SESSION_IDLE_POLL_MS})
 
 /**
- * One request per selected agent, merged — see `requestFilters` on why they cannot be one.
+ * One request per selected agent, merged — see `sidebarSessionRequestFilters` on why they cannot be one.
  *
  * Unioned by session id and re-sorted by last activity, which is the order the server would have
  * returned had it been able to answer in one query. Each request carries the full window, so the
@@ -158,6 +174,103 @@ const queryByAgents = async (
     return [...byId.values()].sort((a, b) => activity(b) - activity(a))
 }
 
+/** `queryByAgents` over tail reads: any agent with more below it means the rail has more. */
+const walkByAgents = async (
+    agentIds: readonly string[],
+    run: (references: {id: string}[] | undefined) => Promise<SessionPageWalk>,
+): Promise<SessionPageWalk> => {
+    let more = false
+    const rows = await queryByAgents(agentIds, async (references) => {
+        const walk = await run(references)
+        more = more || walk.more
+        return walk.rows
+    })
+    return {rows: rows ?? [], more}
+}
+
+/**
+ * The largest `windowing.limit` the sessions query accepts. Above it the server answers 422, so a
+ * request that widens past this returns nothing at all rather than a truncated page.
+ */
+export const MAX_SESSION_QUERY_LIMIT = 200
+
+/**
+ * A tail read: the rows, and whether the server has more below the last one.
+ *
+ * `more` cannot be inferred from `rows.length`. Row validation drops a row the frontend schema
+ * does not know yet, so a full page can arrive short, and a length test would close paging one
+ * page early on the same unknown enum value that used to end the walk.
+ */
+interface SessionPageWalk {
+    rows: SessionStream[]
+    more: boolean
+}
+
+interface SessionPageWalkParams {
+    projectId: string
+    references: {id: string}[] | undefined
+    flags: {is_alive?: boolean; is_running?: boolean; is_attached?: boolean} | undefined
+    includeArchived: boolean | undefined
+    origin: Parameters<typeof querySessionsFlatPage>[0]["origin"]
+    excludeOrigins: Parameters<typeof querySessionsFlatPage>[0]["excludeOrigins"]
+    oldest: string | undefined
+    newest: string | undefined
+    sessionIds: string[] | undefined
+    pages: number
+    pageSize: number
+    abortSignal: AbortSignal | undefined
+}
+
+/**
+ * Read `pages` windows below `newest`, one fixed-size request at a time.
+ *
+ * The tail used to ask for `pageSize * pages` rows in a single request. Past the cap that is a
+ * 422, so the fifth page at size 50 came back empty, the rail collapsed to its head window, and
+ * no project with more than 250 sessions could reach an older one. Walking the server's own
+ * cursor (`windowing.next` with the boundary it belongs to) keeps every request inside the cap.
+ *
+ * Still one read of the WHOLE tail per load, not an appended page, because that is what lets a
+ * row archived elsewhere disappear from it. A short page means the list ended, so stop there
+ * rather than spending the remaining round trips on nothing.
+ */
+const walkSessionPages = async ({
+    pages,
+    pageSize,
+    newest,
+    ...rest
+}: SessionPageWalkParams): Promise<SessionPageWalk> => {
+    const limit = Math.min(pageSize, MAX_SESSION_QUERY_LIMIT)
+    const rows: SessionStream[] = []
+    let cursor: {newest?: string; next?: string} = {newest}
+    let more = false
+
+    for (let page = 0; page < pages; page++) {
+        const result = await querySessionsFlatPage({
+            ...rest,
+            newest: cursor.newest,
+            next: cursor.next,
+            limit,
+            order: "descending",
+            lowPriority: true,
+        })
+        // Throwing rather than returning what was read so far: a partial tail returned as a
+        // success is stored as the whole list and never retried, which silently loses every row
+        // below the page that failed.
+        if (!result) throw new Error(`Session page ${page + 1} of ${pages} failed`)
+        rows.push(...result.sessions)
+
+        const nextCursor = result.windowing
+        // `count` is what the server returned; `sessions` is what survived row validation, which
+        // drops a row the frontend schema does not know yet. Reading the survivors here would
+        // read one dropped row in a full page as the end of the list.
+        more = result.count >= limit && Boolean(nextCursor?.next)
+        if (!more) break
+        cursor = {newest: nextCursor!.newest ?? undefined, next: nextCursor!.next!}
+    }
+
+    return {rows, more}
+}
+
 /**
  * Carry the previous rows through a key change, but only inside the same project.
  *
@@ -165,12 +278,10 @@ const queryByAgents = async (
  * group does not blink empty mid-interaction; the second must not, because those rows belong to a
  * project you just left.
  */
-const keepPreviousDataWithinProject = (scopeId: string, projectId: string | null) =>
+const keepPreviousDataWithinProject = <T>(scopeId: string, projectId: string | null) =>
     scopeGroups(scopeId)
-        ? (
-              previous: SessionStream[] | null | undefined,
-              previousQuery?: {queryKey: readonly unknown[]},
-          ) => (previousQuery?.queryKey[1] === projectId ? previous : undefined)
+        ? (previous: T | undefined, previousQuery?: {queryKey: readonly unknown[]}) =>
+              previousQuery?.queryKey[1] === projectId ? previous : undefined
         : undefined
 
 /**
@@ -187,15 +298,28 @@ const sidebarWaitingIdsQueryAtomFamily = atomFamily((scopeId: string) =>
         const status = get(sidebarSessionFiltersAtomFamily(scopeId)).status
         // "Idle" needs the set too — to SUBTRACT it. A gated session is waiting, not idle.
         const needed = status === "waiting" || status === "idle"
+        // Read here: the jotai getter is not valid inside a `queryFn` TanStack runs later.
+        const queryClient = get(queryClientAtom)
         return {
             queryKey: ["sidebar-sessions-waiting", projectId],
-            queryFn: async ({signal}) => {
-                const rows = await queryInteractions({
-                    projectId: projectId ?? "",
-                    actionableOnly: true,
-                    abortSignal: signal,
-                })
+            queryFn: async () => {
+                // The shared gates flight, without this query's signal: aborting it would abort theirs.
+                const rows = await queryClient.fetchQuery(
+                    actionableInteractionsQueryOptions(projectId ?? ""),
+                )
+                // The interactions query applies no ORDER BY, so row order is not stable between
+                // executions. Both session queries put this array in their cache key, and a pure
+                // reorder would re-key them on every poll and re-fetch the whole tail. The server
+                // sorts the id list anyway, so ordering it here costs nothing.
+                //
+                // Truncated because the id push-down is the filter: a longer list is a 422 and the
+                // rail would show nothing at all rather than a subset. Sorting first makes which
+                // ids survive stable across polls. Paging closes on its own once the capped set
+                // runs out, since a short page ends the walk. Past 500 sessions gated at once the
+                // rail lists 500 of them; there is no server predicate to narrow it further.
                 return [...new Set((rows ?? []).map((row) => row.session_id))]
+                    .sort()
+                    .slice(0, MAX_SESSION_IDS_PER_QUERY)
             },
             enabled: Boolean(projectId) && (needed || scopeGroups(scopeId)),
             staleTime: 10_000,
@@ -211,8 +335,8 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
     atomWithQuery<SessionStream[] | null>((get) => {
         const projectId = get(projectIdAtom)
         const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
-        const {agentIds, flags, includeArchived, origin, excludeOrigin, oldest} =
-            requestFilters(filters)
+        const {agentIds, flags, includeArchived, origin, excludeOrigins, oldest} =
+            sidebarSessionRequestFilters(filters)
         const waiting = filters.status === "waiting"
         const waitingQuery = get(sidebarWaitingIdsQueryAtomFamily(scopeId))
         const waitingIds = waitingQuery.data ?? null
@@ -224,9 +348,13 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
                 filters.status,
                 filters.activity,
                 filters.type,
+                filters.childSessions,
                 waiting ? waitingIds : null,
             ],
-            queryFn: ({signal}) =>
+            // No abort signal: a session switch remounts the rail, and a read aborted with its
+            // last observer started again for the next one. Without the signal the remounted rail
+            // joins the head read in flight.
+            queryFn: () =>
                 queryByAgents(agentIds, (references) =>
                     querySessions({
                         projectId: projectId ?? "",
@@ -234,12 +362,11 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
                         flags,
                         includeArchived,
                         origin,
-                        excludeOrigin,
+                        excludeOrigins,
                         oldest,
                         // No server predicate for "awaiting input" — ids are pushed down instead.
                         sessionIds: waiting ? (waitingIds ?? []) : undefined,
                         limit: scopeLimit(scopeId),
-                        abortSignal: signal,
                         lowPriority: true,
                     }),
                 ),
@@ -248,7 +375,10 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
             // Without this every facet click is a cache miss that empties the group
             // mid-interaction. Held ONLY within a project: the key carries the project id too, so
             // an unconditional carry-over shows the previous project's sessions in a new one.
-            placeholderData: keepPreviousDataWithinProject(scopeId, projectId),
+            placeholderData: keepPreviousDataWithinProject<SessionStream[] | null>(
+                scopeId,
+                projectId,
+            ),
             staleTime: 30_000,
             refetchInterval: (query) => livePollInterval(query.state.data),
             refetchOnWindowFocus: true,
@@ -256,49 +386,226 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
     }),
 )
 
-const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
-    atomWithQuery<SessionStream[] | null>((get) => {
+/** Each page is one more round trip on every tail read — stop before it hurts. */
+const MAX_SESSION_PAGES = 12
+
+/**
+ * What a page count and its frozen boundary belong to — change it and both are meaningless.
+ *
+ * The project is part of it. A count kept across a project switch renders the new project's whole
+ * list at once, and a boundary kept across one freezes the tail at a timestamp from a list you are
+ * no longer looking at. Both readers and the writer take it as a parameter rather than reading a
+ * project atom of their own, so a site left behind fails to compile instead of drifting.
+ */
+const filtersKey = (filters: SidebarSessionFilters, projectId: string | null) =>
+    [
+        projectId ?? "",
+        filters.agentIds.join(","),
+        filters.status,
+        filters.activity,
+        filters.type,
+    ].join("|")
+
+const sessionPageCountStateAtomFamily = atomFamily((_scopeId: string) =>
+    atom<{key: string; pages: number; boundary?: string}>({key: "", pages: 0}),
+)
+
+/**
+ * How many pages BEYOND the polling head the rail has asked for.
+ *
+ * Self-resetting: a stored count from another predicate reads as 0, so switching a facet drops
+ * you back to one page rather than firing a several-hundred-row request for a list you have not
+ * scrolled yet.
+ */
+export const sidebarSessionPageCountAtomFamily = atomFamily((scopeId: string) =>
+    atom(
+        (get) => {
+            const state = get(sessionPageCountStateAtomFamily(scopeId))
+            const key = filtersKey(
+                get(sidebarSessionFiltersAtomFamily(scopeId)),
+                get(projectIdAtom),
+            )
+            return state.key === key ? state.pages : 0
+        },
+        (get, set, next: {pages: number; boundary?: string}) => {
+            const key = filtersKey(
+                get(sidebarSessionFiltersAtomFamily(scopeId)),
+                get(projectIdAtom),
+            )
+            set(sessionPageCountStateAtomFamily(scopeId), {key, ...next})
+        },
+    ),
+)
+
+/**
+ * Where the tail starts, frozen when the first page is asked for.
+ *
+ * NOT re-read from the head: the head polls, so any new session shifts its oldest row, and a
+ * boundary taken live would re-key the tail query and refetch every loaded page on that tick.
+ * Frozen, the tail is fetched once per page and the head's churn stays the head's problem.
+ */
+const sidebarSessionBoundaryAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) => {
+        const state = get(sessionPageCountStateAtomFamily(scopeId))
+        const key = filtersKey(get(sidebarSessionFiltersAtomFamily(scopeId)), get(projectIdAtom))
+        return state.key === key ? state.boundary : undefined
+    }),
+)
+
+/** Oldest activity in the head window — where the next page starts. */
+const oldestActivity = (rows: readonly SessionStream[]): string | undefined => {
+    let oldest: string | undefined
+    for (const row of rows) {
+        const at = row.updated_at ?? row.created_at
+        if (!at) continue
+        if (!oldest || at < oldest) oldest = at
+    }
+    return oldest
+}
+
+/**
+ * Sessions older than the polling head, one page per request.
+ *
+ * Deliberately NOT polled: a refetch interval on an accumulating list costs one request per page
+ * per tick. Liveness stays on the head, which every changed row re-enters — activity ordering
+ * means a session that just did something IS newest — so a stale copy down here always loses the
+ * dedupe to the fresh one above.
+ */
+const sidebarSessionsOlderQueryAtomFamily = atomFamily((scopeId: string) =>
+    atomWithQuery<SessionPageWalk>((get) => {
         const projectId = get(projectIdAtom)
-        const allPinnedIds = get(pinnedSessionIdsAtom)
         const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
-        const {agentIds, flags, includeArchived, origin, excludeOrigin} = requestFilters(filters)
+        const pages = get(sidebarSessionPageCountAtomFamily(scopeId))
+        const {agentIds, flags, includeArchived, origin, excludeOrigins, oldest} =
+            sidebarSessionRequestFilters(filters)
+        const boundary = get(sidebarSessionBoundaryAtomFamily(scopeId))
         const waiting = filters.status === "waiting"
-        const waitingIds = get(sidebarWaitingIdsQueryAtomFamily(scopeId)).data ?? null
-        // "Awaiting input" has no server predicate — it is an id set — so a pin has to be
-        // intersected with it here. Passing the pins through unfiltered is what put an idle
-        // pinned row under the Awaiting filter.
-        const pinnedIds =
-            waiting && waitingIds
-                ? allPinnedIds.filter((id) => waitingIds.includes(id))
-                : allPinnedIds
+        const waitingQuery = get(sidebarWaitingIdsQueryAtomFamily(scopeId))
+        const waitingIds = waitingQuery.data ?? null
         return {
+            // `projectId` stays at index 1: `keepPreviousDataWithinProject` reads that slot to
+            // tell a facet change from a project switch.
             queryKey: [
-                "sidebar-sessions-pinned",
+                "sidebar-sessions",
                 projectId,
-                pinnedIds,
+                "older",
                 filters.agentIds,
                 filters.status,
+                filters.activity,
                 filters.type,
+                filters.childSessions,
+                boundary ?? null,
+                pages,
+                waiting ? waitingIds : null,
             ],
-            // A pin is not exempt from the filters: filtering to one agent must not leave another
-            // agent's pinned rows on top of the result.
             queryFn: ({signal}) =>
-                queryByAgents(agentIds, (references) =>
-                    querySessions({
+                walkByAgents(agentIds, (references) =>
+                    walkSessionPages({
                         projectId: projectId ?? "",
                         references,
                         flags,
                         includeArchived,
                         origin,
-                        excludeOrigin,
-                        sessionIds: pinnedIds,
+                        excludeOrigins,
+                        // The activity floor still applies; the boundary only narrows it further.
+                        oldest,
+                        newest: boundary,
+                        // The same id push-down the head does. Without it the tail asks for every
+                        // session older than the boundary, and the filter leaks on the second page.
+                        sessionIds: waiting ? (waitingIds ?? []) : undefined,
+                        pages,
+                        pageSize: scopeLimit(scopeId),
                         abortSignal: signal,
-                        lowPriority: true,
                     }),
                 ),
+            // Nothing to page until the head has landed, and no pages asked for yet.
             enabled:
-                Boolean(projectId) && pinnedIds.length > 0 && (!waiting || waitingIds !== null),
-            placeholderData: keepPreviousDataWithinProject(scopeId, projectId),
+                Boolean(projectId) &&
+                pages > 0 &&
+                Boolean(boundary) &&
+                (!waiting || waitingIds !== null),
+            placeholderData: keepPreviousDataWithinProject<SessionPageWalk>(scopeId, projectId),
+            staleTime: 30_000,
+            refetchOnWindowFocus: false,
+        }
+    }),
+)
+
+/**
+ * What the rail needs to page: whether more exist, whether a page is in flight, and how to ask.
+ *
+ * `loadMore` asks for one more page rather than appending a cursor page to the rows already held,
+ * so every reload re-reads the whole tail. That is what lets a row archived elsewhere disappear
+ * from it. `walkSessionPages` does the re-read as one fixed-size request per page.
+ */
+export const sidebarSessionPagingAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) => {
+        const pages = get(sidebarSessionPageCountAtomFamily(scopeId))
+        const head = get(sidebarSessionsQueryAtomFamily(scopeId))
+        const older = get(sidebarSessionsOlderQueryAtomFamily(scopeId))
+        const pageSize = scopeLimit(scopeId)
+        const headFull = (head.data?.length ?? 0) >= pageSize
+        return {
+            hasMore:
+                pages < MAX_SESSION_PAGES && (pages === 0 ? headFull : Boolean(older.data?.more)),
+            isLoadingMore: older.isFetching,
+            isError: older.isError,
+        }
+    }),
+)
+
+/** Ask for one more page. No-op mid-drag: the engine caches every row's rect at dragstart. */
+export const loadMoreSidebarSessionsAtomFamily = atomFamily((scopeId: string) =>
+    atom(null, (get, set) => {
+        if (get(sidebarReorderActiveAtom)) return
+        const paging = get(sidebarSessionPagingAtomFamily(scopeId))
+        if (!paging.hasMore || paging.isLoadingMore) return
+        const pages = get(sidebarSessionPageCountAtomFamily(scopeId))
+        // The first page fixes the boundary off the head as it stands right now; later pages keep
+        // it, so the tail is not re-fetched every time the head polls.
+        const boundary =
+            get(sidebarSessionBoundaryAtomFamily(scopeId)) ??
+            oldestActivity(get(sidebarSessionsQueryAtomFamily(scopeId)).data ?? [])
+        if (!boundary) return
+        set(sidebarSessionPageCountAtomFamily(scopeId), {pages: pages + 1, boundary})
+    }),
+)
+
+/**
+ * The pin ids the pinned read asks for. Capped as the agent sidebar caps them
+ * (`agentSessionsPinSplit`): a longer list is a 422 and the Pinned group would show nothing at
+ * all. Sorted first, so which ids survive is stable. The merge below reads the same set, since
+ * the read only speaks for the ids it asked about.
+ */
+const queriedPinnedIds = (pinnedIds: readonly string[]): string[] =>
+    [...pinnedIds].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
+
+const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
+    atomWithQuery<SessionStream[] | null>((get) => {
+        const projectId = get(projectIdAtom)
+        // No `limit`: an unwindowed by-id read returns every listed id, where a page would cut
+        // them at 200.
+        const pinnedIds = queriedPinnedIds(get(pinnedSessionIdsAtom))
+        return {
+            // No filter in the key: a pin is read by id alone, so a filter change re-reads nothing.
+            queryKey: ["sidebar-sessions-pinned", projectId, pinnedIds],
+            // A pin overrides the rail's filters. Agent, status, type, last activity and the
+            // sub-sessions switch narrow the rows below the pins, never the pins: a pinned session
+            // is one you asked to keep in reach. Archived pins stay pinned too.
+            //
+            // No abort signal, as for the head rows above: a remount joins the read in flight.
+            queryFn: () =>
+                querySessions({
+                    projectId: projectId ?? "",
+                    sessionIds: pinnedIds,
+                    includeArchived: true,
+                    lowPriority: true,
+                }),
+            enabled: Boolean(projectId) && pinnedIds.length > 0,
+            placeholderData: keepPreviousDataWithinProject<SessionStream[] | null>(
+                scopeId,
+                projectId,
+            ),
             staleTime: 30_000,
             refetchInterval: (query) => livePollInterval(query.state.data),
             refetchOnWindowFocus: true,
@@ -318,14 +625,34 @@ const toSidebarRef = (row: SessionStream, pinned: Set<string>): SessionSidebarRe
         name: row.name?.trim() || null,
         appId: target.appId,
         agentId: target.appId,
+        parentId: row.calling_session?.id ?? null,
         pinned: pinned.has(row.session_id),
         alive: Boolean(row.flags?.is_alive),
         archived: Boolean(row.archived_at),
+        ownerUserId: row.owner_user_id ?? null,
         running: Boolean(row.flags?.is_running),
         isAutomation: isAutomationSession(row),
-        activityAt: row.updated_at ?? row.created_at ?? null,
+        activityAt: sessionActivityAt(row),
     }
 }
+
+/**
+ * The sessions below the pins, read while child sessions show. A pin's tree follows the pin: it
+ * ignores the rail's filters and recency window, so it is read by parent, not taken from the list.
+ */
+const sidebarPinnedSubtreeQueryAtomFamily = atomFamily((scopeId: string) =>
+    atomWithQuery<SessionStream[]>((get) => {
+        const projectId = get(projectIdAtom)
+        return {
+            ...pinnedSubtreeQueryOptions(
+                projectId ?? "",
+                get(pinnedSessionIdsAtom),
+                get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions,
+            ),
+            placeholderData: keepPreviousDataWithinProject<SessionStream[]>(scopeId, projectId),
+        }
+    }),
+)
 
 /**
  * Sessions the server-backed queries cannot show yet, contributed by the HOST.
@@ -342,15 +669,44 @@ const toSidebarRef = (row: SessionStream, pinned: Set<string>): SessionSidebarRe
 export const localSessionRefsAtom = atom<SessionSidebarRef[]>([])
 
 /**
- * Every agent the catalog still lists, or `null` while it loads. It excludes archived agents, so
- * "absent here" IS "archived". Requires an UNPAGED catalog: a limit on `appWorkflowsListQueryAtom`
- * would make every agent past the cap read as archived and lose its sessions.
+ * Every agent the catalog still lists, plus the builder, or `null` while the catalog loads. The
+ * catalog excludes archived agents, so "absent here" IS "archived". The builder lives in code, not
+ * in the catalog, and cannot be archived; its sessions show once its id has loaded. Requires an
+ * UNPAGED catalog: a limit on `appWorkflowsListQueryAtom` would make every agent past the cap read
+ * as archived and lose its sessions.
  */
 const liveAgentIdsAtom = atom<ReadonlySet<string> | null>((get) => {
     const query = get(appWorkflowsListQueryAtom)
     if (!query.data) return null
-    return new Set((query.data.refs ?? []).map((ref: {id: string}) => ref.id))
+    const ids = new Set((query.data.refs ?? []).map((ref: {id: string}) => ref.id))
+    const builderId = get(builderAgentWorkflowIdAtom)
+    if (builderId) ids.add(builderId)
+    return ids
 })
+
+/** Each listed agent's name, by id, from the same unpaged catalog as `liveAgentIdsAtom`. */
+const catalogAgentNamesAtom = atom<ReadonlyMap<string, string>>((get) => {
+    const names = new Map<string, string>()
+    for (const ref of get(appWorkflowsListQueryAtom).data?.refs ?? []) {
+        if (ref.name) names.set(ref.id, ref.name)
+    }
+    return names
+})
+
+/**
+ * The name an agent heading, a search row and the session header show: the artifact name, else
+ * the catalog name while the artifact query loads. Accepts a workflow id or a revision id.
+ */
+export const agentDisplayNameAtomFamily = atomFamily((entityId: string) =>
+    atom<string | null>((get) => {
+        if (!entityId) return null
+        return (
+            get(workflowMolecule.selectors.artifactName(entityId)) ||
+            get(catalogAgentNamesAtom).get(entityId) ||
+            null
+        )
+    }),
+)
 
 /**
  * Drop sessions whose agent is no longer listed (#5944, #6457). A PIN is exempt, the same exemption
@@ -360,24 +716,42 @@ export const dropMissingAgentSessions = (
     refs: readonly SessionSidebarRef[],
     // `null` = catalog unanswered; an empty set would read as "all gone" and blank the rail.
     liveAgentIds: ReadonlySet<string> | null,
-): SessionSidebarRef[] =>
-    liveAgentIds === null
-        ? [...refs]
-        : refs.filter((ref) => ref.pinned || !ref.appId || liveAgentIds.has(ref.appId))
+): SessionSidebarRef[] => {
+    if (!liveAgentIds) return [...refs]
+    const hidden = new Map<string, string | null>()
+    const visible = refs.filter((ref) => {
+        if (ref.pinned || !ref.appId || liveAgentIds.has(ref.appId)) return true
+        hidden.set(ref.sessionId, ref.parentId ?? null)
+        return false
+    })
+    if (!hidden.size) return visible
+    // Keep the remaining tree connected across one or more archived agents.
+    return visible.map((ref) => {
+        if (!ref.underPin && !ref.pinned) return ref
+        let parentId = ref.parentId
+        for (let steps = 0; parentId && hidden.has(parentId) && steps < hidden.size; steps++)
+            parentId = hidden.get(parentId)
+        return parentId === ref.parentId ? ref : {...ref, parentId}
+    })
+}
 
 /**
  * The rail's filters, applied to the rows the HOST contributes.
  *
  * Every filter is a server predicate, and a local row never went through the query — so without
  * this a chat stayed listed, and selected, under Automation or under another agent's filter. The
- * activity window is the one exemption: a session you have open is current by definition.
+ * activity window is exempt: a session you have open is current by definition. A pin is exempt
+ * from all of them.
  */
 export const localSessionRefsMatching = (
     local: readonly SessionSidebarRef[],
     filters: SidebarSessionFilters,
     waitingIds: ReadonlySet<string>,
+    underPins?: ReadonlySet<string>,
 ): SessionSidebarRef[] =>
     local.filter((ref) => {
+        // A pin overrides the filters, here as in the pinned query.
+        if (ref.pinned || underPins?.has(ref.sessionId)) return true
         // A client-created chat is never a trigger run.
         if (filters.type === "automation") return false
         if (filters.agentIds.length > 0) {
@@ -435,7 +809,96 @@ const uniqueBySession = (refs: readonly SessionSidebarRef[]): SessionSidebarRef[
 }
 
 /**
- * Pinned sessions first, then the rest by activity.
+ * The ids the SERVER lists for this scope, pins and pages included. A host reconciles its local
+ * rows against it: a session the server carries no longer needs the local seam, and a local row
+ * that outlived its server twin would resurface the session whenever it aged out of the window.
+ */
+export const sidebarServerSessionIdsAtomFamily = atomFamily((scopeId: string) =>
+    atom<ReadonlySet<string>>((get) => {
+        const ids = new Set<string>()
+        for (const row of get(sidebarPinnedSessionsQueryAtomFamily(scopeId)).data ?? [])
+            ids.add(row.session_id)
+        for (const row of get(sidebarSessionsQueryAtomFamily(scopeId)).data ?? [])
+            ids.add(row.session_id)
+        for (const row of get(sidebarSessionsOlderQueryAtomFamily(scopeId)).data?.rows ?? [])
+            ids.add(row.session_id)
+        return ids
+    }),
+)
+
+/**
+ * The pinned sessions' rows, each in its freshest copy.
+ *
+ * The by-id pinned query is not the only read that returns a pinned session: the head window
+ * returns it too whenever it passes the rail's filters. The head polls at the fast cadence while
+ * any of its rows runs, but the pinned query speeds up only once one of its OWN rows already reads
+ * as running. Taking the pinned query's copy alone left a pinned row idle while its turn ran, for
+ * up to a minute, and a short turn never showed at all. So of the two copies, the one from the
+ * read that answered last wins.
+ *
+ * A pin the pinned query has not returned yet (you pinned it a moment ago and the re-keyed read
+ * is in flight) comes from the head or a loaded older page, so the row moves to Pinned at once
+ * instead of vanishing until the read lands. The sessions page and the agent sidebar do the same.
+ *
+ * Once the pinned read for the current pin set has landed, though, it is the truth for the ids it
+ * asked about: a pin it did not return was deleted, here or on another device. The older pages
+ * never poll, so their copy would keep a deleted session on screen for good, and a head read that
+ * answered before the pinned one is just as stale. Only a head read that answered later may still
+ * add or update one of those ids. A pin past the 500-id cap was never asked about, so it keeps
+ * every fallback.
+ *
+ * Filtered by the CURRENT pin set, not taken as the query left it: unpinning mints a new query
+ * key, and the placeholder hands back the previous rows (forever, once the last pin goes and the
+ * query disables), rows the recent window now returns too.
+ */
+export const pinnedSessionRows = ({
+    pinned,
+    queriedPinned,
+    pinnedRows,
+    pinnedAt,
+    headRows,
+    headAt,
+    olderRows,
+}: {
+    pinned: ReadonlySet<string>
+    /** The ids the pinned read asked for: `pinned`, capped at `MAX_SESSION_IDS_PER_QUERY`. */
+    queriedPinned: ReadonlySet<string>
+    pinnedRows: readonly SessionStream[]
+    /** When the pinned query's data was fetched (`dataUpdatedAt`); 0 for placeholder data. */
+    pinnedAt: number
+    headRows: readonly SessionStream[]
+    /** When the head query's data was fetched (`dataUpdatedAt`); 0 for placeholder data. */
+    headAt: number
+    olderRows: readonly SessionStream[]
+}): SessionStream[] => {
+    if (pinned.size === 0) return []
+    // A landed pinned read (0 is placeholder or none) answers for the ids it asked about.
+    const answered = (id: string) => pinnedAt > 0 && queriedPinned.has(id)
+    const always = () => true
+    const fallback = (id: string) => !answered(id)
+    const byId = new Map<string, SessionStream>()
+    const put = (rows: readonly SessionStream[], allowed: (id: string) => boolean) => {
+        for (const row of rows)
+            if (pinned.has(row.session_id) && allowed(row.session_id)) byId.set(row.session_id, row)
+    }
+    // Lowest precedence first: a later write replaces an earlier one. The older pages are never
+    // polled, so their copy is only a stand-in until a polled read returns the session.
+    put(olderRows, fallback)
+    if (headAt > pinnedAt) {
+        put(pinnedRows, always)
+        put(headRows, always)
+    } else {
+        put(headRows, fallback)
+        put(pinnedRows, always)
+    }
+    const activity = (row: SessionStream) =>
+        new Date(row.updated_at ?? row.created_at ?? 0).getTime()
+    // The order the pinned query itself returns: last activity first.
+    return [...byId.values()].sort((a, b) => activity(b) - activity(a))
+}
+
+/**
+ * Pinned sessions first, then their children when visible, then the rest by activity.
  *
  * Pins are pulled to the top rather than left in place because a pinned conversation is one you
  * return to over days — exactly what a recency-ordered list buries. The ordering is the only
@@ -446,32 +909,66 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
         const pinned = new Set(get(pinnedSessionIdsAtom))
         const waitingIds = new Set(get(sidebarWaitingIdsQueryAtomFamily(scopeId)).data ?? [])
-        // Filtered by the CURRENT pin set, not taken as the query left it: unpinning mints a new
-        // query key, and the placeholder hands back the previous rows (forever, once the last pin
-        // goes and the query disables) — rows the recent window now returns too.
-        const pinnedRows = (get(sidebarPinnedSessionsQueryAtomFamily(scopeId)).data ?? []).filter(
-            (row) => pinned.has(row.session_id),
-        )
-        // Pins come from their own by-id query; the recent window drops them so nothing shows twice.
-        const recentRows = (get(sidebarSessionsQueryAtomFamily(scopeId)).data ?? []).filter(
-            (row) => !pinned.has(row.session_id),
-        )
+        const pinnedQuery = get(sidebarPinnedSessionsQueryAtomFamily(scopeId))
+        const headQuery = get(sidebarSessionsQueryAtomFamily(scopeId))
+        const headData = headQuery.data ?? []
+        const olderData = get(sidebarSessionsOlderQueryAtomFamily(scopeId)).data?.rows ?? []
+        const pinnedRows = pinnedSessionRows({
+            pinned,
+            queriedPinned: new Set(queriedPinnedIds([...pinned])),
+            pinnedRows: pinnedQuery.data ?? [],
+            // Placeholder rows are a previous key's answer, and `null` is a failed read stored as a
+            // success (`querySessions` does not throw). Neither speaks for which pins exist.
+            pinnedAt:
+                pinnedQuery.isPlaceholderData || pinnedQuery.data == null
+                    ? 0
+                    : pinnedQuery.dataUpdatedAt,
+            headRows: headData,
+            headAt:
+                headQuery.isPlaceholderData || headQuery.data == null ? 0 : headQuery.dataUpdatedAt,
+            olderRows: olderData,
+        })
+        // Pins are listed once, in their own group; the recent window drops them.
+        const recentRows = headData.filter((row) => !pinned.has(row.session_id))
+
+        // Pages past the head. They trail it, and `uniqueBySession` keeps the head's copy of any
+        // row that has since climbed back into it.
+        const olderRows = olderData.filter((row) => !pinned.has(row.session_id))
+
+        // The pins' trees (`splitPinnedSubtree`), past every filter. Placed before the list's rows,
+        // so `uniqueBySession` keeps this copy: the freshest of the head's and the subtree read's.
+        const subtreeQuery = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
+        const {subtree, ids: underPins} = splitPinnedSubtree({
+            listRows: headData,
+            listAt: readAt(headQuery),
+            ...pinnedSubtreeState(subtreeQuery, filters.childSessions),
+            roots: pinnedRows.map((row) => row.session_id),
+            pinnedIds: pinned,
+        })
 
         const isRef = (ref: SessionSidebarRef | null): ref is SessionSidebarRef => ref !== null
         const server = [
             ...pinnedRows.map((row) => toSidebarRef(row, pinned)).filter(isRef),
+            ...subtree.flatMap((row) => {
+                const ref = toSidebarRef(row, pinned)
+                return ref ? [{...ref, underPin: true}] : []
+            }),
             ...recentRows.map((row) => toSidebarRef(row, pinned)).filter(isRef),
+            ...olderRows.map((row) => toSidebarRef(row, pinned)).filter(isRef),
         ]
         const all = withLocalSessions(
             server,
-            localSessionRefsMatching(get(localSessionRefsAtom), filters, waitingIds),
+            localSessionRefsMatching(get(localSessionRefsAtom), filters, waitingIds, underPins),
         )
         // "Idle" is `is_alive: false` on the server, which also matches a session whose turn ended
         // with a gate still open. That session is WAITING — the shared status rule ranks a gate
         // above liveness — so it is subtracted here. The only client-side narrowing in this file,
-        // and a deliberate one: no server predicate can express "no open gate".
+        // and a deliberate one: no server predicate can express "no open gate". A pin is exempt,
+        // as it is from every filter.
         const narrowed =
-            filters.status === "idle" ? all.filter((ref) => !waitingIds.has(ref.sessionId)) : all
+            filters.status === "idle"
+                ? all.filter((ref) => ref.pinned || ref.underPin || !waitingIds.has(ref.sessionId))
+                : all
         // Archiving an agent has to take its conversations off the rail with it (#5944). Applied
         // to every scope, grouped or not: an archived agent's sessions are stale everywhere the
         // rail renders, not only where headings group them by agent.
@@ -483,8 +980,7 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
 
         const groupBy = filters.groupBy
         const now = Date.now()
-        // The owning agent's name, read off the workflow ARTIFACT — the same selector every other
-        // session surface uses, so a heading and a row can never disagree about an agent's name.
+        // The owning agent's name (see `agentDisplayNameAtomFamily`).
         // The heading is resolved HERE, not in the entity's `getGroupKey`: that closure is not
         // reactive, so a `groupBy` change would not re-bucket the rows.
         const grouped = merged.map((ref) => {
@@ -493,9 +989,7 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
                 // OR, not a replacement: a gate the host already knows about is open before the
                 // interactions query has a row for it.
                 waiting: waitingIds.has(ref.sessionId) || Boolean(ref.waiting),
-                agentName: ref.agentId
-                    ? (get(workflowMolecule.selectors.artifactName(ref.agentId)) ?? null)
-                    : null,
+                agentName: ref.agentId ? get(agentDisplayNameAtomFamily(ref.agentId)) : null,
             }
             const group = sidebarSessionGroup(named, groupBy, now)
             return {
@@ -508,6 +1002,49 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
 
         const orderFor = get(sidebarManualOrdersAtom)
         return applyManualSessionOrder(grouped, orderFor)
+    }),
+)
+
+/** The running sessions of a scope, before the tree hides any: what the talk pulses compare. */
+export const sidebarSessionRunningIdsAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) =>
+        get(sidebarSessionRefsAtomFamily(scopeId))
+            .filter((ref) => ref.running)
+            .map((ref) => ref.sessionId),
+    ),
+)
+
+/** The rail's rows: in tree order under each heading while child sessions show. */
+const sidebarSessionTreeRefsAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) => {
+        const refs = get(sidebarSessionRefsAtomFamily(scopeId))
+        const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
+        if (!filters.childSessions) return refs
+        const limit = sidebarSessionAgentHeadingLimit(scopeId)
+        const orderFor = get(sidebarManualOrdersAtom)
+        // A row in its heading's saved order stays where it was dragged, with its tree under it.
+        const placed = new Set(
+            refs
+                .filter((ref) =>
+                    orderFor(sidebarSessionZone(sidebarSessionGroupKey(ref))).includes(
+                        ref.sessionId,
+                    ),
+                )
+                .map((ref) => ref.sessionId),
+        )
+        return withSidebarSessionTree(refs, {
+            collapsed: get(sidebarSessionTreeCollapsedAtomFamily(scopeId)),
+            reported: get(sidebarSessionTreeReportedAtomFamily(scopeId)),
+            focusId: get(sidebarSessionTreeFocusAtomFamily(scopeId)),
+            placed,
+            limitOf:
+                limit === undefined
+                    ? undefined
+                    : (ref) =>
+                          sidebarSessionGroupAgentId(sidebarSessionGroupKey(ref), filters.groupBy)
+                              ? limit
+                              : undefined,
+        })
     }),
 )
 
@@ -533,9 +1070,15 @@ const applyManualSessionOrder = (
     const out: SessionSidebarRef[] = []
     for (const [key, bucket] of buckets) {
         const order = orderFor(sidebarSessionZone(key))
-        // A session the arrangement has not seen leads: you just started it.
+        // Unseen rows place by activity: a newer one is a session you just started and leads; the
+        // older ones a later page brings in trail, instead of hoisting over the arrangement.
         const sorted = order.length
-            ? applyManualOrder(bucket, (row) => row.sessionId, order, "lead")
+            ? applyManualOrderByActivity(
+                  bucket,
+                  (row) => row.sessionId,
+                  (row) => row.activityAt,
+                  order,
+              )
             : bucket
         if (sorted.some((row, index) => row !== bucket[index])) changed = true
         out.push(...sorted)
@@ -604,7 +1147,8 @@ export const sidebarSessionGroup = (
     groupBy: SidebarSessionGroupBy,
     now: number,
 ): SessionGroupBucket => {
-    if (ref.pinned) return {key: PINNED_GROUP_KEY, label: "Pinned", rank: PINNED_GROUP_RANK}
+    if (ref.pinned || ref.underPin)
+        return {key: PINNED_GROUP_KEY, label: "Pinned", rank: PINNED_GROUP_RANK}
     if (groupBy === "none") return {key: "recent", label: "Recent", rank: 1}
     if (groupBy === "date") return dateBucket(ref.activityAt, now)
     if (groupBy === "status") {
@@ -622,6 +1166,15 @@ export const sidebarSessionGroup = (
     // `||`, not `??`: an artifact whose name resolves to "" must still get a heading you can read.
     return {key: `agent:${ref.agentId}`, label: ref.agentName?.trim() || "Agent", rank: 0}
 }
+
+/** The agent a heading stands for, or nothing: Pinned and "No agent yet" are not agents. */
+export const sidebarSessionGroupAgentId = (
+    key: string,
+    groupBy: SidebarSessionGroupBy,
+): string | undefined =>
+    groupBy === "agent" && key.startsWith("agent:") && key !== UNASSIGNED_GROUP_KEY
+        ? key.slice("agent:".length)
+        : undefined
 
 /** Ascending by rank, ties broken by label. */
 const compareGroups = (a: {label: string; rank: number}, b: {label: string; rank: number}) =>
@@ -641,7 +1194,7 @@ export const sidebarSessionGroupKey = (ref: SessionSidebarRef): string =>
  */
 export const SESSION_REORDER_ZONES: Partial<Record<SidebarSessionGroupBy, SidebarEntityReorder>> = {
     agent: {
-        // Its OWN zone, not the Agents group's: the two agent lists arrange independently.
+        // The headings' own zone — nothing else arranges agents in the rail.
         groupZone: SIDEBAR_AGENT_GROUP_ZONE,
         // Keyed as the heading is, like the status headings. Nothing else writes this zone, so
         // there is no id shape to agree with.
@@ -676,10 +1229,10 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
             }
         }
         const groupBy = get(sidebarSessionFiltersAtomFamily(scopeId)).groupBy
-        // Under AGENT grouping, order the headings by the SAME chat-session rank the Agents group
-        // uses — so the two agent lists agree and the busiest agent leads, not the alphabetical
-        // first. Frozen per page load like that rank, so headings do not reshuffle as you work.
-        // Pinned still leads and "No agent yet" still trails (their ranks are untouched).
+        // Under AGENT grouping, order the headings by chat-session count, so the busiest agent
+        // leads rather than the alphabetical first. Frozen per page load, so headings do not
+        // reshuffle as you work. Pinned still leads and "No agent yet" still trails (their
+        // ranks are untouched).
         if (groupBy === "agent") {
             const ranks = get(sidebarAgentCountsAtomFamily(scopeId))
             for (const [key, bucket] of labels) {
@@ -692,7 +1245,11 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
         // headings reshuffle every time you worked in a session. Only the rows under a heading move.
         const sorted: SidebarEntityGroup[] = [...labels]
             .sort(([, a], [, b]) => compareGroups(a, b))
-            .map(([key, {label}]) => ({key, label}))
+            .map(([key, {label}]) => ({
+                key,
+                label,
+                agentId: sidebarSessionGroupAgentId(key, groupBy),
+            }))
         // Only the status headings are hand-arrangeable. Pinned is not a status and never moves;
         // agent headings arrange through the shared agent rank instead, so they are already sorted.
         const headingZone = SESSION_REORDER_ZONES[groupBy]?.groupZone
@@ -719,6 +1276,13 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
         const groups: SidebarEntityGroup[] =
             groupBy === "none" && !labels.has(PINNED_GROUP_KEY) ? [] : all
         const dirty = get(sidebarSessionFiltersDirtyAtomFamily(scopeId))
+        // A failed read below the pins keeps every row and says so under Pinned, with Retry. A
+        // failed background refetch keeps the tree it had, so it is not an error on screen.
+        const subtree = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
+        const {subtreeFailed} = pinnedSubtreeState(
+            subtree,
+            get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions,
+        )
         // Headings open by default; the stored set is what you folded, and it survives a
         // regrouping because it holds no grouping's keys of its own.
         const toggled = new Set(get(sidebarSessionToggledGroupsAtomFamily(scopeId)))
@@ -728,6 +1292,9 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
             // Say WHY the group is empty: with a filter on, "No sessions" reads as "you have none".
             emptyLabel: dirty ? "No sessions match these filters" : undefined,
             reorder: SESSION_REORDER_ZONES[groupBy],
+            groupError: subtreeFailed
+                ? {groupKey: PINNED_GROUP_KEY, onRetry: () => void subtree.refetch()}
+                : undefined,
         }
     }),
 )
@@ -740,7 +1307,7 @@ export const sidebarSessionsListAtomFamily = atomFamily((scopeId: string) =>
         // A failed pin fetch must surface: the recent window excludes pinned ids, so silence here
         // would just make the pinned sessions vanish.
         const pinnedFailed = hasPins && pinnedQuery.isError
-        const data = get(sidebarSessionRefsAtomFamily(scopeId))
+        const data = get(sidebarSessionTreeRefsAtomFamily(scopeId))
         return {
             data,
             // Only pending with nothing to show. Pinning a session mints a NEW pinned-query key,
@@ -771,16 +1338,24 @@ const sessionsGroupOpen = (get: Getter, scopeId: string): boolean => {
     return (alwaysOpen || inlineOpen || popupOpen) && get(idleReadyAtom)
 }
 
+/**
+ * Is the Sessions filter menu open? The Agent facet's catalog hangs off this rather than off the
+ * group, because the Sessions group is always open and so gates nothing.
+ */
+const sessionFilterMenuOpen = (get: Getter, scopeId: string): boolean =>
+    get(sidebarOpenFilterMenusAtomFamily(scopeId)).includes(SESSIONS_SIDEBAR_KEY) &&
+    get(idleReadyAtom)
+
 /** The window the agent ranking counts over. The server caps a page at 200; a project with more
  * sessions than this ranks its long tail by catalog order, which is stable and good enough. */
 const AGENT_RANK_WINDOW = 200
 
 /**
- * Every agent's sessions, UNFILTERED — the query that ranks the Agents group.
+ * Every agent's sessions, UNFILTERED — the query that ranks the agent headings.
  *
  * Its own request, not the rail's rows: the rail's list carries the session filters, so ranking
- * off it let a filter (one agent, one status, a narrower window) reorder the Agents group — a
- * filter is not a use. Project-scoped, origin-agnostic, no activity floor.
+ * off it let a filter (one agent, one status, a narrower window) reorder the headings — a filter
+ * is not a use. Project-scoped, origin-agnostic, no activity floor.
  *
  * FROZEN per page load — `staleTime`/`gcTime: Infinity`, no focus refetch, no interval — so the
  * order an agent lives at does not shift while you work: a new session bumps nothing until you
@@ -799,7 +1374,7 @@ const sidebarAgentActivityQueryAtomFamily = atomFamily((scopeId: string) =>
                     // CHATS only, not trigger runs: an agent that fires on a schedule would
                     // otherwise rank on runs you never created, mismatching the handful of
                     // conversations you actually had with it.
-                    excludeOrigin: "trigger",
+                    excludeOrigins: ["trigger"],
                     limit: AGENT_RANK_WINDOW,
                     order: "descending",
                     abortSignal: signal,
@@ -814,8 +1389,8 @@ const sidebarAgentActivityQueryAtomFamily = atomFamily((scopeId: string) =>
 )
 
 /**
- * `agentId -> chat-session count`, ranking the Agents group by how much you actually work with
- * each agent.
+ * `agentId -> chat-session count`, ranking the agent headings by how much you actually work
+ * with each agent.
  *
  * CHATS only — the query above excludes trigger runs — so an automation-heavy agent ranks on the
  * conversations you had, not the runs a schedule fired. A busy agent leads, the count barely moves
@@ -833,41 +1408,239 @@ export const agentSessionCounts = (rows: readonly SessionStream[]): ReadonlyMap<
 }
 
 /** Chat-session counts alone — the DEFAULT order, before anyone has arranged anything. */
-const sidebarAgentCountsAtomFamily = atomFamily((scopeId: string) =>
+export const sidebarAgentCountsAtomFamily = atomFamily((scopeId: string) =>
     atom((get) => agentSessionCounts(get(sidebarAgentActivityQueryAtomFamily(scopeId)).data ?? [])),
 )
 
+/** Pages the rail may load on its own; past them a scroll asks, as before. */
+export const MAX_AUTO_SESSION_PAGES = 3
+
 /**
- * Ranks for the Agents NAV GROUP: counts, with that group's own arrangement on top.
+ * The agents the rail should show a section for but has no row of yet: agents with a chat inside
+ * the rail's activity window (from the ranking query, newest 200 chats), minus the agents the
+ * agent filter leaves out and the agents already loaded.
  *
- * The agent headings under Sessions deliberately do NOT read this — they carry their own zone, so
- * arranging one list leaves the other alone.
+ * Under agent grouping each agent section shows a few rows, so a first page full of one busy
+ * agent's sessions draws a rail too short to scroll, and a scroll is the only other way to ask
+ * for the next page.
  */
-export const sidebarAgentRanksAtomFamily = atomFamily((scopeId: string) =>
-    atom((get) =>
-        withManualAgentRanks(
-            get(sidebarAgentCountsAtomFamily(scopeId)),
-            get(sidebarManualOrderAtomFamily(SIDEBAR_AGENT_ORDER_ZONE)),
-        ),
-    ),
+export const hasUnloadedAgent = ({
+    chats,
+    loadedRefs,
+    agentFilter,
+    oldest,
+}: {
+    chats: readonly SessionStream[]
+    loadedRefs: readonly SessionSidebarRef[]
+    agentFilter: readonly string[]
+    /** The rail's activity floor (ISO), or undefined for no floor. */
+    oldest?: string
+}): boolean => {
+    const loaded = new Set(loadedRefs.map((ref) => ref.agentId))
+    const floor = oldest ? Date.parse(oldest) : null
+    for (const row of chats) {
+        const agentId = sessionOpenTarget(row)?.appId
+        if (!agentId || loaded.has(agentId)) continue
+        if (agentFilter.length > 0 && !agentFilter.includes(agentId)) continue
+        const activity = Date.parse(row.updated_at ?? row.created_at ?? "")
+        if (floor !== null && !(activity >= floor)) continue
+        return true
+    }
+    return false
+}
+
+/**
+ * Should the rail ask for the next page now, without a scroll? Only for the default list shape
+ * the ranking query can speak for (agent grouping, chats, any status), only while an agent with
+ * a chat in the window has no row yet, and for at most `MAX_AUTO_SESSION_PAGES` pages.
+ */
+export const sidebarSessionsNeedNextPageAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) => {
+        const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
+        if (filters.groupBy !== "agent" || filters.type !== "chat" || filters.status !== "all")
+            return false
+        if (get(sidebarSessionPageCountAtomFamily(scopeId)) >= MAX_AUTO_SESSION_PAGES) return false
+        // Not mid-drag (a page then is a no-op; this turns true again after the drop), and not
+        // from a previous filter's rows still shown as placeholder: the tail boundary is taken
+        // from the head and would come from the wrong list.
+        if (get(sidebarReorderActiveAtom)) return false
+        if (get(sidebarSessionsQueryAtomFamily(scopeId)).isPlaceholderData) return false
+        const paging = get(sidebarSessionPagingAtomFamily(scopeId))
+        if (!paging.hasMore || paging.isLoadingMore || paging.isError) return false
+        const live = get(liveAgentIdsAtom)
+        const chats = (get(sidebarAgentActivityQueryAtomFamily(scopeId)).data ?? []).filter(
+            (row) => {
+                const agentId = sessionOpenTarget(row)?.appId
+                return Boolean(agentId) && (live === null || live.has(agentId as string))
+            },
+        )
+        return hasUnloadedAgent({
+            chats,
+            loadedRefs: get(sidebarSessionRefsAtomFamily(scopeId)),
+            agentFilter: filters.agentIds,
+            oldest: sidebarSessionRequestFilters(filters).oldest,
+        })
+    }),
 )
 
 /**
- * Agents the filter can narrow to, from the same catalog the Agents group lists.
+ * Agents the filter can narrow to, from the project's agent catalog.
  *
- * Gated on the Sessions group being open, exactly like the session query itself: the filter is
- * only reachable from an open group, and an ungated read would pull the agent catalog on every
- * sidebar mount. Derived from the catalog rather than from the loaded sessions on purpose —
- * options taken from the current rows would collapse to one entry as soon as a filter applied.
+ * Gated on the FILTER MENU being open, not on the Sessions group. The group is `alwaysOpen`, so a
+ * group-level gate is always true and this pulled the whole agent catalog on every sidebar mount,
+ * on every page — the catalog costs a revision fetch per workflow, and nothing on screen needed it
+ * until someone opened the menu. Derived from the catalog rather than from the loaded sessions on
+ * purpose — options taken from the current rows would collapse to one entry as soon as a filter
+ * applied.
  */
 export const sidebarSessionAgentOptionsAtomFamily = atomFamily((scopeId: string) =>
     atom<{value: string; label: string}[]>((get) => {
-        if (!sessionsGroupOpen(get, scopeId)) return []
+        if (!sessionFilterMenuOpen(get, scopeId)) return []
 
         const agents = get(agentWorkflowsListQueryStateAtom)
-        return agents.data.map((agent) => ({
+        const options = agents.data.map((agent) => ({
             value: agent.id,
             label: agent.name || agent.slug || "Untitled agent",
         }))
+        // The builder is not in the catalog, but the sidebar lists its chats: offer it too.
+        const builderId = get(builderAgentWorkflowIdAtom)
+        if (builderId && !options.some((option) => option.value === builderId)) {
+            options.push({
+                value: builderId,
+                label: get(agentDisplayNameAtomFamily(builderId)) || "Builder",
+            })
+        }
+        return options
     }),
 )
+
+/**
+ * Is the Agent facet's catalog still resolving?
+ *
+ * Deferring the fetch to menu-open means the facet is briefly empty, and an empty facet reads as
+ * "this project has no agents". The menu renders a placeholder off this instead. Gated the same
+ * way, so reading it never starts the fetch either.
+ */
+export const sidebarSessionAgentOptionsPendingAtomFamily = atomFamily((scopeId: string) =>
+    atom<boolean>((get) => {
+        if (!sessionFilterMenuOpen(get, scopeId)) return false
+        return get(agentWorkflowsListQueryStateAtom).isPending
+    }),
+)
+
+/**
+ * Does this project hold any session at all, BEFORE the rail's filters?
+ *
+ * The defaults are themselves filters (`activity: "7d"`, `type: "chat"`), so an empty rail with
+ * clean filters does not mean an empty project. Answered off the unfiltered ranking query, which
+ * a rendered Sessions group already subscribes.
+ */
+export const sidebarHasAnySessionAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) => {
+        const query = get(sidebarAgentActivityQueryAtomFamily(scopeId))
+        return {
+            any: (query.data?.length ?? 0) > 0,
+            // Unknown yet: a control must not disappear on a question we have not answered.
+            pending: query.isPending,
+        }
+    }),
+)
+
+/** Open state for the rail's session search. One rail per app, so one atom rather than a family. */
+export const sidebarSessionSearchOpenAtom = atom(false)
+
+/** A palette lists what you can pick at a glance, not a page you scroll. */
+const SEARCH_RESULT_LIMIT = 8
+
+/** Long enough to swallow a typed word, short enough that a pause feels answered. */
+const SEARCH_DEBOUNCE_MS = 250
+
+/** What is in the box right now — the input renders this, and it changes on every keystroke. */
+const searchInputAtom = atom("")
+
+/** What the request asks for. Trails the box by `SEARCH_DEBOUNCE_MS` so typing a word costs
+ * one search rather than one per character. */
+const searchTermAtom = atom("")
+
+// One rail per app, so one timer. Cleared before each reschedule, so only the last keystroke fires.
+let searchDebounce: ReturnType<typeof setTimeout> | undefined
+
+/** What is typed into it. Cleared with the overlay, so a reopen starts empty. */
+export const sidebarSessionSearchQueryAtom = atom(
+    (get) => get(searchInputAtom),
+    (_get, set, next: string) => {
+        set(searchInputAtom, next)
+        if (searchDebounce) clearTimeout(searchDebounce)
+        // An emptied box answers immediately: there is no request to wait for.
+        if (!next.trim()) {
+            set(searchTermAtom, "")
+            return
+        }
+        searchDebounce = setTimeout(() => set(searchTermAtom, next), SEARCH_DEBOUNCE_MS)
+    },
+)
+
+/**
+ * Search over the project's sessions, answered by the SERVER.
+ *
+ * Filtering the rail's own window would search the last fifty rows and call the rest missing —
+ * which is exactly the case a search exists for. `enabled` keeps a closed (or empty) palette from
+ * issuing anything.
+ */
+const sessionSearchQueryAtom = atomWithQuery((get) => {
+    const projectId = get(projectIdAtom)
+    const search = get(searchTermAtom).trim()
+    return {
+        queryKey: ["sidebar-session-search", projectId, search],
+        queryFn: ({signal}: {signal: AbortSignal}) =>
+            querySessions({
+                projectId: projectId as string,
+                search,
+                // The rail never lists archived sessions; neither does its search.
+                includeArchived: false,
+                limit: SEARCH_RESULT_LIMIT,
+                abortSignal: signal,
+            }),
+        enabled: Boolean(projectId) && search.length > 0,
+        staleTime: 30_000,
+        // Hold the previous rows while the next keystroke resolves, so the list does not blink.
+        // Within the SAME project only: the key carries the project, and across a switch this
+        // would paint the previous project's sessions into the palette.
+        placeholderData: (
+            previous: SessionStream[] | null | undefined,
+            previousQuery?: {queryKey: readonly unknown[]},
+        ) => (previousQuery?.queryKey[1] === projectId ? previous : undefined),
+    }
+})
+
+const NO_PINS: ReadonlySet<string> = new Set()
+
+/** Search hits as rail rows: same glyph rules, same "archived agent takes its sessions" rule. */
+export const sidebarSessionSearchResultsAtom = atom<SessionSidebarRef[]>((get) => {
+    const rows = get(sessionSearchQueryAtom).data ?? []
+    // Before the reads below, not after: `liveAgentIdsAtom` mounts the UNPAGED agent catalog, and
+    // a closed palette must not pull it — the grouped source above skips it for the same reason.
+    if (rows.length === 0) return []
+    const refs = rows
+        .map((row) => toSidebarRef(row, NO_PINS as Set<string>))
+        .filter((ref): ref is SessionSidebarRef => ref !== null)
+    return dropMissingAgentSessions(refs, get(liveAgentIdsAtom)).map((ref) => ({
+        ...ref,
+        agentName: ref.agentId ? get(agentDisplayNameAtomFamily(ref.agentId)) : null,
+    }))
+})
+
+/**
+ * Whether the palette is still working towards an answer for what is in the box.
+ *
+ * The debounce counts: between a keystroke and the request the query is idle on the PREVIOUS
+ * term, and without this the palette would announce "No sessions match" for a search it has not
+ * run yet.
+ */
+export const sidebarSessionSearchLoadingAtom = atom((get) => {
+    const typed = get(searchInputAtom).trim()
+    if (!typed) return false
+    if (typed !== get(searchTermAtom).trim()) return true
+    const query = get(sessionSearchQueryAtom)
+    return query.isFetching && query.data == null
+})

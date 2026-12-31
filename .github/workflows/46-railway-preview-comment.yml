@@ -1,0 +1,85 @@
+name: "46 - railway preview comment"
+
+on:
+  issue_comment:
+    types: [created]
+
+# issue_comment runs the workflow file from main. Each job grants only what it
+# needs, and no job gets actions: write.
+permissions:
+  contents: read
+
+jobs:
+  authorize:
+    if: >-
+      github.event.issue.pull_request && github.event.comment.user.type == 'User' &&
+      contains(github.event.comment.body, '/preview')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      authorized: ${{ steps.check.outputs.authorized }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: python3 hosting/railway/oss/scripts/preview_lifecycle.py authorize
+
+  request:
+    needs: authorize
+    # Reject strangers before they can occupy/displace the cleanup mutex.
+    if: needs.authorize.outputs.authorized == 'true'
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    uses: ./.github/workflows/49-railway-lifecycle.yml
+    with:
+      operation: request
+      pr_number: ${{ format('{0}', github.event.issue.number) }}
+      # The preview runs pull request code, so it gets only preview credentials.
+      environment: railway-preview
+    secrets: inherit
+
+  build:
+    needs: request
+    if: needs.request.outputs.sha != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/42-railway-build.yml
+    with:
+      pr_number: ${{ format('{0}', github.event.issue.number) }}
+      source_sha: ${{ needs.request.outputs.sha }}
+
+  deploy:
+    needs: [request, build]
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/49-railway-lifecycle.yml
+    with:
+      operation: deploy-manual
+      pr_number: ${{ format('{0}', github.event.issue.number) }}
+      environment: railway-preview
+      source_sha: ${{ needs.request.outputs.sha }}
+      image_tag: ${{ needs.build.outputs.image_tag }}
+    secrets: inherit
+
+  cleanup-failed:
+    needs: [request, build, deploy]
+    if: always() && needs.request.outputs.sha != '' && needs.deploy.result != 'success'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/49-railway-lifecycle.yml
+    with:
+      operation: finish
+      pr_number: ${{ format('{0}', github.event.issue.number) }}
+      environment: railway-preview
+    secrets: inherit

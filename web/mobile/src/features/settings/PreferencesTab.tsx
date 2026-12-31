@@ -1,30 +1,21 @@
-import {PreferencesPage, type ThemePickerProps} from "@agenta/settings-ui"
-import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
-import {useAtom} from "jotai"
+import {useMemo} from "react"
 
-/**
- * Mobile binding: the shared preferences page — appearance, then the experiments. The switches
- * are per-user and share their storage with the desktop, so a flag turned on here is on there
- * too (same browser). Classic mode is left out: it drives the desktop's nav-area gate, and this
- * app's rail is a fixed list it could not change.
- */
-export const PreferencesTab = ({theme}: {theme: ThemePickerProps}) => {
-    const [inspector, setInspector] = useAtom(playgroundInspectorEnabledAtom)
+import {PreferencesPage, usePreferenceBindings, type ThemePickerProps} from "@agenta/settings-ui"
+import {useThemeMode, useThemeOptions} from "@agenta/ui/theme"
 
-    return (
-        <PreferencesPage
-            theme={theme}
-            flags={[
-                {
-                    key: "playground-inspector",
-                    title: "Playground inspector",
-                    description:
-                        "Show controls for inspecting Playground sessions and individual turns.",
-                    enabled: inspector,
-                    onChange: setInspector,
-                    badge: "DEBUG",
-                },
-            ]}
-        />
+/** Mobile binding for the shared preferences page; switches share storage with the desktop. */
+export const PreferencesTab = () => {
+    const {themeMode, setMode} = useThemeMode()
+    const themeOptions = useThemeOptions()
+    const theme = useMemo<ThemePickerProps>(
+        () => ({
+            options: themeOptions,
+            mode: themeMode,
+            onSelect: (mode) => setMode(mode as typeof themeMode),
+        }),
+        [themeMode, setMode, themeOptions],
     )
+    const bindings = usePreferenceBindings()
+
+    return <PreferencesPage theme={theme} showLanguage bindings={bindings} />
 }

@@ -12,6 +12,10 @@ from oss.src.core.gateway.connections.dtos import (
 )
 from oss.src.core.gateway.connections.interfaces import ConnectionsGatewayInterface
 from oss.src.core.gateway.connections.exceptions import AdapterError
+from oss.src.core.gateway.providers.composio.client import (
+    composio_http_client,
+    path_segment,
+)
 from oss.src.core.gateway.providers.composio.errors import composio_error_detail
 from oss.src.utils.env import env
 
@@ -113,7 +117,7 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         self.api_url = (api_url or env.composio.api_url).rstrip("/")
         # Shared client — one connection pool for the adapter's lifetime.
         # Call close() on shutdown (wired in entrypoints/routers.py lifespan).
-        self._client = httpx.AsyncClient(timeout=30.0)
+        self._client = composio_http_client()
 
     async def close(self) -> None:
         """Close the shared HTTP client and release connection pool resources."""
@@ -184,7 +188,7 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
 
         # Step 1: validate the toolkit exists and get its auth scheme info.
         try:
-            toolkit = await self._get(f"/toolkits/{integration_key}")
+            toolkit = await self._get(f"/toolkits/{path_segment(integration_key)}")
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 raise AdapterError(
@@ -319,7 +323,9 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         provider_connection_id: str,
     ) -> ConnectionStatusResponse:
         try:
-            result = await self._get(f"/connected_accounts/{provider_connection_id}")
+            result = await self._get(
+                f"/connected_accounts/{path_segment(provider_connection_id)}"
+            )
         except httpx.HTTPError as e:
             raise AdapterError(
                 provider_key="composio",
@@ -340,15 +346,19 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         callback_url: Optional[str] = None,
         integration_key: Optional[str] = None,
         user_id: Optional[str] = None,
+        auth_scheme: Optional[str] = None,
     ) -> ConnectionRefreshResponse:
         # For Composio OAuth flows, "refresh" means re-initiating the auth link.
         # The provider does not expose a token-refresh endpoint for OAuth connections,
         # so we create a new connected_accounts/link which the user must re-authorize.
+        # The row's own auth_scheme is kept: re-initiating an api_key connection as
+        # managed OAuth 404s on toolkits that have no managed OAuth config.
         if integration_key and user_id:
             result = await self.initiate_connection(
                 request=ConnectionRequest(
                     user_id=user_id,
                     integration_key=integration_key,
+                    auth_scheme=auth_scheme,
                     callback_url=callback_url,
                 ),
             )
@@ -365,7 +375,7 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
 
         try:
             result = await self._post(
-                f"/connected_accounts/{provider_connection_id}/refresh",
+                f"/connected_accounts/{path_segment(provider_connection_id)}/refresh",
                 json=payload,
             )
         except httpx.HTTPError as e:
@@ -387,7 +397,9 @@ class ComposioConnectionsAdapter(ConnectionsGatewayInterface):
         provider_connection_id: str,
     ) -> bool:
         try:
-            return await self._delete(f"/connected_accounts/{provider_connection_id}")
+            return await self._delete(
+                f"/connected_accounts/{path_segment(provider_connection_id)}"
+            )
         except httpx.HTTPError as e:
             raise AdapterError(
                 provider_key="composio",

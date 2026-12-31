@@ -20,12 +20,22 @@
  * list) and provider-model-auth/design.md (Concern 1: ModelRef; Concern 3b: per-harness gating).
  */
 
-import {bareModelId} from "@agenta/entities/secret"
+import {
+    bareModelId,
+    connectionNamespaceFrom,
+    connectionScopeFrom,
+    explicitAgentConnection,
+    isBedrockClaudeProfile,
+    type AgentConnectionNamespace,
+    type SecretOwnerScope,
+} from "@agenta/entities/secret"
 import type {
     HarnessCapabilities,
     HarnessCapabilitiesMap,
     ModelCatalogEntry,
 } from "@agenta/entities/workflow"
+
+import {taglineFromFacts} from "./modelTagline"
 
 export type {HarnessCapabilities, HarnessCapabilitiesMap, ModelCatalogEntry}
 
@@ -42,8 +52,16 @@ export interface ConnectionFields {
     provider: string | null
     /** Credential mode. Defaults to "agenta" (the project default). */
     mode: ConnectionMode
-    /** Named connection slug; only meaningful when mode === "agenta". */
+    /**
+     * The connection record this run uses. On an `agenta` connection it names a stored key; on a
+     * `self_managed` one it names a stored SUBSCRIPTION sign-in. Null on a self-managed run that
+     * uses whatever login the deployment mounted, which is the pre-subscription behaviour.
+     */
     slug: string | null
+    /** The gateway namespace an `agenta` slug was picked from; null lets the gateway infer it. */
+    namespace: AgentConnectionNamespace | null
+    /** Whose connection the slug names; null reads as the project's. */
+    scope: SecretOwnerScope | null
 }
 
 /** The structured `agent.llm` object shape (a subset; extra keys round-trip untouched). */
@@ -51,7 +69,12 @@ interface ModelRefObject {
     provider?: string | null
     model?: string | null
     extras?: Record<string, unknown>
-    connection?: {mode?: string | null; slug?: string | null} | null
+    connection?: {
+        mode?: string | null
+        slug?: string | null
+        namespace?: string | null
+        scope?: string | null
+    } | null
     [key: string]: unknown
 }
 
@@ -88,9 +111,25 @@ export function connectionFromConfig(model: unknown): ConnectionFields {
             provider: typeof model.provider === "string" ? model.provider : null,
             mode: coerceMode(connection.mode),
             slug: typeof connection.slug === "string" ? connection.slug : null,
+            namespace: connectionNamespaceFrom(connection.namespace),
+            scope: connectionScopeFrom(connection.scope),
         }
     }
-    return {provider: null, mode: "agenta", slug: null}
+    return {provider: null, mode: "agenta", slug: null, namespace: null, scope: null}
+}
+
+/**
+ * The provider whose logo stands for a stored model. A built-in model's `provider` is the protocol
+ * its route speaks (`openai`), not its vendor, so its logo comes from the id's vendor prefix
+ * (`google/gemini-4-neon`), else the Agenta mark.
+ */
+export function modelIconProvider(model: unknown): string | null {
+    const modelId = modelIdFromConfig(model)
+    if (!modelId) return null
+    const vendor = modelId.includes("/") ? modelId.split("/")[0] : null
+    const connection = connectionFromConfig(model)
+    if (connection.namespace === "builtin") return vendor ?? "agenta"
+    return connection.provider ?? vendor
 }
 
 export interface ComposeModelValueArgs {
@@ -98,6 +137,10 @@ export interface ComposeModelValueArgs {
     provider: string | null
     mode: ConnectionMode
     slug: string | null
+    /** Written only beside an `agenta` slug; omitted, the gateway infers it from the slug. */
+    namespace?: AgentConnectionNamespace | null
+    /** Whose connection the slug names; written only for an organization connection. */
+    scope?: SecretOwnerScope | null
     /**
      * The prior `agent.llm` value. When it is a structured object, its extra keys (notably
      * `extras`, set via the raw-JSON hatch) are carried through so a form edit never silently
@@ -113,14 +156,17 @@ const FORM_MANAGED_KEYS = new Set(["model", "provider", "connection"])
  *
  * Always returns the structured object (never a bare string): the picker always produces a
  * ModelRef. The `connection` is emitted only when it carries non-default info (a `self_managed`
- * mode, or an `agenta` slug); the `slug` is emitted only for an agenta connection. Extra keys on
- * the prior object (e.g. `extras`) ride through.
+ * mode, or a slug); a slug rides along in EITHER mode — under `agenta` it names a stored key, under
+ * `self_managed` it names a stored subscription sign-in. Extra keys on the prior object (e.g.
+ * `extras`) ride through.
  */
 export function composeModelValue({
     modelId,
     provider,
     mode,
     slug,
+    namespace,
+    scope,
     existing,
 }: ComposeModelValueArgs): Record<string, unknown> {
     const id = modelId ?? ""
@@ -139,9 +185,7 @@ export function composeModelValue({
 
     const isDefaultConnection = mode === "agenta" && !slug
     if (!isDefaultConnection) {
-        const connection: Record<string, unknown> = {mode}
-        if (mode === "agenta" && slug) connection.slug = slug
-        result.connection = connection
+        result.connection = explicitAgentConnection({mode, slug, namespace, scope})
     }
 
     return result
@@ -335,11 +379,11 @@ export function buildModelOptionGroups(
  * entry normalizes against ITS OWN provider, which is the same rule `curatedModelName` applies on
  * the completion side.
  */
-export function modelLabel(
+function catalogEntry(
     capabilities: HarnessCapabilitiesMap | null | undefined,
     harness: string | null | undefined,
     modelId: string | null | undefined,
-): string | null {
+): ModelCatalogEntry | null {
     if (!modelId) return null
     const catalog = capsFor(capabilities, harness)?.model_catalog
     if (!catalog) return null
@@ -355,8 +399,31 @@ export function modelLabel(
 
     // An exact hit wins over a normalized one, so a catalog that lists both spellings is not
     // decided by array order.
-    const hit = catalog.find((entry) => entry.id === modelId) ?? catalog.find(matches)
+    return catalog.find((entry) => entry.id === modelId) ?? catalog.find(matches) ?? null
+}
+
+export function modelLabel(
+    capabilities: HarnessCapabilitiesMap | null | undefined,
+    harness: string | null | undefined,
+    modelId: string | null | undefined,
+): string | null {
+    const hit = catalogEntry(capabilities, harness, modelId)
     return hit?.label ?? hit?.name ?? null
+}
+
+/** The catalog's short and full summaries of a model; with no curated tagline, one from its facts. */
+export function modelSummary(
+    capabilities: HarnessCapabilitiesMap | null | undefined,
+    harness: string | null | undefined,
+    modelId: string | null | undefined,
+): {tagline: string | null; description: string | null} {
+    if (!modelId) return {tagline: null, description: null}
+    const bare = bareConnectionModelId(modelId)
+    const hit =
+        catalogEntry(capabilities, harness, modelId) ??
+        (bare === modelId ? null : catalogEntry(capabilities, harness, bare))
+    if (!hit) return {tagline: null, description: null}
+    return {tagline: hit.tagline || taglineFromFacts(hit), description: hit.description || null}
 }
 
 /**
@@ -670,7 +737,11 @@ export function vaultModelGroups(
     for (const secret of secrets) {
         const slug = vaultSourceSlug(secret)
         const kind = secret.provider?.toLowerCase() || null
-        const models = (secret.models ?? []).filter(Boolean)
+        // The LLM gateway serves agents only Claude inference profiles on Bedrock; the list
+        // also holds the models a classic prompt calls.
+        const models = (secret.models ?? []).filter(
+            (id) => !!id && (kind !== "bedrock" || isBedrockClaudeProfile(id)),
+        )
         if (!slug || !models.length) continue
         if (kind && !harnessReachesCustomProviderKind(capabilities, harness, kind)) continue
         groups.push({

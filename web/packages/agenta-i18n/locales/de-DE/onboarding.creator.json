@@ -1,0 +1,7 @@
+{
+    "title": "Beschreiben Sie Ihren Agent",
+    "subtitle": "Sagen Sie, was er tun soll und wann. Der Builder richtet ihn ein und testet ihn mit Ihnen.",
+    "starters": "Nachrichtenideen",
+    "modelMissing": "Ihr Agent braucht ein Modell, um zu laufen.",
+    "modelMissingAction": "Eines wählen"
+}

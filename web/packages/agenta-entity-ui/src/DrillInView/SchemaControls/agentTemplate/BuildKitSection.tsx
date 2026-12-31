@@ -1,190 +1,214 @@
-/**
- * BuildKitSection / PermissionOverrideHint — the presentational half of `useBuildKit`.
- *
- * The hook owns the atom reads (overlay + enabled flag) and the derivation; everything that
- * renders lives here so it can be storied with plain props (container reads atoms,
- * presentational takes props).
- */
-import type {ReactNode} from "react"
+import {buildKitDefaultPermission, type BuildKitUiState} from "@agenta/entities/workflow"
+import {createT, useT, type CatalogKey} from "@agenta/i18n"
+import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
 
-import {ConfigAccordionSection, Tag} from "@agenta/ui/components/presentational"
-import {Switch, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {Warning, Wrench} from "@phosphor-icons/react"
+import type {GatewayConnectionPermissions} from "../toolUtils"
 
-import {RailField} from "../../../drawers/shared/RailField"
-
+import {PermissionDrawerBody, type PermissionPresetOption} from "./IntegrationPermissionList"
 import type {ItemDescriptor} from "./itemDescriptors"
 import {ItemRow} from "./ItemRow"
+import {PolicyGlyph} from "./PermissionGlyph"
+import type {PermissionPolicyOption} from "./PermissionPolicySelect"
 
-export function formatPermissionValue(value: unknown): string {
-    if (typeof value === "string") return value
-    if (typeof value === "number" || typeof value === "boolean") return String(value)
-    if (value == null) return "null"
-    try {
-        return JSON.stringify(value)
-    } catch {
-        return String(value)
-    }
-}
+const tNow = createT(buildKitCatalog)
 
-/** One build-kit row. `toggle` marks a tool the user may switch off; without it the row is locked. */
 export interface BuildKitTool {
-    /** Stable React key: the `op` for a platform tool, the embed slug or index otherwise. */
     key: string
     descriptor: ItemDescriptor
-    toggle?: {op: string; enabled: boolean}
+    readOnly?: boolean
+    op?: string
 }
 
 export interface BuildKitSectionProps {
-    /** Build-kit master on/off (the persisted atom, or a drawer's draft buffer). */
-    enabled: boolean
-    onEnabledChange: (value: boolean) => void
+    state: BuildKitUiState
+    onChange: (next: BuildKitUiState) => void
     disabled?: boolean
+    /** A read-only view (a phone): the permissions show as text. */
+    readOnly?: boolean
     tools: BuildKitTool[]
-    /** Switch one tool on or off. */
-    onToggleTool: (op: string, next: boolean) => void
-    /** Switch every switchable tool on or off at once. */
-    onSetAllTools: (next: boolean) => void
-    /** Sandbox permission overlay, rendered read-only as `key → value` rows. */
-    permissions?: Record<string, unknown> | null
-    /** Collapsed in the app (it is background information); stories open it. @default false */
-    defaultOpen?: boolean
 }
 
-/** The build-kit block. Switchable tools get a switch each; the rest, and permissions, are read-only. */
+type BuildKitKey = CatalogKey<typeof buildKitCatalog>
+
+/** A preset whose texts read the active language each time they are read. */
+const preset = (
+    value: PermissionPresetOption["value"],
+    label: BuildKitKey,
+    help: BuildKitKey,
+    extra: Partial<PermissionPresetOption> = {},
+): PermissionPresetOption => ({
+    value,
+    get label() {
+        return tNow(label)
+    },
+    get help() {
+        return tNow(help)
+    },
+    ...extra,
+})
+
+const presets: PermissionPresetOption[] = [
+    preset("allow_all", "entityUi.buildKit.presetAllowAll", "entityUi.buildKit.presetAllowAllHelp"),
+    preset("always_ask", "entityUi.buildKit.presetAskAll", "entityUi.buildKit.presetAskAllHelp"),
+    preset(
+        "ask_writes",
+        "entityUi.buildKit.presetAllowReads",
+        "entityUi.buildKit.presetAllowReadsHelp",
+    ),
+    preset("deny_all", "entityUi.buildKit.presetOff", "entityUi.buildKit.presetOffKitHelp"),
+    preset("custom", "entityUi.buildKit.presetCustom", "entityUi.buildKit.presetCustomHelp", {
+        disabled: true,
+        separatorBefore: true,
+    }),
+]
+
+/** A per-tool option whose texts read the active language each time they are read. */
+const toolOption = (
+    value: "allow" | "ask" | "deny",
+    title: BuildKitKey,
+    help: BuildKitKey,
+): PermissionPolicyOption => ({
+    value,
+    get title() {
+        return tNow(title)
+    },
+    get help() {
+        return tNow(help)
+    },
+    icon: <PolicyGlyph value={value} />,
+})
+
+export const buildKitToolOptions: PermissionPolicyOption[] = [
+    toolOption("allow", "entityUi.buildKit.toolAllow", "entityUi.buildKit.toolAllowHelp"),
+    toolOption("ask", "entityUi.buildKit.toolAsk", "entityUi.buildKit.toolAskHelp"),
+    toolOption("deny", "entityUi.buildKit.toolOff", "entityUi.buildKit.toolOffHelp"),
+]
+
 export function BuildKitSection({
-    enabled,
-    onEnabledChange,
+    state,
+    onChange,
     disabled,
+    readOnly,
     tools,
-    onToggleTool,
-    onSetAllTools,
-    permissions,
-    defaultOpen = false,
 }: BuildKitSectionProps) {
-    // Per-tool switches only mean anything while the kit as a whole is on.
-    const toolsDisabled = Boolean(disabled) || !enabled
-    // Counted over every row, so the number adds up against the list on screen.
-    const enabledCount = tools.filter((tool) => tool.toggle?.enabled ?? true).length
-    const allEnabled = tools.every((tool) => tool.toggle?.enabled ?? true)
-    // Nothing to switch means no bulk action — the button would be a dead control.
-    const hasSwitchableTools = tools.some((tool) => tool.toggle)
+    const t = useT(buildKitCatalog)
+    const platform = tools.filter((tool) => tool.op)
+    const embeds = tools.filter((tool) => !tool.op)
+    const permissions: GatewayConnectionPermissions = {
+        default: "allow",
+        tools: Object.fromEntries(
+            platform.map((tool) => [
+                tool.key,
+                state.disabledOps.includes(tool.key)
+                    ? "deny"
+                    : (state.permissionOverrides?.[tool.key] ??
+                      buildKitDefaultPermission(state, tool.readOnly === true)),
+            ]),
+        ),
+    }
+    const overrideCount = platform.filter(
+        (tool) =>
+            permissions.tools?.[tool.key] !==
+            buildKitDefaultPermission(state, tool.readOnly === true),
+    ).length
+    const preset = !state.enabled
+        ? "deny_all"
+        : overrideCount
+          ? "custom"
+          : state.permissionDefault === "ask"
+            ? "always_ask"
+            : state.permissionDefault === "allow_reads"
+              ? "ask_writes"
+              : "allow_all"
     return (
-        <ConfigAccordionSection
-            size="compact"
-            defaultOpen={defaultOpen}
-            icon={<Wrench size={15} />}
-            title="Playground build kit"
-            summary={
-                <span className="inline-flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--ag-colorWarning)]" />
-                    Removed on commit
-                </span>
+        <PermissionDrawerBody
+            catalogKey="playground-build-kit"
+            // "Off" turns a tool off; it is not a refusal, so it is not red (L8-22).
+            plainDeny
+            catalog={{
+                status: "ready",
+                complete: true,
+                tools: platform.map((tool) => ({
+                    key: tool.key,
+                    name: tool.descriptor.name,
+                    description: tool.descriptor.description,
+                    readOnly: tool.readOnly,
+                })),
+            }}
+            emptyLabel={t("entityUi.buildKit.noBuildKitTools")}
+            permissions={state.enabled ? permissions : {default: "deny", tools: {}}}
+            onChangePermissions={() => undefined}
+            onChangeToolPermission={(op, permission) => {
+                if (permission === "inherit" || permission === "allow_reads") return
+                const overrides = {...state.permissionOverrides}
+                delete overrides[op]
+                if (permission !== "deny") overrides[op] = permission
+                onChange({
+                    ...state,
+                    disabledOps: [
+                        ...state.disabledOps.filter((key) => key !== op),
+                        ...(permission === "deny" ? [op] : []),
+                    ],
+                    permissionOverrides: overrides,
+                })
+            }}
+            presets={{
+                options: presets,
+                value: preset,
+                overrideCount,
+                onPick: (value) => {
+                    if (value === "custom" || value === "follow_agent") return
+                    onChange(
+                        value === "deny_all"
+                            ? {...state, enabled: false}
+                            : {
+                                  enabled: true,
+                                  disabledOps: [],
+                                  permissionOverrides: {},
+                                  permissionDefault:
+                                      value === "always_ask"
+                                          ? "ask"
+                                          : value === "ask_writes"
+                                            ? "allow_reads"
+                                            : "allow",
+                              },
+                    )
+                },
+            }}
+            disabled={disabled}
+            valuesAsText={readOnly}
+            lockedTool={() => (state.enabled ? null : t("entityUi.buildKit.buildKitIsOff"))}
+            toolOptions={buildKitToolOptions}
+            writeLabel={t("entityUi.buildKit.writeGroup")}
+            readOnlyLabel={t("entityUi.buildKit.readOnlyGroup")}
+            banner={
+                !state.enabled ? (
+                    <span className="text-meta text-muted-foreground">
+                        {t("entityUi.buildKit.buildKitOff")}
+                    </span>
+                ) : null
             }
-            extra={
-                <Switch
-                    checked={enabled}
-                    onCheckedChange={onEnabledChange}
-                    disabled={disabled}
-                    aria-label="Enable the playground build kit"
-                />
-            }
-        >
-            <span className="text-xs leading-snug text-colorTextDescription">
-                These playground-only tools and permissions help the assistant build and revise this
-                agent. None of this is part of the published agent.
-            </span>
-            {!enabled ? (
-                <div className="rounded border border-solid border-[var(--ant-color-info-border)] bg-[var(--ant-color-info-bg)] px-2.5 py-2 text-xs leading-snug text-[var(--ant-color-info-text)]">
-                    The assistant can no longer create files, run code, or edit the agent here.
-                </div>
-            ) : null}
-            {tools.length > 0 ? (
-                <RailField
-                    wide
-                    label={
-                        <span className="flex flex-col items-start gap-1">
-                            <span>Tools</span>
-                            <span className="text-[11px] leading-tight text-colorTextDescription">
-                                {enabledCount} of {tools.length} enabled
+            footNote={
+                embeds.length ? (
+                    <div className="flex flex-col gap-1">
+                        {/* A heading as the tool groups draw theirs, without the fold. */}
+                        <div className="flex h-row-single items-center gap-2">
+                            <span className="text-label font-semibold leading-5 text-foreground">
+                                {t("entityUi.buildKit.includedWhileActive")}
                             </span>
-                            {hasSwitchableTools ? (
-                                <button
-                                    type="button"
-                                    disabled={toolsDisabled}
-                                    onClick={() => onSetAllTools(!allEnabled)}
-                                    className="cursor-pointer border-0 bg-transparent p-0 text-[11px] underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    {allEnabled ? "Disable all" : "Enable all"}
-                                </button>
-                            ) : null}
-                        </span>
-                    }
-                >
-                    {tools.map(({key, descriptor, toggle}) => (
-                        <ItemRow
-                            key={`build-kit-tool-${key}`}
-                            descriptor={descriptor}
-                            locked={!toggle}
-                            inactive={!enabled || (toggle ? !toggle.enabled : false)}
-                            extra={
-                                toggle ? (
-                                    <Switch
-                                        size="sm"
-                                        checked={toggle.enabled}
-                                        disabled={toolsDisabled}
-                                        onCheckedChange={(next) => onToggleTool(toggle.op, next)}
-                                        // The readable name, not the wire `op`.
-                                        aria-label={descriptor.name}
-                                    />
-                                ) : undefined
-                            }
-                        />
-                    ))}
-                </RailField>
-            ) : null}
-            {permissions && Object.keys(permissions).length > 0 ? (
-                <RailField wide label="Sandbox permissions">
-                    <div className="flex flex-col gap-1.5 opacity-70">
-                        {Object.entries(permissions).map(([key, value]) => (
-                            <div
-                                key={key}
-                                className="flex items-center justify-between gap-3 rounded border border-solid border-[var(--ag-colorBorderSecondary)] bg-[var(--ant-color-fill-quaternary)] px-3 py-2 text-xs"
-                            >
-                                <span className="font-mono">{key}</span>
-                                {/* leading-[22.4px]: antd's `.ant-tag` keeps its own 22.4px
-                                    line-height under a font-size override, but `text-xs`
-                                    replaces the Badge ramp's bundled line-height — restate it
-                                    or the chip renders 6px shorter. */}
-                                <Tag className="font-mono text-xs leading-[22.4px]">
-                                    {formatPermissionValue(value)}
-                                </Tag>
-                            </div>
-                        ))}
+                            <span className="text-label text-muted-foreground">
+                                {embeds.length}
+                            </span>
+                        </div>
+                        {/* The rows' 8 px inset and 1 px border, undone so the Marks sit on the line (ALIGN-01). */}
+                        <div className="-mx-2.25 flex flex-col">
+                            {embeds.map((tool) => (
+                                <ItemRow key={tool.key} descriptor={tool.descriptor} />
+                            ))}
+                        </div>
                     </div>
-                </RailField>
-            ) : null}
-        </ConfigAccordionSection>
-    )
-}
-
-/** Inline warning above SandboxPermissionControl when the build kit overrides a permission. */
-export function PermissionOverrideHint({keys}: {keys: string[]}): ReactNode {
-    if (keys.length === 0) return null
-    return (
-        <TooltipProvider>
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <div className="inline-flex w-fit items-center gap-1.5 rounded bg-[var(--ant-color-warning-bg)] px-2 py-1 text-xs text-[var(--ant-color-warning-text)]">
-                        <Warning size={12} />
-                        Build kit overrides {keys.join(", ")}
-                    </div>
-                </TooltipTrigger>
-                <TooltipContent>
-                    This value is overridden by the build kit in playground. Turn the build kit off
-                    to match the published agent.
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
+                ) : null
+            }
+        />
     )
 }

@@ -1,104 +1,168 @@
-/**
- * THE chat composer — one input for every surface, extracted from the desktop composer dock.
- * It owns the shared core: the lazy Lexical rich input (markdown, Enter-sends, the send button
- * that becomes Stop while streaming), the paperclip attach button, the attachments tray in the
- * input's header slot, and the paste-to-attach path. Host-specific chrome (voice mic, context
- * budget, onboarding actions) arrives through the `extraPrefix`/`trailing` slots; the
- * attachment ENGINE (staging + uploads) arrives as the `useComposerAttachments` result so
- * hosts control the rollout flag and the viewer wiring.
- */
-import {Suspense, lazy, useRef, type ReactNode, type RefObject} from "react"
+/** The chat composer for every host; `features` turns each part off with its menu row and key. */
+import {
+    Suspense,
+    lazy,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type KeyboardEvent as ReactKeyboardEvent,
+    type MutableRefObject,
+    type ReactNode,
+    type RefObject,
+} from "react"
 
-import {HeightCollapse} from "@agenta/ui/height-collapse"
-import type {RichChatInputHandle, SlashCommandSection} from "@agenta/ui/rich-chat-input"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
-import {Paperclip} from "@phosphor-icons/react"
+import type {PaletteSection} from "@agenta/editor/palette"
+import {
+    getQuotes,
+    registerQuoteSubmit,
+    removeQuote,
+    revealQuote,
+    useStagedQuotes,
+} from "@agenta/editor/quote-selection"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {useT} from "@agenta/i18n"
+import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
+import {cn} from "@agenta/ui/ui"
 
 import {acceptAttrFor} from "../assets/attachmentRules"
+import {withStagedQuotes, type QuotedSend} from "../assets/quotedSubmit"
 import type {useComposerAttachments} from "../hooks/useComposerAttachments"
+import {useComposerDictation} from "../hooks/useComposerDictation"
+import {useFilePalette} from "../hooks/useFilePalette"
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
+import {useStopShortcut} from "../hooks/useStopShortcut"
 
+import {ComposerAgentChip, type ComposerAgent} from "./composer/ComposerAgentChip"
+import {ComposerError, type ComposerErrorState} from "./composer/ComposerError"
+import {ComposerModelMenu, type ComposerModel} from "./composer/ComposerModelMenu"
+import {ComposerPlusMenu} from "./composer/ComposerPlusMenu"
+import {ComposerRecorder} from "./composer/ComposerRecorder"
+import {resolveComposerFeatures, type ComposerFeatures} from "./composer/features"
+import {MicButton} from "./composer/MicButton"
 import ComposerAttachments from "./ComposerAttachments"
-import ComposerRejections from "./ComposerRejections"
+import ComposerQuotes from "./ComposerQuotes"
+import {useStagedFilesViewer} from "./useStagedFilesViewer"
 
-// Lexical is the heaviest dependency of the chat chunk — keep it out of the synchronous
-// mount. React.lazy (not next/dynamic) so the imperative handle ref forwards.
+// Lexical is the heaviest dependency of the chat chunk: keep it out of the first paint.
 const RichChatInput = lazy(() =>
-    import("@agenta/ui/rich-chat-input").then((m) => ({default: m.RichChatInput})),
+    import("@agenta/editor/rich-chat-input").then((m) => ({default: m.RichChatInput})),
 )
 
 export interface ChatComposerProps {
-    onSubmit: (text: string) => void | Promise<void>
-    /** The attachment engine — staging, guardrails, uploads (see useComposerAttachments). */
+    /** Resolve `false` when the message did not go out, so staged quotes can be handed back. */
+    onSubmit: (text: string) => void | boolean | Promise<void | boolean>
+    /** The attachment engine: staging, guardrails, uploads (see useComposerAttachments). */
     attachments: ReturnType<typeof useComposerAttachments>
+    /** What this host turns off; everything else is on. */
+    features?: Partial<ComposerFeatures>
     inputRef?: RefObject<RichChatInputHandle | null>
     autoFocus?: boolean
-    /** Voice dictation is writing into the input (desktop). */
-    dictating?: boolean
-    /** Width column for the input (desktop passes its chat column; mobile's rail is outside). */
+    /** Width column for the composer. */
     className?: string
+    /** How far the field may grow before it scrolls itself. */
+    maxHeightClassName?: string
     disabled?: boolean
+    /** Send and Enter are off while typing stays on (an agent whose model needs setup). */
+    sendDisabled?: boolean
+    /** Why Send is off, for its tooltip ("Set up a model to send"). */
+    sendDisabledReason?: string
     hideSendButton?: boolean
-    /**
-     * Force the Send/Newline hints on or off. Left unset they follow the device: shown wherever
-     * there is a keyboard to press them with, hidden on a touch-only screen.
-     */
-    hideShortcutHints?: boolean
-    /** Full placeholder override; when absent, `waitingOnUser` picks the queue message. */
+    /** The agent this composer talks to: the placeholder reads "Message <agent>". */
+    agentName?: string | null
+    /** Full placeholder override. */
     placeholder?: string
-    /** The run is parked on the user (HITL) — new sends will queue. */
+    /** The run is parked on the user: new sends will queue. */
     waitingOnUser?: boolean
+    /** Requests of this chat a message skips: Send's tooltip counts them. */
+    skipRequests?: number
     initialMarkdown?: string
     onChange?: (markdown: string) => void
-    /** A run is streaming — the send button becomes Stop. */
+    sending?: boolean
+    /** A run is streaming: Send becomes Stop. */
     streaming?: boolean
+    stopping?: boolean
     onStop?: () => void
-    /** Read at event time — attachments are refused right now (a voice take in flight…). */
+    /**
+     * Whether this composer owns the Escape that stops the run: two conversations can be on
+     * screen, and one key stops one of them. Omitted, a composer on screen owns it.
+     */
+    ownsStopShortcut?: (root: Element) => boolean
+    /** Controls beside Stop while the session is busy (Queue, Steer). */
+    busyActions?: {label: string; onSubmit: (text: string) => void}[]
+    /** Read at event time: attachments are refused right now. */
     attachmentsBlocked?: () => boolean
-    /** The composer itself is unusable (gates the paperclip alongside `uploadsEnabled`). */
-    composerDisabled?: boolean
-    /** Open a viewable attachment in the host's viewer; omit to disable tile clicks. */
-    onViewAttachment?: (uid: string) => void
-    /** Left of the paperclip: host extras (voice mic, context budget). */
-    extraPrefix?: ReactNode
-    /** The input's trailing slot (onboarding actions). */
+    /** Host content inside the shell, above the field (the builder's context chip). */
+    header?: ReactNode
+    /** After Send (onboarding actions). */
     trailing?: ReactNode
-    /** The `/` palette's sections. Omit where the surface has no commands. */
-    slashCommands?: SlashCommandSection[]
-    /** Suspense fallback while the Lexical chunk hydrates (hosts pass their skeleton). */
-    fallback?: ReactNode
+    /** The `/` list's sections. */
+    slashCommands?: PaletteSection[]
+    /** The model button and menu. */
+    model?: ComposerModel
+    /** Filled with a function that opens the model menu (`/model`, "Switch model"). */
+    modelMenuRef?: MutableRefObject<(() => void) | null>
+    /** The Builder's agent chip. */
+    agent?: ComposerAgent
+    /** A setup notice (model setup, provider gate): the neutral inset banner inside the shell. */
+    notice?: ReactNode
+    /** A refused send: the banner inside the composer. The draft stays. */
+    error?: ComposerErrorState | null
 }
 
 export const ChatComposer = ({
     onSubmit,
     attachments,
+    features: featureOverrides,
     inputRef,
     autoFocus,
-    dictating,
     className,
+    maxHeightClassName,
     disabled,
+    sendDisabled,
+    sendDisabledReason,
     hideSendButton,
-    hideShortcutHints,
+    agentName,
     placeholder,
     waitingOnUser,
+    skipRequests = 0,
     initialMarkdown,
     onChange,
+    sending,
     streaming,
+    stopping,
     onStop,
+    ownsStopShortcut,
+    busyActions,
     attachmentsBlocked,
-    composerDisabled,
-    onViewAttachment,
-    extraPrefix,
+    header,
+    notice,
     trailing,
     slashCommands,
-    fallback,
+    model,
+    modelMenuRef,
+    agent,
+    error,
 }: ChatComposerProps) => {
+    const t = useT(chatChatComposerCatalog)
+    const features = resolveComposerFeatures(featureOverrides)
+    const touch = useIsTouch()
+    const compact = useIsCompactWindow()
+    // A touch keyboard's Enter is the newline; Enter sends only where Shift can be held.
+    const hasKeyboard = useHardwareKeyboard()
+    // Key tooltips and key hints need a pointer and the room for them.
+    const keyHints = !touch && !compact
+    const rootRef = useRef<HTMLDivElement>(null)
+    const ownInputRef = useRef<RichChatInputHandle | null>(null)
+    const editorRef = inputRef ?? ownInputRef
+
     const {
         uploadsEnabled,
         files,
         rejections,
         limits,
-        atMax,
         attachmentsSettled,
         uploadBlockReason,
         addFiles,
@@ -106,104 +170,310 @@ export const ChatComposer = ({
         dismissRejection,
         uploads,
     } = attachments
-
+    const viewStaged = useStagedFilesViewer(files)
+    // A failed or refused file holds the send until it is removed; the shell border stays neutral.
+    const fileFailed =
+        features.attachments &&
+        (files.some((file) => file.status === "error") || rejections.length > 0)
+    // Send, Enter and Try again wait on the same things and say the same reason.
+    const sendHeld = !!sendDisabled || fileFailed || (files.length > 0 && !attachmentsSettled)
+    const sendHeldReason = fileFailed
+        ? t("chat.chatComposer.removeFailedFile")
+        : (uploadBlockReason ?? (sendDisabled ? sendDisabledReason : undefined))
     const fileInputRef = useRef<HTMLInputElement>(null)
-    // Keyboard affordances are only worth their width where there is a keyboard. On a phone the
-    // "Enter to send" hint and the `⌘ ↵` chips name keys the user has no way to press, and they
-    // take room from a placeholder that is already tight. `isMacPlatform` reads the UA, so a real
-    // iPhone was being shown the `⌘` variant specifically.
-    const hasKeyboard = useHardwareKeyboard()
+    const folderInputRef = useRef<HTMLInputElement>(null)
+
+    const filePalette = useFilePalette({enabled: features.mention})
+
+    // Staged quotes ride out as a blockquote lead-in, so no host send path needs to know them.
+    const quoteSessionId = attachments.sessionId
+    const stagedQuotes = useStagedQuotes(quoteSessionId)
+    const quotes = features.quotes ? stagedQuotes : []
+    const withQuotes = (send: QuotedSend) =>
+        features.quotes ? withStagedQuotes(quoteSessionId, send, () => editorRef.current) : send
+
+    const dictation = useComposerDictation({
+        inputRef: editorRef,
+        rootRef,
+        enabled: features.dictation && !disabled,
+    })
+
+    const [modelOpen, setModelOpen] = useState(false)
+    const [plusOpen, setPlusOpen] = useState(false)
+    const [agentOpen, setAgentOpen] = useState(false)
+    const modelShown = features.modelPicker && !!model && model.groups.length > 0
+    // `/model` opens the model menu, so it goes when that menu does.
+    const slashSections = useMemo(() => {
+        if (!features.slash || !slashCommands?.length) return undefined
+        if (modelShown) return slashCommands
+        return slashCommands
+            .map((section) => ({...section, items: section.items.filter((i) => i.key !== "model")}))
+            .filter((section) => section.items.length > 0)
+    }, [features.slash, modelShown, slashCommands])
+    useEffect(() => {
+        if (!modelMenuRef || !modelShown) return
+        modelMenuRef.current = () => setModelOpen(true)
+        return () => {
+            modelMenuRef.current = null
+        }
+    }, [modelMenuRef, modelShown])
+
+    // The quote note's Enter: send the whole message now, as Send would.
+    const submitNowRef = useRef<() => boolean>(() => false)
+    submitNowRef.current = () => {
+        const editor = editorRef.current
+        if (!editor || disabled || sendHeld) return false
+        const markdown = editor.getMarkdown()
+        // From the store: the note stages its quote in this same event, before a render.
+        const quoted = getQuotes(quoteSessionId).some((quote) => quote.staged)
+        if (!markdown.trim() && files.length === 0 && !quoted) return false
+        if (withQuotes(onSubmit)(markdown) === false) return false
+        editor.clear()
+        return true
+    }
+    useEffect(() => {
+        if (!features.quotes) return
+        return registerQuoteSubmit(quoteSessionId, () => submitNowRef.current())
+    }, [features.quotes, quoteSessionId])
+
+    useStopShortcut({rootRef, streaming: Boolean(streaming), onStop, owns: ownsStopShortcut})
+
+    const pickFiles = useCallback(() => fileInputRef.current?.click(), [])
+    // A trigger must open a block or follow a space, or the field would not open its list.
+    const typeTrigger = useCallback(
+        (trigger: string) => {
+            const editor = editorRef.current
+            if (!editor) return
+            const text = editor.getMarkdown()
+            editor.focus()
+            editor.insertText(text && !/\s$/.test(text) ? ` ${trigger}` : trigger)
+        },
+        [editorRef],
+    )
+
+    const uploadBlocked = !uploadsEnabled ? t("chat.chatComposer.attachComingSoon") : null
+    const plusActions = {
+        onUploadFiles: features.attachments ? pickFiles : undefined,
+        onAddFolder: features.attachments ? () => folderInputRef.current?.click() : undefined,
+        onMention: filePalette.spec ? () => typeTrigger("@") : undefined,
+        onCommands: slashSections ? () => typeTrigger("/") : undefined,
+        uploadBlockedReason: uploadBlocked,
+    }
+
+    // A quote or an open question says what to type, over the host's own placeholder.
+    const resolvedPlaceholder =
+        quotes.length > 0
+            ? t("chat.chatComposer.placeholderQuoted")
+            : waitingOnUser
+              ? t("chat.chatComposer.placeholderWaiting")
+              : (placeholder ??
+                (agentName
+                    ? t("chat.chatComposer.placeholderAgent", {agent: agentName})
+                    : t("chat.chatComposer.placeholderDefault")))
+
+    const shownError: ComposerErrorState | null =
+        error ??
+        (dictation.error ? {message: dictation.error, onDismiss: dictation.dismissError} : null)
+
+    // The chip draws nothing until an agent is chosen, so neither does its row.
+    const agentShown =
+        features.agentChip &&
+        !!agent &&
+        agent.agents.some((option) => option.id === agent.currentId)
+
+    const shellHeader = (
+        <>
+            {shownError ? (
+                <ComposerError
+                    message={shownError.message}
+                    onDismiss={shownError.onDismiss}
+                    onRetry={shownError.retry ? () => void submitNowRef.current() : undefined}
+                    retryHeld={disabled || sendHeld}
+                    retryHeldReason={sendHeldReason}
+                />
+            ) : null}
+            {notice}
+            {agentShown || header ? (
+                // The design's top row: every chip, wrapped, 8px in from the edge.
+                <div className="flex flex-wrap items-center gap-1 px-2 pt-2">
+                    {agentShown ? (
+                        <ComposerAgentChip
+                            agent={agent}
+                            anchorRef={rootRef}
+                            compact={compact}
+                            touch={touch}
+                            onOpenChange={setAgentOpen}
+                        />
+                    ) : null}
+                    {header}
+                </div>
+            ) : null}
+            {features.quotes ? (
+                <ComposerQuotes
+                    quotes={quotes}
+                    onRemove={(id) => removeQuote(quoteSessionId, id)}
+                    onOpen={(id) => revealQuote(quoteSessionId, id)}
+                />
+            ) : null}
+            {features.attachments ? (
+                <ComposerAttachments
+                    files={files}
+                    rejections={rejections}
+                    onRemove={removeFile}
+                    onDismissRejection={dismissRejection}
+                    onView={uploadsEnabled ? viewStaged : undefined}
+                    onRetry={uploads.retry}
+                    canRetry={uploads.canRetry}
+                />
+            ) : null}
+        </>
+    )
+
+    const mic = dictation.supported ? (
+        <MicButton
+            keyTip={keyHints}
+            disabled={disabled}
+            label={t("chat.chatComposer.dictate")}
+            onStart={dictation.start}
+        />
+    ) : null
+
+    // Mod+U opens the file picker, as the `+` menu row says.
+    const onShellKeyDown = (event: ReactKeyboardEvent) => {
+        if (!features.attachments || !uploadsEnabled || disabled) return
+        if (event.key.toLowerCase() !== "u" || !(event.metaKey || event.ctrlKey)) return
+        event.preventDefault()
+        pickFiles()
+    }
 
     return (
-        <Suspense fallback={fallback ?? null}>
-            <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={acceptAttrFor(limits)}
-                onChange={(e) => {
-                    const list = e.target.files
-                    if (list && list.length) addFiles(Array.from(list))
-                    e.target.value = "" // let the same file be re-picked after a remove
-                }}
-                className="hidden"
-            />
-            {/* Docked ABOVE the composer, not inside the tray: a rejection has no thumbnail, no
-            upload and nothing to send, so sizing it like an attachment card only cost the reason
-            its room. */}
-            <div className={className}>
-                <HeightCollapse open={rejections.length > 0}>
-                    <ComposerRejections rejections={rejections} onDismiss={dismissRejection} />
-                </HeightCollapse>
-            </div>
-            <RichChatInput
-                ref={inputRef}
-                autoFocus={autoFocus}
-                dictating={dictating}
-                className={className}
-                onSubmit={onSubmit}
-                disabled={disabled}
-                hideSendButton={hideSendButton}
-                hideShortcutHints={hideShortcutHints ?? !hasKeyboard}
-                placeholder={
-                    placeholder ??
-                    (waitingOnUser
-                        ? // The parked interaction is docked directly above, so point at it rather
-                          // than describing the wait in the abstract.
-                          "Answer above, or type to queue a message"
-                        : hasKeyboard
-                          ? "Ask the agent… (Enter to send, ⌘/Ctrl+Enter for newline)"
-                          : "Ask the agent…")
-                }
-                initialMarkdown={initialMarkdown}
-                slashCommands={slashCommands}
-                onChange={onChange}
-                onPasteFile={(pasted) => {
-                    if (!attachmentsBlocked?.()) addFiles(Array.from(pasted))
-                }}
-                sendForceEnabled={files.length > 0 && attachmentsSettled}
-                sendDisabled={files.length > 0 && !attachmentsSettled}
-                sendDisabledReason={uploadBlockReason}
-                streaming={streaming}
-                onStop={onStop}
-                prefix={
-                    <div className="flex items-center gap-2">
-                        {extraPrefix}
-                        {/* Gate the attach button until inline file parts are supported. */}
-                        <SimpleTooltip
-                            title={
-                                !uploadsEnabled
-                                    ? "Attach files coming soon"
-                                    : atMax
-                                      ? `Up to ${limits.maxCount} files`
-                                      : "Attach files"
-                            }
-                        >
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                disabled={!uploadsEnabled || composerDisabled}
-                                onClick={() => fileInputRef.current?.click()}
-                                aria-label="Attach files"
-                            >
-                                <Paperclip size={16} />
-                            </Button>
-                        </SimpleTooltip>
+        <Suspense
+            // The empty box, so the chat above it does not move when the editor arrives.
+            fallback={
+                <div className={cn("relative", className)}>
+                    <div className="ag-composer-shell flex flex-col overflow-hidden rounded-lg bg-background">
+                        {shellHeader}
+                        <div className="h-20.5" />
                     </div>
-                }
-                header={
-                    <HeightCollapse open={files.length > 0}>
-                        <ComposerAttachments
-                            files={files}
-                            onRemove={removeFile}
-                            onView={uploadsEnabled ? onViewAttachment : undefined}
-                            onRetry={uploads.retry}
-                            canRetry={uploads.canRetry}
+                </div>
+            }
+        >
+            {filePalette.subscribers}
+            {features.attachments ? (
+                <>
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        accept={acceptAttrFor(limits)}
+                        onChange={(e) => {
+                            const list = e.target.files
+                            if (list?.length) addFiles(Array.from(list))
+                            e.target.value = "" // the same file can be picked again after a remove
+                        }}
+                        className="hidden"
+                    />
+                    <input
+                        // A directory picker: the attribute has no React prop.
+                        ref={(el) => {
+                            folderInputRef.current = el
+                            el?.setAttribute("webkitdirectory", "")
+                        }}
+                        type="file"
+                        multiple
+                        onChange={(e) => {
+                            const list = e.target.files
+                            if (list?.length) addFiles(Array.from(list))
+                            e.target.value = ""
+                        }}
+                        className="hidden"
+                    />
+                </>
+            ) : null}
+            <div ref={rootRef} className={cn("relative", className)} onKeyDown={onShellKeyDown}>
+                <RichChatInput
+                    ref={editorRef}
+                    autoFocus={autoFocus}
+                    dictating={dictation.recording}
+                    maxHeightClassName={maxHeightClassName}
+                    onSubmit={withQuotes(onSubmit)}
+                    disabled={disabled}
+                    active={plusOpen || modelOpen || agentOpen || dictation.recording}
+                    hideSendButton={hideSendButton}
+                    submitOnEnter={hasKeyboard}
+                    placeholder={resolvedPlaceholder}
+                    initialMarkdown={initialMarkdown}
+                    slashCommands={slashSections}
+                    filePalette={filePalette.spec}
+                    onChange={onChange}
+                    onBackspaceEmpty={agentShown ? agent.onRemove : undefined}
+                    onPasteFile={
+                        features.attachments
+                            ? (pasted) => {
+                                  if (!attachmentsBlocked?.()) addFiles(Array.from(pasted))
+                              }
+                            : undefined
+                    }
+                    // A quote carries a reply on its own, so Send and Enter send it with no text.
+                    sendForceEnabled={files.length > 0 || quotes.length > 0}
+                    sendDisabled={sendHeld}
+                    sendDisabledReason={sendHeldReason}
+                    sendLabel={
+                        skipRequests > 0
+                            ? t("chat.chatComposer.sendAndSkip", {count: skipRequests})
+                            : undefined
+                    }
+                    sending={sending}
+                    streaming={streaming}
+                    stopping={stopping}
+                    onStop={onStop}
+                    busyActions={busyActions?.map((action) => ({
+                        ...action,
+                        onSubmit: withQuotes(action.onSubmit),
+                    }))}
+                    header={shellHeader}
+                    prefix={
+                        <ComposerPlusMenu
+                            actions={plusActions}
+                            anchorRef={rootRef}
+                            compact={compact}
+                            touch={touch}
+                            keyHints={keyHints}
+                            disabled={disabled}
+                            onOpenChange={setPlusOpen}
                         />
-                    </HeightCollapse>
-                }
-                trailing={trailing}
-            />
+                    }
+                    beforeSend={
+                        <>
+                            {modelShown ? (
+                                <ComposerModelMenu
+                                    model={model}
+                                    open={modelOpen}
+                                    onOpenChange={setModelOpen}
+                                    anchorRef={rootRef}
+                                    compact={compact}
+                                    touch={touch}
+                                    disabled={disabled}
+                                />
+                            ) : null}
+                            {mic}
+                        </>
+                    }
+                    takeover={
+                        dictation.recording ? (
+                            <ComposerRecorder
+                                startedAt={dictation.startedAt}
+                                analyserRef={dictation.analyserRef}
+                                compact={compact}
+                                keyTips={keyHints}
+                                onCancel={dictation.cancel}
+                                onDone={dictation.done}
+                            />
+                        ) : undefined
+                    }
+                    trailing={trailing}
+                />
+            </div>
         </Suspense>
     )
 }

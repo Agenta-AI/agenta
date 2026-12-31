@@ -1,17 +1,27 @@
 import asyncio
-from datetime import datetime, timedelta
 from functools import wraps
 from json import JSONDecodeError, loads
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
+from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
+from oss.src.core.access.principals import (
+    access_denied_error,
+    missing_principal_error,
+)
+from oss.src.core.access.types import AccessDenied, MissingPrincipal
+from oss.src.core.tools.dtos import AgentError
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
+from oss.src.utils.refresh_window import (
+    REFRESH_INTERVAL_MINUTES,
+    claim_refresh_window,
+)
 
 from oss.src.apis.fastapi.triggers.models import (
     TriggerCatalogEventResponse,
@@ -43,6 +53,7 @@ from oss.src.apis.fastapi.triggers.models import (
 from oss.src.core.triggers.exceptions import (
     AdapterError,
     ConnectionNotFoundError,
+    OwnerConfirmationRequired,
     ProviderNotConfiguredError,
     ProviderNotFoundError,
     ScheduleNotFoundError,
@@ -50,12 +61,20 @@ from oss.src.core.triggers.exceptions import (
     TriggerReferenceInvalid,
     TriggerScheduleInvalid,
 )
+from oss.src.core.triggers.providers.composio.adapter import normalize_webhook_event
+from oss.src.core.triggers.dtos import (
+    TriggerSchedule,
+    TriggerScheduleData,
+    TriggerScheduleFlags,
+)
 from oss.src.core.triggers.service import TriggersService
 
 
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.agent_requirements.guard import AgentNeedsSetupRefused
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+from oss.src.apis.fastapi.sharing.utils import session_viewer
 
 log = get_module_logger(__name__)
 
@@ -112,6 +131,96 @@ def handle_adapter_exceptions():
     return decorator
 
 
+def _request_principal(request: Request) -> PrincipalRef:
+    """The principal a created or edited trigger runs as: the request's principal
+    (a human, also with a personal key, or a service account). Never taken from the
+    body."""
+
+    principal = getattr(request.state, "principal", None)
+    if principal is None:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return principal
+
+
+def _editor_principal(request: Request) -> PrincipalRef:
+    """The principal an edit writes as the trigger's executing principal: the request's.
+
+    A channel installation may not edit. For an installation, a run takes the role of
+    the row's `created_by_id`, and an edit does not change that column, so an edited
+    trigger would run with its creator's role."""
+
+    principal = _request_principal(request)
+    if principal.kind == PrincipalKind.INSTALLATION:
+        raise HTTPException(
+            status_code=403,
+            detail=AgentError(
+                code="edit_from_channel_not_allowed",
+                message="An automation cannot be changed from a channel conversation.",
+                retryable=False,
+                next_step="Change it in Agenta, or with an API key.",
+            ).model_dump(exclude_none=True),
+        )
+    return principal
+
+
+def _refuse_server_only_schedule_fields(
+    data: TriggerScheduleData, flags: TriggerScheduleFlags
+) -> None:
+    """A one-time schedule (`run_at`), a session target (`session_id`,
+    `session_input`) and a hidden schedule (`flags.is_hidden`) are for server code
+    only; the public create and edit routes refuse them."""
+
+    server_only = {
+        "data.run_at": data.run_at is not None,
+        "data.session_id": data.session_id is not None,
+        "data.session_input": data.session_input is not None,
+        "flags.is_hidden": flags.is_hidden,
+    }
+    for field, is_set in server_only.items():
+        if is_set:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"A schedule with {field} cannot be created or edited through this route.",
+            )
+
+
+def _resume_refused(refusal, *, project_id) -> HTTPException:
+    """A start of a trigger whose principal may no longer run it: 403 `access_denied`
+    or 409 `missing_principal`, with the reason, and the trigger stays paused."""
+
+    if isinstance(refusal, AccessDenied):
+        principal = getattr(refusal, "principal_kind", None)
+        return HTTPException(
+            status_code=403,
+            detail=access_denied_error(
+                decision=refusal.decision,
+                principal_kind=principal or "human",
+                project_id=UUID(str(project_id)),
+            ).model_dump(exclude_none=True),
+        )
+    return HTTPException(
+        status_code=409,
+        detail=missing_principal_error(
+            next_step="Save the trigger again, then start it."
+        ).model_dump(exclude_none=True),
+    )
+
+
+def _owner_confirmation_required(refusal: OwnerConfirmationRequired) -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail=AgentError(
+            code="owner_confirmation_required",
+            message=refusal.message,
+            retryable=False,
+            next_step=(
+                "Ask the trigger's owner to turn it on. Saving the trigger makes you "
+                "its owner, and it then runs as you."
+            ),
+        ).model_dump(exclude_none=True),
+    )
+
+
 class TriggersRouter:
     def __init__(
         self,
@@ -130,6 +239,7 @@ class TriggersRouter:
             self.ingest_composio_event,
             methods=["POST"],
             operation_id="ingest_composio_event",
+            include_in_schema=False,
             response_model=TriggerEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -413,11 +523,12 @@ class TriggersRouter:
             status_code=status.HTTP_200_OK,
         )
 
-        # --- Trigger Schedules (admin) ---
+        # --- Trigger Schedules (maintenance) ---
         # The cron driver POSTs to /admin/triggers/schedules/refresh (mounted in
-        # entrypoints/routers.py under prefix /admin/triggers). No auth/entitlement.
-        self.admin_router = APIRouter()
-        self.admin_router.add_api_route(
+        # entrypoints/routers.py under prefix /admin/triggers). The mount checks the
+        # caller's key; the handler checks no entitlement.
+        self.maintenance_router = APIRouter()
+        self.maintenance_router.add_api_route(
             "/schedules/refresh",
             self.refresh_schedules,
             methods=["POST"],
@@ -1008,6 +1119,7 @@ class TriggersRouter:
                 user_id=UUID(str(request.state.user_id)),
                 #
                 subscription=body.subscription,
+                principal=_request_principal(request),
             )
         except ConnectionNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
@@ -1035,6 +1147,7 @@ class TriggersRouter:
                 user_id=UUID(str(request.state.user_id)),
                 #
                 subscription=body.subscription,
+                principal=_request_principal(request),
             )
         except ConnectionNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
@@ -1116,6 +1229,7 @@ class TriggersRouter:
         subscription_id: UUID,
         body: TriggerSubscriptionEditRequest,
     ) -> TriggerSubscriptionResponse:
+        editor = _editor_principal(request)
         await self._check(request, Permission.EDIT_TRIGGERS)
 
         if str(subscription_id) != str(body.subscription.id):
@@ -1130,6 +1244,7 @@ class TriggersRouter:
                 user_id=UUID(str(request.state.user_id)),
                 #
                 subscription=body.subscription,
+                principal=editor,
             )
         except TriggerReferenceInvalid as e:
             raise HTTPException(status_code=422, detail=e.message) from e
@@ -1261,6 +1376,14 @@ class TriggersRouter:
             )
         except SubscriptionNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
+        except OwnerConfirmationRequired as refusal:
+            raise _owner_confirmation_required(refusal) from refusal
+        except (AccessDenied, MissingPrincipal) as refusal:
+            raise _resume_refused(
+                refusal, project_id=request.state.project_id
+            ) from refusal
+        except AgentNeedsSetupRefused as refusal:
+            raise HTTPException(status_code=422, detail=refusal.envelope()) from refusal
 
         return TriggerSubscriptionResponse(
             count=1,
@@ -1279,6 +1402,7 @@ class TriggersRouter:
         body: TriggerScheduleCreateRequest,
     ) -> TriggerScheduleResponse:
         await self._check(request, Permission.EDIT_TRIGGERS)
+        _refuse_server_only_schedule_fields(body.schedule.data, body.schedule.flags)
 
         try:
             schedule = await self.triggers_service.create_schedule(
@@ -1286,6 +1410,7 @@ class TriggersRouter:
                 user_id=UUID(str(request.state.user_id)),
                 #
                 schedule=body.schedule,
+                principal=_request_principal(request),
             )
         except TriggerScheduleInvalid as e:
             raise HTTPException(status_code=422, detail=e.message) from e
@@ -1335,6 +1460,32 @@ class TriggersRouter:
             schedules=schedules,
         )
 
+    async def _fetch_viewable_schedule(
+        self, request: Request, schedule_id: UUID
+    ) -> Tuple[Optional[TriggerSchedule], bool]:
+        """The schedule, and whether the caller may not see it: a wake-up holds text
+        from its session, so it is hidden from a caller who may not read that
+        session."""
+        schedule = await self.triggers_service.fetch_schedule_including_deleted(
+            project_id=UUID(request.state.project_id),
+            schedule_id=schedule_id,
+        )
+        session_id = schedule.data.session_id if schedule is not None else None
+        hidden = session_id is not None and not await session_viewer(request)(
+            session_id
+        )
+        return schedule, hidden
+
+    async def _refuse_hidden_schedule(
+        self, request: Request, schedule_id: UUID
+    ) -> None:
+        _, hidden = await self._fetch_viewable_schedule(request, schedule_id)
+        if hidden:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Trigger schedule not found",
+            )
+
     @intercept_exceptions()
     async def fetch_schedule(
         self,
@@ -1344,12 +1495,8 @@ class TriggersRouter:
     ) -> TriggerScheduleResponse:
         await self._check(request, Permission.VIEW_TRIGGERS)
 
-        schedule = await self.triggers_service.fetch_schedule_including_deleted(
-            project_id=UUID(request.state.project_id),
-            #
-            schedule_id=schedule_id,
-        )
-        if not schedule:
+        schedule, hidden = await self._fetch_viewable_schedule(request, schedule_id)
+        if not schedule or hidden:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Trigger schedule not found",
@@ -1368,6 +1515,7 @@ class TriggersRouter:
         schedule_id: UUID,
         body: TriggerScheduleEditRequest,
     ) -> TriggerScheduleResponse:
+        editor = _editor_principal(request)
         await self._check(request, Permission.EDIT_TRIGGERS)
 
         if str(schedule_id) != str(body.schedule.id):
@@ -1375,6 +1523,8 @@ class TriggersRouter:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Path schedule_id does not match body id",
             )
+        _refuse_server_only_schedule_fields(body.schedule.data, body.schedule.flags)
+        await self._refuse_hidden_schedule(request, schedule_id)
 
         try:
             schedule = await self.triggers_service.edit_schedule(
@@ -1382,6 +1532,7 @@ class TriggersRouter:
                 user_id=UUID(str(request.state.user_id)),
                 #
                 schedule=body.schedule,
+                principal=editor,
             )
         except TriggerScheduleInvalid as e:
             raise HTTPException(status_code=422, detail=e.message) from e
@@ -1407,6 +1558,7 @@ class TriggersRouter:
         schedule_id: UUID,
     ) -> None:
         await self._check(request, Permission.EDIT_TRIGGERS)
+        await self._refuse_hidden_schedule(request, schedule_id)
 
         deleted = await self.triggers_service.delete_schedule(
             project_id=UUID(request.state.project_id),
@@ -1454,6 +1606,7 @@ class TriggersRouter:
         is_active: bool,
     ) -> TriggerScheduleResponse:
         await self._check(request, Permission.EDIT_TRIGGERS)
+        await self._refuse_hidden_schedule(request, schedule_id)
 
         try:
             schedule = await self.triggers_service.set_schedule_active(
@@ -1465,6 +1618,16 @@ class TriggersRouter:
             )
         except ScheduleNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
+        except OwnerConfirmationRequired as refusal:
+            raise _owner_confirmation_required(refusal) from refusal
+        except (AccessDenied, MissingPrincipal) as refusal:
+            raise _resume_refused(
+                refusal, project_id=request.state.project_id
+            ) from refusal
+        except TriggerScheduleInvalid as e:
+            raise HTTPException(status_code=422, detail=e.message) from e
+        except AgentNeedsSetupRefused as refusal:
+            raise HTTPException(status_code=422, detail=refusal.envelope()) from refusal
 
         return TriggerScheduleResponse(
             count=1,
@@ -1472,25 +1635,19 @@ class TriggersRouter:
         )
 
     @intercept_exceptions()
-    async def refresh_schedules(
-        self,
-        *,
-        trigger_interval: int = Query(1, ge=1, le=60),
-        trigger_datetime: datetime = Query(None),
-    ) -> Any:
+    async def refresh_schedules(self) -> Any:
         # ----------------------------------------------------------------------
-        # THIS IS AN ADMIN ENDPOINT
+        # THIS IS A MAINTENANCE ENDPOINT
         # NO CHECK FOR PERMISSIONS / ENTITLEMENTS
         # ----------------------------------------------------------------------
 
-        if not trigger_datetime or not trigger_interval:
-            return {"status": "error"}
-
-        timestamp = trigger_datetime - timedelta(minutes=trigger_interval)
+        timestamp = await claim_refresh_window("schedules:refresh")
+        if timestamp is None:
+            return {"status": "skipped"}
 
         check = await self.triggers_service.refresh_schedules(
             timestamp=timestamp,
-            interval=trigger_interval,
+            interval=REFRESH_INTERVAL_MINUTES,
         )
 
         if not check:
@@ -1597,12 +1754,14 @@ class TriggersRouter:
                 detail="Invalid payload",
             )
 
-        metadata = envelope.get("metadata") or {}
-        trigger_id = metadata.get("trigger_id") or metadata.get("nano_id")
-        event_id = metadata.get("id")
+        event = normalize_webhook_event(envelope)
 
-        if not trigger_id or not event_id:
-            # Nothing to route — accept (no-op) so the provider does not retry.
+        if event is None:
+            log.warning(
+                "[TRIGGERS] composio event not routable type=%r",
+                str(envelope.get("type"))[:64],
+            )
+            # Accept (no-op) so the provider does not retry.
             return TriggerEventAck(
                 status="accepted", detail="No trigger_id/id to route"
             )
@@ -1611,9 +1770,9 @@ class TriggersRouter:
             try:
                 await asyncio.wait_for(
                     self.dispatch_task.kiq(
-                        trigger_id=str(trigger_id),
-                        event_id=str(event_id),
-                        event=envelope,
+                        trigger_id=str(event["metadata"]["trigger_id"]),
+                        event_id=str(event["metadata"]["id"]),
+                        event=event,
                     ),
                     timeout=_ENQUEUE_TIMEOUT_SECONDS,
                 )

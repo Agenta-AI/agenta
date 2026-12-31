@@ -30,6 +30,7 @@ def _clean_env(monkeypatch, runner_wrapper: Path):
     # transport/harness selection, so enable both providers; the enabled-provider gate has
     # its own tests below.
     monkeypatch.delenv("AGENTA_RUNNER_INTERNAL_URL", raising=False)
+    monkeypatch.delenv("AGENTA_UNSANDBOXED_CODE_ALLOWED", raising=False)
     monkeypatch.setenv("AGENTA_RUNNER_DIR", str(runner_wrapper))
     monkeypatch.setenv("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS", "local,daytona")
 
@@ -38,7 +39,7 @@ def _sel(harness="pi_core", sandbox="local"):
     return AgentTemplate(harness=harness, sandbox=sandbox)
 
 
-@pytest.mark.parametrize("harness", ["pi_core", "pi_agenta", "claude"])
+@pytest.mark.parametrize("harness", ["pi_core", "pi_agenta", "claude", "codex", "mock"])
 def test_all_harnesses_use_sandbox_agent_backend(harness):
     assert isinstance(select_backend(_sel(harness, "local")), SandboxAgentBackend)
 
@@ -98,6 +99,26 @@ def test_local_sandbox_allowed_by_default_when_unset(monkeypatch):
     assert backend._sandbox == "local"
 
 
+def test_enabled_local_sandbox_refused_when_code_must_run_in_a_sandbox(monkeypatch):
+    monkeypatch.setenv("AGENTA_UNSANDBOXED_CODE_ALLOWED", "false")
+
+    with pytest.raises(SandboxNotAllowedError) as excinfo:
+        select_backend(_sel("pi_core", "local"))
+
+    assert excinfo.value.sandbox == "local"
+    # The person who starts the run reads this, so it names no setting.
+    assert "AGENTA_" not in excinfo.value.message
+
+
+@pytest.mark.parametrize("sandbox", ["daytona", "inprocess"])
+def test_sandboxed_providers_allowed_when_code_must_run_in_a_sandbox(
+    monkeypatch, sandbox
+):
+    monkeypatch.setenv("AGENTA_UNSANDBOXED_CODE_ALLOWED", "false")
+
+    assert select_backend(_sel("pi_core", sandbox))._sandbox == sandbox
+
+
 def test_local_sandbox_allowed_when_explicitly_enabled(monkeypatch):
     monkeypatch.setenv("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS", "local")
 
@@ -128,3 +149,28 @@ def test_daytona_sandbox_refused_when_not_enabled(monkeypatch):
     assert excinfo.value.sandbox == "daytona"
     assert excinfo.value.type.endswith("#v0:agent:sandbox-provider-not-allowed")
     assert "local" not in excinfo.value.type
+
+
+# ---------------------------------------------------------------------------
+# `inprocess` is enabled wherever `daytona` is, with no setting of its own.
+# ---------------------------------------------------------------------------
+
+
+def test_inprocess_allowed_on_a_daytona_only_deployment(monkeypatch):
+    monkeypatch.setenv("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS", "daytona")
+    monkeypatch.setenv("AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER", "daytona")
+
+    backend = select_backend(_sel("pi_core", "inprocess"))
+
+    assert isinstance(backend, SandboxAgentBackend)
+    assert backend._sandbox == "inprocess"
+
+
+def test_inprocess_refused_without_daytona(monkeypatch):
+    monkeypatch.setenv("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS", "local")
+
+    with pytest.raises(SandboxNotAllowedError) as excinfo:
+        select_backend(_sel("pi_core", "inprocess"))
+
+    assert excinfo.value.sandbox == "inprocess"
+    assert "daytona" in excinfo.value.message

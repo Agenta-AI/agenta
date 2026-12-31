@@ -1,0 +1,13 @@
+{
+    "cancel": "取消",
+    "couldNotLoadEarlier": "无法加载较早的消息。",
+    "runAgain": "重新运行",
+    "runAgainReply": "要从这条回复重新运行吗？",
+    "runAgainMessage": "要从这条消息重新运行吗？",
+    "removedAfter_other": "其后的 {{count}} 条消息将被删除。",
+    "repliesRemoved": "其后的回复将被删除。",
+    "notUndone": "重新运行不会撤销代理已完成的操作：{{tools}}。",
+    "tryAgain": "重试",
+    "stopUnanswered": "服务器没有响应。请重试。",
+    "stopNewerRun": "你停止的回复已经完成。这是下一条。"
+}

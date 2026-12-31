@@ -15,9 +15,28 @@
  * place that computes an effective permission; a second copy of the compiler in TypeScript would
  * read an agent-wide mode this module does not own and the two would drift.
  */
+import {createT, type CatalogKey} from "@agenta/i18n"
+import permissionsCatalog from "@agenta/i18n/catalogs/entityUi.permissions"
+
 import type {GatewayConnectionPermissions, GatewayPermission} from "./toolUtils"
 
-export type IntegrationPreset = "always_ask" | "ask_writes" | "allow_all" | "deny_all" | "custom"
+const t = createT(permissionsCatalog)
+
+export type IntegrationPreset =
+    | "always_ask"
+    | "ask_writes"
+    | "allow_all"
+    | "deny_all"
+    | "follow_agent"
+    | "custom"
+
+/**
+ * A preset value the default-permission select can hold, including one a source adds of its own.
+ *
+ * Both sources offer `follow_agent`. For MCP its saved value is the absence of a policy; for an
+ * integration it is an explicit `inherit` default.
+ */
+export type PermissionPresetValue = IntegrationPreset | "follow_agent"
 
 export interface IntegrationPresetDef {
     value: IntegrationPreset
@@ -31,43 +50,85 @@ export interface IntegrationPresetDef {
     permission: GatewayPermission | null
 }
 
+type PermissionsKey = CatalogKey<typeof permissionsCatalog>
+
+/** A preset whose texts read the active language each time they are read. */
+const presetDef = (
+    value: IntegrationPreset,
+    keys: {label: PermissionsKey; help: PermissionsKey; rowLabel: PermissionsKey},
+    permission: GatewayPermission | null,
+): IntegrationPresetDef => ({
+    value,
+    get label() {
+        return t(keys.label)
+    },
+    get help() {
+        return t(keys.help)
+    },
+    get rowLabel() {
+        return t(keys.rowLabel)
+    },
+    permission,
+})
+
 /** Menu order, as the design board fixes it. Custom sits below a divider. */
 export const INTEGRATION_PRESETS: IntegrationPresetDef[] = [
-    {
-        value: "always_ask",
-        label: "Always ask",
-        help: "Approval before every run",
-        rowLabel: "Always asks",
-        permission: "ask",
-    },
-    {
-        value: "ask_writes",
-        label: "Ask for write and delete",
-        help: "Read-only tools run automatically",
-        rowLabel: "Allow reads",
-        permission: "inherit",
-    },
-    {
-        value: "allow_all",
-        label: "Allow all",
-        help: "Everything runs without asking",
-        rowLabel: "Allow all",
-        permission: "allow",
-    },
-    {
-        value: "deny_all",
-        label: "Deny all",
-        help: "Tools stay listed but never run",
-        rowLabel: "Denied",
-        permission: "deny",
-    },
-    {
-        value: "custom",
-        label: "Custom",
-        help: "Per-tool permissions below",
-        rowLabel: "Custom",
-        permission: null,
-    },
+    presetDef(
+        "always_ask",
+        {
+            label: "entityUi.permissions.presetAlwaysAsk",
+            help: "entityUi.permissions.presetAlwaysAskHelp",
+            rowLabel: "entityUi.permissions.presetAlwaysAskRow",
+        },
+        "ask",
+    ),
+    // Explicit, not `inherit`: `inherit` defers to the agent-wide mode, and under the `allow`
+    // mode new agents get it ran every write with no prompt while this label promised one.
+    presetDef(
+        "ask_writes",
+        {
+            label: "entityUi.permissions.presetAskWrites",
+            help: "entityUi.permissions.presetAskWritesHelp",
+            rowLabel: "entityUi.permissions.presetAskWritesRow",
+        },
+        "allow_reads",
+    ),
+    presetDef(
+        "allow_all",
+        {
+            label: "entityUi.permissions.presetAllowAll",
+            help: "entityUi.permissions.presetAllowAllHelp",
+            rowLabel: "entityUi.permissions.presetAllowAll",
+        },
+        "allow",
+    ),
+    presetDef(
+        "deny_all",
+        {
+            label: "entityUi.permissions.presetDenyAll",
+            help: "entityUi.permissions.presetDenyAllHelp",
+            rowLabel: "entityUi.permissions.presetDenyAllRow",
+        },
+        "deny",
+    ),
+    presetDef(
+        "follow_agent",
+        {
+            label: "entityUi.permissions.presetFollowAgent",
+            help: "entityUi.permissions.presetFollowAgentHelp",
+            rowLabel: "entityUi.permissions.presetFollowAgentRow",
+        },
+        "inherit",
+    ),
+    presetDef(
+        "custom",
+        {
+            label: "entityUi.permissions.presetCustom",
+            help: "entityUi.permissions.presetCustomHelp",
+            rowLabel: "entityUi.permissions.presetCustom",
+        },
+        null,
+    ),
 ]
 
 /** A newly added integration starts with every tool allowed. */
@@ -139,11 +200,34 @@ export interface ToolPermissionOption {
  * for every legacy tool that carried no explicit permission, so without it a migrated row would
  * hold a value the select cannot show and an author could not restore once they changed it.
  */
+/** A per-tool option whose texts read the active language each time they are read. */
+const toolOption = (
+    value: GatewayPermission,
+    label: PermissionsKey,
+    help: PermissionsKey,
+): ToolPermissionOption => ({
+    value,
+    get label() {
+        return t(label)
+    },
+    get help() {
+        return t(help)
+    },
+})
+
 export const TOOL_PERMISSION_OPTIONS: ToolPermissionOption[] = [
-    {value: "ask", label: "Always ask", help: "Approval before every run"},
-    {value: "allow", label: "Allow", help: "Runs without asking"},
-    {value: "deny", label: "Deny", help: "Never runs"},
-    {value: "inherit", label: "Follow agent policy", help: "Uses the agent's permission policy"},
+    toolOption(
+        "ask",
+        "entityUi.permissions.presetAlwaysAsk",
+        "entityUi.permissions.presetAlwaysAskHelp",
+    ),
+    toolOption("allow", "entityUi.permissions.allow", "entityUi.permissions.toolAllowHelp"),
+    toolOption("deny", "entityUi.permissions.deny", "entityUi.permissions.toolDenyHelp"),
+    toolOption(
+        "inherit",
+        "entityUi.permissions.presetFollowAgent",
+        "entityUi.permissions.toolInheritHelp",
+    ),
 ]
 
 /** The value saved for one tool: its own entry, else the entry's default. */
@@ -152,6 +236,20 @@ export function savedToolPermission(
     toolKey: string,
 ): GatewayPermission {
     return permissions.tools[toolKey] ?? permissions.default
+}
+
+/**
+ * The value a tool row shows. The saved value, except that `allow_reads` is not a per-tool choice:
+ * it is shown as what it resolves to for this tool, exactly as the SDK compiler resolves it. A read
+ * runs, and a write or a tool with no read-only hint asks.
+ */
+export function shownToolPermission(
+    permissions: GatewayConnectionPermissions,
+    tool: Pick<CatalogToolInfo, "key" | "readOnly">,
+): GatewayPermission {
+    const saved = savedToolPermission(permissions, tool.key)
+    if (saved !== "allow_reads") return saved
+    return tool.readOnly === true ? "allow" : "ask"
 }
 
 /**
@@ -239,28 +337,33 @@ export type GroupRollup =
  * they agree and mixed when they do not. Never resolves `inherit`.
  */
 export function rollupGroupPermission(
-    toolKeys: string[],
+    tools: (string | Pick<CatalogToolInfo, "key" | "readOnly">)[],
     permissions: GatewayConnectionPermissions,
 ): GroupRollup {
-    if (toolKeys.length === 0) return {kind: "empty"}
+    if (tools.length === 0) return {kind: "empty"}
     let shared: GatewayPermission | null = null
-    for (const key of toolKeys) {
-        const value = savedToolPermission(permissions, key)
+    for (const tool of tools) {
+        const value = shownToolPermission(
+            permissions,
+            typeof tool === "string" ? {key: tool} : tool,
+        )
         if (shared === null) shared = value
         else if (shared !== value) return {kind: "mixed"}
     }
     return {kind: "shared", permission: shared as GatewayPermission}
 }
 
-const ROLLUP_LABELS: Record<GatewayPermission, string> = {
-    inherit: "follows agent policy",
-    allow: "runs automatically",
-    ask: "asks first",
-    deny: "never runs",
+const ROLLUP_LABELS: Record<GatewayPermission, PermissionsKey> = {
+    inherit: "entityUi.permissions.rollupInherit",
+    allow: "entityUi.permissions.rollupAllow",
+    ask: "entityUi.permissions.rollupAsk",
+    deny: "entityUi.permissions.rollupDeny",
+    // Only reachable through a per-tool entry saved outside the drawer: rows resolve it.
+    allow_reads: "entityUi.permissions.rollupAllowReads",
 }
 
 export function rollupLabel(rollup: GroupRollup): string {
-    if (rollup.kind === "mixed") return "mixed"
+    if (rollup.kind === "mixed") return t("entityUi.permissions.rollupMixed")
     if (rollup.kind === "empty") return ""
-    return ROLLUP_LABELS[rollup.permission]
+    return t(ROLLUP_LABELS[rollup.permission])
 }

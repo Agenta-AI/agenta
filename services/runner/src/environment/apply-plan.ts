@@ -208,6 +208,7 @@ export async function applyReconcilePlan(
           return false;
         }
         env.model = applied;
+        env.modelSubstituted = false;
         break;
       }
 

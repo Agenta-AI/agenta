@@ -7,22 +7,59 @@ import {
   DEFAULT_DAYTONA_SNAPSHOT,
   KNOWN_SANDBOX_PROVIDER_IDS,
   loadRunnerConfig,
+  providerNotEnabledMessage,
+  isSandboxedProvider,
+  RunnerConfigError,
+  unsandboxedProvidersMessage,
+  UNSANDBOXED_RUN_REFUSED_MESSAGE,
   type RunnerConfig,
   type RunnerDaytonaConfig,
   type SandboxProviderId,
 } from "../../config/runner-config.ts";
 import { daytonaEnvVars } from "./daytona.ts";
 import {
-  applyDaytonaSdkEnv,
   buildDaytonaClient,
   daytonaWithLifecycle,
 } from "./daytona-provider.ts";
 import { daytonaWithProcessLocalSecrets } from "./daytona-secret-provider.ts";
-import type { DaytonaSecretLease } from "./daytona-secrets.ts";
+import {
+  swapGatewayCredentials,
+  type DaytonaSecretLease,
+  type GatewayCredentialPlaceholders,
+} from "./daytona-secrets.ts";
 import {
   assertDaytonaOpaqueSecretsEnabled,
   type DaytonaSecretPlan,
 } from "./daytona-secret-plan.ts";
+
+/** The port the Daytona provider passes to `sandbox-agent server`. */
+export const DAYTONA_SANDBOX_AGENT_PORT = 3_000;
+
+/**
+ * Recover the daemon port from the public sandbox handle id.
+ *
+ * Local ids are the daemon's `host:port`; Daytona ids are opaque, so use the explicit port this
+ * module gives that provider. Unknown providers stay undefined rather than borrowing a port.
+ */
+export function sandboxAgentServerPort(
+  sandboxId: string | undefined,
+): number | undefined {
+  if (!sandboxId) return undefined;
+  const separator = sandboxId.indexOf("/");
+  if (separator <= 0) return undefined;
+  const provider = sandboxId.slice(0, separator);
+  if (provider === "daytona") return DAYTONA_SANDBOX_AGENT_PORT;
+  if (provider !== "local") return undefined;
+
+  try {
+    const port = Number(new URL(`http://${sandboxId.slice(separator + 1)}`).port);
+    return Number.isInteger(port) && port > 0 && port <= 65_535
+      ? port
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Translate the Layer 2 network policy into Daytona create fields. Daytona enforces egress
@@ -53,10 +90,10 @@ export function daytonaNetworkFields(
 /**
  * Build the Daytona `create` object from the typed runner config + the resolved run inputs.
  *
- * Pulled out as a pure function because the vendored `daytona()` provider closes over this object
- * and constructs a Daytona client, so the create fields cannot be inspected through
- * `buildSandboxProvider`. Testing this directly is the only way to pin that the create object
- * carries the auto-stop leak backstop (and `ephemeral`).
+ * Pulled out as a pure function because the provider closes over this object, so the create
+ * fields cannot be inspected through `buildSandboxProvider`, and the sandbox fingerprint hashes it.
+ * Testing this directly is the only way to pin that the create object carries the auto-stop leak
+ * backstop (and `ephemeral`).
  *
  * The artifact is the configured snapshot, else the configured image (applied at the top-level
  * provider option, so no snapshot rides the create), else the runner's pinned default snapshot.
@@ -68,19 +105,20 @@ export function buildDaytonaCreate(
   environment: Record<string, string>,
   sandboxPermission: SandboxPermission | undefined,
   secretAttachments: Record<string, string> = {},
+  labels: Record<string, string> = {},
 ): Record<string, unknown> {
   const snapshot = daytona.image
     ? undefined
     : (daytona.snapshot ?? DEFAULT_DAYTONA_SNAPSHOT);
   const target = daytona.target;
   return {
-    // The sandbox-agent provider always sets a default `image`, which Daytona turns into a
-    // build entry that conflicts with `snapshot`. Spreading image:undefined last
-    // suppresses that so the snapshot is used as-is.
+    // A snapshot create carries no image. `image: undefined` is a leftover of the vendored
+    // provider's default image; it changes nothing (the fingerprint drops undefined fields).
     ...(snapshot ? { snapshot, image: undefined } : {}),
     ...(target ? { target } : {}),
     ...daytonaNetworkFields(sandboxPermission),
     envVars: daytonaEnvVars(piExtEnv, environment),
+    ...(Object.keys(labels).length > 0 ? { labels } : {}),
     ...(Object.keys(secretAttachments).length > 0
       ? { secrets: secretAttachments }
       : {}),
@@ -129,7 +167,12 @@ export function daytonaCreateFingerprint(input: {
   image?: string;
   create: Record<string, unknown>;
 }): string {
-  return createHash("sha256").update(canonicalJson(input)).digest("hex");
+  // Labels name the session, they do not shape the sandbox: the same topology for two sessions
+  // must hash the same, and a label added later must not read as a different sandbox.
+  const { labels: _labels, ...create } = input.create;
+  return createHash("sha256")
+    .update(canonicalJson({ ...input, create }))
+    .digest("hex");
 }
 
 /** Recognized ids that are planned but not yet provisionable (fail with a specific message). */
@@ -152,6 +195,8 @@ export const PLANNED_SANDBOX_IDS = ["e2b"] as const;
 export interface BuildSandboxProviderOptions {
   /** A detached lease from a sandbox this run already convicted. See `acquireEnvironment`. */
   inheritedLease?: DaytonaSecretLease;
+  /** The session inventory labels written on a Daytona create. See `sandbox-labels.ts`. */
+  sessionLabels?: Record<string, string>;
   config?: RunnerConfig;
 }
 
@@ -170,35 +215,60 @@ export function buildSandboxProvider(
     (KNOWN_SANDBOX_PROVIDER_IDS as readonly string[]).includes(sandboxId) &&
     !config.providers.enabled.includes(sandboxId as SandboxProviderId)
   ) {
-    throw new Error(
-      `Sandbox provider '${sandboxId}' is not enabled on this deployment ` +
-        `(enabled: ${config.providers.enabled.join(", ")}).`,
+    throw new Error(providerNotEnabledMessage(sandboxId, config.providers.enabled));
+  }
+
+  // A known provider that runs agent commands on this host (local) is refused when the operator
+  // turned AGENTA_UNSANDBOXED_CODE_ALLOWED off. The plan gate refuses first; this layer covers
+  // any caller without a plan.
+  if (
+    (KNOWN_SANDBOX_PROVIDER_IDS as readonly string[]).includes(sandboxId) &&
+    !isSandboxedProvider(sandboxId) &&
+    !config.providers.unsandboxedCodeAllowed
+  ) {
+    process.stderr.write(
+      `[sandbox-agent] provider refused: event=unsandboxed_provider_refused provider=${JSON.stringify(sandboxId)} setting=AGENTA_UNSANDBOXED_CODE_ALLOWED detail=${JSON.stringify(unsandboxedProvidersMessage([sandboxId]))}\n`,
     );
+    // The error can reach the person who started the run, so it names no setting.
+    throw new RunnerConfigError(UNSANDBOXED_RUN_REFUSED_MESSAGE);
   }
 
   if (sandboxId === "daytona") {
-    // Bridge the typed credential into the ambient names the vendored provider's own
-    // `new Daytona()` reads during creation; hand the lifecycle wrapper an explicit client.
-    applyDaytonaSdkEnv(config.daytona);
     const image = config.daytona.image;
     const createFields = buildDaytonaCreate(
       config.daytona,
       piExtEnv,
       modelEnvironment,
       sandboxPermission,
+      {},
+      options.sessionLabels,
     );
-    const buildDaytona = (secretAttachments: Record<string, string>) =>
+    // The fingerprint below hashes `createFields` as built, raw gateway credential included, so a
+    // new credential still reads as a new sandbox on reconnect exactly as before. Only the create
+    // request itself carries the placeholders.
+    const buildDaytona = (
+      secretAttachments: Record<string, string>,
+      gatewayPlaceholders: GatewayCredentialPlaceholders = { mcpHeaders: {} },
+    ) =>
       daytonaWithLifecycle(
         {
           ...(image ? { image } : {}),
+          agentPort: DAYTONA_SANDBOX_AGENT_PORT,
           create: {
             ...createFields,
+            envVars: swapGatewayCredentials(
+              createFields.envVars as Record<string, string>,
+              gatewayPlaceholders,
+            ),
             ...(Object.keys(secretAttachments).length > 0
               ? { secrets: secretAttachments }
               : {}),
           } as any,
         },
-        { client: buildDaytonaClient(config.daytona) },
+        {
+          client: buildDaytonaClient(config.daytona),
+          target: config.daytona.target,
+        },
       );
     // The process-local Secret wrapper applies to EVERY plan-bearing Daytona run
     // (`buildRunPlan` builds a plan unless AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS switched hiding

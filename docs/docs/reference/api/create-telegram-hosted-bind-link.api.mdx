@@ -1,0 +1,70 @@
+---
+id: create-telegram-hosted-bind-link
+title: "Create Telegram Hosted Bind Link"
+description: "Prepare the hosted Telegram connection and its agent, then mint the"
+sidebar_label: "Create Telegram Hosted Bind Link"
+hide_title: true
+hide_table_of_contents: true
+api: eJztVsFu2zgQ/RViTruAYnuzOem0aTZAjGZRI3H2khgGTY4lNhLJklQTr6F/XwwpW7KdNkXP9cUiOTMcvjfzyC0EXnjIH+Gq5Fpj5WGRgUQvnLJBGQ05zBxa7pCFEllpfEDJ5lhh4XjNhNEaBRkyriVTwTNeoA4ZWWtWKx3o60kbjWdB1cgkomWV0s8xXufPHqbMl+bFj9jF5IK9kC8tS7SV2dSoAyu5Z9o86S6DlQnkvFZF41CO2LzEFHWltPTReZ8kF8I0OjCzjvMWnTeavZTmSRuL2jMVWDApH15V6DLmDePMo/uqBO79f9Omc/6dFRg8u5j8OYIMjEXHCYOphByEQx5wGbrdlynhJeW1pAwhA4dfGvThg5EbyLcgjA6oA31yayslYrDxZ0/wb8GLEmtOX9bRVkGhp5HDNTrUIo24lIrceDUbWAXXYAZhYxFyMKvPKAJkEFSoaOKuj9C2p2aUpnIoqTwGmy36ADuIb+IZPygtb5V+vkvHg5aC9kEolzjhrdE+ZX0+mdDfYcHdN0Kg9+umYnedMWQ/i1LjKvrrzuaDU7oYQPDgKmgzwFerHPql0kuPwmjpB05KByzQDbyukzmbanbfmbcxw64Zlkq+tenauJoHyKFplByEu+q7aCrfpYJO9GbGxxn8AFEdum2k6uL8/JSMf3mlZISaXTtn3M8zITFwFclQAWt/alAZcbDK9ebTGvLHYyDb7ISadtGDxp3jmwG6tyYlSBTVvvheNfyD3vMCYR/s26YRDDan1TYDpW0TAdktT+MEFUV4HYQ5acErwvI1vEs6YZPS7+wG5PYUJYa+DcXfiYK3NtuZ3Mzns5OAqT5qDKUhibPGk4vloYQcxqK7OsaCB16Zop84EsExieAZieAYMiB5RecjwbFLYcytiuymYRmC9fl4jM1IVKaRo3i18BFXyXBBMUTjVNjEIJez6Ufc3CCX6CB/XAwN7qkoU5kdmu2p4VZ9RAJL85rGl00ojVP/pdohiiml5EVoULnf9UJ+/cprW+GJMLexOtZmWByX8RzscjaF48v2YIkajYtYV7uk4jJkRwj1wJAy1LHNICCv/9qvUFUQ3GmbyeiP0YSmiMqa68EWV/H+6m/PJBmMNIPdpvvrIOXB/fXrqfDeU6GrNWr5sa24iqLUXVGpnR5h1z1UAKmh6KufPGoqyGDfVpABCQMtUKTtdsU9PriqbWn6S4OOOmWRwVfuFF9RMT6Scpa7ntnCM252sqTDWdQ3Mq+a1CNHck/NmjwuhUAbvmu7GEjI7NP9nDLvnkC1keTj+AvpHn+BHOLDirzTY4fmtlBxXTSk0DmkmPT7Hx3FvfI=
+sidebar_class_name: "post api-method"
+info_path: reference/api/agenta-api
+custom_edit_url: null
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Create Telegram Hosted Bind Link"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/channels/catalog/channels/telegram_hosted/bind-link/"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Prepare the hosted Telegram connection and its agent, then mint the
+one-time deep link the connect UI shows. 404 when the deployment has no
+hosted bot configured. The link binds the Telegram account of the person who
+opens it to the caller, so a service account (no person) gets 403.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./create-telegram-hosted-bind-link.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./create-telegram-hosted-bind-link.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

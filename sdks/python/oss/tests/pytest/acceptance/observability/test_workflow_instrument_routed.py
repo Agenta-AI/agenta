@@ -28,7 +28,7 @@ emits are shipped to the running backend; we then poll the traces API and assert
                OTel middleware (mounted in `_client`) to parse the header into
                request.state.otel — the SDK reads the parent context from there.
 
-Requires a fully running system: AGENTA_API_URL + AGENTA_AUTH_KEY (OTLP ingest +
+Requires a fully running system: AGENTA_API_URL + AGENTA_ADMIN_KEY (OTLP ingest +
 tracing worker + traces API). Marked `acceptance`; skipped otherwise.
 
 NOTE on content capture: these content assertions assume the SDK/backend leave

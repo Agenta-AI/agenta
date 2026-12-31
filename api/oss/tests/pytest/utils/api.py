@@ -7,12 +7,12 @@ from utils.constants import BASE_TIMEOUT
 @pytest.fixture(scope="session")
 def admin_api(ag_env):
     """
-    Preconfigured requests session for admin endpoints (Authorization: Access <auth_key>).
+    Preconfigured requests session for admin endpoints (Authorization: Access <admin_key>).
     """
     api_url = ag_env["api_url"]
-    auth_key = ag_env["auth_key"]
+    admin_key = ag_env["admin_key"]
     session = requests.Session()
-    session.headers.update({"Authorization": f"Access {auth_key}"})
+    session.headers.update({"Authorization": f"Access {admin_key}"})
 
     def _request(method: str, endpoint: str, **kwargs):
         url = f"{api_url}{endpoint}"

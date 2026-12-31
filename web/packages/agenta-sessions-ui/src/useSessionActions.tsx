@@ -6,8 +6,11 @@ import {
     setSessionHeader,
     unarchiveSessionRemote,
 } from "@agenta/entities/session"
+import {createT} from "@agenta/i18n"
+import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import {shareUrl} from "@agenta/sessions/link"
-import {pinnedSessionIdsAtom, toggleSessionPinAtom} from "@agenta/sessions/state"
+import {pinnedSessionIdsAtom, toggleSessionPinAtom, unpinSessionAtom} from "@agenta/sessions/state"
+import {PINNED_SUBTREE_QUERY_KEY} from "@agenta/sessions/tree"
 import {projectIdAtom} from "@agenta/shared/state"
 import {message, modal} from "@agenta/ui/app-message"
 import {copyToClipboard} from "@agenta/ui/utils"
@@ -19,12 +22,15 @@ import {
     PushPinIcon,
     PushPinSlashIcon,
     TrashIcon,
+    UsersThreeIcon,
 } from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import type {SessionMenuEntry} from "./menu"
 import {NAMED_SESSION_QUERY_KEYS, withRenamedSession} from "./renameCache"
+
+const tNow = createT(sessionsRowsCatalog)
 
 export interface SessionActionTarget {
     sessionId: string
@@ -33,6 +39,27 @@ export interface SessionActionTarget {
     appId: string | null
     name?: string | null
     archived?: boolean
+    /**
+     * Sharing (M3): the session's owner, from its row. `null` = ownerless (channel, API key,
+     * trigger): today's verbs, no Share. Absent = the host does not know, so today's verbs too.
+     */
+    ownerUserId?: string | null
+}
+
+/** Who the current user is to a session, for the verbs it offers. */
+export type SessionMenuAccess = "owner" | "member" | "ownerless"
+
+/**
+ * The owner gets every verb plus Share; someone else on an owned session gets Open, Pin and
+ * Copy share link only (rename, share, archive and delete are the owner's); an ownerless session,
+ * or one whose owner the host does not know, keeps today's verbs without Share.
+ */
+export const sessionMenuAccess = (
+    target: Pick<SessionActionTarget, "ownerUserId">,
+    currentUserId: string | null | undefined,
+): SessionMenuAccess => {
+    if (!target.ownerUserId) return "ownerless"
+    return currentUserId && target.ownerUserId === currentUserId ? "owner" : "member"
 }
 
 /**
@@ -47,7 +74,11 @@ export interface SessionLocalCache {
     has: (target: SessionActionTarget) => boolean
     /** Awaited before the lists revalidate: these verbs own the server call for a cached
      * session, and a refetch that overtakes it brings the old row straight back. */
-    rename: (target: SessionActionTarget, title: string) => void | Promise<unknown>
+    /**
+     * Resolve `false` when the write did not land, so the verb reports it instead of claiming a
+     * rename the next list read will undo. `void` is success: a host with no server write.
+     */
+    rename: (target: SessionActionTarget, title: string) => void | boolean | Promise<boolean | void>
     setArchived: (target: SessionActionTarget) => void | Promise<unknown>
     remove: (target: SessionActionTarget) => void | Promise<unknown>
 }
@@ -64,6 +95,16 @@ export interface UseSessionActionsOptions {
      * Keeping that answer pure means it never reads `window` outside the click.
      */
     sharePathFor?: (target: SessionActionTarget) => string
+    /**
+     * Runs after a session is archived or deleted, before the lists revalidate. A surface whose
+     * sessions are routes leaves the one it is on here — the server side is done, and the next
+     * list read will no longer carry the row.
+     */
+    onRemoved?: (target: SessionActionTarget) => void | Promise<unknown>
+    /** The signed-in user, to tell the owner of a session from everyone else. */
+    currentUserId?: string | null
+    /** Opens the Share dialog. Supplying it adds "Share" to the owner's menu. */
+    onShare?: (target: SessionActionTarget) => void
 }
 
 /**
@@ -73,11 +114,18 @@ export interface UseSessionActionsOptions {
  * mobile lists — and they must not drift into offering different verbs, or the same verb with
  * different effects.
  */
-export const useSessionActions = ({localCache, sharePathFor}: UseSessionActionsOptions = {}) => {
+export const useSessionActions = ({
+    localCache,
+    sharePathFor,
+    onRemoved,
+    currentUserId,
+    onShare,
+}: UseSessionActionsOptions = {}) => {
     const queryClient = useQueryClient()
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const pinnedIds = useAtomValue(pinnedSessionIdsAtom)
     const togglePin = useSetAtom(toggleSessionPinAtom)
+    const unpin = useSetAtom(unpinSessionAtom)
 
     const revalidate = useCallback(() => {
         void queryClient.invalidateQueries({queryKey: ["sessions-page"]})
@@ -86,6 +134,7 @@ export const useSessionActions = ({localCache, sharePathFor}: UseSessionActionsO
         // archive or delete driven from the rail leaves the row sitting there.
         void queryClient.invalidateQueries({queryKey: ["sidebar-sessions"]})
         void queryClient.invalidateQueries({queryKey: ["sidebar-sessions-pinned"]})
+        void queryClient.invalidateQueries({queryKey: [PINNED_SUBTREE_QUERY_KEY]})
     }, [queryClient])
 
     const isCached = useCallback(
@@ -103,12 +152,19 @@ export const useSessionActions = ({localCache, sharePathFor}: UseSessionActionsO
             const name = title.trim()
             if (!name) return false
             if (isCached(target)) {
-                await localCache?.rename(target, name)
+                // The host's write can fail like the direct one below. Dropping its answer
+                // reported success, so the row kept the new name until the next list read
+                // quietly put the old one back, and the person never learned the rename was
+                // lost (#6695).
+                if ((await localCache?.rename(target, name)) === false) return false
             } else {
                 const ok = await setSessionHeader({
                     sessionId: target.sessionId,
                     projectId,
                     name,
+                    // A person typed this one, so the server remembers it as theirs and
+                    // refuses an agent rename over it.
+                    nameSource: "manual",
                 })
                 if (!ok) return false
             }
@@ -136,24 +192,36 @@ export const useSessionActions = ({localCache, sharePathFor}: UseSessionActionsO
                 const call = target.archived ? unarchiveSessionRemote : archiveSessionRemote
                 const ok = await call({sessionId: target.sessionId, projectId})
                 if (!ok) {
-                    message.error(target.archived ? "Couldn't unarchive" : "Couldn't archive")
+                    message.error(
+                        target.archived
+                            ? tNow("sessions.rows.unarchiveFailed")
+                            : tNow("sessions.rows.archiveFailed"),
+                    )
                     return
                 }
             }
+            // Archiving drops the pin: a pinned row leads every list, which is the opposite of
+            // what archiving asks for, and the menu will not pin it back until it is unarchived.
+            if (!target.archived) {
+                unpin(target.sessionId)
+                await onRemoved?.(target)
+            }
             revalidate()
         },
-        [isCached, localCache, projectId, revalidate],
+        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
     )
 
     const remove = useCallback(
         (target: SessionActionTarget) => {
             modal.confirm({
                 centered: true,
-                title: "Delete session",
+                title: tNow("sessions.rows.deleteTitle"),
                 // Delete is a hard fan-out across turns, streams, interactions and mounts. Say so:
                 // archive sits right next to it in the menu and looks like the same kind of verb.
-                content: `"${target.name?.trim() || "This session"}" and its full transcript will be permanently deleted. Archive it instead if you might want it back.`,
-                okText: "Delete",
+                content: tNow("sessions.rows.deleteBody", {
+                    name: target.name?.trim() || tNow("sessions.rows.thisSession"),
+                }),
+                okText: tNow("sessions.rows.delete"),
                 okButtonProps: {danger: true},
                 onOk: async () => {
                     if (isCached(target)) {
@@ -167,26 +235,28 @@ export const useSessionActions = ({localCache, sharePathFor}: UseSessionActionsO
                             projectId,
                         })
                         if (!ok) {
-                            message.error("Couldn't delete this session")
+                            message.error(tNow("sessions.rows.deleteFailed"))
                             return
                         }
                     }
+                    unpin(target.sessionId)
+                    await onRemoved?.(target)
                     revalidate()
                 },
             })
         },
-        [isCached, localCache, projectId, revalidate],
+        [isCached, localCache, onRemoved, projectId, revalidate, unpin],
     )
 
     const copyShareLink = useCallback(
         async (target: SessionActionTarget) => {
             const link = shareUrl(sharePathFor?.(target) ?? "")
             if (!link) {
-                message.error("This session has no link yet")
+                message.error(tNow("sessions.rows.noLink"))
                 return
             }
-            if (await copyToClipboard(link)) message.success("Share link copied")
-            else message.error("Couldn't copy the link")
+            if (await copyToClipboard(link)) message.success(tNow("sessions.rows.linkCopied"))
+            else message.error(tNow("sessions.rows.copyFailed"))
         },
         [sharePathFor],
     )
@@ -198,68 +268,112 @@ export const useSessionActions = ({localCache, sharePathFor}: UseSessionActionsO
         (
             target: SessionActionTarget,
             options?: {onOpen?: () => void; openLabel?: string},
-        ): SessionMenuEntry[] => [
-            ...(options?.onOpen
+        ): SessionMenuEntry[] => {
+            const access = sessionMenuAccess(target, currentUserId)
+            const open: SessionMenuEntry[] = options?.onOpen
                 ? [
                       {
                           key: "open",
-                          label: options.openLabel ?? "Open",
+                          label: options.openLabel ?? tNow("sessions.rows.open"),
                           icon: <ArrowSquareOutIcon size={14} />,
                           disabled: !target.appId,
                       },
                   ]
-                : []),
-            // An archived session is out of the way on purpose: renaming or pinning it would put
-            // it back in your face without unarchiving it. Unarchive first, then rename.
-            ...(target.archived
-                ? []
-                : [
+                : []
+            const pin: SessionMenuEntry = {
+                key: "pin",
+                label: pinnedSet.has(target.sessionId)
+                    ? tNow("sessions.rows.unpin")
+                    : tNow("sessions.rows.pin"),
+                icon: pinnedSet.has(target.sessionId) ? (
+                    <PushPinSlashIcon size={14} />
+                ) : (
+                    <PushPinIcon size={14} />
+                ),
+            }
+            const copyLink: SessionMenuEntry[] = sharePathFor
+                ? [
                       {
-                          key: "rename",
-                          label: "Rename",
-                          icon: <PencilSimpleIcon size={14} />,
+                          key: "copy-link",
+                          label: tNow("sessions.rows.copyShareLink"),
+                          icon: <LinkSimpleIcon size={14} />,
+                          disabled: !sharePathFor(target),
                       },
-                      {
-                          key: "pin",
-                          label: pinnedSet.has(target.sessionId) ? "Unpin" : "Pin",
-                          icon: pinnedSet.has(target.sessionId) ? (
-                              <PushPinSlashIcon size={14} />
-                          ) : (
-                              <PushPinIcon size={14} />
-                          ),
-                      },
-                      ...(sharePathFor
-                          ? [
-                                {
-                                    key: "copy-link",
-                                    label: "Copy share link",
-                                    icon: <LinkSimpleIcon size={14} />,
-                                    disabled: !sharePathFor(target),
-                                },
-                            ]
-                          : []),
-                      {type: "divider" as const},
-                  ]),
-            {
-                key: "archive",
-                label: target.archived ? "Unarchive" : "Archive",
-                icon: <ArchiveIcon size={14} />,
-            },
-            {key: "delete", label: "Delete", icon: <TrashIcon size={14} />, danger: true},
-        ],
-        [pinnedSet, sharePathFor],
+                  ]
+                : []
+            // Removed, not disabled: these verbs are the owner's (S4).
+            if (access === "member")
+                return [...open, ...(target.archived ? [] : [pin]), ...copyLink]
+            const share: SessionMenuEntry[] =
+                access === "owner" && onShare && !target.archived
+                    ? [
+                          {
+                              key: "share",
+                              label: tNow("sessions.rows.share"),
+                              icon: <UsersThreeIcon size={14} />,
+                          },
+                      ]
+                    : []
+            const head: SessionMenuEntry[] = [
+                ...open,
+                // An archived session is out of the way on purpose: renaming or pinning it would put
+                // it back in your face without unarchiving it. Unarchive first, then rename.
+                ...(target.archived
+                    ? []
+                    : [
+                          {
+                              key: "rename",
+                              label: tNow("sessions.rows.rename"),
+                              icon: <PencilSimpleIcon size={14} />,
+                          },
+                          pin,
+                          ...share,
+                          ...copyLink,
+                      ]),
+            ]
+            return [
+                ...head,
+                // Archive and Delete always come last, after a separator (ACT-03).
+                ...(head.length ? [{type: "divider" as const}] : []),
+                {
+                    key: "archive",
+                    label: target.archived
+                        ? tNow("sessions.rows.unarchive")
+                        : tNow("sessions.rows.archive"),
+                    icon: <ArchiveIcon size={14} />,
+                },
+                {
+                    key: "delete",
+                    label: tNow("sessions.rows.delete"),
+                    icon: <TrashIcon size={14} />,
+                    danger: true,
+                },
+            ]
+        },
+        [currentUserId, onShare, pinnedSet, sharePathFor],
     )
 
+    /**
+     * Routes a menu key to its verb.
+     *
+     * "rename" is the one key this hook cannot finish on its own: the edit happens IN the row, and
+     * only the surface knows which row that is. So it travels back out as `onRename`, the same way
+     * "open" does. A surface that renders the "rename" entry MUST supply it, or hand the key to a
+     * component that starts the edit itself (`SessionsListView`, `SessionRowActions`) — otherwise
+     * the entry is dead. It was dead on the chat tab strip and the card lists until now.
+     */
     const onMenuClick = useCallback(
-        (target: SessionActionTarget, options?: {onOpen?: () => void}) =>
+        (target: SessionActionTarget, options?: {onOpen?: () => void; onRename?: () => void}) =>
             ({key}: {key: string}) => {
                 if (key === "open") options?.onOpen?.()
+                if (key === "rename") options?.onRename?.()
                 if (key === "pin") togglePin(target.sessionId)
                 if (key === "copy-link") void copyShareLink(target)
+                if (key === "share") onShare?.(target)
                 if (key === "archive") void setArchived(target)
                 if (key === "delete") remove(target)
             },
-        [copyShareLink, remove, setArchived, togglePin],
+        [copyShareLink, onShare, remove, setArchived, togglePin],
     )
 
     return {

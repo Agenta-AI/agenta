@@ -1,20 +1,25 @@
 import {useState} from "react"
 
+import {useT} from "@agenta/i18n"
+import billingCancelSubscriptionSheetCatalog from "@agenta/i18n/catalogs/billing.cancelSubscriptionSheet"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import {
     cancelBillingSubscription,
     CancelSubscriptionReasons,
     CANCEL_REASON_OTHER,
 } from "@agenta/settings-ui"
-
-import {Button} from "@/components/ui/button"
 import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetFooter,
-    SheetHeader,
-    SheetTitle,
-} from "@/components/ui/sheet"
+    Alert,
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    Button,
+} from "@agenta/ui/ui"
 
 interface Props {
     open: boolean
@@ -25,6 +30,7 @@ interface Props {
 
 /** Ends auto-renewal, after asking why. */
 export const CancelSubscriptionSheet = ({open, onOpenChange, projectId, onChanged}: Props) => {
+    const t = useT(billingCancelSubscriptionSheetCatalog, commonCatalog)
     const [reason, setReason] = useState("")
     const [otherReason, setOtherReason] = useState("")
     const [cancelling, setCancelling] = useState(false)
@@ -42,47 +48,62 @@ export const CancelSubscriptionSheet = ({open, onOpenChange, projectId, onChange
             setReason("")
             setOtherReason("")
         } catch {
-            setError("We couldn't cancel your subscription. Try again, or contact support.")
+            setError(t("billing.cancelSubscriptionSheet.cancelError"))
         } finally {
             setCancelling(false)
         }
     }
 
     return (
-        <Sheet open={open} onOpenChange={(next) => (next ? undefined : onOpenChange(false))}>
-            <SheetContent side="responsive">
-                <SheetHeader>
-                    <SheetTitle>Cancel auto-renewal</SheetTitle>
-                    <SheetDescription>
-                        Your plan stays active until the end of the current period.
-                    </SheetDescription>
-                </SheetHeader>
-                <div className="px-4">
+        <AlertDialog
+            open={open}
+            onOpenChange={(next) => (next || cancelling ? undefined : onOpenChange(false))}
+        >
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>
+                        {t("billing.cancelSubscriptionSheet.title")}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {t("billing.cancelSubscriptionSheet.description")}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                {error ? <Alert type="error" showIcon message={error} /> : null}
+                <div>
                     <CancelSubscriptionReasons
                         value={reason}
                         onChange={setReason}
                         otherReason={otherReason}
                         onOtherReasonChange={setOtherReason}
                     />
-                    {error ? <p className="m-0 pt-2 text-sm text-colorError">{error}</p> : null}
                 </div>
-                <SheetFooter>
-                    <Button
-                        variant="destructive"
-                        disabled={!canConfirm || cancelling}
-                        onClick={() => void confirm()}
-                    >
-                        {cancelling ? "Cancelling…" : "Confirm"}
-                    </Button>
-                    <Button
-                        variant="outline"
-                        onClick={() => onOpenChange(false)}
-                        disabled={cancelling}
-                    >
-                        Keep my plan
-                    </Button>
-                </SheetFooter>
-            </SheetContent>
-        </Sheet>
+                <AlertDialogFooter>
+                    <AlertDialogCancel asChild>
+                        <Button
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
+                            disabled={cancelling}
+                        >
+                            {t("billing.cancelSubscriptionSheet.keepPlan")}
+                        </Button>
+                    </AlertDialogCancel>
+                    {/* Stays open for the error; `confirm` closes it on success. */}
+                    <AlertDialogAction asChild>
+                        <Button
+                            variant="destructive"
+                            disabled={!canConfirm || cancelling}
+                            onClick={(event) => {
+                                event.preventDefault()
+                                void confirm()
+                            }}
+                        >
+                            {cancelling
+                                ? t("billing.cancelSubscriptionSheet.cancelling")
+                                : t("common.confirm")}
+                        </Button>
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     )
 }

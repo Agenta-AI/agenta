@@ -1,45 +1,40 @@
 /**
- * Tool-list management for the Tools section. The `tools` array mixes inline function, builtin,
- * gateway, and `type:"reference"` workflow tools (#4860; the last derives its input schema async).
- * This hook owns those add/remove flows plus the derived sets the section needs.
+ * Tool-list management for the Integrations section. The `tools` array mixes inline function,
+ * builtin, gateway, and `type:"reference"` workflow tools (#4860). This hook owns the integration
+ * writes plus the derived sets the section needs; subagents are written by their own views
+ * (`subagentReference.ts`).
  */
-import {useCallback, useMemo, type MutableRefObject} from "react"
-
-import type {WorkflowReferenceBridge, WorkflowReferencePayload} from "@agenta/ui/drill-in"
+import {useCallback, useMemo} from "react"
 
 import {migrateIntegration} from "../gatewayMigration"
 import {DEFAULT_INTEGRATION_PERMISSIONS, mergeToolPermission} from "../integrationPolicy"
 import {
+    addGatewayConnectionAccount,
     buildIntegrationRows,
     findGatewayConnectionIndex,
+    integrationRowsOf,
     parseGatewayConnection,
-    removeIntegrationRow,
+    setGatewayConnectionAccountName,
     setGatewayConnectionPermissions,
+    setGatewayConnectionSource,
     upsertGatewayConnection,
     type GatewayConnectionPermissions,
+    type GatewayConnectionSource,
     type GatewayConnectionTarget,
     type GatewayPermission,
-    type IntegrationRow,
 } from "../toolUtils"
 
-import {toolReferenceSlug} from "./itemDescriptors"
 import type {ItemKind} from "./itemKinds"
-import {normalizeSubagentReference} from "./subagentReference"
 
 export function useAgentTools({
     config,
     onChange,
-    configRef,
     openCreate,
-    workflowReference,
 }: {
     config: Record<string, unknown>
     onChange: (next: Record<string, unknown>) => void
-    /** Latest config, so an async reference add doesn't clobber a concurrent edit. */
-    configRef: MutableRefObject<Record<string, unknown>>
     /** Opens the shared item-config drawer in "create" mode (for inline function tools). */
     openCreate: (kind: ItemKind, seed: Record<string, unknown>, view: "form" | "json") => void
-    workflowReference?: WorkflowReferenceBridge
 }) {
     // Tools live as a flat array on the agent definition (the same tool-object shape the
     // prompt control uses, so the backend resolver parses them identically).
@@ -52,48 +47,13 @@ export function useAgentTools({
         [config, onChange],
     )
 
-    // Append a subagent, deriving its model-facing input schema from the target's latest revision.
-    const handleAddWorkflowReference = useCallback(
-        async (payload: WorkflowReferencePayload) => {
-            const wf = workflowReference?.workflows.find((w) => w.slug === payload.slug)
-            let inputSchema: Record<string, unknown> | null = null
-            try {
-                inputSchema = wf
-                    ? ((await workflowReference?.resolveInputSchema(wf)) ?? null)
-                    : null
-            } catch {
-                inputSchema = null
-            }
-            // Read the freshest tools after the async lookup so a concurrent add/remove isn't clobbered.
-            const latest = configRef.current
-            const latestTools = Array.isArray(latest.tools) ? (latest.tools as unknown[]) : []
-            if (latestTools.some((t) => toolReferenceSlug(t) === payload.slug)) return
-            // No `name`: that copy went stale on a rename (#6444). The description is authored
-            // here, so it stays, seeded from the target's own description alone.
-            const referenceTool = normalizeSubagentReference({
-                slug: payload.slug,
-                description: payload.description ?? wf?.description ?? "",
-                input_schema: inputSchema ?? {type: "object", properties: {}},
-            })
-            onChange({...latest, tools: [...latestTools, referenceTool]})
-        },
-        [workflowReference, onChange, configRef],
-    )
-
-    // Removal by SLUG: a reference's display name is editable and can match another tool.
-    const handleRemoveReferenceBySlug = useCallback(
-        (slug: string) => setTools(tools.filter((tool) => toolReferenceSlug(tool) !== slug)),
-        [tools, setTools],
-    )
-
-    // ── Integrations: one `gateway_connection` entry per provider and integration ────────────
+    // ── Integrations: one `gateway_connection` entry per provider, integration and account ───
     const integrationRows = useMemo(() => buildIntegrationRows(tools), [tools])
 
     /**
-     * Add an integration, or point an already-configured one at another connection. Either way it
-     * is ONE write to ONE entry: the saved format allows a single entry per provider and
-     * integration, so appending a second would produce a revision the SDK refuses to parse. A swap
-     * keeps the policy the author already set and changes the connection slug alone.
+     * Add an integration, or point the entry `target` names at another connection. Either way it
+     * is ONE write to ONE entry. A swap keeps the policy the author already set and changes the
+     * connection slug alone. A second account of an integration is {@link addIntegrationAccount}.
      */
     const setIntegrationConnection = useCallback(
         (target: GatewayConnectionTarget, connectionSlug: string) => {
@@ -107,6 +67,85 @@ export function useAgentTools({
                 }),
             )
         },
+        [tools, integrationRows, setTools],
+    )
+
+    /**
+     * Add another account of an integration the agent already has, under the name `account`. The
+     * existing entry that names no account gets `existingAccount`, so every entry has one.
+     */
+    const addIntegrationAccount = useCallback(
+        (
+            target: GatewayConnectionTarget & {account: string},
+            connectionSlug: string,
+            existingAccount?: string,
+        ) =>
+            setTools(
+                addGatewayConnectionAccount(
+                    tools,
+                    {
+                        ...target,
+                        connection: connectionSlug,
+                        permissions: DEFAULT_INTEGRATION_PERMISSIONS,
+                    },
+                    existingAccount,
+                ),
+            ),
+        [tools, setTools],
+    )
+
+    /**
+     * Add an integration that uses each person's own sign-in. When the integration already has
+     * shared entries, this adds a per-person entry next to them, with no account name yet: it has
+     * no connection name to take one from, so the author names it in its view, and auto-save
+     * waits for that name. An integration holds at most one per-person entry, so a second one
+     * changes nothing.
+     */
+    const addPersonalIntegration = useCallback(
+        (target: GatewayConnectionTarget, existingAccount?: string) => {
+            const siblings = integrationRowsOf(integrationRows, target)
+            if (siblings.some((row) => row.entry?.accountSource === "user")) return
+            if (siblings.some((row) => row.entry)) {
+                setTools(
+                    addGatewayConnectionAccount(
+                        tools,
+                        {
+                            provider: target.provider,
+                            integration: target.integration,
+                            connection: "",
+                            accountSource: "user",
+                            permissions: DEFAULT_INTEGRATION_PERMISSIONS,
+                        },
+                        existingAccount,
+                    ),
+                )
+                return
+            }
+            const index = findGatewayConnectionIndex(tools, target)
+            const existing = index >= 0 ? parseGatewayConnection(tools[index]) : null
+            setTools(
+                upsertGatewayConnection(tools, {
+                    ...target,
+                    connection: "",
+                    accountSource: "user",
+                    permissions: existing?.permissions ?? DEFAULT_INTEGRATION_PERMISSIONS,
+                }),
+            )
+        },
+        [tools, integrationRows, setTools],
+    )
+
+    /** The view's Owner and "Shared account" choice: a project connection, or each person's own. */
+    const setIntegrationSource = useCallback(
+        (target: GatewayConnectionTarget, source: GatewayConnectionSource) =>
+            setTools(setGatewayConnectionSource(tools, target, source)),
+        [tools, setTools],
+    )
+
+    /** The view's "Account name" field. The caller checks the name first. */
+    const setIntegrationAccountName = useCallback(
+        (target: GatewayConnectionTarget, account: string) =>
+            setTools(setGatewayConnectionAccountName(tools, target, account)),
         [tools, setTools],
     )
 
@@ -132,11 +171,6 @@ export function useAgentTools({
         [tools, setTools],
     )
 
-    const removeIntegration = useCallback(
-        (row: IntegrationRow) => setTools(removeIntegrationRow(tools, row)),
-        [tools, setTools],
-    )
-
     /** Fold an integration's legacy entries into one connection entry. An author action only —
      *  never a page load, so viewing an untouched agent never rewrites it. */
     const migrateIntegrationEntries = useCallback(
@@ -149,13 +183,14 @@ export function useAgentTools({
 
     return {
         tools,
-        handleAddWorkflowReference,
-        handleRemoveReferenceBySlug,
         integrationRows,
         setIntegrationConnection,
+        addIntegrationAccount,
+        addPersonalIntegration,
+        setIntegrationSource,
+        setIntegrationAccountName,
         setIntegrationPermissions,
         setIntegrationToolPermission,
-        removeIntegration,
         migrateIntegrationEntries,
     }
 }

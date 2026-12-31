@@ -1,0 +1,72 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import WorkspaceHero from "../../components/product/workspace/WorkspaceHero.astro";
+import Problem from "../../components/product/workspace/Problem.astro";
+import OneWorkspace from "../../components/product/workspace/OneWorkspace.astro";
+import Coworkers from "../../components/product/workspace/Coworkers.astro";
+import Inside from "../../components/product/workspace/Inside.astro";
+import Safety from "../../components/product/workspace/Safety.astro";
+import WorkspaceFaq from "../../components/product/workspace/WorkspaceFaq.astro";
+import { DOCS, START_FREE, WORKSPACE_FAQS } from "../../lib/productTeamWorkspace";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/figures.css";
+import "../../styles/product/workspace.css";
+
+const title = "Team AI Workspace: Shared Company Brain & Agents | Agenta";
+const description =
+  "One AI workspace where your team chats, works on documents, and shares a company brain. SOC 2 Type II, EU/US hosting, per-user permissions, and self-hosting.";
+const url = new URL("/product/team-workspace", Astro.site).toString();
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: WORKSPACE_FAQS.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", Astro.site).toString() },
+      { "@type": "ListItem", position: 2, name: "Product" },
+      { "@type": "ListItem", position: 3, name: "Team workspace", item: url },
+    ],
+  },
+];
+---
+
+<Site
+  cta={{
+    eyebrow: "Open source · MIT licensed",
+    title: "Give your team one workspace for AI.",
+    body: "Build a company brain, share specialized coworkers, and keep control of your data. Start free on Agenta Cloud or self-host under MIT.",
+    primaryLabel: "Start free",
+    primaryHref: START_FREE,
+    secondaryLabel: "Read the docs",
+    secondaryHref: DOCS,
+  }}
+  title={title}
+  description={description}
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+
+  <div class="lp pp ptw">
+    <WorkspaceHero />
+    <Problem />
+    <OneWorkspace />
+    <Inside />
+    <Coworkers />
+    <Safety />
+    <WorkspaceFaq />
+  </div>
+</Site>

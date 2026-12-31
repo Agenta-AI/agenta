@@ -1,0 +1,14 @@
+{
+    "anAgent": "an agent",
+    "createAgentSchedule": "Create a schedule for the agent {{agent}}: {{when}}. The schedule starts a session of that agent each time it runs.",
+    "createAgentSubscription": "Create a trigger for the agent {{agent}}: {{name}}. The trigger starts a session of that agent each time it fires.",
+    "itemContent": "Content",
+    "itemEvent": "Event",
+    "itemName": "Name",
+    "startSession": "Start a session of {{agent}}. The new session runs on its own.",
+    "startSessionMessage": "First message",
+    "startSessionName": "Session name",
+    "writeAgentFile": "Write the file {{path}} in the volume of the agent {{agent}}. If the file exists, this replaces it.",
+    "writeVolumeFile": "Save the file {{path}} to a volume. If the file exists, this replaces it.",
+    "deleteVolumeFile": "Delete {{path}} from a volume."
+}

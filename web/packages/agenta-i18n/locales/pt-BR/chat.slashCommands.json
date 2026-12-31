@@ -1,0 +1,17 @@
+{
+    "allowReads": "Permitir leituras",
+    "alwaysAllowMany": "Sempre permitir {{count}} ferramentas",
+    "alwaysAllowOne": "Sempre permitir {{name}}",
+    "commands": "Comandos",
+    "modelDescription": "Trocar o modelo",
+    "modelSetTo": "Modelo definido como {{label}}",
+    "modelSetToHarness": "Modelo definido como {{label}} · {{harness}}",
+    "newDescription": "Iniciar uma nova sessão",
+    "permissions": "Permissões",
+    "permissionsDescription": "O que o agente pode fazer antes de perguntar",
+    "permissionsSetTo": "Permissões definidas como {{label}}",
+    "skills": "Habilidades",
+    "tools": "Ferramentas",
+    "toolsCount": "{{count}} ferramentas",
+    "verbSet": "definir"
+}

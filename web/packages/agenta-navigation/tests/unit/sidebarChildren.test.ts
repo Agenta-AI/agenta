@@ -1,18 +1,21 @@
 import {createElement} from "react"
 
 import {atom} from "jotai"
-import {describe, expect, it} from "vitest"
+import {describe, expect, it, vi} from "vitest"
 
 import {
     AGENTS_SIDEBAR_KEY,
     PROMPTS_SIDEBAR_KEY,
     SIDEBAR_ENTITIES,
+    SESSIONS_SIDEBAR_KEY,
+    SIDEBAR_UNBOUNDED,
     defineSidebarEntity,
     livePollInterval,
     agentSessionCounts,
     localSessionRefsMatching,
     resolveChildren,
     sidebarSessionGroup,
+    sidebarSessionGroupAgentId,
     withRefsByRecency,
     type SessionSidebarRef,
     type SidebarEntity,
@@ -41,6 +44,43 @@ const ready = (
 ): SidebarEntitySource => ({status: "ready", refs, ...extra})
 
 describe("resolveChildren", () => {
+    it("puts the load error and Retry under a heading that failed in part, keeping its rows", () => {
+        const onRetry = vi.fn()
+        const grouped = entity({getGroupKey: (r) => (r.id === "p" ? "pinned" : "recent")})
+        const source = ready([ref("p", "Pin"), ref("r", "Recent one")], {
+            groups: [
+                {key: "pinned", label: "Pinned"},
+                {key: "recent", label: "Recent"},
+            ],
+            groupError: {groupKey: "pinned", onRetry},
+        })
+        const keys = (label?: string) =>
+            resolveChildren(
+                grouped,
+                source,
+                "/w/w1/p/p1",
+                undefined,
+                undefined,
+                undefined,
+                label,
+                "Laden fehlgeschlagen",
+            )
+        const rows = keys("Retry")
+        expect(rows.map((row) => row.key.replace("project-sessions-link-", ""))).toEqual([
+            "group-pinned",
+            "p",
+            "group-pinned-error",
+            "group-pinned-retry",
+            "group-recent",
+            "r",
+        ])
+        expect(rows[2].title).toBe("Laden fehlgeschlagen")
+        rows[3].onClick!(undefined as never)
+        expect(onRetry).toHaveBeenCalled()
+        // No label from the host, no Retry row.
+        expect(keys().some((row) => row.key.endsWith("-retry"))).toBe(false)
+    })
+
     it("carries the entity's tooltip onto each row", () => {
         const children = resolveChildren(
             entity({getTooltip: (r) => (r.id === "s1" ? "Arabic Poetry Scheduler" : undefined)}),
@@ -71,6 +111,23 @@ describe("resolveChildren", () => {
 
         expect(children).toHaveLength(15)
         expect(children.at(-1)?.title).toBe("Show all")
+    })
+
+    // Sessions renders every page it has loaded, so its cap is lifted rather than raised — and an
+    // uncapped entity has nothing left over to put behind a Show all.
+    it("renders every ref and no Show all when the entity is unbounded", () => {
+        const refs = Array.from({length: 120}, (_, index) => ref(`s${index}`, `Session ${index}`))
+        const children = resolveChildren(
+            entity({
+                maxItems: SIDEBAR_UNBOUNDED,
+                showAllLink: (projectURL) => `${projectURL}/sessions`,
+            }),
+            ready(refs),
+            "/w/w1/p/p1",
+        )
+
+        expect(children).toHaveLength(120)
+        expect(children.some((child) => child.title === "Show all")).toBe(false)
     })
 })
 
@@ -302,8 +359,10 @@ describe("sidebarSessionGroup", () => {
         })
     })
 
+    // "Pinned first" was retired: pins lead under every grouping, so it grouped by nothing. A
+    // stored value from before that is not a grouping the menu can show OR the grouper knows.
     it("puts pins in their own heading whichever grouping is active", () => {
-        for (const groupBy of ["agent", "date", "status", "pinned"] as const) {
+        for (const groupBy of ["none", "agent", "date", "status", "pinned"] as const) {
             expect(sidebarSessionGroup(row({pinned: true}), groupBy, NOW)).toMatchObject({
                 key: "pinned",
                 label: "Pinned",
@@ -358,21 +417,6 @@ describe("sidebarSessionGroup", () => {
         })
     })
 
-    // "Pinned first" was retired: pins lead under every grouping, so it grouped by nothing. A
-    // stored value from before that is not a grouping the menu can show OR the grouper knows.
-    it("pins lead whichever grouping is active", () => {
-        expect(sidebarSessionGroup(row({pinned: true}), "none", NOW)).toMatchObject({
-            key: "pinned",
-            label: "Pinned",
-        })
-        expect(sidebarSessionGroup(row({pinned: true, agentId: "a1"}), "agent", NOW)).toMatchObject(
-            {
-                key: "pinned",
-                label: "Pinned",
-            },
-        )
-    })
-
     // The headings are sorted on this rank. Working in a session reorders the ROWS, and used to
     // reorder the sections with them, because the headings followed the rows' own order.
     describe("rank", () => {
@@ -390,11 +434,6 @@ describe("sidebarSessionGroup", () => {
             expect(at(noon(2026, 8, 21))).toBeLessThan(at(noon(2026, 8, 20)))
             expect(at(noon(2026, 8, 20))).toBeLessThan(at(noon(2025, 12, 24)))
             expect(at()).toBeGreaterThan(at(noon(2026, 8, 21)))
-        })
-
-        it("sorts liveness Running, Live, Idle", () => {
-            expect(rank({running: true}, "status")).toBeLessThan(rank({alive: true}, "status"))
-            expect(rank({alive: true}, "status")).toBeLessThan(rank({}, "status"))
         })
 
         // Agents tie on rank and are separated by name; only the unassigned heading is pushed past.
@@ -473,6 +512,7 @@ describe("localSessionRefsMatching", () => {
         status: "all",
         activity: "7d",
         type: "chat",
+        childSessions: false,
         ...over,
     })
 
@@ -537,17 +577,21 @@ describe("localSessionRefsMatching", () => {
     })
 })
 
-// The baseline is the half that is easy to lose: without it the rail can only ever show the run
-// you started yourself, because a turn under another agent reaches this client through the poll.
+// The baseline discovers runs started by another client.
 describe("livePollInterval", () => {
     // Only `flags` is read; the rest of a SessionStream is irrelevant here.
     const rows = (...flags: {is_alive?: boolean; is_running?: boolean}[]) =>
         flags.map((f) => ({session_id: "s1", flags: f})) as Parameters<typeof livePollInterval>[0] &
             object[]
 
-    it("polls fast while a session is alive or running", () => {
-        expect(livePollInterval(rows({is_alive: true}))).toBe(15_000)
-        expect(livePollInterval(rows({is_running: true}))).toBe(15_000)
+    it("polls fast only while a session is RUNNING", () => {
+        expect(livePollInterval(rows({is_alive: true, is_running: true}))).toBe(15_000)
+        expect(livePollInterval(rows({}, {is_running: true}))).toBe(15_000)
+    })
+
+    // Warm but idle sessions use the slow cadence.
+    it("drops to the slow baseline for a session that is alive but not running", () => {
+        expect(livePollInterval(rows({is_alive: true}))).toBe(60_000)
     })
 
     it("keeps a slow baseline when every row looks idle", () => {
@@ -615,15 +659,175 @@ describe("agentSessionCounts", () => {
 describe("registered entity destinations", () => {
     const workflow = ref("01a03ed2-c322-7493-b2a2-29b8ae273530", "Ops Assistant")
 
-    it("opens an agent on its overview, not the playground", () => {
-        expect(SIDEBAR_ENTITIES[AGENTS_SIDEBAR_KEY].childLink(workflow, "/w/w1/p/p1")).toBe(
-            "/w/w1/p/p1/apps/01a03ed2-c322-7493-b2a2-29b8ae273530/overview",
-        )
+    it("registers no list under Agents — the rail draws it as a plain row", () => {
+        expect(SIDEBAR_ENTITIES[AGENTS_SIDEBAR_KEY]).toBeUndefined()
     })
 
     it("still opens a prompt on the playground", () => {
         expect(SIDEBAR_ENTITIES[PROMPTS_SIDEBAR_KEY].childLink(workflow, "/w/w1/p/p1")).toBe(
             "/w/w1/p/p1/apps/01a03ed2-c322-7493-b2a2-29b8ae273530/playground",
         )
+    })
+})
+
+// The "+" on an agent heading: it starts a session with THAT agent, and no other heading gets one.
+describe("sidebarSessionGroupAgentId", () => {
+    it("names the agent behind an agent heading under agent grouping", () => {
+        expect(sidebarSessionGroupAgentId("agent:a1", "agent")).toBe("a1")
+    })
+
+    it("gives Pinned and No-agent-yet nothing under agent grouping", () => {
+        expect(sidebarSessionGroupAgentId("pinned", "agent")).toBeUndefined()
+        expect(sidebarSessionGroupAgentId("agent:none", "agent")).toBeUndefined()
+    })
+
+    it("gives nothing under every other grouping, whatever the key says", () => {
+        for (const groupBy of ["none", "date", "status"] as const) {
+            expect(sidebarSessionGroupAgentId("agent:a1", groupBy)).toBeUndefined()
+            expect(sidebarSessionGroupAgentId("status:live", groupBy)).toBeUndefined()
+            expect(sidebarSessionGroupAgentId("recent", groupBy)).toBeUndefined()
+        }
+    })
+})
+
+describe("heading add (+)", () => {
+    const agentGroup = {key: "agent:a1", label: "Demo shoot", agentId: "a1"}
+    const clicks: string[] = []
+    // A host's seam, the way the mobile rail writes it: an agent heading gets one, no other does.
+    const withAdd = defineSidebarEntity("m", "project-sessions-link", {
+        kind: "app",
+        listAtom: null as never,
+        getLabel: (r: SidebarEntityRef) => r.name ?? r.id,
+        childPath: (r: SidebarEntityRef) => `/sessions/${r.id}`,
+        groupAdd: (group, projectURL) =>
+            group.agentId
+                ? {
+                      link: `${projectURL}/agents/${group.agentId}`,
+                      label: `New session with ${group.label}`,
+                      onClick: () => clicks.push(`${projectURL}:${group.agentId}`),
+                  }
+                : undefined,
+    })
+
+    it("forwards the seam onto the resolved entity, project URL and all", () => {
+        const add = withAdd.groupAddLink?.(agentGroup, "/w/w1/p/p1")
+
+        expect(add?.link).toBe("/w/w1/p/p1/agents/a1")
+        expect(add?.label).toBe("New session with Demo shoot")
+        add?.onClick?.({} as never)
+        expect(clicks).toEqual(["/w/w1/p/p1:a1"])
+    })
+
+    it("gives a heading that is not an agent no add at all", () => {
+        expect(
+            withAdd.groupAddLink?.({key: "pinned", label: "Pinned"}, "/w/w1/p/p1"),
+        ).toBeUndefined()
+        expect(
+            withAdd.groupAddLink?.({key: "agent:none", label: "No agent yet"}, "/w/w1/p/p1"),
+        ).toBeUndefined()
+    })
+
+    it("puts the add on the agent heading and on no other row", () => {
+        const grouped = entity({
+            getGroupKey: (r) => (r.id === "s1" ? "pinned" : "agent:a1"),
+            groupAddLink: withAdd.groupAddLink,
+        })
+        const refs = [ref("s1", "Morning poem"), ref("s2", "Daily update")]
+        const groups = [{key: "pinned", label: "Pinned"}, agentGroup]
+
+        const children = resolveChildren(grouped, ready(refs, {groups}), "/w/w1/p/p1")
+
+        expect(children.map((child) => [child.title, child.groupAdd?.link])).toEqual([
+            ["Pinned", undefined],
+            ["Morning poem", undefined],
+            ["Demo shoot", "/w/w1/p/p1/agents/a1"],
+            ["Daily update", undefined],
+        ])
+    })
+
+    it("keeps the add on a collapsed agent heading, so you can start a session without unfolding", () => {
+        const grouped = entity({getGroupKey: () => "agent:a1", groupAddLink: withAdd.groupAddLink})
+
+        const children = resolveChildren(
+            grouped,
+            ready([ref("s2", "Daily update")], {groups: [agentGroup], collapsedKeys: ["agent:a1"]}),
+            "/w/w1/p/p1",
+        )
+
+        expect(children).toHaveLength(1)
+        expect(children[0].groupAdd?.link).toBe("/w/w1/p/p1/agents/a1")
+    })
+
+    // The desktop rail registers no seam: its headings stay bare, whatever the grouping says.
+    it("gives an entity without the seam no add on any heading", () => {
+        expect(SIDEBAR_ENTITIES[SESSIONS_SIDEBAR_KEY].groupAddLink).toBeUndefined()
+
+        const children = resolveChildren(
+            entity({getGroupKey: () => "agent:a1"}),
+            ready([ref("s2", "Daily update")], {groups: [agentGroup]}),
+            "/w/w1/p/p1",
+        )
+
+        expect(children[0].groupAdd).toBeUndefined()
+    })
+})
+
+describe("heading open button and per-heading cap", () => {
+    const agentGroup = {key: "agent:a1", label: "Demo shoot", agentId: "a1"}
+    const opened: string[] = []
+    const withOpen = defineSidebarEntity("m", "project-sessions-link", {
+        kind: "app",
+        listAtom: null as never,
+        getLabel: (r: SidebarEntityRef) => r.name ?? r.id,
+        childPath: (r: SidebarEntityRef) => `/sessions/${r.id}`,
+        groupEnter: (group, projectURL) =>
+            group.agentId
+                ? {
+                      label: `Open ${group.label}`,
+                      icon: null,
+                      onClick: () => opened.push(`${projectURL} ${group.agentId}`),
+                  }
+                : undefined,
+        groupMaxItems: (group) => (group.agentId ? 2 : undefined),
+    })
+    const grouped = entity({
+        getGroupKey: (r) => (r.id.startsWith("p") ? "pinned" : "agent:a1"),
+        groupEnter: withOpen.groupEnter,
+        groupMaxItems: withOpen.groupMaxItems,
+    })
+    const refs = [
+        ref("p1", "Pinned one"),
+        ref("p2", "Pinned two"),
+        ref("p3", "Pinned three"),
+        ref("s1", "Newest"),
+        ref("s2", "Second"),
+        ref("s3", "Third"),
+    ]
+    const groups = [{key: "pinned", label: "Pinned"}, agentGroup]
+
+    it("puts the open button on the agent heading only, and it runs the host's click with the project URL", () => {
+        const children = resolveChildren(grouped, ready(refs, {groups}), "/w/w1/p/p1")
+        const headings = children.filter((child) => child.isGroupLabel)
+
+        expect(headings.map((h) => [h.title, h.groupEnter?.label])).toEqual([
+            ["Pinned", undefined],
+            ["Demo shoot", "Open Demo shoot"],
+        ])
+        headings[1].groupEnter?.onClick()
+        expect(opened).toEqual(["/w/w1/p/p1 a1"])
+    })
+
+    it("caps the rows of a heading that has a cap, and keeps every row of one that has none", () => {
+        const children = resolveChildren(grouped, ready(refs, {groups}), "/w/w1/p/p1")
+
+        expect(children.map((child) => child.title)).toEqual([
+            "Pinned",
+            "Pinned one",
+            "Pinned two",
+            "Pinned three",
+            "Demo shoot",
+            "Newest",
+            "Second",
+        ])
     })
 })

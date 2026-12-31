@@ -8,9 +8,9 @@ from utils.constants import BASE_TIMEOUT
 
 def create_account(ag_env):
     api_url = ag_env["api_url"]
-    auth_key = ag_env["auth_key"]
+    admin_key = ag_env["admin_key"]
 
-    headers = {"Authorization": f"Access {auth_key}"}
+    headers = {"Authorization": f"Access {admin_key}"}
     url = f"{api_url}/admin/simple/accounts/"
 
     unique_id = uuid4().hex[:12]

@@ -19,7 +19,7 @@ logger.setLevel(logging.DEBUG)
 
 
 def http_client():
-    access_key = os.getenv("AGENTA_AUTH_KEY")
+    access_key = os.getenv("AGENTA_ADMIN_KEY")
     client = httpx.Client(
         base_url=API_BASE_URL,
         timeout=httpx.Timeout(timeout=6, read=None, write=5),

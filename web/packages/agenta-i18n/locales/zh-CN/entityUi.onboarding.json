@@ -1,0 +1,22 @@
+{
+    "titleEmpty": "有要连接的账户吗？",
+    "titleAllSet": "可以开始构建",
+    "titleDefault": "连接它所需的账户",
+    "leadEmpty": "我们没有在你的描述中发现具体的服务。现在添加一个，或者让 Agent 在需要时再询问。",
+    "leadTemplate": "此模板需要这些账户。现在连接它们，Agent 创建完成后即可立即运行。",
+    "leadDescription": "根据你的描述得出。现在连接，Agent 创建完成后即可立即运行；也可以跳过，等需要时它会再询问。",
+    "footnoteEmpty": "无必需项。",
+    "connectNowOrLater": "现在连接它们，否则 Agent 稍后会询问。",
+    "required": "必需",
+    "allSet": "已就绪",
+    "foundCount_other": "找到 {{count}} 个",
+    "alsoAdd": "还可添加",
+    "searchAll": "搜索全部",
+    "createAgent": "创建 Agent",
+    "cancelSetup": "取消设置",
+    "optional": "可选",
+    "connect": "连接",
+    "connected": "已连接",
+    "orProviders": "或 {{providers}}",
+    "orSeparator": " 或 "
+}

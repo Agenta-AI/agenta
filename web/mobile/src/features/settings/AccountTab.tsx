@@ -1,30 +1,32 @@
 import {useState} from "react"
 
-import {deleteAccount} from "@agenta/entities/profile"
+import {deleteAccount, useProfile} from "@agenta/entities/profile"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsAccountTabCatalog from "@agenta/i18n/catalogs/settings.accountTab"
 import {AccountPage} from "@agenta/settings-ui"
-import {useMutation} from "@tanstack/react-query"
-
-import {Button} from "@/components/ui/button"
 import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetFooter,
-    SheetHeader,
-    SheetTitle,
-} from "@/components/ui/sheet"
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    Button,
+} from "@agenta/ui/ui"
+import {useMutation} from "@tanstack/react-query"
 
 import {useLogout} from "../auth/useLogout"
 
 /**
- * Mobile binding: the shared account page, with this app's delete call and its confirm as a
- * bottom sheet (the desktop uses a modal — same typed-email gate, each app's own idiom).
+ * Mobile binding: the shared account page, with this app's delete call and its confirm as an
+ * alert dialog — the same typed-email gate the desktop uses.
  */
-export const AccountTab = ({
-    user,
-}: {
-    user: {username?: string | null; email?: string | null} | null
-}) => {
+export const AccountTab = () => {
+    const t = useT(commonCatalog, settingsAccountTabCatalog)
+    const {user} = useProfile()
     const logout = useLogout()
     const [error, setError] = useState<string | null>(null)
 
@@ -34,7 +36,7 @@ export const AccountTab = ({
         // no longer exists.
         onSuccess: () => logout(),
         onError: (cause: unknown) =>
-            setError((cause as Error)?.message || "Unable to delete account"),
+            setError((cause as Error)?.message || t("settings.accountTab.deleteError")),
     })
 
     return (
@@ -47,39 +49,51 @@ export const AccountTab = ({
                 deleteMutation.mutate()
             }}
             renderConfirm={({open, onClose, onConfirm, confirmed, body}) => (
-                <Sheet
+                <AlertDialog
                     open={open}
                     onOpenChange={(next) => {
-                        if (!next) onClose()
+                        if (!next && !deleteMutation.isPending) onClose()
                     }}
                 >
-                    <SheetContent side="responsive">
-                        <SheetHeader>
-                            <SheetTitle>Delete account</SheetTitle>
-                            <SheetDescription>This cannot be undone.</SheetDescription>
-                        </SheetHeader>
-                        <div className="px-4 text-sm">{body}</div>
-                        {error ? (
-                            <p className="px-4 pt-3 text-sm text-colorError">{error}</p>
-                        ) : null}
-                        <SheetFooter>
-                            <Button
-                                variant="destructive"
-                                disabled={!confirmed || deleteMutation.isPending}
-                                onClick={onConfirm}
-                            >
-                                {deleteMutation.isPending ? "Deleting…" : "Delete account"}
-                            </Button>
-                            <Button
-                                variant="outline"
-                                onClick={onClose}
-                                disabled={deleteMutation.isPending}
-                            >
-                                Cancel
-                            </Button>
-                        </SheetFooter>
-                    </SheetContent>
-                </Sheet>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>
+                                {t("settings.accountTab.deleteAccount")}
+                            </AlertDialogTitle>
+                            <AlertDialogDescription>
+                                {t("common.thisCannotBeUndone")}
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <div className="m-0 text-body">{body}</div>
+                        {error ? <p className="m-0 text-body text-destructive">{error}</p> : null}
+                        <AlertDialogFooter>
+                            <AlertDialogCancel asChild>
+                                <Button
+                                    variant="outline"
+                                    onClick={onClose}
+                                    disabled={deleteMutation.isPending}
+                                >
+                                    {t("common.cancel")}
+                                </Button>
+                            </AlertDialogCancel>
+                            {/* Stays open for the error; success signs out, which unmounts it. */}
+                            <AlertDialogAction asChild>
+                                <Button
+                                    variant="destructive"
+                                    disabled={!confirmed || deleteMutation.isPending}
+                                    onClick={(event) => {
+                                        event.preventDefault()
+                                        onConfirm()
+                                    }}
+                                >
+                                    {deleteMutation.isPending
+                                        ? t("settings.accountTab.deleting")
+                                        : t("settings.accountTab.deleteAccount")}
+                                </Button>
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             )}
         />
     )

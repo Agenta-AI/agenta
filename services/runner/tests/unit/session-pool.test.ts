@@ -44,6 +44,7 @@ import {
   CredentialMaterial,
 } from "../../src/engines/sandbox_agent/session-identity.ts";
 import { SessionPool } from "../../src/engines/sandbox_agent/session-pool.ts";
+import { TurnApprovalRows } from "../../src/sessions/interactions.ts";
 
 describe("resolvesToLocalProvider (local/remote gate)", () => {
   it("is true when the request explicitly asks for local", () => {
@@ -110,6 +111,12 @@ function parkInput(key: string, env = fakeEnv()) {
 }
 
 describe("approvalDecisionForToolCall", () => {
+  const gate = (toolCallId = "tc-1", interactionToken = "tok-1") => ({
+    toolCallId,
+    interactionToken,
+    toolName: "commit",
+    args: {},
+  });
   const req = (content: unknown[]): AgentRunRequest => ({
     messages: [
       { role: "user", content: "do X" },
@@ -122,31 +129,99 @@ describe("approvalDecisionForToolCall", () => {
       { role: "user", content: content as never },
     ],
   });
+  // The person's answer as the API stored it on the gate's row.
+  const answered = (approved: boolean) =>
+    new TurnApprovalRows(
+      [
+        {
+          token: "tok-1",
+          kind: "user_approval",
+          status: "responded",
+          data: {
+            request: { tool: "commit", args: {} },
+            resolution: { approved },
+          },
+        },
+      ],
+      async () => true,
+    );
 
-  it("returns allow for an {approved:true} envelope matching the gate's toolCallId", () => {
+  it("returns allow for an {approved:true} envelope the gate's row backs", () => {
     const request = req([
       { type: "text", text: "ok" },
-      { type: "tool_result", toolCallId: "tc-1", output: { approved: true } },
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: true, interactionToken: "tok-1" },
+      },
     ]);
-    assert.equal(approvalDecisionForToolCall(request, "tc-1"), "allow");
+    assert.equal(
+      approvalDecisionForToolCall(request, gate(), answered(true)),
+      "allow",
+    );
   });
 
-  it("returns deny for an {approved:false} envelope", () => {
+  it("returns deny for an {approved:false} envelope the gate's row backs", () => {
     const request = req([
-      { type: "tool_result", toolCallId: "tc-1", output: { approved: false } },
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: false, interactionToken: "tok-1" },
+      },
     ]);
-    assert.equal(approvalDecisionForToolCall(request, "tc-1"), "deny");
+    assert.equal(
+      approvalDecisionForToolCall(request, gate(), answered(false)),
+      "deny",
+    );
+  });
+
+  it("returns undefined for an envelope no stored row backs", () => {
+    const withToken = req([
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: true, interactionToken: "tok-1" },
+      },
+    ]);
+    // The row is pending: nobody answered the card.
+    assert.equal(
+      approvalDecisionForToolCall(withToken, gate(), TurnApprovalRows.empty()),
+      undefined,
+    );
+    // The envelope carries no token at all.
+    const bare = req([
+      { type: "tool_result", toolCallId: "tc-1", output: { approved: true } },
+    ]);
+    assert.equal(
+      approvalDecisionForToolCall(bare, gate(), answered(true)),
+      undefined,
+    );
+    // The envelope flips the verdict the person stored.
+    assert.equal(
+      approvalDecisionForToolCall(withToken, gate(), answered(false)),
+      undefined,
+    );
   });
 
   it("returns undefined for a different toolCallId or a non-approval tool_result", () => {
     const other = req([
-      { type: "tool_result", toolCallId: "tc-1", output: { approved: true } },
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: true, interactionToken: "tok-1" },
+      },
     ]);
-    assert.equal(approvalDecisionForToolCall(other, "tc-OTHER"), undefined);
+    assert.equal(
+      approvalDecisionForToolCall(other, gate("tc-OTHER"), answered(true)),
+      undefined,
+    );
     const plain = req([
       { type: "tool_result", toolCallId: "tc-1", output: "browser result" },
     ]);
-    assert.equal(approvalDecisionForToolCall(plain, "tc-1"), undefined);
+    assert.equal(
+      approvalDecisionForToolCall(plain, gate(), answered(true)),
+      undefined,
+    );
   });
 
   it("returns undefined when the tail is a fresh user message (no approval)", () => {
@@ -156,7 +231,10 @@ describe("approvalDecisionForToolCall", () => {
         { role: "user", content: "changed my mind" },
       ],
     };
-    assert.equal(approvalDecisionForToolCall(request, "tc-1"), undefined);
+    assert.equal(
+      approvalDecisionForToolCall(request, gate(), answered(true)),
+      undefined,
+    );
   });
 });
 
@@ -165,6 +243,7 @@ describe("readKeepaliveConfig", () => {
     "AGENTA_RUNNER_SESSION_KEEPALIVE",
     "AGENTA_RUNNER_SESSION_TTL_MS",
     "AGENTA_RUNNER_SESSION_APPROVAL_TTL_MS",
+    "AGENTA_RUNNER_SESSION_STOPPED_TTL_MS",
     "AGENTA_RUNNER_SESSION_POOL_MAX",
     "AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS",
     "AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM",
@@ -183,13 +262,14 @@ describe("readKeepaliveConfig", () => {
     }
   });
 
-  it("defaults: on, 60s idle, 10m approval, cap 8", () => {
-    // The approval window is the pending-interaction park: 10 minutes so a phone-latency
-    // answer warm-resumes instead of cold-replaying (mobile approvals plan §4b-4).
+  it("defaults: on, 60s idle, 10m approval and stopped, cap 8", () => {
+    // Both human-response windows last 10 minutes so the next action warm-resumes instead of
+    // cold-replaying (mobile approvals plan §4b-4 and Mahmoud's 2026-09-05 Stop decision).
     assert.deepEqual(readKeepaliveConfig("local"), {
       enabled: true,
       ttlMs: 60_000,
       approvalTtlMs: 600_000,
+      stoppedTtlMs: 600_000,
       poolMax: 8,
     });
   });
@@ -228,6 +308,8 @@ describe("readKeepaliveConfig", () => {
     assert.deepEqual(readKeepaliveConfig("daytona"), {
       enabled: true,
       ttlMs: 120_000,
+      // The stopped sandbox remains billed for this ten-minute human-response window.
+      stoppedTtlMs: 600_000,
       approvalTtlMs: 120_000,
       poolMax: 20,
     });
@@ -238,6 +320,7 @@ describe("readKeepaliveConfig", () => {
       enabled: false,
       ttlMs: 0,
       approvalTtlMs: 0,
+      stoppedTtlMs: 600_000,
       poolMax: 20,
     });
     process.env.AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS = "45000";
@@ -245,6 +328,7 @@ describe("readKeepaliveConfig", () => {
       enabled: true,
       ttlMs: 45_000,
       approvalTtlMs: 45_000,
+      stoppedTtlMs: 600_000,
       poolMax: 20,
     });
     process.env.AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM = "7";
@@ -313,27 +397,36 @@ describe("configFingerprint", () => {
     );
   });
 
-  it("excludes the derived gateway guidance, so an integration add never evicts", () => {
-    // The guidance text carries the integration NAMES as examples and refreshes at
-    // environment build. Hashing it would cold every warm session on each integration add —
-    // the exact cost the separate field removes.
+  it("excludes platform instructions, so generated guidance never evicts", () => {
+    // Platform text refreshes at environment build. Hashing it would cold every warm session on
+    // each generated guidance change, restoring the exact cost the separate field removed.
     const a = configFingerprint(base);
     const b = configFingerprint({
       ...base,
-      gatewayGuidance: {
-        text: "For instance, some of the integrations you have: github, slack.",
-        carrier: "agentsMd",
-      },
-    } as unknown as AgentRunRequest);
+      platformInstructions:
+        "For instance, some of the integrations you have: github, slack.",
+    });
     const c = configFingerprint({
       ...base,
-      gatewayGuidance: {
-        text: "For instance, some of the integrations you have: github.",
-        carrier: "agentsMd",
-      },
-    } as unknown as AgentRunRequest);
+      platformInstructions:
+        "For instance, some of the integrations you have: github.",
+    });
     assert.equal(a, b);
     assert.equal(b, c);
+  });
+
+  it("excludes turn context, so naming a session never evicts", () => {
+    const a = configFingerprint(base);
+    const unnamed = configFingerprint({
+      ...base,
+      turnContext: "This session has no name yet.",
+    });
+    const named = configFingerprint({
+      ...base,
+      turnContext: 'This session is named "Q3 notes".',
+    });
+    assert.equal(a, unnamed);
+    assert.equal(unnamed, named);
   });
 
   it("ignores per-turn volatiles and credential values", () => {
@@ -951,7 +1044,7 @@ describe("poolKeyFor", () => {
         { sessionId: "s1", runContext: { project: { id: "rc-proj" } } },
         "mount-proj",
       ),
-      { key: "rc-proj:s1", source: "run-context" },
+      { key: "rc-proj:s1", projectId: "rc-proj", source: "run-context" },
     );
   });
   it("uses the run-context project scope even when there is no mount scope", () => {
@@ -960,21 +1053,24 @@ describe("poolKeyFor", () => {
         { sessionId: "s1", runContext: { project: { id: "rc-proj" } } },
         undefined,
       ),
-      { key: "rc-proj:s1", source: "run-context" },
+      { key: "rc-proj:s1", projectId: "rc-proj", source: "run-context" },
     );
   });
   it("falls back to the mount scope when the run context has no project", () => {
     assert.deepEqual(poolKeyFor({ sessionId: "s1" }, "mount-proj"), {
       key: "mount-proj:s1",
+      projectId: "mount-proj",
       source: "mount",
     });
+    // A session id may contain a colon; the project is carried, never parsed from the key.
+    assert.equal(poolKeyFor({ sessionId: "chat:42" }, "p")?.projectId, "p");
     // An empty/whitespace run-context id does not count as a scope: fall back to the mount.
     assert.deepEqual(
       poolKeyFor(
         { sessionId: "s1", runContext: { project: { id: "  " } } },
         "mount-proj",
       ),
-      { key: "mount-proj:s1", source: "mount" },
+      { key: "mount-proj:s1", projectId: "mount-proj", source: "mount" },
     );
   });
   it("is null when neither source yields a project scope (never park)", () => {

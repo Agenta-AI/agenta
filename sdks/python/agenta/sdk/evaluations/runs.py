@@ -196,7 +196,7 @@ async def aurl(
 
     return (
         f"{ag.DEFAULT_AGENTA_SINGLETON_INSTANCE.host}"
-        f"/w/{workspace_id}"
+        f"/m/w/{workspace_id}"
         f"/p/{project_id}"
         f"/evaluations/results/{run_id}"
     )

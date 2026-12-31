@@ -6,8 +6,8 @@
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "scripts": {
-        "build": "tsc --noEmit",
-        "types:check": "tsc --noEmit",
+        "build": "tsgo --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ./eslint.config.mjs src/",
         "check": "pnpm run types:check && pnpm run lint",
         "test:unit": "vitest run"
@@ -15,26 +15,30 @@
     "exports": {
         ".": "./src/index.ts",
         "./traceDrawer": "./src/traceDrawer/index.ts",
-        "./drillIn": "./src/drillIn/index.ts"
+        "./drillIn": "./src/drillIn/index.ts",
+        "./analytics": "./src/analytics/index.ts"
     },
     "dependencies": {
+        "@agenta/annotation-ui": "workspace:../agenta-annotation-ui",
+        "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/entities": "workspace:../agenta-entities",
+        "@agenta/entity-ui": "workspace:../agenta-entity-ui",
+        "@agenta/i18n": "workspace:../agenta-i18n",
         "@agenta/observability": "workspace:../agenta-observability",
         "@agenta/shared": "workspace:../agenta-shared",
         "@agenta/ui": "workspace:../agenta-ui",
         "@phosphor-icons/react": "^2.1.10",
         "clsx": "^2.1.1",
-        "motion": "^12.0.0",
-        "papaparse": "^5.5.3",
-        "@agenta/annotation-ui": "workspace:../agenta-annotation-ui",
-        "lucide-react": "^0.479.0",
-        "usehooks-ts": "^3.1.1",
+        "js-yaml": "^4.3.1",
         "json5": "^2.2.3",
-        "js-yaml": "^4.1.0"
+        "papaparse": "^5.7.1",
+        "recharts": "2.15.4",
+        "usehooks-ts": "^3.1.1"
     },
     "peerDependencies": {
         "@tanstack/react-query": ">=5.0.0",
         "jotai": ">=2.9.0",
+        "next": ">=14.0.0",
         "react": ">=18.0.0"
     },
     "devDependencies": {
@@ -43,10 +47,13 @@
         "@types/papaparse": "^5.5.2",
         "@types/react": "^19.0.10",
         "jotai": "^2.15.0",
+        "jsdom": "^26.1.0",
+        "next": "15.5.29",
         "react": "^19.0.0",
+        "react-dom": "^19.0.0",
         "typescript": "^5.9.3",
         "@vitejs/plugin-react-swc": "^4.3.2",
-        "vitest": "^4.1.4",
+        "vitest": "^4.1.11",
         "@types/js-yaml": "^4.0.9"
     }
 }

@@ -1,29 +1,19 @@
 /**
- * The durable-agent-mount contributor to the system-prompt appendix.
+ * The home drive's contributor to the system-prompt appendix.
  *
  * This module owns ONE appendix paragraph and its wording. Composition, ordering and the Claude
  * delivery shape live in `system-prompt-appendix.ts`, because they are not about mounts: other
  * contributors are coming and the mount must not be their owner.
  *
  * Discovery problem: on a natural "remember this for next time" prompt, an agent has no way
- * to know its cwd is throwaway and `agent-files/` (the agent mount linked into the cwd by
- * `agent-mount.ts`) is durable, so it writes to its own session-scoped memory and the note is
+ * to know its cwd is throwaway and `agent-files/` (the home drive linked into the cwd by
+ * `run-drives.ts`) is durable, so it writes to its own session-scoped memory and the note is
  * lost next session. This segment is appended to the harness's SYSTEM PROMPT — never to the
- * author's `CLAUDE.md`/`AGENTS.md` — and only when an agent mount exists for the run.
+ * author's `CLAUDE.md`/`AGENTS.md` — and only when the run has a home drive.
  *
- * WHY THE PATH IS SPELLED OUT AND THE VARIABLE NAME IS NOT. This segment used to name
- * `$AGENTA_AGENT_MOUNT_DIR` beside the folder. Two failures came out of that one clause.
- *
- * On Daytona the runner NEVER sets that variable: `mount-lifecycle.ts` writes it only for a local
- * run, because Daytona freezes the daemon environment at sandbox creation. So the clause taught
- * the model the name of a variable that expands to the empty string, and `ls "$VAR"` then reads
- * the wrong place or fails.
- *
- * The harness's own file tools take a path literally. Its terminal expands `$VAR` because a shell
- * runs the command; its file reader does not, because no shell is involved. A model that learned
- * the variable therefore succeeds in one tool and fails in the other, for reasons it cannot see.
- *
- * Both go away by naming the resolved absolute path and never the variable.
+ * WHY THE PATH IS SPELLED OUT. A harness's file tools take a path literally, and a shell variable
+ * expands only in its terminal; the runner sets no variable for the folder. So the segment names
+ * the resolved absolute path.
  *
  * Wired per harness in `sandbox_agent.ts`:
  *  - Pi: combined into `plan.appendSystemPrompt`, rendered via the existing
@@ -38,24 +28,25 @@ import type { SystemPromptAppendix } from "./system-prompt-appendix.ts";
 
 export function agentMountGuidance(mountPath: string): string {
   return (
-  "You have two storage areas. Your current working directory is scratch for this " +
-  "conversation only. Your durable agent folder, `agent-files/` in your working directory " +
-  `(absolute path \`${mountPath}\`), persists across all of your sessions. Put throwaway or ` +
-  "session-specific work in the working directory; put anything you want to keep, reuse " +
-  "later, or share across conversations in the durable agent folder. This includes anything " +
-  "you would normally save to your own memory tool or notes file: when someone asks you to " +
-  "remember something for next time, or to save a note, write a plain file into the durable " +
-  "agent folder — do not use your built-in memory system (files there do not persist between " +
-  "sessions for this agent), and do not edit your own agent configuration or instructions to " +
-  "store the information. The reverse matters just as much. This conversation started with no " +
-  "memory of any previous session, but your durable agent folder might already hold notes " +
-  "from one. Before you answer any question shaped like a recall (\"what's our X\", \"what " +
-  "did we decide\", \"did I tell you Y\", \"do you remember Z\") — including one where your " +
-  "first instinct is that you have no such information — list and check the durable agent " +
-  "folder for a relevant file first. Only answer that you don't know after actually checking; " +
-  "never assume nothing was saved just because this conversation is new. Example: when you " +
-  "research a go-to-market plan, keep your intermediate notes and drafts in the working " +
-  "directory, and write the final report into the durable agent folder."
+    "You have two storage areas. Your current working directory is scratch for this " +
+    "conversation only. Your durable agent folder, `agent-files/` in your working directory " +
+    `(absolute path \`${mountPath}\`), persists across all of your sessions. Put throwaway or ` +
+    "session-specific work in the working directory; put anything you want to keep, reuse " +
+    "later, or share across conversations in the durable agent folder. This includes anything " +
+    "you would normally save to your own memory tool or notes file: when someone asks you to " +
+    "remember something for next time, or to save a note, write a plain file into the durable " +
+    "agent folder — do not use your built-in memory system (files there do not persist between " +
+    "sessions for this agent). A lasting preference or a fact about the job goes in the Memory " +
+    "section of your instructions instead, as the platform instructions say. The reverse " +
+    "matters just as much. This conversation started with no " +
+    "memory of any previous session, but your durable agent folder might already hold notes " +
+    'from one. Before you answer any question shaped like a recall ("what\'s our X", "what ' +
+    'did we decide", "did I tell you Y", "do you remember Z") — including one where your ' +
+    "first instinct is that you have no such information — list and check the durable agent " +
+    "folder for a relevant file first. Only answer that you don't know after actually checking; " +
+    "never assume nothing was saved just because this conversation is new. Example: when you " +
+    "research a go-to-market plan, keep your intermediate notes and drafts in the working " +
+    "directory, and write the final report into the durable agent folder."
   );
 }
 

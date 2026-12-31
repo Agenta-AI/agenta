@@ -78,6 +78,33 @@ def _agent_catalog_ids() -> set:
 
 _AGENT_CATALOG_IDS: set = _agent_catalog_ids()
 
+# Ids checked against litellm's live price map when they were added, but carried neither by the
+# map bundled with the pinned litellm (the tests pin it, see conftest.py) nor by the agent
+# catalog. Remove an id once a litellm bump indexes it.
+_KNOWN_LIVE_MAP_ONLY = {
+    "gemini/gemini-4-argon",
+    "gemini/gemini-4-carbon",
+    "gemini/gemini-4-hydrogen",
+    "gemini/gemini-4-neon",
+    "gpt-5.6-cyber",
+    "xai/grok-4.20-0309-non-reasoning",
+}
+
+# Ids that litellm dropped from both its bundled and its live price map (gone as of 1.106.2).
+# Calls still route, but litellm has no cost data for them. Remove an id once the catalog
+# drops or renames it.
+_DROPPED_FROM_LITELLM = {
+    "together_ai/deepseek-ai/DeepSeek-R1",
+    "together_ai/meta-llama/Llama-3.2-3B-Instruct-Turbo",
+    "together_ai/meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
+    "together_ai/meta-llama/Meta-Llama-3.1-405B-Instruct-Turbo",
+}
+
+
+# Ids their provider no longer serves (Groq's model list, checked 2026-12-01), which neither
+# litellm nor the agent catalog lists any more. Remove an id once the list drops it.
+_RETIRED_BY_PROVIDER = {"groq/qwen/qwen3.6-27b"}
+
 
 @pytest.mark.skipif(not LITELLM_AVAILABLE, reason="litellm not installed")
 @pytest.mark.parametrize("model,provider", list(_all_models()))
@@ -93,7 +120,17 @@ def test_model_exists_in_litellm(model: str, provider: str) -> None:
         pytest.xfail(
             f"'{model}' not yet in this litellm build's model_cost (OpenRouter lag)"
         )
-    if not found and model in _AGENT_CATALOG_IDS:
+    if not found and model in _KNOWN_LIVE_MAP_ONLY:
+        pytest.xfail(
+            f"'{model}' is only in litellm's live price map, not the one bundled with this build"
+        )
+    if not found and model in _DROPPED_FROM_LITELLM:
+        pytest.xfail(f"'{model}' was dropped from litellm's price maps")
+    if not found and model in _RETIRED_BY_PROVIDER:
+        pytest.xfail(f"'{model}' is no longer served by its provider")
+    if not found and (
+        model in _AGENT_CATALOG_IDS or f"{provider}/{model}" in _AGENT_CATALOG_IDS
+    ):
         # Corroborated by the agent catalog, so the id is real and this litellm build simply
         # has not indexed it yet. Cost data will be missing until the pin moves.
         pytest.xfail(

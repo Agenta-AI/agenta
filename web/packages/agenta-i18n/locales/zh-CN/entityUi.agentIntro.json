@@ -1,0 +1,10 @@
+{
+    "agent": "Agent",
+    "tomorrowAt": "明天 {{time}}",
+    "unassignedAgent": "未分配的 Agent",
+    "eventAutomation": "事件自动化",
+    "onEvent": "事件触发",
+    "firesOn": "在 {{eventKey}} 时触发",
+    "firesWhenEventArrives": "在事件到达时触发",
+    "sendToStart": "发送消息即可开始。"
+}

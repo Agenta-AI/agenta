@@ -1,0 +1,17 @@
+{
+    "accountsStay": "Das eigene Konto jeder Person bleibt verbunden.",
+    "appLoadError": "Diese App konnte nicht geladen werden.",
+    "connectLeaveDescription": "Änderungen speichern, um die App in diesem Projekt zu verbinden, oder verwerfen?",
+    "connectionStays": "Die Verbindung bleibt im Projekt.",
+    "removeFromAgent": "Vom Agenten entfernen",
+    "removeTitle": "{{name}} von diesem Agenten entfernen?",
+    "removedState": "Diese Integration ist nicht mehr im Agenten.",
+    "tryAgain": "Erneut versuchen",
+    "accountName": "Kontoname",
+    "accountNamePlaceholder": "z. B. {{name}}",
+    "accountNameViewHelp": "Das Modell und die Anweisungen verwenden diesen Namen. Hier umbenennen.",
+    "accountNameAddHelp": "Der Agent wählt das Konto über diesen Namen aus.",
+    "accountNameExistingGets": "{{connection}} erhält den Namen {{account}}.",
+    "accountNameInvalid": "Mit a-z oder 0-9 beginnen. Bis zu 32 Zeichen aus a-z, 0-9, - und _ verwenden.",
+    "accountNameTaken": "Ein anderes {{name}}-Konto verwendet diesen Namen bereits."
+}

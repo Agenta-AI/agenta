@@ -1,0 +1,54 @@
+---
+// Safety and governance: a subagent runs with the access of the person behind the run, and a person approves every sensitive action.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import Person from "../workspace/Person.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+---
+
+<section class="nsec or-s5 or-white" data-screen-label="Safety and governance">
+  <header class="nhd">
+    <Badge>Safety and governance</Badge>
+    <h2>Give IT one security boundary for every agent.</h2>
+    <p class="pp-sub">Every agent in a crew inherits your user permissions, pauses for human sign-off on sensitive writes, and runs inside strict concurrency limits.</p>
+  </header>
+  <div class="ngrid">
+    
+<div class="nc">
+  <div class="ntx">
+    <b>Enforce user permissions across every subagent.</b>
+    <p>When an agent delegates work, the child session runs with the exact access of the person behind the run, never more. Private agents stay private and shared agents follow project roles.</p>
+    <a class="pp-more" href="/product/security">Explore Security and governance <Fragment set:html={arrow} /></a>
+  </div>
+  <div class="pp-vis or-mid">
+    <div class="fg"><div class="fg-card lift">
+<div class="or-chain">
+  <div><span class="or-node"><Person letter="M" tone={0} size={34} /></span><b>Maya</b></div>
+  <div><span class="or-node"><span class="fg-ic sq" set:html={icon("bot")} /></span><b>Orchestrator</b></div>
+  <div><span class="or-node"><span class="fg-ic sq" set:html={icon("bot")} /></span><b>Subagent</b></div>
+</div>
+<div class="or-acc"><span class="fg-lbl">Maya's access, at every step</span><div class="or-icons"><span class="fg-ic sq or-lt"><Mark name="github" size={17} /></span><span class="fg-ic sq or-lt"><Mark name="slack" size={17} /></span><span class="fg-ic sq or-lt"><Mark name="notion" size={17} /></span><span class="fg-ic sq or-lt off"><Mark name="hubspot" size={17} /></span></div></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="nc">
+  <div class="ntx">
+    <b>Keep a person on every sensitive action.</b>
+    <p>Agents message each other to coordinate work, never approve actions for each other. Any sensitive write pauses the run and asks a person directly, naming the exact session that asked.</p>
+  </div>
+  <div class="pp-vis or-mid">
+    <div class="fg fg-ask">
+<div class="fg-card fg-behind fg-fade-b"><div class="fg-h"><span class="fg-ic sq" set:html={icon("bot")} /><b>Implementation agent</b></div><div class="or-skel"><i></i><i></i><i class="s"></i></div></div>
+<div class="fg-card lift col">
+  <div class="or-q"><span class="fg-ic sq or-lt"><Mark name="github" size={17} /></span><p>Merge pull request #212?</p></div>
+  <div class="fg-act"><span class="fg-btn"><Fragment set:html={icon("check", 13)} /> Approve</span></div>
+</div>
+    </div>
+  </div>
+</div>
+
+  </div>
+</section>

@@ -66,7 +66,7 @@ def test_inspect_default_parses_into_the_runtime_selection():
     assert config.sandbox_permission is None
     assert config.harness == "pi_core"
     assert config.sandbox == "local"
-    assert config.permission_default == "allow_reads"
+    assert config.permission_default == "allow"
 
 
 def _authoring_extra_tools(tools: list) -> list:
@@ -89,22 +89,40 @@ def test_authoring_extras_absent_from_every_published_default():
     builtin_default = _builtin_agent_default()
 
     assert _authoring_extra_tools(inspect_default["tools"]) == []
-    assert "skills" not in inspect_default
+    # An empty list is seeded so a first skill is an `add_item`; no skill is in it.
+    assert inspect_default["skills"] == []
     assert "permissions" not in inspect_default["sandbox"]
     assert "execute_code" not in inspect_default["sandbox"]
     assert "write_files" not in inspect_default["sandbox"]
 
     assert _authoring_extra_tools(builtin_default["tools"]) == []
     assert "permissions" not in builtin_default["sandbox"]
-    assert "skills" not in builtin_default
+    assert builtin_default["skills"] == []
 
 
-def test_published_default_carries_no_tool_entries():
+def test_published_default_carries_only_the_agenta_tools_entry():
     """Built-in tools are activated by the runner on every Pi run, so they are not configured
-    here. A new agent can still read, run shell commands, and edit and write files wherever it
-    runs (issue #5590), without any entry in `tools`."""
-    assert _inspect_agent_default()["tools"] == []
-    assert _builtin_agent_default()["tools"] == []
+    here (issue #5590). The one entry turns on the default Agenta tools in every run."""
+    assert _inspect_agent_default()["tools"] == [
+        {
+            "type": "agenta_tools",
+            "tools": {
+                "get_current_session": "allow",
+                "rename_session": "allow",
+                "suggest_replies": "allow",
+            },
+        }
+    ]
+    assert _builtin_agent_default()["tools"] == [
+        {
+            "type": "agenta_tools",
+            "tools": {
+                "get_current_session": "allow",
+                "rename_session": "allow",
+                "suggest_replies": "allow",
+            },
+        }
+    ]
 
 
 def test_harness_default_is_pi_core_in_every_source():

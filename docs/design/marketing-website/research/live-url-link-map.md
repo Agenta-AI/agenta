@@ -4,6 +4,10 @@ Captured: 2026-06-27
 Source: raw HTML fetch of `https://agenta.ai/`, sitemap.xml, curl redirect chains  
 Method: raw HTML anchor extraction (not Jina/WebFetch rendering) to get exact hrefs before JS normalisation
 
+> **Author URLs changed after this capture.** This page records the old Framer site,
+> where author profiles needed a trailing slash. The current site uses no trailing
+> slash on any page: `/authors/<slug>` is canonical and `/authors/<slug>/` redirects to it.
+
 ---
 
 ## Canonical rules

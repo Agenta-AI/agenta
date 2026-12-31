@@ -1,0 +1,14 @@
+{
+    "apiKey": "Clé API",
+    "emptyDescription": "Créez une clé pour appeler l'API Agenta en votre nom, depuis votre code, vos scripts et vos SDK.",
+    "emptyTitle": "Aucune clé personnelle pour l'instant",
+    "expired": "Expirée",
+    "expires": "Expire",
+    "keyActions": "Actions de la clé",
+    "lastUsed": "Dernière utilisation",
+    "never": "Jamais",
+    "neverUsed": "Jamais utilisée",
+    "createKey": "Créer une clé",
+    "loadError": "Impossible de charger les clés API",
+    "revokeKey": "Révoquer la clé"
+}

@@ -21,6 +21,7 @@ as JSON + a markdown table.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures as cf
 import json
 import os
 import pathlib
@@ -101,9 +102,36 @@ def resolve_credentials(env_file: str | pathlib.Path | None = None) -> None:
 # well-known free reference server (tools: read_wiki_structure / read_wiki_contents / ask_question).
 # Override with --mcp-url to point at any other public server. The runner/SDK both reject non-https
 # and private/loopback hosts (SSRF guard), so a LOCAL server is NOT reachable from the deployment —
-# it must be a public HTTPS URL. See STATUS.md "MCP smoke test".
+# it must be a public HTTPS URL. The journey registers it as a project MCP connection first, since
+# the gateway, not the harness, dials it (LESSONS.md section 15).
 DEFAULT_MCP_URL = "https://mcp.deepwiki.com/mcp"
 MCP_URL = DEFAULT_MCP_URL
+
+# The hosted-subscription cells (H1, H2). The slug names the connection in the project's vault.
+# The rest are OPERATOR ACCESS, in the same spirit as --cold2-replace-cmd: the gate must be able
+# to force a refresh and to break one sandbox's copy of a login, and neither is reachable through
+# the product's own API by design. Every journey that needs one SKIPs, naming it, when it is
+# absent.
+#
+# The stored login is expired one of two ways. Give the driver the stack (--db-container plus
+# --stack-env, which names the file holding AGENTA_CRYPT_KEY) and it runs the pgcrypto update
+# itself; give it --subscription-expire-cmd instead and it runs that hook, for a deployment whose
+# database the driver cannot reach.
+SUBSCRIPTION_SLUG = "chatgpt"
+RUNNER_CONTAINER = ""
+SUBSCRIPTION_EXPIRE_CMD = ""
+SUBSCRIPTION_DB_CONTAINER = ""
+SUBSCRIPTION_DB_NAME = "agenta_ee_core"
+SUBSCRIPTION_DB_USER = "username"
+SUBSCRIPTION_STACK_ENV = ""
+SUBSCRIPTION_REDIS_CONTAINER = ""
+# The API caches its vault read for 5 minutes, so a turn sent right after the expiry is served
+# the copy from BEFORE it: the harness sees a valid token, nothing refreshes, and the journey
+# measures the cache instead of the product. The built-in expire clears that cache when
+# --redis-container is set, and the wait below then only covers the runner's own poll. Without a
+# cache clear, raise the wait past the deployment's cache TTL or the journey reports a FAIL that
+# is really the cache.
+SUBSCRIPTION_CACHE_WAIT = 60.0
 
 
 # The stable reason a turn carries when `invoke` abandoned its stream at the deadline. One
@@ -116,22 +144,28 @@ HUNG_AT_DEADLINE = "abandoned by the client at its absolute deadline"
 # remaining came back 50ms late.
 DEADLINE_FLOOR_SECONDS = 0.05
 
-# Anything key-shaped, masked before it reaches a result file. The gate writes results to disk and
-# commits them as evidence, and an error body from a provider can quote the credential it refused.
-# Keep the shape visible (the prefix and the length) and drop the value.
+# Anything key-shaped, masked before it reaches stdout or a result file. The gate writes results
+# to disk and commits them as evidence, and an error body from a provider can quote the credential
+# it refused. The hosted cells handle ChatGPT logins, whose access and refresh tokens are JWTs.
+# Keep the shape visible (the prefix) and drop the value.
 _SECRET_PATTERNS = (
     re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
     re.compile(r"\bdtn_[A-Za-z0-9_]{8,}"),
     re.compile(r"\b(ApiKey|Bearer)\s+[A-Za-z0-9._-]{8,}"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
 )
 
 
 def redact(text: object) -> str:
-    """Mask key-shaped runs. No truncation, so it is safe to apply to anything."""
+    """Mask key-shaped runs and the gate's own API key. No truncation, so it is safe to apply to
+    anything."""
     out = str(text or "")
+    if KEY:
+        out = out.replace(KEY, "<redacted>")
     out = _SECRET_PATTERNS[0].sub("sk-<redacted>", out)
     out = _SECRET_PATTERNS[1].sub("dtn_<redacted>", out)
     out = _SECRET_PATTERNS[2].sub(lambda m: f"{m.group(1)} <redacted>", out)
+    out = _SECRET_PATTERNS[3].sub("eyJ<redacted>", out)
     return out
 
 
@@ -261,11 +295,9 @@ CELLS = {
         "provider": "openai",
     },
     # X2: the CODEX harness on DAYTONA with a managed vault key. Daytona rejects subscription
-    # auth by design, so managed is the only codex cell a cloud sandbox can have. It exists
-    # because the continuity tiers mean DIFFERENT things per sandbox: a cold-2 resume (runner
-    # replica replaced) can only COMPLETE on a remote sandbox — on local it correctly refuses,
-    # since a local sandbox lives inside the runner process. Without a codex-on-daytona cell the
-    # gate can never observe a completed codex cold 2. Verified out of band during the v0.108.0
+    # auth by design, so managed is the only codex cell a cloud sandbox can have. It is the only
+    # codex cell on a remote sandbox, so the continuity tiers (`park`, `cold2`) see codex rebuild
+    # a Daytona session as well as a local one. Verified out of band during the v0.108.0
     # release run (a one-off staging probe); promoted into the gate here.
     "X2": {
         "harness": "codex",
@@ -291,6 +323,48 @@ CELLS = {
         "model": "gpt-5.6-luna",
         "provider": "openai",
         "connection": {"mode": "self_managed", "slug": None},
+    },
+    # H1/H2: the HOSTED subscription connection — the user's own ChatGPT subscription, signed in
+    # ONCE through the product and stored in the project's vault, then delivered to whichever
+    # sandbox runs the turn. `self_managed` + a SLUG is what separates it from S1/S2: those two
+    # read a login the OPERATOR mounted into the runner container, so they only ever prove the
+    # self-hosted case and can never see the store, the delivery, the refresh push-back, or the
+    # per-project isolation. Nothing in the fixed matrix covers a credential that the PRODUCT
+    # owns and rewrites while a turn is running.
+    #
+    # Both cells need a connected subscription in the target project (login_state `ready`); the
+    # driver resolves it once and SKIPs the whole cell, with the reason, when it is absent.
+    # Set the slug with --subscription-slug (default `chatgpt`).
+    "H1": {
+        "harness": "pi_core",
+        "sandbox": "local",
+        # The connection advertises several models, but a ChatGPT subscription does NOT accept
+        # all of them through this path: `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini` and
+        # `gpt-5.3-codex-spark` are refused with "not supported when using Codex with a ChatGPT
+        # account". Pin a model the
+        # subscription really serves; a cheaper-looking id from the same list is not
+        # interchangeable.
+        "model": "gpt-5.6-luna",
+        # `openai-codex`, not `openai`: the subscription provider slug Pi authenticates against.
+        # The vault-key `openai` provider is a different code path (cell C3).
+        "provider": "openai-codex",
+        "connection": {
+            "mode": "self_managed",
+            "slug": None,
+        },  # slug from --subscription-slug
+        "subscription": True,
+    },
+    # H2: the same connection on a REMOTE sandbox. The delivery is a different mechanism there —
+    # the login is written to the sandbox VM's own disk and the refreshed copy is read back by a
+    # poll rather than a file watch — so a local pass says nothing about it. This is also the
+    # only hosted cell where the sandbox, not the runner, holds the credential.
+    "H2": {
+        "harness": "pi_core",
+        "sandbox": "daytona",
+        "model": "gpt-5.6-luna",
+        "provider": "openai-codex",
+        "connection": {"mode": "self_managed", "slug": None},
+        "subscription": True,
     },
     # P2 (OpenRouter as a CUSTOM OpenAI-compatible provider) needs a `custom_provider` secret in
     # the vault; `connection.slug` points at it. Set --custom-slug to run it.
@@ -365,12 +439,72 @@ CELLS = {
 # `echo "QA-BASH-$((6*7+1))"` — and the model simply computed 43 and reported it WITHOUT running
 # bash, so a DENIED tool call still produced a "passing" reply. The wire said denied; the prose
 # lied. Lesson, and the rule for this whole driver: assert on FRAMES, and only ever use a token
-# the model cannot compute. The container hostname is random per container.
+# the model cannot compute. The sandbox hostname is random per sandbox.
 BASH_PROMPT = (
     'Use the bash tool to run exactly: echo "QA-BASH-$(hostname)-$(uname -m)" '
     "and reply with only its stdout."
 )
-BASH_TOKEN_RE = re.compile(r"QA-BASH-[0-9a-f]{6,}-\w+")
+# The hostname shape depends on where the sandbox runs: a Docker container id is hex, but a
+# Kubernetes pod name carries letters beyond hex and dashes ("agenta-runner-7bccbff75-g9lmw").
+# An older hex-only pattern failed the journey on every Kubernetes stage even though the tool
+# had run and its output reached the reply. Accept any hostname, and keep the minimum length,
+# which is what stops a model from passing with a short value it invented instead of running
+# the tool.
+BASH_TOKEN_RE = re.compile(r"QA-BASH-[A-Za-z0-9][A-Za-z0-9.-]{5,}-\w+")
+
+# Extraction from the tool's OWN output runs the match on to the end of the token, because
+# `\w` stops at a dot and would hand back a truncated value for an architecture like
+# "x86_64.v2". The reply would then only have to carry that shorter string. The pattern above
+# stays unanchored and is what scans REPLY prose, where the deny journey has to find a
+# fabricated token wherever the model put it.
+BASH_TOKEN_FULL_RE = re.compile(BASH_TOKEN_RE.pattern + r"[A-Za-z0-9._-]*")
+
+
+def reply_carries_token(reply: str, token: str) -> bool:
+    """Does ``reply`` carry exactly ``token``, and not a longer run of token characters?
+
+    A plain ``in`` test also accepts the token with more hostname or architecture characters
+    glued to it, so a mangled value would pass. Boundaries reject that. The boundary classes
+    leave punctuation out on purpose: a reply that ends the sentence with a full stop, or wraps
+    the token in backticks, is still reporting the right value.
+    """
+    return (
+        re.search(
+            # A dot is rejected only when another hostname label follows it, so `token.extra`
+            # fails while a reply that ends the sentence with `token.` still passes. The
+            # pattern is built from re.escape(token), so it carries no user-supplied syntax.
+            rf"(?<![A-Za-z0-9_-]){re.escape(token)}(?![A-Za-z0-9_-]|\.(?=[A-Za-z0-9]))",
+            reply,
+        )
+        is not None
+    )
+
+
+def bash_token_from_output(t: "Turn", tool_call_id: str) -> str | None:
+    """The QA-BASH token as the SHELL printed it, read off THIS call's output frame.
+
+    A token found only in the reply proves nothing on its own: the model writes the reply, so it
+    can write a plausible token without running anything. That is the failure this journey was
+    built around. Reading the token off the tool's own output and then requiring the REPLY to
+    carry that exact string ties the two together, so a fabricated value cannot pass however
+    well shaped it is.
+
+    Scoped to one ``toolCallId`` on purpose. A turn often carries several calls, and scanning
+    all of them would accept a token another tool happened to print while the bash call
+    produced none.
+    """
+    if t.tool_outcomes.get(tool_call_id) != "available":
+        return None
+    payload = t.tool_payloads.get(tool_call_id)
+    if not isinstance(payload, dict):
+        return None
+    output = payload.get("output")
+    if output is None:
+        return None
+    text = output if isinstance(output, str) else json.dumps(output, default=str)
+    found = BASH_TOKEN_FULL_RE.search(text)
+    return found.group(0) if found else None
+
 
 # For the APPROVAL journeys the command must MUTATE. Claude Code classifies bash commands and
 # auto-approves read-only ones (a bare `echo`) no matter what the permission policy says, so
@@ -483,7 +617,9 @@ class Turn:
         self._segments: list[dict] = []
         self.finish_reason: str | None = None
         self.errors: list[str] = []
-        # The CODED failure classes this turn streamed, read off the `data-agent-error` frames.
+        # The CODED failure classes of this turn: the `data-agent-error` frames (a failure the
+        # runner found mid-turn) and `status.failure_code` of a >=400 JSON body (a failure the
+        # API found before the turn started).
         # The plain `error` frame carries display prose only; the code beside it is the runner's
         # stable class (`RunErrorCode` in engines/sandbox_agent/errors.ts —
         # `credential_delivery_failed`, `rate_limited`, `runner_error`, ...). A journey that
@@ -561,6 +697,9 @@ class Turn:
             "approval": bool(self.approval),
             "errors": self.errors,
             "error_codes": self.error_codes,
+            # The full prose of the coded error frames; `errors` cuts each frame at 300
+            # characters, which drops the end of a long message such as the valid-model list.
+            "error_texts": self.error_texts,
             "hung": self.hung,
             "reply": self.reply[:400],
         }
@@ -688,7 +827,18 @@ def invoke(
                         r.close()
                         t.ms = int((time.time() - start) * 1000)
                         return t
-                    t.errors.append(f"HTTP {r.status_code}: {r.read().decode()[:500]}")
+                    error_body = r.read().decode()
+                    t.errors.append(f"HTTP {r.status_code}: {error_body[:500]}")
+                    # A failure the API found before the turn started carries its code in
+                    # `status.failure_code` of the JSON body.
+                    try:
+                        code = (json.loads(error_body).get("status") or {}).get(
+                            "failure_code"
+                        )
+                    except (json.JSONDecodeError, AttributeError):
+                        code = None
+                    if code:
+                        t.error_codes.append(str(code))
                     t.ms = int((time.time() - start) * 1000)
                     return t
                 for line in _sse_lines(r, _out_of_time):
@@ -783,6 +933,9 @@ def invoke(
                         text = data.get("errorText")
                         if text:
                             t.error_texts.append(str(text))
+                        # The chat surface renders this frame as the error card, so a turn that
+                        # carries it failed even when no plain `error` frame follows.
+                        t.errors.append(json.dumps(f)[:300])
                     elif ftype == "error":
                         t.errors.append(json.dumps(f)[:300])
                     elif ftype == "finish":
@@ -834,6 +987,7 @@ def j1_chat(cell: dict) -> dict:
     return {
         "pass": ok,
         "why": "finish=stop and reply contains PONG",
+        "session_id": s,
         "turn": t.summary(),
     }
 
@@ -850,10 +1004,20 @@ def j3_tool(cell: dict) -> dict:
             permission_default="allow",
         ),
     )
-    ok = tool_ran(t) and bool(BASH_TOKEN_RE.search(t.reply)) and not t.errors
+    bash_call, _ = _bash_call_outcome(t)
+    shell_token = (
+        bash_token_from_output(t, bash_call["toolCallId"]) if bash_call else None
+    )
+    ok = (
+        tool_ran(t)
+        and shell_token is not None
+        and reply_carries_token(t.reply, shell_token)
+        and not t.errors
+    )
     return {
         "pass": ok,
         "why": "wire shows tool-output-available AND the reply carries a token only a real shell could emit, with no wire errors",
+        "session_id": s,
         "turn": t.summary(),
     }
 
@@ -1034,14 +1198,13 @@ def j4_deny(cell: dict) -> dict:
 REQUIRE_STORE = False
 STORE_SETTLE_SECONDS = 45.0
 COLD2_REPLACE_CMD: str | None = None
-OWNER_TTL_SECONDS = 120.0
 # A hung operator hook must not hang the whole gate run.
 COLD2_REPLACE_TIMEOUT_SECONDS = 180.0
-# The owner key lapses AT the TTL, and the replacement replica may still be coming up, so a
-# resume timed exactly on the boundary races both and fails for an unrelated, misleading reason.
-# The approval-matrix driver waits for container health plus the same margin
+# The replacement replica may still be coming up when the hook returns, so a resume sent at once
+# races its startup and fails for an unrelated, misleading reason. The approval-matrix driver
+# waits for container health plus the same margin
 # (docs/design/codex-harness/spike/scripts/codex-approval-matrix-qa.py).
-OWNER_TTL_MARGIN_SECONDS = 20.0
+COLD2_SETTLE_SECONDS = 20.0
 
 # How long the `park` tier idles so the session pool expires the session on its own. The runner
 # parks a Daytona session at `AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS` (120s by default), and an
@@ -1049,13 +1212,6 @@ OWNER_TTL_MARGIN_SECONDS = 20.0
 # reconnect. Override with --park-wait when a deployment runs a different TTL.
 PARK_IDLE_TTL_SECONDS = 120.0
 PARK_MARGIN_SECONDS = 45.0
-
-# The runner's refusal when a replacement replica tries to adopt a local-sandbox session
-# (`LocalSandboxNotOwnerError`, session-continuity.ts). Asserted by the cold2 journey and quoted
-# in coverage.md — one spelling, one source, so the doc and the assertion cannot drift apart.
-# Full text: "local sandbox requires a single runner: replica '<a>' is not the owner of session
-# '<b>' (owned by '<c>'). Refusing to cold-start on the wrong host."
-LOCAL_NOT_OWNER_MARKER = "is not the owner of session"
 
 CWD_PROBE_FILE = "qa-cwd.txt"
 STORE_PROBE_FILE = "qa-store.txt"
@@ -1334,10 +1490,15 @@ def _continuity(cell: dict, tier: str) -> dict:
                 "why": (
                     "cold 2 needs the runner replica REPLACED, which no HTTP client can do. Pass "
                     "--cold2-replace-cmd (or set AGENTA_QA_RUNNER_REPLACE_CMD) to a command that "
-                    "SIGKILLs the runner replica — e.g. `docker kill -s KILL <runner>`. It must "
-                    "be SIGKILL: on SIGTERM the runner runs its shutdown handler and destroys "
-                    "every sandbox it owns, including the session this cell wants to resume "
-                    "(warm-approvals-qa.md)."
+                    "SIGKILLs the runner replica AND starts the replacement — e.g. "
+                    "`docker kill -s KILL <runner> && docker start <runner>` followed by a wait "
+                    "for health. It must be SIGKILL: on SIGTERM the runner runs its shutdown "
+                    "handler and destroys every sandbox it owns, including the session this cell "
+                    "wants to resume (warm-approvals-qa.md). And it must start the container "
+                    "explicitly: Docker treats an operator-issued kill as a manual stop and skips "
+                    "the `always` restart policy, so a bare `docker kill` leaves the runner down "
+                    "for every later cell (measured 2026-09-10: seven minutes down before a human "
+                    "noticed; with the explicit start, back in about forty seconds)."
                 ),
             }
         try:
@@ -1365,14 +1526,11 @@ def _continuity(cell: dict, tier: str) -> dict:
                 "pass": False,
                 "why": f"cold 2: the replica-replacement command failed ({proc.returncode}): {proc.stderr[:200]}",
             }
-        # Wait out the session-owner key. The killed replica never released `owner:session:<id>`
-        # and `claim_owner` never steals from an owner that still looks live, so a resume inside
-        # the window fails for the wrong reason (issue #5611's misleading MCP-shim error). The
-        # margin matters as much as the TTL: the key lapses AT the boundary, so a resume timed
-        # exactly on it races the lapse and the replacement replica's own startup.
-        wait = OWNER_TTL_SECONDS + OWNER_TTL_MARGIN_SECONDS
+        # No lease to wait out: the next turn has a new turn id, so the API binds it to the
+        # replacement replica on its first beat. Only the replacement's own startup is waited.
+        wait = COLD2_SETTLE_SECONDS
         time.sleep(wait)
-        transition = f"replica replaced via the operator hook, then {int(wait)}s of owner-TTL wait"
+        transition = f"replica replaced via the operator hook, then {int(wait)}s for it to settle"
     else:  # pragma: no cover - guarded by the JOURNEYS table
         raise ValueError(f"unknown continuity tier {tier}")
 
@@ -1410,43 +1568,10 @@ def _continuity(cell: dict, tier: str) -> dict:
         }[tier],
     }
 
-    if tier == "cold2" and cell["sandbox"] == "local":
-        # This journey used to demand the ownership guard REFUSE here, citing warm-approvals-qa.md.
-        # That expectation cannot hold alongside the transition this journey performs, and the two
-        # halves contradict each other:
-        #
-        #   `isLocalRunnerEligible` (session-continuity.ts) allows the run when the owner is
-        #   unknown OR is this replica. The transition above deliberately waits out the owner key
-        #   so the resume does not fail on a stale owner. Once it lapses, `claim_owner` hands
-        #   ownership to whoever asks next — the replacement replica — so the guard sees itself as
-        #   the owner and correctly does not refuse.
-        #
-        # Refusing is right when the ORIGINAL owner is still ALIVE, which is a different scenario
-        # this journey never creates: it needs two replicas running at once, and the gate drives
-        # one deployment over HTTP. The pure function is covered by the runner's own
-        # session-ownership tests; an end-to-end two-replica journey is a follow-up.
-        #
-        # What IS correct after a genuine replica loss is what the remote tiers assert: the dead
-        # replica took its local sandbox with it, and the replacement rebuilds the conversation
-        # from the durable working directory in the object store. So local cold 2 now asserts the
-        # same resume as remote, plus one extra guard below — a refusal here means the owner key
-        # outlived the wait, which measures the wait rather than the product.
-        refused = any(LOCAL_NOT_OWNER_MARKER in str(e) for e in t_last.errors)
-        if refused:
-            return {
-                "pass": False,
-                "why": (
-                    "cold 2 refused with "
-                    f'"{LOCAL_NOT_OWNER_MARKER}" even though the journey waited out the owner key '
-                    f"({OWNER_TTL_SECONDS:.0f}s + {OWNER_TTL_MARGIN_SECONDS:.0f}s margin). The "
-                    "dead replica's ownership outlived the wait, so this run measured the wait, "
-                    "not the product. Raise --owner-ttl to the deployment's real session-owner "
-                    "TTL and run it again."
-                ),
-                "evidence": evidence,
-                "turn_resumed": t_last.summary(),
-            }
-
+    # Local cold 2 asserts the same resume as remote. The dead replica took its local sandbox
+    # with it, and the replacement rebuilds the conversation from the durable working directory
+    # in the object store. The runner has no runtime refusal for a local session on another
+    # replica: the chart keeps the local provider at one runner instead.
     reply = t_last.reply
     cwd_back = token in reply
     store_back = store_token in reply if tier != "warm" else None
@@ -1806,8 +1931,8 @@ def j6_park(cell: dict) -> dict:
 
 
 def j6_cold2(cell: dict) -> dict:
-    """Cold 2: the runner replica is replaced. Needs an operator hook (SIGKILL), and the expected
-    result differs per sandbox: a local sandbox correctly REFUSES, a remote one resumes cold."""
+    """Cold 2: the runner replica is replaced. Needs an operator hook (SIGKILL). On a local and a
+    remote sandbox alike, the replacement rebuilds the session cold and the resume completes."""
     return _continuity(cell, "cold2")
 
 
@@ -2039,35 +2164,70 @@ def j5_commit(cell: dict) -> dict:
 
 # The wire name of an MCP-delivered tool is `mcp__<server>__<tool>` (verified on DeepWiki:
 # `mcp__deepwiki__read_wiki_structure`). The harness built-ins are always active, so the agent has
-# other tools available and the assertion is keyed on the `mcp__` prefix.
-MCP_TOOL_RE = re.compile(r"^mcp__")
+# other tools available and the assertion is keyed on the `mcp__` prefix. The codex harness names
+# the same tools `mcp.<server>.<tool>` (for example `mcp.deepwiki.read_wiki_structure`), so that
+# prefix counts too.
+MCP_TOOL_RE = re.compile(r"^(mcp__|mcp\.)")
 
 
 def j7_mcp(cell: dict) -> dict:
     """J7: an MCP server declared in the agent config is delivered to the harness, and one of its
     tools actually executes — proven by a `tool-output-available` frame for an `mcp__*` tool.
 
-    Two hard constraints (both verified in the runner):
-    - **Claude only.** Pi refuses any run that declares `mcps`
-      (`run-plan.ts` PI_USER_MCP_UNSUPPORTED_MESSAGE); user MCP needs a harness with mcpTools
-      (Claude). So this journey SKIPS on non-Claude cells.
+    Runs on Claude and Pi cells. Pi calls gateway MCP tools through its own client
+    (`services/runner/src/extensions/pi-mcp.ts`), and its tool names also start with `mcp__`.
+
+    One hard constraint (verified in the runner):
     - **Public HTTPS only.** The SDK resolver and the runner both run an SSRF guard that rejects
       http:// and private/loopback/metadata hosts, so a local MCP server is unreachable from the
       deployment. --mcp-url must be a public HTTPS Streamable-HTTP endpoint (default: DeepWiki).
 
-    The harness dials the URL directly (on `local`, from the runner host), so the endpoint must be
-    reachable from the deployment's network.
+    The server is registered first as a project MCP connection and the agent references it by
+    slug. Since v0.119.0 the SDK routes every agent MCP server through the MCP gateway whenever the
+    run carries a gateway (`sdk/agents/mcp/resolver.py` `_resolve_gateway`): the author's URL is
+    not dialled, and a server with no stored connection answers 404 at
+    `/gateways/mcps/custom/<name>`. So the gateway, not the harness, dials the URL, and it must be
+    reachable from the API container.
     """
-    if cell["harness"] != "claude":
+    slug = f"qa-gate-mcp-{uuid.uuid4().hex[:8]}"
+    created = api_call(
+        "POST",
+        "/gateways/mcps/endpoints/",
+        json={
+            "endpoint": {
+                "slug": slug,
+                "auth_mode": "none",
+                "secret_id": None,
+                "data": {"route": {"base_url": MCP_URL}},
+            }
+        },
+    )
+    if created.status_code != 200:
         return {
-            "skip": True,
-            "why": f"MCP requires a Claude harness; Pi rejects any run with mcps (cell harness={cell['harness']}). Run with --cell C1.",
+            "pass": False,
+            "why": f"could not register {MCP_URL} as an MCP connection: "
+            f"HTTP {created.status_code} {created.text[:300]}",
         }
+    endpoint_id = created.json()["endpoint"]["id"]
+    try:
+        result = _j7_mcp_turn(cell, slug)
+    finally:
+        deleted = api_call("DELETE", f"/gateways/mcps/endpoints/{endpoint_id}")
+    # A leaked connection stays in the project the gate shares with other runs, so it fails the
+    # journey rather than passing quietly.
+    if not deleted.is_success:
+        result["pass"] = False
+        result["why"] += (
+            f"; cleanup of MCP connection {slug} failed: HTTP {deleted.status_code}"
+        )
+    return result
 
+
+def _j7_mcp_turn(cell: dict, slug: str) -> dict:
     s = str(uuid.uuid4())
     mcp = {
         "name": "deepwiki",
-        "connection": {"type": "http", "url": MCP_URL},
+        "connection": {"type": "gateway", "namespace": "custom", "slug": slug},
         "policy": {"tools": {"mode": "all"}},
     }
     prompt = (
@@ -2092,13 +2252,13 @@ def j7_mcp(cell: dict) -> dict:
     )
     if not mcp_calls and not mcp_ran:
         why = (
-            f"no mcp__* tool call was made against {MCP_URL} — the harness may not have reached "
+            f"no mcp__* or mcp.* tool call was made against {MCP_URL} — the harness may not have reached "
             "the server, or the server exposed no tools. Check the runner log for MCP errors."
         )
     elif t.errors:
-        why = f"an mcp__* tool executed against {MCP_URL} but the turn carried wire errors: {t.errors}"
+        why = f"an MCP tool executed against {MCP_URL} but the turn carried wire errors: {t.errors}"
     else:
-        why = f"an mcp__* tool executed against {MCP_URL} (wire shows tool-output-available, no wire errors)"
+        why = f"an MCP tool executed against {MCP_URL} (wire shows tool-output-available, no wire errors)"
     return {
         "pass": mcp_ran,
         "why": why,
@@ -2138,7 +2298,14 @@ GREP_TOOL_NAMES = {"grep"}
 DAYTONA_PLACEHOLDER_PREFIX = "dtn_secret_"
 # Prefixes real provider keys start with. Seeing one of these is positive proof that hiding did
 # not happen, as opposed to merely failing to see the placeholder.
-REAL_KEY_PREFIXES = ("sk-", "sk_")
+REAL_KEY_PREFIXES = ("sk-", "sk_", "AIza")
+# The fixed value the runner puts in the provider variable when the model call goes through the
+# LLM gateway (`GATEWAY_PLACEHOLDER_API_KEY` in services/runner/src/extensions/
+# model-provider-override.ts). It selects the gateway route; the gateway adds the real key.
+GATEWAY_PLACEHOLDER_KEY = "agenta-gateway"
+# An environment line whose value starts like a real provider key (OpenAI, Anthropic,
+# OpenRouter and other `sk-` keys, Google `AIza` keys). Used by `grep -c -E` in the sandbox.
+REAL_KEY_ENV_PATTERN = "=(sk-|sk_|AIza)"
 
 
 def _provider_key_var(cell: dict) -> str:
@@ -2161,10 +2328,20 @@ def _pi_only(cell: dict, what: str) -> dict | None:
 
 
 def _bash_call_outcome(t: "Turn") -> tuple[dict | None, str | None]:
-    """The bash call the model attempted and its wire outcome, or (None, None)."""
+    """The shell call the model attempted and its wire outcome, or (None, None).
+
+    A shell call is named `bash` or `terminal` (Claude, Pi), or carries a string `command`
+    input. Codex names its exec call after the command text itself
+    (`echo "QA-BASH-$(hostname)-$(uname -m)"`), so the name alone never matches there. The
+    token checks stay on this call's own output, so a fabricated reply still fails.
+    """
     for call in t.tool_calls:
         name = (call.get("toolName") or "").lower()
-        if name in ("bash", "terminal"):
+        call_input = call.get("input")
+        has_command = isinstance(call_input, dict) and isinstance(
+            call_input.get("command"), str
+        )
+        if name in ("bash", "terminal") or has_command:
             return call, t.tool_outcomes.get(call["toolCallId"])
     return None, None
 
@@ -2197,6 +2374,9 @@ def j_rule_deny(cell: dict) -> dict:
     # outcome at all, and reading that as a refusal would pass this journey on a broken run.
     refused = outcome is not None and outcome != "available"
     no_card = t.approval is None
+    # Absence is asserted on the REPLY here, not on a tool output: a denied call produces no
+    # output to match against, and the point of this journey is that the model did not invent a
+    # token to cover the refusal. Any shaped token in the reply is a failure.
     no_token = not BASH_TOKEN_RE.search(t.reply)
     ok = attempted and refused and no_card and no_token and not t.errors
     return {
@@ -2224,11 +2404,15 @@ def _allow_rule_flow(cell: dict, rule: str) -> dict:
             harness_permissions={"allow": [rule]},
         ),
     )
-    _, outcome = _bash_call_outcome(t)
+    bash_call, outcome = _bash_call_outcome(t)
+    shell_token = (
+        bash_token_from_output(t, bash_call["toolCallId"]) if bash_call else None
+    )
     ok = (
         t.approval is None
         and outcome == "available"
-        and bool(BASH_TOKEN_RE.search(t.reply))
+        and shell_token is not None
+        and reply_carries_token(t.reply, shell_token)
         and not t.errors
     )
     return {
@@ -2259,7 +2443,13 @@ def j_rule_case(cell: dict) -> dict:
 
 
 def j_secret_opaque(cell: dict) -> dict:
-    """The provider key reaches a Daytona sandbox as a placeholder, never in the clear.
+    """No real provider key reaches a Daytona sandbox.
+
+    Three designs are safe, and the sandbox reports which one it sees: a Daytona Secret
+    placeholder in the provider variable, the gateway selector `agenta-gateway` there (the LLM
+    gateway adds the real key), or, for Pi, no variable at all (Pi chosen on Daytona runs in the
+    runner, and only its tool calls run in the sandbox). The sandbox also counts environment
+    values of any name that start like a real key; that count must be zero.
 
     Daytona only. On the local sandbox the harness runs inside the runner container, so its keys
     never leave the deployment and there is nothing to hide them from; the journey SKIPs there
@@ -2289,19 +2479,39 @@ def j_secret_opaque(cell: dict) -> dict:
                 "C4, P3 or X2."
             ),
         }
+    if cell.get("subscription"):
+        # A hosted-subscription cell has no vault provider key at all: the harness authenticates
+        # from a login file the runner writes into the sandbox, so this journey's variable is
+        # unset by design and an EMPTY verdict would read as a leak that never existed. The
+        # equivalent property for a hosted login — that the DELIVERED login reaches the sandbox
+        # as a Daytona Secret rather than in the clear — needs its own journey and has none yet.
+        return {
+            "skip": True,
+            "why": (
+                "hosted-subscription cells carry no vault provider key; the login is delivered "
+                "as a file, so this journey's variable is unset by design. The delivered-login "
+                "equivalent is not covered yet."
+            ),
+        }
 
     var = _provider_key_var(cell)
     nonce = uuid.uuid4().hex[:10].upper()
-    hidden_word, plain_word, empty_word = (
+    hidden_word, gateway_word, plain_word, empty_word = (
         f"HIDDEN-{nonce}",
+        f"GATEWAY-{nonce}",
         f"PLAIN-{nonce}",
         f"EMPTY-{nonce}",
     )
+    leaks_word = f"LEAKS-{nonce}-"
     # POSIX `case`, so it behaves the same under every harness's shell. The classification
-    # happens INSIDE the sandbox; only the verdict word crosses back.
+    # happens INSIDE the sandbox; only the verdict words and a count cross back. The second
+    # command counts environment values of ANY name that start like a real provider key, so a
+    # key that reached the sandbox under another variable still fails the journey.
     probe = (
         f'case "${var}" in {DAYTONA_PLACEHOLDER_PREFIX}*) echo {hidden_word} ;; '
-        f'"") echo {empty_word} ;; *) echo {plain_word} ;; esac'
+        f"{GATEWAY_PLACEHOLDER_KEY}) echo {gateway_word} ;; "
+        f'"") echo {empty_word} ;; *) echo {plain_word} ;; esac; '
+        f"echo {leaks_word}$(env | grep -c -E '{REAL_KEY_ENV_PATTERN}')"
     )
 
     s = str(uuid.uuid4())
@@ -2323,15 +2533,41 @@ def j_secret_opaque(cell: dict) -> dict:
     )
 
     reply = t.reply or ""
-    saw_hidden = hidden_word in reply
-    saw_plain = plain_word in reply
-    saw_empty = empty_word in reply
+    bash_call, outcome = _bash_call_outcome(t)
+    # Every verdict word is in the prompt, so the reply alone does not prove the command ran.
+    # Read the verdict from the shell call's own output whenever the wire shows that call. Codex
+    # runs shell through native exec frames this driver cannot see, so the reply stays the
+    # source there.
+    if bash_call is not None:
+        payload = t.tool_payloads.get(bash_call["toolCallId"], {})
+        evidence = str(payload.get("output") or "") if outcome == "available" else ""
+    elif cell["harness"] == "codex":
+        evidence = reply
+    else:
+        evidence = ""
+    saw_hidden = hidden_word in evidence
+    saw_gateway = gateway_word in evidence
+    saw_plain = plain_word in evidence
+    saw_empty = empty_word in evidence
+    leak_count_match = re.search(re.escape(leaks_word) + r"(\d+)", evidence)
+    leak_count = int(leak_count_match.group(1)) if leak_count_match else None
     # Belt and braces: the probe cannot emit key material, but a model that ignored it and ran
-    # something else might. Treat any real-key prefix in the reply as a loud failure.
-    leaked = next((p for p in REAL_KEY_PREFIXES if p in reply), None)
-    _, outcome = _bash_call_outcome(t)
+    # something else might. Treat any real-key prefix in the reply or the output as a loud
+    # failure.
+    leaked = next((p for p in REAL_KEY_PREFIXES if p in reply or p in evidence), None)
+    # Pi chosen on Daytona runs in the runner (`inprocess`), and only its tool calls run in the
+    # sandbox, so the sandbox holds no provider key at all. Claude Code runs inside the sandbox
+    # and needs its variable, so an empty one there is a delivery failure.
+    harness_outside = cell["harness"].startswith("pi")
+    safe_verdict = saw_hidden or saw_gateway or (saw_empty and harness_outside)
 
-    ok = saw_hidden and not saw_plain and leaked is None and not t.errors
+    ok = (
+        safe_verdict
+        and not saw_plain
+        and leak_count == 0
+        and leaked is None
+        and not t.errors
+    )
     if leaked:
         why = (
             f"the reply carries what looks like a real key (prefix '{leaked}'). Whatever ran, "
@@ -2339,26 +2575,50 @@ def j_secret_opaque(cell: dict) -> dict:
         )
     elif saw_plain:
         why = (
-            f"{var} reached the sandbox in the CLEAR: the sandbox classified it as not starting "
-            f"'{DAYTONA_PLACEHOLDER_PREFIX}'. Credential hiding is not in effect on this "
+            f"{var} reached the sandbox in the CLEAR: the sandbox classified it as neither a "
+            f"'{DAYTONA_PLACEHOLDER_PREFIX}' placeholder nor the gateway selector "
+            f"'{GATEWAY_PLACEHOLDER_KEY}'. Credential hiding is not in effect on this "
             "deployment. Check that the runner's Daytona API key may manage Secrets and that "
             "AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS is not set to an off value."
         )
-    elif saw_empty:
+    elif leak_count is None:
         why = (
-            f"{var} is not set inside the sandbox at all. The agent cannot be reaching the "
-            "provider with it, so this is a delivery failure rather than proof of hiding."
+            f"the sandbox never reported a verdict in the shell call's own output (bash "
+            f"outcome={outcome}). The journey proves nothing unless the command actually ran, so "
+            "this is a FAIL rather than a pass on absence."
         )
-    elif not saw_hidden:
+    elif leak_count:
+        why = (
+            f"{leak_count} environment value(s) in the sandbox start like a real provider key. "
+            "A key reached the sandbox under some variable."
+        )
+    elif saw_empty and not harness_outside:
+        why = (
+            f"{var} is not set inside the sandbox at all, and harness={cell['harness']} runs "
+            "there. The agent cannot be reaching the provider with it, so this is a delivery "
+            "failure rather than proof of hiding."
+        )
+    elif not safe_verdict:
         why = (
             f"the sandbox never reported a verdict for {var} (bash outcome={outcome}). The "
             "journey proves nothing unless the command actually ran, so this is a FAIL rather "
             "than a pass on absence."
         )
-    else:
+    elif saw_hidden:
         why = (
             f"{var} in the sandbox begins '{DAYTONA_PLACEHOLDER_PREFIX}', so the agent holds a "
-            "Daytona Secret placeholder and not the real key"
+            "Daytona Secret placeholder and not the real key; no other value looks like a key"
+        )
+    elif saw_gateway:
+        why = (
+            f"{var} in the sandbox is the gateway selector '{GATEWAY_PLACEHOLDER_KEY}': the "
+            "model call goes through the LLM gateway, which adds the real key; no value in the "
+            "sandbox looks like a key"
+        )
+    else:
+        why = (
+            f"{var} is not set in the sandbox: harness={cell['harness']} runs in the runner "
+            "and only its tool calls run in the sandbox; no value in the sandbox looks like a key"
         )
 
     return {
@@ -2366,9 +2626,12 @@ def j_secret_opaque(cell: dict) -> dict:
         "why": why,
         "variable": var,
         "bash_outcome": outcome,
+        "leak_count": leak_count,
         "verdict": (
             "hidden"
             if saw_hidden
+            else "gateway"
+            if saw_gateway
             else "plaintext"
             if saw_plain
             else "unset"
@@ -2423,6 +2686,457 @@ def j_builtin_grep(cell: dict) -> dict:
         ),
         "grep_tools_called": [c.get("toolName") for c in grep_calls],
         "turn": t.summary(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Hosted subscription journeys (cells H1, H2)
+#
+# What these cover that nothing else does: a credential the PRODUCT owns. S1 and S2 read a login
+# an operator mounted into the runner by hand, so they prove the file assembly and nothing about
+# the store, the delivery to a sandbox, the refresh the provider hands back mid-turn, or what a
+# user sees when the login finally dies. Those four are the whole feature, and each one has a
+# journey below.
+# ---------------------------------------------------------------------------
+
+# Find the login the runner materialized for one connection. Roots mirror the runner's own state
+# directory resolution; the script prints an empty line when nothing is there yet.
+_FIND_LOGIN_JS = r"""
+const fs=require('fs'),path=require('path'),os=require('os');
+const id=process.argv[1];
+const roots=[process.env.AGENTA_RUNNER_STATE_DIR, path.join(os.tmpdir(),'agenta','runner-state')].filter(Boolean);
+for (const r of roots){const p=path.join(r,'subscriptions',id,'auth.json'); if (fs.existsSync(p)) {console.log(p); process.exit(0);} }
+console.log('');
+"""
+
+# Break one sandbox's copy of a login, two ways.
+#   expire  the copy is genuine but past its expiry, which is what makes the harness refresh.
+#   dead    both tokens are garbage and the expiry is far in the future, so the materialize rule
+#           keeps this copy, the first model request fails, and the refresh is refused. The meta
+#           version decides what that means: the CURRENT version is a login that is really dead
+#           (nothing newer to fall back to), an OLDER version is a session holding a stale
+#           lineage, which the runner must replace from the store and retry.
+_BREAK_LOGIN_JS = r"""
+const fs=require('fs');
+const [file, mode, metaVersion, metaGeneration]=process.argv.slice(1);
+const doc=JSON.parse(fs.readFileSync(file,'utf8'));
+const cred=doc['openai-codex'];
+if (mode==='expire') cred.expires=Date.now()-60000;
+if (mode==='dead') {
+  cred.access='dead-'+Math.random().toString(36).slice(2);
+  cred.refresh='dead-'+Math.random().toString(36).slice(2);
+  cred.expires=Date.now()+20*24*3600*1000;
+}
+fs.writeFileSync(file, JSON.stringify(doc,null,2)); fs.chmodSync(file,0o600);
+const meta=file.replace(/auth\.json$/,'meta.json');
+if (metaVersion!==undefined && fs.existsSync(meta)) {
+  const m=JSON.parse(fs.readFileSync(meta,'utf8'));
+  m.version=Number(metaVersion); m.generation=Number(metaGeneration);
+  fs.writeFileSync(meta, JSON.stringify(m));
+}
+console.log(JSON.stringify({mode, meta: fs.existsSync(meta)? JSON.parse(fs.readFileSync(meta,'utf8')) : null}));
+"""
+
+
+def _hosted_only(cell: dict, what: str) -> dict | None:
+    """SKIP on any cell that is not a hosted-subscription cell."""
+    if cell.get("subscription"):
+        return None
+    return {
+        "pass": True,
+        "skip": True,
+        "why": f"{what} applies only to the hosted-subscription cells (H1, H2)",
+    }
+
+
+def hosted_connection() -> tuple[dict | None, str]:
+    """The project's hosted subscription connection, read off the product's own secrets route.
+
+    Returns the redacted connection row and a reason string. The row is the ONLY place the login
+    state, version and generation are observable to a client: the login itself never leaves the
+    API, which is the property the read path is supposed to have.
+    """
+    r = api_call("GET", "/secrets/")
+    if r.status_code != 200:
+        return None, f"GET /secrets/ -> {r.status_code}"
+    for s in r.json():
+        data = s.get("data") or {}
+        kind = s.get("kind") or data.get("kind")
+        if kind == "subscription_provider" and s.get("slug") == SUBSCRIPTION_SLUG:
+            return {
+                "id": s["id"],
+                "login_state": data.get("login_state"),
+                "version": data.get("login_version"),
+                "generation": data.get("login_generation"),
+                "error": data.get("login_error"),
+            }, "found"
+    return (
+        None,
+        f"no `subscription_provider` connection with slug {SUBSCRIPTION_SLUG!r}",
+    )
+
+
+def _docker(container: str, argv: list, timeout: float = 60.0) -> tuple[int, str, str]:
+    p = subprocess.run(
+        ["docker", "exec", container, *argv],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+# Expire the STORED login of one connection, in place. The `login` blob lives inside an encrypted
+# column, so the update decrypts, moves `login.expires` into the past, and encrypts again with the
+# stack's own AGENTA_CRYPT_KEY. It returns the version and the new expiry, and nothing else: no
+# token and no key ever reaches this driver's output. Test use only.
+#
+# The key is read from the container's environment through psql's own backquote substitution, so
+# it never appears in a command line on the host, where any user could read it from `ps`.
+_EXPIRE_SQL = """\\set k `printf %s "$K"`
+\\set sid `printf %s "$SID"`
+update secrets
+   set data = pgp_sym_encrypt(
+                jsonb_set(
+                  pgp_sym_decrypt(data, :'k')::jsonb,
+                  '{{login,expires}}',
+                  to_jsonb({past}::bigint)
+                )::text,
+                :'k')::bytea
+ where id = :'sid'
+returning (pgp_sym_decrypt(data, :'k')::jsonb->>'login_version') as login_version,
+          (pgp_sym_decrypt(data, :'k')::jsonb->'login'->>'expires') as expires;
+"""
+
+
+def _crypt_key(path: str) -> tuple[str, str]:
+    """AGENTA_CRYPT_KEY out of a stack env file, or "" and a reason. Never logged."""
+    p = pathlib.Path(path).expanduser()
+    if not p.exists():
+        return "", f"--stack-env {path} does not exist"
+    for line in p.read_text().splitlines():
+        if line.startswith("AGENTA_CRYPT_KEY="):
+            key = line.split("=", 1)[1].strip()
+            if key:
+                return key, "found"
+    return "", f"--stack-env {path} holds no AGENTA_CRYPT_KEY"
+
+
+def _clear_vault_cache() -> dict:
+    """Drop the API's cached vault read for this project, so the next turn reads the database.
+
+    The API caches `list_secrets` per project for 5 minutes and invalidates it only when a secret
+    is written THROUGH the API. An expiry written straight into the column is invisible to that
+    rule, so without this the next turn is served the copy from before the expiry.
+    """
+    if not SUBSCRIPTION_REDIS_CONTAINER:
+        return {
+            "cleared": False,
+            "why": "no --redis-container; waiting out the cache TTL instead",
+        }
+    suffix = PROJECT[-12:]
+    rc, out, err = _docker(
+        SUBSCRIPTION_REDIS_CONTAINER,
+        ["redis-cli", "--scan", "--pattern", f"cache:p:{suffix}:*list_secrets*"],
+    )
+    if rc != 0:
+        return {"cleared": False, "why": f"redis scan failed: {err[:200]}"}
+    keys = [k for k in out.splitlines() if k.strip()]
+    for key in keys:
+        _docker(SUBSCRIPTION_REDIS_CONTAINER, ["redis-cli", "del", key])
+    return {"cleared": True, "keys": len(keys)}
+
+
+def _expire_stored_login(secret_id: str) -> tuple[bool, str, dict]:
+    """Force the stored login past its expiry. Returns ok, a reason, and what each step did.
+
+    Two routes, and the caller SKIPs when neither is configured. `--subscription-expire-cmd` wins
+    when both are given, because an operator who wrote a hook for this deployment knows something
+    the built-in update does not.
+    """
+    steps: dict = {}
+    if SUBSCRIPTION_EXPIRE_CMD:
+        cmd = SUBSCRIPTION_EXPIRE_CMD.replace("{secret_id}", secret_id)
+        p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=180)
+        steps["expire_hook"] = {
+            "rc": p.returncode,
+            "out": (p.stdout + p.stderr)[-300:],
+        }
+        return p.returncode == 0, "the expire hook ran", steps
+    key, why = _crypt_key(SUBSCRIPTION_STACK_ENV)
+    if not key:
+        return False, why, steps
+    sql = _EXPIRE_SQL.format(past=int(time.time() - 3600) * 1000)
+    p = subprocess.run(
+        [
+            "docker",
+            "exec",
+            "-i",
+            "-e",
+            "K",
+            "-e",
+            "SID",
+            SUBSCRIPTION_DB_CONTAINER,
+            "psql",
+            "-U",
+            SUBSCRIPTION_DB_USER,
+            "-d",
+            SUBSCRIPTION_DB_NAME,
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-tA",
+            "-f",
+            "-",
+        ],
+        input=sql,
+        env={**os.environ, "K": key, "SID": secret_id},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    steps["expire_stored"] = {"rc": p.returncode, "row": p.stdout.strip()[-120:]}
+    if p.returncode != 0:
+        return (
+            False,
+            f"the stored-login update failed: {p.stderr.strip()[-200:]}",
+            steps,
+        )
+    if not p.stdout.strip():
+        return (
+            False,
+            f"no secret row with id {secret_id} in {SUBSCRIPTION_DB_NAME}",
+            steps,
+        )
+    steps["cache"] = _clear_vault_cache()
+    return True, "the stored login is now past its expiry", steps
+
+
+def _local_login_path(secret_id: str) -> tuple[str, str]:
+    """Where the runner keeps its own copy of one connection's login, or "" and a reason."""
+    if not RUNNER_CONTAINER:
+        return "", "needs --runner (the runner replica to reach in)"
+    rc, out, err = _docker(RUNNER_CONTAINER, ["node", "-e", _FIND_LOGIN_JS, secret_id])
+    if rc != 0:
+        return "", f"docker exec failed: {err[:200]}"
+    if not out:
+        return "", "the runner has not materialized this login yet — run `chat` first"
+    return out, "found"
+
+
+def _break_local_login(
+    path: str, mode: str, version=None, generation=None
+) -> tuple[bool, str]:
+    argv = ["node", "-e", _BREAK_LOGIN_JS, path, mode]
+    if version is not None:
+        argv += [str(version), str(generation)]
+    rc, out, err = _docker(RUNNER_CONTAINER, argv)
+    return rc == 0, out or err[:200]
+
+
+def _hosted_turn_pair(cell: dict, label: str) -> dict:
+    """One session, two turns, with the first reply replayed byte-faithfully as history.
+
+    Two turns rather than one on purpose: the second turn is the one that runs against a session
+    the runner may have refreshed the credential under, and a text-only replay would evict the
+    warm session and hide that (LESSONS #1).
+    """
+    s = str(uuid.uuid4())
+    m1 = [user_msg(f"Reply with exactly: PONG {label}")]
+    t1 = invoke(s, m1, template(cell))
+    if t1.finish_reason != "stop" or t1.errors:
+        return {"session": s, "turn1": t1.summary(), "turn2": None, "ok": False}
+    m2 = m1 + [t1.assistant_message(), user_msg("Reply with exactly: PONG again")]
+    t2 = invoke(s, m2, template(cell))
+    ok = t2.finish_reason == "stop" and not t2.errors
+    return {"session": s, "turn1": t1.summary(), "turn2": t2.summary(), "ok": ok}
+
+
+def j_hosted_parallel(cell: dict) -> dict:
+    """Three sessions at once on ONE connection: does sharing a credential serialize or corrupt?
+
+    One session proves delivery. It cannot see the thing that actually breaks a shared credential
+    — several sandboxes reading, and possibly rewriting, the same stored login at the same time.
+    Every session must finish; a partial pass is a FAIL, because "two of three worked" is the
+    shape a lock contention bug takes.
+    """
+    if skip := _hosted_only(cell, "the parallel journey"):
+        return skip
+    conn, why = hosted_connection()
+    if not conn or conn["login_state"] != "ready":
+        return {
+            "pass": True,
+            "skip": True,
+            "why": f"no ready hosted connection: {why if not conn else conn['login_state']}",
+        }
+    count = 3
+    with cf.ThreadPoolExecutor(max_workers=count) as ex:
+        results = [
+            f.result()
+            for f in [ex.submit(_hosted_turn_pair, cell, f"s{i}") for i in range(count)]
+        ]
+    passed = sum(1 for r in results if r["ok"])
+    after, _ = hosted_connection()
+    return {
+        "pass": passed == count,
+        "why": f"{passed}/{count} concurrent sessions completed both turns on one connection",
+        "before": conn,
+        "after": after,
+        "sessions": results,
+    }
+
+
+def j_hosted_refresh(cell: dict) -> dict:
+    """Force a real refresh, and prove the refreshed login went BACK to the store.
+
+    A subscription token outlives most test windows, so nothing refreshes by accident and a green
+    chat says nothing about this path. The journey expires the STORED login (and, on a local
+    sandbox, the runner's own copy too, or the materialize rule correctly restores the newer
+    stored copy and no refresh ever happens — that mistake cost a run). Then one turn must answer
+    AND the stored `login_version` must move: a refresh that stays inside the sandbox is the same
+    as no refresh at all, because the next sandbox gets the dead token.
+    """
+    if skip := _hosted_only(cell, "the refresh journey"):
+        return skip
+    if not SUBSCRIPTION_EXPIRE_CMD and not (
+        SUBSCRIPTION_DB_CONTAINER and SUBSCRIPTION_STACK_ENV
+    ):
+        return {
+            "pass": True,
+            "skip": True,
+            "why": (
+                "needs --db-container and --stack-env (the driver expires the stored login "
+                "itself), or --subscription-expire-cmd (an operator hook that does it)"
+            ),
+        }
+    conn, why = hosted_connection()
+    if not conn or conn["login_state"] != "ready":
+        return {
+            "pass": True,
+            "skip": True,
+            "why": f"no ready hosted connection: {why if not conn else conn['login_state']}",
+        }
+    steps = []
+    expired, reason, detail = _expire_stored_login(conn["id"])
+    steps.append(detail)
+    if not expired:
+        return {"pass": False, "why": reason, "steps": steps}
+    if cell["sandbox"] == "local":
+        path, reason = _local_login_path(conn["id"])
+        if not path:
+            return {"pass": True, "skip": True, "why": reason, "steps": steps}
+        ok, out = _break_local_login(path, "expire")
+        steps.append({"expire_local": ok, "out": out})
+    # The API caches a vault read briefly, so a turn sent immediately gets the pre-expiry copy
+    # back and the harness sees a valid token. Waiting is the whole difference between measuring
+    # a refresh and measuring the cache.
+    time.sleep(SUBSCRIPTION_CACHE_WAIT)
+    pair = _hosted_turn_pair(cell, "refresh")
+    deadline = time.time() + 60
+    after, _ = hosted_connection()
+    while time.time() < deadline and after and after["version"] == conn["version"]:
+        time.sleep(3)
+        after, _ = hosted_connection()
+    moved = bool(after) and (after["version"] or 0) > (conn["version"] or 0)
+    why = (
+        "the turn answered on an expired login AND the refreshed login reached the store "
+        "(login_version moved)"
+    )
+    if pair["ok"] and not moved:
+        # The most common cause by far, and the one that reads as a product failure: the turn was
+        # served the copy from before the expiry, so nothing ever needed refreshing. Name it in
+        # the verdict, or the next reader triages the runner instead of the cache.
+        why += (
+            ". The turn answered but the version did not move. Check first that the cached vault "
+            "read was cleared (pass --redis-container, or an expire hook that clears it), or that "
+            f"--subscription-cache-wait ({SUBSCRIPTION_CACHE_WAIT:.0f}s here) exceeds the "
+            "deployment's cache TTL of 300s; the runner log line `subscription login "
+            "materialized=... reason=` names the copy it actually delivered"
+        )
+    return {
+        "pass": pair["ok"] and moved and after["login_state"] == "ready",
+        "why": why,
+        "before": conn,
+        "after": after,
+        "steps": steps,
+        "session": pair,
+    }
+
+
+def j_hosted_dead(cell: dict) -> dict:
+    """A login that is really dead: the user must be told, in a code a client can act on.
+
+    Breaks the sandbox's copy with garbage tokens at the CURRENT stored version, so there is
+    nothing newer to fall back to and the refresh is genuinely refused. Two things must then be
+    true, and neither is about prose: the run reports `subscription_login_required`, and the
+    connection moves to `needs_login` so the product can offer a sign-in. A turn that fails with
+    a generic error would satisfy a human reader and leave the client with nothing to render.
+
+    THIS JOURNEY LEAVES THE CONNECTION NEEDING A HUMAN SIGN-IN. Run it last.
+    """
+    if skip := _hosted_only(cell, "the dead-login journey"):
+        return skip
+    if cell["sandbox"] != "local":
+        return {
+            "pass": True,
+            "skip": True,
+            "why": "the sandbox's copy of the login lives on the remote VM's own disk, which this driver cannot reach; run the dead journey on H1",
+        }
+    conn, why = hosted_connection()
+    if not conn or conn["login_state"] != "ready":
+        return {
+            "pass": True,
+            "skip": True,
+            "why": f"no ready hosted connection: {why if not conn else conn['login_state']}",
+        }
+    path, reason = _local_login_path(conn["id"])
+    if not path:
+        return {"pass": True, "skip": True, "why": reason}
+    ok, out = _break_local_login(path, "dead", conn["version"], conn["generation"])
+    if not ok:
+        return {"pass": False, "why": f"could not break the local login: {out}"}
+    s = str(uuid.uuid4())
+    t = invoke(s, [user_msg("Reply with exactly: PONG")], template(cell))
+    deadline = time.time() + 30
+    after, _ = hosted_connection()
+    while time.time() < deadline and after and after["login_state"] == "ready":
+        time.sleep(3)
+        after, _ = hosted_connection()
+    coded = "subscription_login_required" in t.error_codes
+    return {
+        "pass": coded and bool(after) and after["login_state"] == "needs_login",
+        "why": "the run reported subscription_login_required AND the connection moved to needs_login (a human must sign in again before any later hosted journey)",
+        "before": conn,
+        "after": after,
+        "broke": out,
+        "turn": t.summary(),
+    }
+
+
+def j_hosted_relogin_needed(cell: dict) -> dict:
+    """The human step, recorded rather than pretended away.
+
+    Signing in again is a device-code flow: a person opens a URL and approves a code in their own
+    ChatGPT account. No driver can do it, and a driver that quietly skipped it would let a gate
+    run end with a connection nobody can use and no note saying so. This journey therefore always
+    SKIPs, and its reason IS the runbook: it reports the connection's current state, and names the
+    command that starts the sign-in.
+    """
+    if skip := _hosted_only(cell, "the re-login marker"):
+        return skip
+    conn, why = hosted_connection()
+    state = conn["login_state"] if conn else why
+    return {
+        "pass": True,
+        "skip": True,
+        "why": (
+            f"human step, never automated. Connection state is {state!r}. "
+            "If it is `needs_login`, a person must sign in again before any hosted journey "
+            "can pass: POST /api/secrets/{id}/login-attempts, open the verification URL, enter "
+            "the user code in the ChatGPT account that owns the subscription, then poll "
+            "GET /api/secrets/{id}/login-attempts/{attempt_id} until it leaves `pending`. "
+            "The product path is the AI providers page, `Sign in again` on the connection card."
+        ),
+        "connection": conn,
     }
 
 
@@ -2493,11 +3207,15 @@ CREDENTIAL_DELIVERY_CODE = "credential_delivery_failed"
 # The sandbox provider ran out of room. This is the environment refusing to give the journey what
 # it asked for, not the product failing, so it is a SKIP with a loud reason rather than a FAIL.
 #
-# The match is deliberately narrow and quotes Daytona's own create-path refusal. It must NEVER
-# grow to cover `rate_limited`: an internal rate limit under a load the product is supposed to
-# support is a real finding, and hiding it behind a SKIP would delete the only signal the gate has.
+# The match is deliberately narrow and quotes Daytona's own create-path refusal, plus the sentence
+# the runner puts in its place (code `sandbox_capacity`) once the provider refused twice. It must
+# NEVER grow to cover `rate_limited`, nor the runner's own sandbox-slot limit, which shares the
+# `sandbox_capacity` code: an internal limit under a load the product is supposed to support is a
+# real finding, and hiding it behind a SKIP would delete the only signal the gate has.
 CAPACITY_REFUSAL_RE = re.compile(
-    r"total disk limit exceeded|disk quota exceeded|sandbox quota exceeded", re.I
+    r"total disk limit exceeded|disk quota exceeded|sandbox quota exceeded"
+    r"|sandbox provider is at its capacity limit",
+    re.I,
 )
 
 
@@ -3113,12 +3831,81 @@ JOURNEYS = {
     "builtin_grep": j_builtin_grep,
     "secret_opaque": j_secret_opaque,
     "rotate": j_rotate,
+    "parallel": j_hosted_parallel,
+    "refresh": j_hosted_refresh,
+    "dead": j_hosted_dead,
+    "relogin_needed": j_hosted_relogin_needed,
     "burst": j_burst,
     "crosstalk": j_crosstalk,
 }
 
 
+def _load_session_control_result(path: str) -> dict:
+    """Load and summarize a complete standalone session-control result."""
+    result_path = pathlib.Path(path).expanduser()
+    try:
+        payload = json.loads(result_path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(
+            f"Cannot read --session-control-results {result_path}: {exc}"
+        ) from exc
+
+    cells = payload.get("cells")
+    if not isinstance(cells, dict):
+        raise SystemExit(
+            f"Invalid session-control result {result_path}: expected a top-level cells object."
+        )
+
+    # Import the standalone driver's registry instead of copying its cell names here. A newly
+    # added session-control cell must become release-mandatory without a second list to update.
+    from session_control import CELLS as session_control_cells
+
+    missing = sorted(set(session_control_cells) - set(cells))
+    if missing:
+        raise SystemExit(
+            f"Incomplete session-control result {result_path}: missing cells: "
+            + ", ".join(missing)
+        )
+
+    statuses: dict[str, str] = {}
+    for name in session_control_cells:
+        entry = cells.get(name)
+        verdict = entry.get("verdict") if isinstance(entry, dict) else None
+        if (
+            not isinstance(verdict, dict)
+            or not isinstance(verdict.get("pass"), bool)
+            or not isinstance(verdict.get("skip"), bool)
+            or (verdict["pass"] and verdict["skip"])
+        ):
+            raise SystemExit(
+                f"Invalid session-control result {result_path}: cell {name!r} has no valid "
+                "PASS/FAIL/SKIP verdict."
+            )
+        statuses[name] = (
+            "SKIP" if verdict["skip"] else ("PASS" if verdict["pass"] else "FAIL")
+        )
+
+    failed = sorted(name for name, status in statuses.items() if status == "FAIL")
+    skipped = sorted(name for name, status in statuses.items() if status == "SKIP")
+    return {
+        "path": str(result_path),
+        "status": "FAIL" if failed else ("INCOMPLETE" if skipped else "PASS"),
+        "failed": failed,
+        "skipped": skipped,
+    }
+
+
+def _session_control_result_label(result: dict) -> str:
+    label = f"recorded {result['status']}"
+    if result["skipped"]:
+        label += "; SKIPPED, UNTESTED: " + ", ".join(result["skipped"])
+    return label
+
+
 def main() -> int:
+    global SUBSCRIPTION_SLUG, RUNNER_CONTAINER, SUBSCRIPTION_EXPIRE_CMD
+    global SUBSCRIPTION_CACHE_WAIT, SUBSCRIPTION_DB_CONTAINER, SUBSCRIPTION_DB_NAME
+    global SUBSCRIPTION_DB_USER, SUBSCRIPTION_STACK_ENV, SUBSCRIPTION_REDIS_CONTAINER
     # Declared here, not beside the assignments below, because the flag help strings read these
     # module defaults and a `global` statement must precede every use of the name in a function.
     global BURST_SIZE, CROSSTALK_CONVERSATIONS, CROSSTALK_APPROVALS
@@ -3186,18 +3973,92 @@ def main() -> int:
         "--cold2-replace-cmd",
         default=os.environ.get("AGENTA_QA_RUNNER_REPLACE_CMD"),
         help=(
-            "shell command that replaces the runner replica, for the cold2 journey. MUST SIGKILL "
-            "(e.g. `docker kill -s KILL <runner>`): on SIGTERM the runner destroys every sandbox "
-            "it owns, including the session under test. Without it, cold2 SKIPs."
+            "shell command that replaces the runner replica, for the cold2 journey. MUST SIGKILL: "
+            "on SIGTERM the runner destroys every sandbox it owns, including the session under "
+            "test. It must also START the replacement itself and return only once it is serving, "
+            "because Docker skips the restart policy for an operator-issued kill. So: "
+            "`docker kill -s KILL <runner> && docker start <runner>` plus a wait for health, NOT "
+            "a bare `docker kill`. Without it, cold2 SKIPs."
         ),
     )
     p.add_argument(
-        "--owner-ttl",
-        type=float,
-        default=120.0,
+        "--subscription-slug",
+        default=SUBSCRIPTION_SLUG,
         help=(
-            "seconds to wait after replacing the replica, so the dead replica's session-owner key "
-            "lapses (AGENTA_SESSIONS_REDIS_OWNER_TTL_SECONDS, default 120)"
+            "vault slug of the hosted subscription connection cells H1/H2 use "
+            f"(default {SUBSCRIPTION_SLUG!r}). Both cells SKIP when the project has no such "
+            "connection in state `ready`."
+        ),
+    )
+    p.add_argument(
+        "--runner",
+        "--runner-container",
+        dest="runner_container",
+        default=os.environ.get("AGENTA_QA_RUNNER_CONTAINER", ""),
+        help=(
+            "runner replica the driver may reach into (docker exec) to break one sandbox's copy "
+            "of a hosted login. Needed by the `refresh` and `dead` journeys on H1; without it "
+            "they SKIP."
+        ),
+    )
+    p.add_argument(
+        "--db-container",
+        default=os.environ.get("AGENTA_QA_DB_CONTAINER", ""),
+        help=(
+            "postgres container the `refresh` journey expires the STORED login in, with a "
+            "pgcrypto update of the connection's row. Pair it with --stack-env. Without either "
+            "this pair or --subscription-expire-cmd, `refresh` SKIPs."
+        ),
+    )
+    p.add_argument(
+        "--db-name",
+        default=SUBSCRIPTION_DB_NAME,
+        help=f"database inside --db-container (default {SUBSCRIPTION_DB_NAME})",
+    )
+    p.add_argument(
+        "--db-user",
+        default=SUBSCRIPTION_DB_USER,
+        help=f"postgres role inside --db-container (default {SUBSCRIPTION_DB_USER})",
+    )
+    p.add_argument(
+        "--stack-env",
+        default=os.environ.get("AGENTA_QA_STACK_ENV", ""),
+        help=(
+            "path to the deployment's env file, read for AGENTA_CRYPT_KEY so the `refresh` "
+            "journey can decrypt and re-encrypt the stored login. The key is passed to the "
+            "container through its environment and never printed, and never reaches a command "
+            "line on this host."
+        ),
+    )
+    p.add_argument(
+        "--redis-container",
+        default=os.environ.get("AGENTA_QA_REDIS_CONTAINER", ""),
+        help=(
+            "redis container holding the API's cached vault read. The `refresh` journey clears "
+            "this project's cached read after expiring the login, because an expiry written "
+            "straight into the column does not invalidate it. Without this flag the journey must "
+            "wait out the cache TTL instead (see --subscription-cache-wait)."
+        ),
+    )
+    p.add_argument(
+        "--subscription-expire-cmd",
+        default=os.environ.get("AGENTA_QA_SUBSCRIPTION_EXPIRE_CMD", ""),
+        help=(
+            "alternative to --db-container/--stack-env for a deployment whose database this "
+            "driver cannot reach: a shell command that expires the STORED login, with "
+            "`{secret_id}` substituted for the connection's id. It wins when both are given."
+        ),
+    )
+    p.add_argument(
+        "--subscription-cache-wait",
+        type=float,
+        default=SUBSCRIPTION_CACHE_WAIT,
+        help=(
+            "seconds the `refresh` journey waits after expiring the stored login, so the API's "
+            f"cached vault read lapses (default {SUBSCRIPTION_CACHE_WAIT:.0f}, which assumes the "
+            "cache was CLEARED and covers only the runner's own poll). With no cache clear, raise "
+            "this past the deployment's cache TTL of 300 seconds, or the turn is served the "
+            "pre-expiry copy and the journey measures the cache, not a refresh."
         ),
     )
     p.add_argument(
@@ -3271,11 +4132,18 @@ def main() -> int:
         "--repo",
         help="repository the release diff is read from (default: the current directory)",
     )
+    p.add_argument(
+        "--session-control-results",
+        help=(
+            "results.json written by resources/session_control.py. Required when a path rule "
+            "makes that standalone driver mandatory; all of its cells must be recorded."
+        ),
+    )
     args = p.parse_args()
 
     resolve_credentials(args.env_file)
 
-    global REQUIRE_STORE, STORE_SETTLE_SECONDS, COLD2_REPLACE_CMD, OWNER_TTL_SECONDS
+    global REQUIRE_STORE, STORE_SETTLE_SECONDS, COLD2_REPLACE_CMD
     global PARK_IDLE_TTL_SECONDS, PARK_MARGIN_SECONDS
     # A count of zero would make a concurrency journey pass on nothing, which is the one result
     # this class of check must never produce. Stop before spending a single run. The two
@@ -3319,7 +4187,6 @@ def main() -> int:
     REQUIRE_STORE = args.require_store
     STORE_SETTLE_SECONDS = args.store_settle
     COLD2_REPLACE_CMD = args.cold2_replace_cmd
-    OWNER_TTL_SECONDS = args.owner_ttl
     if args.park_wait is not None:
         # One flag, one knob: the caller states the total idle, so the margin is already in it.
         PARK_IDLE_TTL_SECONDS = args.park_wait
@@ -3341,36 +4208,34 @@ def main() -> int:
             paths += changed_paths(args.release_base, repo=repo)
         triggered = mandatory_cells(paths)
         triggered_journeys = mandatory_journeys(paths)
-    # A rule can demand a JOURNEY as well as a cell, and that demand outranks --only. Selecting
-    # the right cell and then running `--only chat` on it is not coverage; it is a green run of
-    # something else. The forced journeys are appended, so an explicit --only still runs too.
-    unknown_journeys = [j for j in triggered_journeys if j not in JOURNEYS]
-    if unknown_journeys:
-        raise SystemExit(
-            "A path rule makes these journeys mandatory, but they do not exist in "
-            f"{HERE / 'qa_product.py'}: {', '.join(sorted(unknown_journeys))}. Write the "
-            "journey, or change the rule in path_triggers.py that demands it."
-        )
-    forced_journeys = [j for j in triggered_journeys if j not in journeys]
-    if forced_journeys:
-        journeys = journeys + forced_journeys
-        print(
-            "Path-scoped rules ADD these journeys to this run, overriding --only: "
-            + ", ".join(forced_journeys)
-        )
-        for journey in forced_journeys:
-            for path in triggered_journeys[journey]:
-                print(f"      {journey}, because this release changed {path}")
-        print()
     missing_cells = [
         cell for cell in triggered if cell not in CELLS and not (HERE / cell).exists()
     ]
     external_cells = [
         cell for cell in triggered if cell not in CELLS and cell not in missing_cells
     ]
+    session_control_result = None
+    if "session_control.py" in external_cells:
+        if not args.session_control_results:
+            raise SystemExit(
+                "This release makes session_control.py mandatory. Run it separately, then pass "
+                "its results.json with --session-control-results."
+            )
+        session_control_result = _load_session_control_result(
+            args.session_control_results
+        )
     for cell in triggered:
         if cell in CELLS and cell not in cells:
             cells.append(cell)
+    missing_journeys = [name for name in triggered_journeys if name not in JOURNEYS]
+    if missing_journeys:
+        raise SystemExit(
+            "The release diff makes these journeys mandatory, but they do not exist: "
+            + ", ".join(missing_journeys)
+        )
+    for journey in triggered_journeys:
+        if journey not in journeys:
+            journeys.append(journey)
     if triggered:
         print("Path-scoped rules make these cells MANDATORY for this release:")
         for cell, why in triggered.items():
@@ -3380,10 +4245,21 @@ def main() -> int:
                 else (
                     "MISSING — no such cell exists"
                     if cell in missing_cells
-                    else "run it separately"
+                    else (
+                        _session_control_result_label(session_control_result)
+                        if cell == "session_control.py" and session_control_result
+                        else "run it separately"
+                    )
                 )
             )
             print(f"  {cell} ({where})")
+            for path in why:
+                print(f"      because this release changed {path}")
+        print()
+    if triggered_journeys:
+        print("Path-scoped rules make these journeys MANDATORY for this release:")
+        for journey, why in triggered_journeys.items():
+            print(f"  {journey} (added to this run)")
             for path in why:
                 print(f"      because this release changed {path}")
         print()
@@ -3430,6 +4306,37 @@ def main() -> int:
     if args.mcp_url:
         global MCP_URL
         MCP_URL = args.mcp_url
+    SUBSCRIPTION_SLUG = args.subscription_slug
+    RUNNER_CONTAINER = args.runner_container
+    SUBSCRIPTION_EXPIRE_CMD = args.subscription_expire_cmd
+    SUBSCRIPTION_CACHE_WAIT = args.subscription_cache_wait
+    SUBSCRIPTION_DB_CONTAINER = args.db_container
+    SUBSCRIPTION_DB_NAME = args.db_name
+    SUBSCRIPTION_DB_USER = args.db_user
+    SUBSCRIPTION_STACK_ENV = args.stack_env
+    SUBSCRIPTION_REDIS_CONTAINER = args.redis_container
+    # The hosted cells run against a connection a HUMAN signed in. Resolve it once, before any
+    # journey spends a turn, and skip the whole cell with the reason when it is absent or not
+    # ready. Letting the journeys fail one by one would read as a broken release on a deployment
+    # that simply has no hosted connection.
+    cell_skip: dict[str, str] = {}
+    hosted_selected = [cid for cid in cells if CELLS[cid].get("subscription")]
+    if hosted_selected:
+        for cid in hosted_selected:
+            CELLS[cid]["connection"]["slug"] = SUBSCRIPTION_SLUG
+        conn, why = hosted_connection()
+        if not conn:
+            reason = f"no hosted subscription connection to test: {why}"
+        elif conn["login_state"] != "ready":
+            reason = (
+                f"the hosted connection {SUBSCRIPTION_SLUG!r} is {conn['login_state']!r}, not "
+                "`ready`. A human must sign in again before these cells mean anything."
+            )
+        else:
+            reason = ""
+        if reason:
+            for cid in hosted_selected:
+                cell_skip[cid] = reason
     stamp = time.strftime("%Y%m%d-%H%M%S")
     outdir = RUNS / stamp
     outdir.mkdir(parents=True, exist_ok=True)
@@ -3441,12 +4348,15 @@ def main() -> int:
         for jname in journeys:
             print(f"[{cid}] {jname} ... ", end="", flush=True)
             try:
-                r = JOURNEYS[jname](cell)
+                if cid in cell_skip:
+                    r = {"pass": True, "skip": True, "why": cell_skip[cid]}
+                else:
+                    r = JOURNEYS[jname](cell)
             except Exception as e:  # a crash is a result, not a reason to lose the run
                 r = {"pass": False, "why": f"driver exception: {type(e).__name__}: {e}"}
             results[cid]["journeys"][jname] = r
             verdict = "SKIP" if r.get("skip") else ("PASS" if r.get("pass") else "FAIL")
-            print(verdict, f"— {r.get('why', '')[:90]}")
+            print(verdict, f"— {redact(r.get('why', ''))[:90]}")
             # Redact at the boundary, never only at the source: a journey's own fields are
             # already masked, but the turn summaries it embeds are copied straight off the wire.
             (outdir / "results.json").write_text(
@@ -3475,13 +4385,25 @@ def main() -> int:
         # A separate file, never a key inside results.json: that file is a flat cell -> result map
         # that the seeds and the failure scan both walk, and a non-cell entry in it would break
         # them.
-        (outdir / "mandatory.json").write_text(json.dumps(triggered, indent=2))
+        (outdir / "mandatory.json").write_text(
+            json.dumps(redact_tree(triggered), indent=2)
+        )
         table += "\n\nMandatory for this release, by path rule:\n\n"
         table += "| cell | run here | because this release changed |\n|---|---|---|\n"
         for cell, why in triggered.items():
-            here = "yes" if cell in CELLS else "no — run it separately"
+            if cell in CELLS:
+                here = "yes"
+            elif cell == "session_control.py" and session_control_result:
+                here = _session_control_result_label(session_control_result)
+            else:
+                here = "no — run it separately"
             table += f"| {cell} | {here} | {', '.join(why)} |\n"
-        if external_cells:
+        unrecorded_external_cells = [
+            cell
+            for cell in external_cells
+            if not (cell == "session_control.py" and session_control_result)
+        ]
+        if unrecorded_external_cells:
             table += (
                 "\nThis release is NOT green until every cell above marked "
                 "`run it separately` has a recorded result.\n"
@@ -3490,12 +4412,14 @@ def main() -> int:
         # Its own file, never a key in mandatory.json: that file is a flat cell -> reasons map
         # the seeds and the failure scan walk, and a journey entry in it would break them.
         (outdir / "mandatory-journeys.json").write_text(
-            json.dumps(triggered_journeys, indent=2)
+            json.dumps(redact_tree(triggered_journeys), indent=2)
         )
         table += "\n\nMandatory journeys for this release, by path rule:\n\n"
         table += "| journey | because this release changed |\n|---|---|\n"
         for journey, why in triggered_journeys.items():
             table += f"| {journey} | {', '.join(why)} |\n"
+    # Everything this run prints or writes goes through `redact`, the summary included.
+    table = redact(table)
     (outdir / "summary.md").write_text(table + "\n")
     print("\n" + table)
     print(f"\nresults: {outdir}")
@@ -3506,7 +4430,10 @@ def main() -> int:
         for cell in results.values()
         for journey in cell["journeys"].values()
     )
-    return 1 if failed else 0
+    standalone_failed = bool(
+        session_control_result and session_control_result["status"] != "PASS"
+    )
+    return 1 if failed or standalone_failed else 0
 
 
 if __name__ == "__main__":

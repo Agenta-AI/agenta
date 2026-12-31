@@ -1,0 +1,23 @@
+{
+    "titleEmpty": "Gibt es Konten zum Verbinden?",
+    "titleAllSet": "Bereit zum Erstellen",
+    "titleDefault": "Verbinden Sie, was benötigt wird",
+    "leadEmpty": "In Ihrer Beschreibung haben wir keinen bestimmten Dienst gefunden. Fügen Sie jetzt einen hinzu oder lassen Sie den Agent fragen, wenn er einen braucht.",
+    "leadTemplate": "Diese Vorlage benötigt diese Konten. Verbinden Sie sie jetzt, damit der Agent sofort nach dem Erstellen laufen kann.",
+    "leadDescription": "Aus Ihrer Beschreibung. Verbinden Sie jetzt, damit der Agent sofort nach dem Erstellen laufen kann, oder überspringen Sie es, dann fragt er, wenn es so weit ist.",
+    "footnoteEmpty": "Nichts erforderlich.",
+    "connectNowOrLater": "Verbinden Sie diese jetzt, sonst fragt der Agent später.",
+    "required": "Erforderlich",
+    "allSet": "Alles bereit",
+    "foundCount_one": "{{count}} gefunden",
+    "foundCount_other": "{{count}} gefunden",
+    "alsoAdd": "Ebenfalls hinzufügen",
+    "searchAll": "Alle durchsuchen",
+    "createAgent": "Agent erstellen",
+    "cancelSetup": "Einrichtung abbrechen",
+    "optional": "Optional",
+    "connect": "Verbinden",
+    "connected": "Verbunden",
+    "orProviders": "oder {{providers}}",
+    "orSeparator": " oder "
+}

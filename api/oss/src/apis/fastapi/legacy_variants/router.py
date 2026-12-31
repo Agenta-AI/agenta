@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Body, HTTPException, Request, status
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.apis.fastapi.legacy_variants.models import (
     ConfigResponseModel,
     LegacyLifecycleDTO,
@@ -19,6 +20,7 @@ from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+from oss.src.apis.fastapi.sharing.utils import allow_agent, artifact_id_of
 
 
 def _as_reference(ref: Optional[ReferenceRequestModel]) -> Optional[Reference]:
@@ -71,7 +73,7 @@ class LegacyVariantsRouter:
     ):
         self.applications_service = applications_service
         self.environments_service = environments_service
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         self.router.add_api_route(
             "/configs/fetch",
@@ -350,6 +352,14 @@ class LegacyVariantsRouter:
                 environment_ref=environment_ref,
                 application_ref=application_ref,
             )
+
+        if revision and not await allow_agent(
+            request,
+            action=Permission.VIEW_APPLICATIONS,
+            artifact_id=artifact_id_of(revision),
+        ):
+            # A private agent's config answers as an unknown one.
+            revision = None
 
         if not revision:
             raise HTTPException(

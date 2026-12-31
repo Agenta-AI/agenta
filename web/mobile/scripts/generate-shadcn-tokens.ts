@@ -1,7 +1,11 @@
 /**
  * generate-shadcn-tokens.ts — bridge the workspace theme source of truth
- * (web/oss/src/styles/theme/palette.ts) into shadcn/ui CSS variables for the
- * mobile app, light + dark.
+ * (web/packages/agenta-ui/src/foundation/styles/theme/palette.ts) into shadcn/ui CSS variables, light + dark.
+ *
+ * web/mobile no longer reads the output: its theme is @agenta/ui's src/foundation/design/theme.config.ts
+ * (`pnpm generate:theme`). The only reader left is the marketing website's demo
+ * frame (web/website/src/components/workspace-demo/theme.js). Delete this script
+ * and its output once the website moves to @agenta/ui's theme.css.
  *
  * Follows the pattern of web/scripts/generate-tailwind-tokens.ts: palette.ts
  * is the ONLY color input; this file only chooses which palette role feeds
@@ -15,7 +19,7 @@ import {readFileSync, writeFileSync} from "fs"
 import {dirname, resolve} from "path"
 import {fileURLToPath} from "url"
 
-import {palette, type ColorValue} from "../../oss/src/styles/theme/palette"
+import {palette, type ColorValue} from "@agenta/ui/theme-tokens"
 
 const HERE = dirname(fileURLToPath(import.meta.url)) // web/mobile/scripts
 const OUT = resolve(HERE, "../src/styles/theme.generated.css")
@@ -82,10 +86,33 @@ const VARS: Record<string, [string, string]> = {
     colorWhite: [color(p.surface.white.light), color(p.surface.white.dark)],
     colorFillChip: [color(p.fill.chip.light), color(p.fill.chip.dark)],
     colorErrorBg: [color(p.semantic.errorBg.light), color(p.semantic.errorBg.dark)],
+    // The status vocabulary the shared surfaces paint refusals, banners and tiles with. Every
+    // one resolved on /w and generated nothing on /m, so the same component rendered an
+    // untinted box there: a refused field with no red text, a banner with no amber edge, a
+    // server tile with no fill.
+    colorErrorText: [color(p.semantic.errorText.light), color(p.semantic.errorText.dark)],
+    colorInfoBg: [color(p.surface.infoBg.light), color(p.surface.infoBg.dark)],
+    colorWarningBorder: [
+        color(p.semantic.warningBorder.light),
+        color(p.semantic.warningBorder.dark),
+    ],
+    colorSuccessBorder: [
+        color(p.semantic.successBorder.light),
+        color(p.semantic.successBorder.dark),
+    ],
+    // The page's own base surface. `colorBgBase` is the bottom of the surface ladder; without
+    // it a shared component asking for the base painted nothing.
+    colorBgBase: [color(p.surface.base.light), color(p.surface.base.dark)],
     // The danger callout on Settings › Account (shared `AccountPage`) draws its box with this
     // pair; without the border half the callout read as a bare tinted block on mobile.
     colorErrorBorder: [color(p.semantic.errorBorder.light), color(p.semantic.errorBorder.dark)],
     controlItemBgHover: [color(p.fill.quaternary.light), color(p.fill.quaternary.dark)],
+    // The kit Select paints its CHECKED row with this; without it the selected option was
+    // indistinguishable from the rest of the list on /m.
+    controlItemBgActive: [
+        color(p.surface.controlItemBgActive.light),
+        color(p.surface.controlItemBgActive.dark),
+    ],
     // The overlay/status vocabulary the kit's PORTALED surfaces paint with — Tooltip
     // (colorBgSpotlight + colorTextLightSolid), DropdownMenu/Select (colorSplit separators) and the
     // session/status dots (colorInfo). Every one was undefined on mobile: a tooltip rendered as
@@ -94,6 +121,8 @@ const VARS: Record<string, [string, string]> = {
     colorTextLightSolid: [color(p.text.lightSolid.light), color(p.text.lightSolid.dark)],
     colorSplit: [color(p.border.split.light), color(p.border.split.dark)],
     colorInfo: [color(p.semantic.info.light), color(p.semantic.info.dark)],
+    colorSelection: [color(p.semantic.selection.light), color(p.semantic.selection.dark)],
+    colorSelectionBg: [color(p.semantic.selectionBg.light), color(p.semantic.selectionBg.dark)],
     colorBgLayout: [color(p.surface.layout.light), color(p.surface.layout.dark)],
     colorBgMask: [color(p.surface.mask.light), color(p.surface.mask.dark)],
     colorBgContainerDisabled: [
@@ -143,7 +172,8 @@ const VARS: Record<string, [string, string]> = {
     success: [color(p.semantic.success.light), color(p.semantic.success.dark)],
     // Bright-red fill gets dark text in dark mode, matching the primary treatment.
     "destructive-foreground": [color(p.surface.white.light), p.componentsDark.Button.primaryColor],
-    border: [color(p.border.secondary.light), color(p.border.secondary.dark)],
+    // Both are `--ag-colorBorder` (border.default) on desktop — see shadcnTokens.ts.
+    border: [color(p.border.default.light), color(p.border.default.dark)],
     input: [color(p.border.default.light), color(p.border.default.dark)],
     // ── The surface LADDER, emitted under its desktop `--ag-surface-*` names ──
     // `@agenta/ui/surfaces.css` styles `.ag-app-ground` / `.ag-panel-raised` / `.ag-canvas` /
@@ -212,7 +242,8 @@ const VARS: Record<string, [string, string]> = {
     // literally, so mobile must publish the same names off the same palette roles.
     "ag-sidebar-bg": [color(p.shell.railBg.light), color(p.shell.railBg.dark)],
     "ag-shell-line": [color(p.shell.line.light), color(p.shell.line.dark)],
-    ring: [color(p.accent.primary.light), color(p.accent.primary.dark)],
+    // shadcn's `ring` is a neutral grey, not the brand colour (palette `surface.ring`).
+    ring: [color(p.surface.ring.light), color(p.surface.ring.dark)],
     // ── @agenta/ui control primitives (Button/Input/Switch) ──
     // The kit's state tokens, fed from the SAME palette roles that generate the desktop
     // --ag-* layer, so a shared control renders identically in both apps.
@@ -249,6 +280,7 @@ const VARS: Record<string, [string, string]> = {
     "btn-link-active": [color(p.button.linkActive.light), color(p.button.linkActive.dark)],
     // Plain vars referenced VERBATIM inside the kit's arbitrary shadow values
     // (shadow-[0_2px_0_var(--ag-controlOutline)]) — emitted with the desktop's exact names.
+    "ag-ring": [color(p.surface.ring.light), color(p.surface.ring.dark)],
     "ag-controlOutline": [
         color(p.surface.controlOutline.light),
         color(p.surface.controlOutline.dark),
@@ -275,6 +307,34 @@ const VARS: Record<string, [string, string]> = {
         color(p.composer.sendDisabledFg.light),
         color(p.composer.sendDisabledFg.dark),
     ],
+    // ── Run-status dots, under their desktop `--ag-run-status-*` names ──
+    // The nav rail already paints a blocked session with `--ag-run-status-warning`, and the
+    // sessions list has to agree with it. The semantic `colorWarning` is a TEXT amber (#8a6400),
+    // dark enough to read as brown at 7px; these are the dot hues.
+    "ag-run-status-success": [color(p.runStatus.success.light), color(p.runStatus.success.dark)],
+    "ag-run-status-warning": [color(p.runStatus.warning.light), color(p.runStatus.warning.dark)],
+    "ag-run-status-default": [color(p.runStatus.default.light), color(p.runStatus.default.dark)],
+    "ag-run-status-processing": [
+        color(p.runStatus.processing.light),
+        color(p.runStatus.processing.dark),
+    ],
+    "ag-run-status-error": [color(p.runStatus.error.light), color(p.runStatus.error.dark)],
+    // The tinted panel surface, under its desktop name: the shared PanelSection styles itself
+    // with `var(--ag-surface-paper)` literally, so /m must publish the same name or every panel
+    // header renders on no background at all.
+    "ag-surface-paper": [color(p.tintedSurface.paper.light), color(p.tintedSurface.paper.dark)],
+    // The single hero ("keycap") action per screen. No MCP surface uses it; it is bridged
+    // because the token existed on neither side as a class and a screen that wants it must not
+    // reach for a literal.
+    "hero-action-bg": [color(p.heroAction.bg.light), color(p.heroAction.bg.dark)],
+    "hero-action-hover-bg": [color(p.heroAction.hoverBg.light), color(p.heroAction.hoverBg.dark)],
+    "hero-action-text": [color(p.heroAction.text.light), color(p.heroAction.text.dark)],
+    // Full shadow lists, not colors — the kit's `shadow-overlay`, `shadow-dialog` and
+    // `shadow-tertiary` read these by their desktop names. `--ag-boxShadowSecondary` was
+    // referenced by globals.css and defined nowhere on /m, so every kit overlay dropped its
+    // shadow here while carrying one on /w.
+    "ag-boxShadowSecondary": [color(p.shadow.overlay.light), color(p.shadow.overlay.dark)],
+    "ag-boxShadowTertiary": [color(p.shadow.tertiary.light), color(p.shadow.tertiary.dark)],
     "ag-colorText": [color(p.text.primary.light), color(p.text.primary.dark)],
     "ag-colorTextSecondary": [color(p.text.secondary.light), color(p.text.secondary.dark)],
     "ag-colorFillSecondary": [color(p.fill.secondary.light), color(p.fill.secondary.dark)],
@@ -297,13 +357,31 @@ const VARS: Record<string, [string, string]> = {
     ],
 }
 
-const block = (selector: string, side: 0 | 1) =>
-    `${selector} {\n${Object.entries(VARS)
-        .map(([name, pair]) => `    --${name}: ${pair[side]};`)
-        .join("\n")}\n}\n`
+/**
+ * Dark-only bridges: roles whose LIGHT value is an antd() ref the desktop keeps deliberately, so
+ * antd upgrades keep tracking. Resolving those to literals here would freeze antd's current output
+ * into the source of truth; mobile has no antd to track anyway, so it keeps its own light literals
+ * and takes only the dark side — which is the side that carries the separating ring.
+ */
+const DARK_ONLY_VARS: Record<string, string> = {
+    "drawer-right-shadow": color(p.shadow.drawerRight.dark),
+    "drawer-left-shadow": color(p.shadow.drawerLeft.dark),
+    "drawer-top-shadow": color(p.shadow.drawerTop.dark),
+    "drawer-bottom-shadow": color(p.shadow.drawerBottom.dark),
+}
+
+const declarations = (entries: [string, string][]) =>
+    entries.map(([name, value]) => `    --${name}: ${value};`).join("\n")
+
+const block = (selector: string, side: 0 | 1) => {
+    const rows = Object.entries(VARS).map(([name, pair]) => [name, pair[side]] as [string, string])
+    const extra = side === 1 ? Object.entries(DARK_ONLY_VARS) : []
+    return `${selector} {\n${declarations([...rows, ...extra])}\n}\n`
+}
 
 const css = `/* GENERATED by scripts/generate-shadcn-tokens.ts — DO NOT EDIT.
- * Source of truth: web/oss/src/styles/theme/palette.ts
+ * Source of truth: web/packages/agenta-ui/src/foundation/styles/theme/palette.ts
+ * Read only by web/website's demo frame; web/mobile uses @agenta/ui/design/theme.css.
  * Regenerate: pnpm --filter @agenta/mobile generate:tokens
  */
 ${block(":root", 0)}
@@ -321,9 +399,8 @@ if (process.argv.includes("--check")) {
         console.error(
             "theme.generated.css is stale — run pnpm --filter @agenta/mobile generate:tokens",
         )
-        process.exit(1)
     }
-    process.exit(0)
+    process.exit(existing !== css ? 1 : 0)
 }
 
 writeFileSync(OUT, css)

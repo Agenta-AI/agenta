@@ -1,125 +1,76 @@
-import {EnhancedButton} from "@agenta/ui/components/presentational"
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@agenta/ui/ui"
-import {ArrowRightIcon, PlusIcon} from "@phosphor-icons/react"
+import {useT} from "@agenta/i18n"
+import newAgentCatalog from "@agenta/i18n/catalogs/home.newAgent"
+import {CreateMenuButton, type CreateMenuOption} from "@agenta/ui/create-menu"
+import {DropdownMenuItem} from "@agenta/ui/ui"
+import {SquaresFourIcon} from "@phosphor-icons/react"
 import Link from "next/link"
 
-export interface NewAgentTemplate {
-    key: string
-    name: string
-    description?: string
-    /** Avatar tile — two letters over the template's own colour. */
-    initials: string
-    color: string
-}
-
 export interface NewAgentButtonProps {
-    /** Blank create. The only entry every surface has. */
     onCreateBlank: () => void
-    /**
-     * Template seeds. Omit (or pass none) and the templates section disappears with them — a
-     * surface that cannot seed a template must not offer one.
-     */
-    templates?: NewAgentTemplate[]
-    onPickTemplate?: (templateKey: string) => void
-    /** The full gallery. Omit and the footer link goes with it. */
-    browseHref?: string
-    /** Total template count for the footer link; defaults to what was passed. */
-    totalTemplates?: number
+    /** The picked template .zip. Absent ⇒ no Upload row. */
+    onUpload?: (file: File) => void
+    /** Opens the import-from-repo flow. Absent ⇒ no Import row. */
+    onImport?: () => void
+    /** The template gallery. */
+    browseHref: string
     label?: string
     /** A create is in flight — the trigger reports it rather than accepting a second click. */
     loading?: boolean
+    variant?: "default" | "outline"
+    size?: "sm" | "default"
+    /** On the trigger — a phone toolbar sizes it down from here. */
+    className?: string
 }
 
-/** Enough to recognise the shape of what's on offer; the rest is one click away. */
-const SUGGESTED = 4
-
-/**
- * The one way to create an agent: blank, or from a template.
- *
- * Both land on the same create surface, so a template pick is a seed rather than a separate
- * flow — the alternative was a plain button that hid templates behind a rail section and a
- * gallery nobody could reach.
- */
+/** The one way to create an agent: from scratch, from an uploaded package, or from a repo. */
 export const NewAgentButton = ({
     onCreateBlank,
-    templates = [],
-    onPickTemplate,
+    onUpload,
+    onImport,
     browseHref,
-    totalTemplates,
-    label = "New agent",
-    loading = false,
+    label,
+    ...button
 }: NewAgentButtonProps) => {
-    const suggested = onPickTemplate ? templates.slice(0, SUGGESTED) : []
-
+    const t = useT(newAgentCatalog)
+    const options: CreateMenuOption[] = [
+        {
+            kind: "write",
+            title: t("home.newAgent.scratchTitle"),
+            hint: t("home.newAgent.scratchHint"),
+            onSelect: onCreateBlank,
+        },
+    ]
+    if (onUpload)
+        options.push({
+            kind: "upload",
+            title: t("home.newAgent.uploadTitle"),
+            hint: t("home.newAgent.uploadHint"),
+            accept: ".zip,application/zip",
+            onFiles: (files) => onUpload(files[0]),
+        })
+    if (onImport)
+        options.push({
+            kind: "import",
+            title: t("home.newAgent.importTitle"),
+            hint: t("home.newAgent.importHint"),
+            onSelect: onImport,
+        })
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild disabled={loading}>
-                <EnhancedButton type="primary" loading={loading} icon={<PlusIcon size={14} />}>
-                    {label}
-                </EnhancedButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-w-[320px]">
-                <DropdownMenuItem onSelect={onCreateBlank}>
-                    <PlusIcon size={16} />
-                    <span className="flex flex-col py-0.5">
-                        <span className="text-sm text-colorText">Blank agent</span>
-                        <span className="text-xs text-colorTextTertiary">
-                            Configure model, instructions and tools yourself
+        <CreateMenuButton
+            label={label ?? t("home.newAgent.label")}
+            options={options}
+            footer={
+                <DropdownMenuItem asChild>
+                    {/* A leading icon, so its label starts on the other labels' edge (ALIGN-01). */}
+                    <Link href={browseHref}>
+                        <span className="flex size-6 shrink-0 items-center justify-center">
+                            <SquaresFourIcon aria-hidden className="text-muted-foreground" />
                         </span>
-                    </span>
+                        {t("home.newAgent.browseAll")}
+                    </Link>
                 </DropdownMenuItem>
-
-                {suggested.length > 0 ? (
-                    <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel>Templates</DropdownMenuLabel>
-                        {suggested.map((template) => (
-                            <DropdownMenuItem
-                                key={template.key}
-                                onSelect={() => onPickTemplate?.(template.key)}
-                            >
-                                <span
-                                    aria-hidden
-                                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-white"
-                                    style={{background: template.color}}
-                                >
-                                    {template.initials}
-                                </span>
-                                <span className="flex min-w-0 flex-col py-0.5">
-                                    <span className="truncate text-sm text-colorText">
-                                        {template.name}
-                                    </span>
-                                    <span className="truncate text-xs text-colorTextTertiary">
-                                        {template.description}
-                                    </span>
-                                </span>
-                            </DropdownMenuItem>
-                        ))}
-                    </>
-                ) : null}
-
-                {browseHref ? (
-                    <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem asChild>
-                            <Link
-                                href={browseHref}
-                                className="inline-flex items-center gap-1 !text-colorPrimary"
-                            >
-                                Browse all {totalTemplates ?? templates.length} templates
-                                <ArrowRightIcon size={12} />
-                            </Link>
-                        </DropdownMenuItem>
-                    </>
-                ) : null}
-            </DropdownMenuContent>
-        </DropdownMenu>
+            }
+            {...button}
+        />
     )
 }

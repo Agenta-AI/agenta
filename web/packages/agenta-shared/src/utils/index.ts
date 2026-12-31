@@ -15,7 +15,7 @@ export {
 // Platform detection (modifier-key naming)
 export {isMacPlatform, modifierKeyLabel, altKeyPrefix, pushToTalkLabel} from "./platform"
 // Overlay ownership detection
-export {isOnScreen, isOverlayOpen} from "./overlay"
+export {isField, isOnScreen, isOverlayOpen} from "./overlay"
 
 // The playground's keyboard shortcut registry
 export {
@@ -40,24 +40,17 @@ export {timeAgo} from "./timeAgo"
 
 // Path utilities for nested data navigation
 export {
-    buildTestcaseColumnPaths,
     collectPaths,
-    combineTypedPaths,
     deleteValueAtPath,
     // Typed path utilities for UI selection components
     extractTypedPaths,
     getChildCount,
     getItemsAtPath,
-    getLastSegment,
-    getParentPath,
     getValueAtPath,
     getValueAtStringPath,
-    getValueType,
     hasValueAtPath,
-    isChildPath,
     isExpandable,
     parsePath,
-    pathToString,
     setValueAtPath,
 } from "./pathUtils"
 export type {
@@ -67,6 +60,22 @@ export type {
     PathSegment,
     TypedPathInfo,
 } from "./pathUtils"
+
+// The query param a session is addressed by, on either app
+export {SESSION_QUERY_PARAM} from "./sessionParam"
+
+// The query params a drive selection and an open automation are linked by
+export {
+    AUTOMATION_QUERY_PARAM,
+    DRIVE_QUERY_PARAM,
+    formatDriveParam,
+    parseDriveParam,
+    readQueryParam,
+    replaceQueryParam,
+    shareUrlWithQueryParam,
+    withQueryParam,
+} from "./deepLinkParams"
+export type {DriveLinkTarget} from "./deepLinkParams"
 
 // Template variable validation (envelope-slot aware)
 export {
@@ -87,13 +96,10 @@ export {
     deriveToolViewModelFromResult,
     extractDisplayTextFromMessage,
     extractTextFromContent,
-    getAttachmentInfo,
     getAttachments,
     hasAttachments,
     isChatMessageObject,
     isChatMessagesArray,
-    messageHasContent,
-    messageHasToolCalls,
     normalizeMessagesFromField,
     removeAttachmentFromContent,
     tryParseArrayFromString,
@@ -106,17 +112,31 @@ export {createLogger} from "./createLogger"
 export type {LoggerOptions} from "./createLogger"
 
 // JSON parsing utilities
-export {safeJson5Parse, tryParsePartialJson} from "./jsonParsing"
+export {
+    parseStructuredJson,
+    safeJson5Parse,
+    stripJsonFence,
+    tryParsePartialJson,
+} from "./jsonParsing"
 
-// Key path utilities
-export {keyToString, stringToKeyPath} from "./keyUtils"
+// Value shapes of the evaluation views (one detection order for cells, fields and full views)
+export {
+    detectValueShape,
+    formatShapeNumber,
+    hasMarkdownSyntax,
+    lineCount,
+    readValueMessage,
+    TEXT_LONG_CHARS,
+    TEXT_LONG_LINES,
+    unwrapWrapperKey,
+} from "./valueShape"
+export type {DetectedValue, ValueMessage, ValueShape} from "./valueShape"
+export {compareWithExpected} from "./valueCompare"
+export type {CompareRow, CompareStatus, ExpectedComparison} from "./valueCompare"
 
 // JSON detection utilities
 export {
-    canExpandAsJson,
     inferLogicalType,
-    isJsonArray,
-    isJsonObject,
     isJsonString,
     isPlainObject,
     tryParseAsArray,
@@ -127,12 +147,7 @@ export {
 export type {JsonParseResult, LogicalType} from "./jsonDetection"
 
 // Editor language detection utilities
-export {
-    detectEditorLanguage,
-    getContentLanguage,
-    looksLikeJson,
-    type EditorLanguage,
-} from "./editorLanguage"
+export {detectEditorLanguage, getContentLanguage, type EditorLanguage} from "./editorLanguage"
 
 // OpenAPI schema utilities
 export {dereferenceSchema, type DereferencedSchemaResult} from "./openapi"
@@ -147,6 +162,7 @@ export {
     formatCompact,
     formatCompactNumber, // deprecated alias
     formatCurrency,
+    formatCurrencyPrecise,
     formatLatency,
     formatNumber, // deprecated alias
     formatPercent,
@@ -156,6 +172,10 @@ export {
     formatTokens,
 } from "./formatters/index"
 export type {Formatter, FormatterOptions} from "./formatters/index"
+
+// Token usage split into input, cache and output
+export {splitTokenUsage} from "./tokenBreakdown"
+export type {TokenBreakdown, TokenCounts} from "./tokenBreakdown"
 
 // Enum label utilities
 export {formatEnumLabel} from "./formatEnumLabel"
@@ -172,9 +192,21 @@ export {formatCount, pluralize} from "./pluralize"
 export {generateId} from "./generateId"
 
 // Data URI / Base64 / URL detection utilities
-export {dataUriToObjectUrl, isBase64, isUrl} from "./dataUri"
-export {sanitizeDataWithBlobUrls, type FileAttachment} from "./attachments"
-export {downloadCsv, downloadText} from "./download"
+export {
+    dataUriToObjectUrl,
+    extractDataUriMimeType,
+    isBase64,
+    isSafeAttachmentMimeType,
+    isUrl,
+} from "./dataUri"
+export {
+    isOwnBlobUrl,
+    isSafeAttachmentUrl,
+    sanitizeDataWithBlobUrls,
+    type FileAttachment,
+} from "./attachments"
+export {quoteCsvCell} from "./csv"
+export {downloadBlob, downloadCsv, downloadText} from "./download"
 
 // Value extraction utilities (strip enhanced wrappers / metadata)
 export {
@@ -198,7 +230,6 @@ export {
 
 // Status inference utilities
 export {
-    getStatusColor,
     getStatusLabel,
     getStatusSeverity,
     inferStatusFromSummary,
@@ -236,6 +267,7 @@ export {
     isGatewayToolSlug,
     parseGatewayToolSlug,
 } from "./toolSlug"
+export {skillDisplayName, stripStaticSkillPrefix} from "./skillDisplayName"
 
 // Agent tool-permission policy vocabulary.
 export {
@@ -290,6 +322,7 @@ export {
     type ElicitationStep,
     type ElicitationStepKind,
     type ElicitationStepOption,
+    type ElicitationStepProblem,
 } from "./elicitationSteps"
 
 // Polling utilities
@@ -336,3 +369,5 @@ export {
     normalizeTitlePart,
     truncateTitlePart,
 } from "./pageTitle"
+
+export {shortTestcaseId} from "./shortTestcaseId"

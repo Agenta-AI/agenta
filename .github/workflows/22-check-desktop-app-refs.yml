@@ -1,0 +1,19 @@
+name: 22 - check desktop app mentions
+
+permissions:
+  contents: read
+
+# No paths filter: a mention can be added to any file.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  desktop-app-refs:
+    name: No desktop app mentions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Check for mentions of the removed desktop app
+        run: bash scripts/check-no-desktop-app-refs.sh

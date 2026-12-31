@@ -1,0 +1,8 @@
+{
+    "agent": "Agente",
+    "chooseAgent": "Escolher agente",
+    "clearTemplate": "Remover este modelo",
+    "createPlaceholder": "Descreva o agente que você quer: o que ele faz, quando é executado…",
+    "newAgent": "Novo agente",
+    "taskPlaceholder": "Descreva uma tarefa"
+}

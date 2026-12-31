@@ -74,6 +74,33 @@ describe("parseElicitationPayload", () => {
         expect(parseElicitationPayload(payload).ok).toBe(false)
     })
 
+    it("accepts a requestedSchema sent as a JSON string and uses the parsed object", () => {
+        const payload = validPayload()
+        const result = parseElicitationPayload({
+            ...payload,
+            requestedSchema: JSON.stringify(payload.requestedSchema),
+        })
+        expect(result.ok).toBe(true)
+        if (!result.ok) return
+        expect(result.payload.requestedSchema.type).toBe("object")
+        expect(Object.keys(result.payload.requestedSchema.properties)).toEqual([
+            "name",
+            "count",
+            "level",
+            "active",
+        ])
+    })
+
+    it("rejects a requestedSchema string that is not a JSON object", () => {
+        for (const requestedSchema of ["not json", "[1, 2]", '"text"', "null", "42"]) {
+            expect(parseElicitationPayload({message: "hi", requestedSchema}).ok).toBe(false)
+        }
+        expect(parseElicitationPayload({message: "hi", requestedSchema: "not json"})).toEqual({
+            ok: false,
+            reason: "missing requestedSchema",
+        })
+    })
+
     it("rejects empty properties", () => {
         const payload = validPayload()
         payload.requestedSchema.properties = {} as never
@@ -444,7 +471,7 @@ describe("parseElicitationPayload", () => {
         ;(byName.requestedSchema.properties as Record<string, unknown>).api_key = {type: "string"}
         expect(parseElicitationPayload(byName)).toEqual({
             ok: false,
-            reason: 'property "api_key" is secret-shaped — use a connect flow',
+            reason: 'property "api_key" is secret-shaped — do not retry the form; use request_secret or request_connection',
         })
         const byTitle = validPayload()
         ;(byTitle.requestedSchema.properties as Record<string, unknown>).value = {
@@ -460,6 +487,15 @@ describe("parseElicitationPayload", () => {
         expect(parseElicitationPayload(payload)).toEqual({
             ok: false,
             reason: 'required field "ghost" is not a property',
+        })
+    })
+
+    it("rejects an empty required name that is not a property", () => {
+        const payload = validPayload()
+        payload.requestedSchema.required = [""]
+        expect(parseElicitationPayload(payload)).toEqual({
+            ok: false,
+            reason: 'required field "" is not a property',
         })
     })
 })

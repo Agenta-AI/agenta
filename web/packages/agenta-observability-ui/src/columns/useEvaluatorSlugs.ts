@@ -1,8 +1,17 @@
-import {useMemo} from "react"
+import {useEffect, useMemo, useState} from "react"
 
 import type {TraceSpanNode} from "@agenta/entities/trace"
-import {annotationEvaluatorSlugsAtom, useObservability} from "@agenta/observability"
+import {
+    annotationEvaluatorSlugsAtom,
+    annotationsAtom,
+    useObservability,
+} from "@agenta/observability"
 import {useAtomValue} from "jotai"
+
+import {loadTraceCells} from "../cells/lazyTraceCells"
+import type {evaluatorMetricColumns} from "../table/traceEvaluatorSummary"
+
+import type {OwnEvaluatorColumn} from "./getObservabilityColumns"
 
 /**
  * Which evaluator columns the traces table shows.
@@ -72,6 +81,40 @@ export const useEvaluatorSlugs = (): string[] => {
     return useMemo(
         () => orderEvaluatorSlugs(annotationSlugs, traceSlugs),
         [annotationSlugs, traceSlugs],
+    )
+}
+
+/**
+ * An own column for each of these evaluators, with the metrics the loaded annotations carry.
+ * An evaluator with no such metric gets no column. The metric reader comes with the lazy trace
+ * cells, so it loads only once an evaluator has its own column.
+ */
+export const useOwnEvaluatorColumns = (slugs: readonly string[]): OwnEvaluatorColumn[] => {
+    const annotations = useAtomValue(annotationsAtom)
+    const [readMetrics, setReadMetrics] = useState<typeof evaluatorMetricColumns | null>(null)
+    const wanted = slugs.length > 0
+    useEffect(() => {
+        if (!wanted || readMetrics) return
+        let active = true
+        void loadTraceCells().then((cells) => {
+            if (active) setReadMetrics(() => cells.evaluatorMetricColumns)
+        })
+        return () => {
+            active = false
+        }
+    }, [wanted, readMetrics])
+    const metricColumns = useMemo(
+        () => (readMetrics ? readMetrics(annotations) : null),
+        [readMetrics, annotations],
+    )
+    return useMemo(
+        () =>
+            metricColumns
+                ? slugs
+                      .map((slug) => ({slug, metrics: metricColumns.get(slug) ?? []}))
+                      .filter((column) => column.metrics.length > 0)
+                : [],
+        [slugs, metricColumns],
     )
 }
 

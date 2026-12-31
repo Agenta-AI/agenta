@@ -1,0 +1,78 @@
+---
+// Hero: ProductHero with one figure and one point, unification. Side by side: today each
+// person has a separate AI chat and separate files (dashed quiet cards); with Agenta the
+// same people, models, tools and files meet in one workspace (the lifted card).
+import ProductHero from "../ProductHero.astro";
+import Button from "../../Button.astro";
+import Mark from "../Mark.astro";
+import Person from "./Person.astro";
+import FileIcon from "./FileIcon.astro";
+import { DOCS, START_FREE } from "../../../lib/productTeamWorkspace";
+
+const solo = [
+  { letter: "M", tone: 0, ai: "claude", files: ["xls", "pdf", "md"] },
+  { letter: "J", tone: 1, ai: "chatgpt", files: ["doc", "pdf"] },
+  { letter: "T", tone: 2, ai: "grok", files: ["xls", "doc", "md"] },
+] as const;
+const tools = ["claude", "chatgpt", "grok", "slack", "notion", "hubspot"] as const;
+const brain = ["xls", "doc", "pdf", "md"] as const;
+---
+
+<ProductHero
+  badge="Team workspace"
+  title="One AI workspace for your team, instead of a private chat for each person."
+  subtitle="Everyone works with the same agents, the same company knowledge, and the same connected tools, each with their own permissions."
+>
+  <Fragment slot="actions">
+    <Button variant="primary" href={START_FREE}>Start free</Button>
+    <Button variant="outline" href={DOCS} external>Read the docs</Button>
+  </Fragment>
+
+  <div
+    slot="demo"
+    class="fg tw-vs"
+    role="img"
+    aria-label="Today each person works in a separate AI chat with separate files. With Agenta, the team shares one workspace that connects people, models, tools and company knowledge."
+  >
+    <div class="tw-vs-col">
+      <span class="tw-vs-t">Today: a separate chat and separate files for each person</span>
+      {
+        solo.map((s) => (
+          <div class="fg-card quiet tw-solo">
+            <Person letter={s.letter} tone={s.tone} size={36} />
+            <i class="tw-w" />
+            <span class="fg-ic sq tw-lt"><Mark name={s.ai} size={17} /></span>
+            <i class="tw-w" />
+            <span class="tw-fts">{s.files.map((f) => <FileIcon type={f} size={32} />)}</span>
+          </div>
+        ))
+      }
+    </div>
+    <div class="tw-vs-col">
+      <span class="tw-vs-t">With Agenta: one workspace for the whole team</span>
+      <div class="fg-card lift tw-hub">
+        <div class="tw-hub-side">
+          {solo.map((s) => <Person letter={s.letter} tone={s.tone} size={38} />)}
+        </div>
+        <Fragment set:html={'<svg class="tw-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 16.67 C55 16.67 45 50 100 50 M0 50 H100 M0 83.33 C55 83.33 45 50 100 50"></path></svg>'} />
+        <div class="tw-hub-core">
+          <span class="tw-core"><Mark name="agenta" size={34} /></span>
+          <b>Agenta</b>
+        </div>
+        <Fragment set:html={'<svg class="tw-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C55 50 45 25 100 25 M0 50 C55 50 45 75 100 75"></path></svg>'} />
+        <div class="tw-hub-side two">
+          <div class="tw-grp">
+            <span class="fg-lbl">Models and tools</span>
+            <span class="tw-lts">
+              {tools.map((t) => <span class="fg-ic sq tw-lt"><Mark name={t} size={17} /></span>)}
+            </span>
+          </div>
+          <div class="tw-grp">
+            <span class="fg-lbl">Company brain</span>
+            <span class="tw-fts">{brain.map((f) => <FileIcon type={f} size={34} />)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ProductHero>

@@ -32,6 +32,8 @@ CREDIT_ERRORS = [
     "claude: the model provider account has insufficient credit (check ANTHROPIC_API_KEY).",
     "RateLimitError: You exceeded your current quota, please check your plan and billing",
     "insufficient_quota",
+    # Codex's own text for OpenAI's quota refusal; its error frame says only "Internal error".
+    "Quota exceeded. Check your plan and billing details.",
     "your credit balance is too low to access the Anthropic API",
     "no credits remaining on this key",
     # LiteLLM's admission-time refusal.

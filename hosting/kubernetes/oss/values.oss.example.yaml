@@ -10,24 +10,48 @@ agenta:
   webUrl: "http://localhost"
   servicesUrl: "http://localhost/services"
   apiUrl: "http://localhost/api"
+  # Services, the web app, the cron jobs and the runner call the API at this
+  # in-cluster address. Unset, it is http://<fullname>-api:<api port>.
+  # See "API address inside the cluster" in the Kubernetes guide for the exceptions.
+  # A Daytona sandbox calls apiUrl instead, so a localhost apiUrl works only
+  # with the local sandbox: set a public https address to use Daytona.
   # apiInternalUrl:
+  # The API and the workers call the services container here. Unset, they use
+  # http://<fullname>-services:80 (services.port). Set it when the services
+  # container is not part of this release.
+  # servicesInternalUrl:
 
   # --- Secrets (REPLACE in production!) ---
   authKey: "replace-me"
+  # The two keys of the API's private port (admin routes, routes of the scheduled jobs).
+  adminKey: "replace-me"
+  maintenanceKey: "replace-me"
+  # Optional now, required in a later version. Key for the internal tokens of agent runs.
+  # secretTokenKey: "<openssl rand -hex 32>"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
+  insecureEgressAllowed: false
+
+  # --- User code outside a sandbox ---
+  # This example runs agent commands with the runner's local provider and code
+  # evaluators with the local code runner, inside the runner and services pods.
+  # That code can read those pods' environment and reach the cluster network.
+  # This suits an install where everyone who can create agents or evaluators is
+  # trusted. Otherwise uncomment the line below and run that code in Daytona
+  # (agentRunner.providers.enabled: [daytona],
+  # agentRunner.providers.default: daytona and
+  # agenta.services.code.sandboxRunner: daytona). With false, both pods refuse
+  # to start with a local setting.
+  # unsandboxedCodeAllowed: false
 
 # ================================================================== #
 # === Images ===
-# Image repository is supplied by the chart's edition-aware helper.
+# Image repository is supplied by the chart. Only the classic web (/w) image
+# depends on agenta.license.
 # Override tag/pullPolicy here if you need to pin a specific build.
 # ================================================================== #
 # api:
-#   image:
-#     tag: latest
-#     pullPolicy: IfNotPresent
-# web:
 #   image:
 #     tag: latest
 #     pullPolicy: IfNotPresent
@@ -53,6 +77,7 @@ agenta:
 #     defaultPlan:
 #     defaultPlanOverlay:
 #     emailDisabled: false
+#     personalAccountsEnabled: true
 #     plans:
 #     roles:
 #     rolesOverlay:
@@ -74,14 +99,7 @@ agenta:
 #   api:
 #     caching:
 #       enabled: true
-
-# ================================================================== #
-# === agenta.extras ===
-# Consumed by EE (AGENTA_DEMOS): seeds demo workspaces/apps.
-# ================================================================== #
-# agenta:
-#   extras:
-#     demos:
+#     docsEnabled: true
 
 # ================================================================== #
 # === agenta.logging ===
@@ -106,7 +124,7 @@ agenta:
 # ================================================================== #
 # === agenta.services ===
 # Consumed by the agenta SDK running inside services pods:
-#   - code.sandboxRunner   → AGENTA_SERVICES_CODE_SANDBOX_RUNNER (restricted|local|daytona; default local. local = no sandbox, trusted only)
+#   - code.sandboxRunner   → AGENTA_SERVICES_CODE_SANDBOX_RUNNER (restricted|local|daytona; default local. local and restricted are not isolation boundaries, trusted only; use daytona for isolation)
 #   - middleware.authEnabled    → AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED
 #   - middleware.cachingEnabled → AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED
 # ================================================================== #
@@ -117,14 +135,6 @@ agenta:
 #     middleware:
 #       authEnabled: true
 #       cachingEnabled: true
-
-# ================================================================== #
-# === agenta.insecureEgressAllowed ===
-# default true (permissive, zero-config self-host); set false to harden a
-# shared/multi-tenant deployment.
-# ================================================================== #
-# agenta:
-#   insecureEgressAllowed: true
 
 # ================================================================== #
 # === agenta.sandboxLocalAllowed ===
@@ -139,8 +149,6 @@ agenta:
 # ================================================================== #
 # alembic:
 #   autoMigrations: true
-#   cfgPathCore: /app/oss/databases/postgres/migrations/core/alembic.ini
-#   cfgPathTracing: /app/oss/databases/postgres/migrations/tracing/alembic.ini
 #   # --- k8s-only job knobs ---
 #   activeDeadlineSeconds: 600
 #   backoffLimit: 3
@@ -192,6 +200,45 @@ agenta:
 # ================================================================== #
 # docker:
 #   networkMode: "bridge"
+
+# ================================================================== #
+# === Agenta gateways ===
+# Commented out: the chart's values.yaml already ships these defaults,
+# which mirror hosting/docker-compose/{oss,ee}/env.*.gh.example.
+# Uncomment only what you want to change.
+#
+#   mcpGateway.enabled            -> AGENTA_MCP_GATEWAY_ENABLED (api, workers,
+#                                    cron, alembic, services; also web-mobile,
+#                                    which hides the MCP settings tab when it
+#                                    is off)
+#   mcpGateway.hostAllowlist      -> AGENTA_MCP_GATEWAY_HOST_ALLOWLIST
+#   llmGateway.enabled            -> AGENTA_LLM_GATEWAY_ENABLED
+#   gatewayEgress.insecureAllowed -> AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED
+#   gatewayCredentials.ttlSeconds -> AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS
+#                                    (unset -> the application default, 43200)
+#
+# Docs: https://docs.agenta.ai/self-host/reference/configuration#agenta-gateways
+# ================================================================== #
+# mcpGateway:
+#   enabled: true
+#   hostAllowlist:          # list, rendered comma-joined; a string works too
+#     - mcp.internal
+#     - 10.0.0.5
+# llmGateway:
+#   enabled: false
+# gatewayCredentials:
+#   ttlSeconds: 43200
+
+# The gateway's outbound guard stays on: a custom provider such as Ollama, or an
+# MCP server, on a private address or over plain http is refused. To reach one
+# known internal server, keep this false and list its hostname in
+# mcpGateway.hostAllowlist. Set it to true only when you trust every user who can
+# create a custom provider or an MCP connection: true lets them make the API call
+# addresses inside your network.
+# To save and test such a custom provider, also set agenta.insecureEgressAllowed
+# to true, under the same condition.
+gatewayEgress:
+  insecureAllowed: false
 
 # ================================================================== #
 # === identity — OIDC providers ===
@@ -262,18 +309,13 @@ agenta:
 #   openrouter:
 #   perplexityai:
 #   togetherai:
+#   xai:
 
 # ================================================================== #
 # === loops ===
 # ================================================================== #
 # loops:
 #   apiKey:
-
-# ================================================================== #
-# === newrelic ===
-# ================================================================== #
-# newrelic:
-#   licenseKey:
 
 # ================================================================== #
 # postgres — Agenta-managed connection settings
@@ -304,6 +346,21 @@ posthog:
 #   uriVolatile: redis://redis-volatile:6379/0
 
 # ================================================================== #
+# === smtp ===
+# ================================================================== #
+# Email delivery for invitations and sign-in codes. SMTP is used when
+# host and fromEmail are set; otherwise SendGrid is used if configured.
+# smtp:
+#   host:
+#   port: 587
+#   username:
+#   password:
+#   fromEmail:
+#   useTls: true
+#   useSsl: false
+#   timeout: 10
+
+# ================================================================== #
 # === sendgrid ===
 # ================================================================== #
 # sendgrid:
@@ -313,8 +370,11 @@ posthog:
 # ================================================================== #
 # === supertokens ===
 # ================================================================== #
-# supertokens:
-#   apiKey:
+supertokens:
+  # Required with the bundled core. The core then refuses calls without the key.
+  # Use one key of at least 20 characters (letters, digits, "=" and "-"):
+  # openssl rand -hex 32
+  apiKey: "replace-me"
 #   application: default
 #   passwordMaxLength:
 #   passwordMinLength: 8
@@ -352,6 +412,9 @@ posthog:
 # serviceAccount:
 #   create: false
 #   name: agenta
+#   # One ServiceAccount per workload (agenta-api, agenta-worker-streams, ...).
+#   # Bind your cloud rights to the new names before you turn it on.
+#   perWorkload: true
 
 # ================================================================== #
 # === postgresql — Bitnami subchart (bundled deployment) ===
@@ -361,6 +424,7 @@ posthog:
 #   auth:
 #     username: agenta
 #   primary:
+#     resourcesPreset: small   # 512Mi memory request, 768Mi limit; `resources` replaces it
 #     persistence:
 #       size: 10Gi
 #   external:
@@ -427,8 +491,17 @@ posthog:
 #       memory: 512Mi
 
 # ================================================================== #
-# === api / web / services / workers / cron — deployment knobs ===
+# === api / webMobile / services / workers / cron — deployment knobs ===
 # ================================================================== #
+# Every workload below also takes `extraEnv` (explicit Kubernetes env entries, so
+# valueFrom works) and `envFrom` (raw secretRef/configMapRef entries). Matching names
+# in extraEnv override chart entries. envFrom supplies only names absent from explicit
+# env entries. Use extraEnv to reach a Secret key the chart does not model:
+#   api:
+#     extraEnv:
+#       - name: TYPESAFE_API_KEY
+#         valueFrom:
+#           secretKeyRef: {name: agenta, key: TYPESAFE_API_KEY}
 # api:
 #   enabled: true
 #   replicas: 1
@@ -440,16 +513,6 @@ posthog:
 #       memory: 512Mi
 #     limits:
 #       memory: 1Gi
-# web:
-#   enabled: true
-#   replicas: 1
-#   port: 3000
-#   resources:
-#     requests:
-#       cpu: 100m
-#       memory: 256Mi
-#     limits:
-#       memory: 512Mi
 # webMobile:
 #   enabled: true
 #   replicas: 1
@@ -471,44 +534,37 @@ posthog:
 #       memory: 512Mi
 #     limits:
 #       memory: 1Gi
-# workerEvaluations:
+# The chart has two worker deployments. `streams` and `queues` are comma-separated
+# selector strings; an empty string means every loop of that kind.
+# workerStreams:
 #   enabled: true
 #   replicas: 1
-# workerTracing:
+#   # streams: "tracing"
+# workerQueues:
 #   enabled: true
 #   replicas: 1
-# workerWebhooks:
-#   enabled: true
-#   replicas: 1
-# workerEvents:
-#   enabled: true
-#   replicas: 1
-# workerRecords:
-#   enabled: true
-#   replicas: 1
-# workerTriggers:
-#   enabled: true
-#   replicas: 1
-# workerInteractions:
-#   enabled: true
-#   replicas: 1
+#   # queues: "evaluations"
 # cron:
 #   enabled: true
 #   replicas: 1
 
 # ================================================================== #
 # === ingress ===
-# Path routing: / → web, /m → web-mobile, /api → api (prefix-stripped),
-# /services → services (prefix-stripped). The /m route is fixed because the mobile
-# image is built with basePath /m.  When running behind Traefik, attach the StripPrefix
-# Middleware defined under extraObjects below.
+# Path routing: / and /m → web-mobile, /api → api, /services → services.
+# web-mobile redirects / to /m and sends old desktop URLs to their /m pages.
+#
+# No path rewrite is needed.  The API strips a leading /api itself, and services
+# strips a leading /services.  A controller that strips either prefix first also
+# works.
+#
+# The /m route is fixed because the mobile image is built with basePath /m.
 # ================================================================== #
 # ingress:
 #   enabled: true
-#   className: traefik
+#   className: traefik   # "" leaves spec.ingressClassName out entirely, for a controller that
+#                        # ignores the field and routes by annotation instead (GKE).
 #   host: agenta.example.com
-#   annotations:
-#     traefik.ingress.kubernetes.io/router.middlewares: agenta-strip-prefixes@kubernetescrd
+#   annotations: {}
 #   paths:
 #     api:
 #       path: /api
@@ -516,16 +572,27 @@ posthog:
 #     services:
 #       path: /services
 #       pathType: Prefix
-#     web:
-#       path: /
+#     web:              # the root route; it goes to web-mobile. The name is kept
+#       path: /         # from the retired desktop app so existing values still work.
 #       pathType: Prefix
 
 # ================================================================== #
 # === store — object store (AGENTA_STORE_*) ===
 # Docs: https://docs.agenta.ai/self-host/configuration#store-durable-object-store
+#
+# store.enabled is FALSE by default, so the whole block below does nothing until
+# you set it.  The store holds session artifacts and file mounts.
+#
+# With store.enabled: true the chart also deploys a bundled SeaweedFS
+# StatefulSet, because store.seaweedfs.enabled defaults to true.  If you point
+# the store at your own S3 or GCS bucket, set store.seaweedfs.enabled: false as
+# well, or you pay for a StatefulSet nothing reads.
 # ================================================================== #
 # store:
-#   endpointUrl:
+#   enabled: false
+#   endpointUrl: https://store.example.com  # wins over the internal Service URL even with SeaweedFS bundled.
+#                      # Set it to the ingress host below so a Daytona sandbox, which runs
+#                      # outside the cluster, can reach the store.
 #   stsEndpointUrl:
 #   accessKey:
 #   secretKey:
@@ -536,26 +603,24 @@ posthog:
 #   jwtIssuer:
 #   jwtPrivateKey:
 #   seaweedfs:
-#     enabled: false
+#     enabled: false   # defaults to TRUE when store.enabled is true; set false for an external store
 #     port: 8333
+#     ingress:         # optional public route to the bundled S3 gateway; off by default
+#       enabled: false
+#       className: nginx
+#       host: store.example.com
+#       annotations: {}
+#       tls:
+#         - hosts: [store.example.com]
+#           secretName: agenta-store-tls
 #     image:
 #       repository: chrislusf/seaweedfs
-#       tag: "4.37"  # pin a 4.37-era image — IAM regressed in other releases
+#       tag: "4.47"  # pinned — IAM regressed in other releases; 4.42 is the floor for
+#                    # versioned deletes (older builds leave deleted files listed but unreadable)
 
 # ================================================================== #
 # === extraObjects — arbitrary Kubernetes resources ===
-# Includes the Traefik v3 StripPrefix Middleware referenced from the
-# ingress.annotations above.  Required so /api and /services backends
-# receive requests without the prefix.
+# A list of manifests that the chart applies with the release, for example a
+# Traefik Middleware or a PriorityClass.
 # ================================================================== #
-# extraObjects:
-#   - apiVersion: traefik.io/v1alpha1
-#     kind: Middleware
-#     metadata:
-#       name: strip-prefixes
-#       namespace: "{{ .Release.Namespace }}"
-#     spec:
-#       stripPrefix:
-#         prefixes:
-#           - /api
-#           - /services
+# extraObjects: []

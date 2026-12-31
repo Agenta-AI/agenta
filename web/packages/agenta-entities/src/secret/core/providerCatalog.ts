@@ -13,7 +13,13 @@
 
 import {llmAvailableProviders} from "@agenta/shared/utils"
 
-import {PROVIDER_FIELDS, fieldNoteForKind, type ProviderFieldConfig} from "./providerFields"
+import {
+    ENDPOINT_PROTOCOL_FIELD,
+    PROVIDER_FIELDS,
+    fieldNoteForKind,
+    type ProviderChoiceFieldConfig,
+    type ProviderFieldConfig,
+} from "./providerFields"
 import {getEnvNameMap} from "./transforms"
 import {PROVIDER_LABELS, SecretKind} from "./types"
 
@@ -111,7 +117,7 @@ export const deploymentForProviderKind = (kind: string): string =>
  * `PROVIDER_FIELDS` marks nearly everything optional, which the legacy form compensated for with
  * its own branching. Declaring it here instead keeps the card's Test button honest: it only
  * offers to spend a credential once the provider has enough to answer with. Bedrock is absent
- * because its requirement is an either/or set — see `PROVIDER_AUTH_REQUIREMENTS`.
+ * because `PROVIDER_AUTH_REQUIREMENTS` states its requirement.
  */
 const REQUIRED_FIELDS_BY_KIND: Record<string, string[]> = {
     azure: ["apiKey", "apiBaseUrl", "version"],
@@ -190,13 +196,22 @@ export const credentialFieldsForKind = (kind: string): ProviderFieldConfig[] => 
 }
 
 /**
+ * The kinds whose card declares a protocol. Only the OpenAI-compatible endpoint: every other
+ * credential-set kind is a named cloud deployment whose protocol its own surface fixes.
+ */
+const PROTOCOL_FIELD_KINDS: readonly string[] = ["custom"]
+
+/** The protocol control a kind's card renders, or null for the kinds that declare nothing. */
+export const endpointProtocolFieldForKind = (kind: string): ProviderChoiceFieldConfig | null =>
+    PROTOCOL_FIELD_KINDS.includes(kind) ? ENDPOINT_PROTOCOL_FIELD : null
+
+/**
  * Fields a kind stores but does not render, and which a save must therefore carry back out.
  *
  * AWS session tokens belong to a temporary STS credential: nothing in the card asks for one, but
  * dropping a stored one on the next save would break the connection.
  */
 const CARRIED_FIELDS_BY_KIND: Record<string, string[]> = {
-    bedrock: ["sessionToken"],
     sagemaker: ["sessionToken"],
 }
 

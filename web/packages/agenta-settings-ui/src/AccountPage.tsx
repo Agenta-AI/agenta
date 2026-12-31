@@ -1,7 +1,11 @@
 import {useState} from "react"
 
+import {richText, useT} from "@agenta/i18n"
+import settingsAccountCatalog from "@agenta/i18n/catalogs/settings.account"
 import {Button, Input} from "@agenta/ui/ui"
 import {Trash} from "@phosphor-icons/react"
+
+import {SettingsRow, SettingsSection} from "./shared/SettingsSection"
 
 export interface AccountPageProps {
     username?: string | null
@@ -37,19 +41,31 @@ const Field = ({
     hint: string
     mono?: boolean
 }) => (
-    <div className="flex flex-col gap-1.5">
-        <span className="font-medium text-colorText">{label}</span>
-        <Input value={value} disabled className={mono ? "font-mono" : undefined} />
-        <span className="text-xs text-colorTextSecondary">{hint}</span>
-    </div>
+    <SettingsRow
+        title={label}
+        description={hint}
+        control={
+            <Input
+                value={value}
+                disabled
+                aria-label={label}
+                className={mono ? "w-[280px] max-w-full font-mono" : "w-[280px] max-w-full"}
+            />
+        }
+    />
 )
 
-const DangerCallout = ({children}: {children: React.ReactNode}) => (
-    <div className="flex flex-col gap-1 rounded-lg border border-solid border-colorErrorBorder bg-colorErrorBg px-4 py-3">
-        <span className="font-medium text-colorError">This action cannot be undone.</span>
-        <p className="m-0 text-colorText">{children}</p>
-    </div>
-)
+const DangerCallout = ({children}: {children: React.ReactNode}) => {
+    const t = useT(settingsAccountCatalog)
+    return (
+        <div className="flex flex-col gap-1 rounded-lg border border-solid border-destructive/40 bg-destructive/10 px-4 py-3">
+            <span className="font-medium text-destructive">
+                {t("settings.account.cannotBeUndone")}
+            </span>
+            <p className="m-0 text-foreground">{children}</p>
+        </div>
+    )
+}
 
 /**
  * The Account tab: read-only identity, then account deletion behind a typed-email gate.
@@ -64,6 +80,7 @@ export const AccountPage = ({
     deleting = false,
     renderConfirm,
 }: AccountPageProps) => {
+    const t = useT(settingsAccountCatalog)
     const [open, setOpen] = useState(false)
     const [typed, setTyped] = useState("")
 
@@ -80,50 +97,38 @@ export const AccountPage = ({
     }
 
     return (
-        <section className="flex flex-col gap-10">
-            <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-8">
+            <SettingsSection title={t("settings.account.profile")}>
                 <Field
-                    label="Username"
+                    label={t("settings.account.username")}
                     value={username ?? ""}
-                    hint="How you appear in member lists and audit entries."
+                    hint={t("settings.account.usernameHint")}
                 />
                 <Field
                     mono
-                    label="Email"
+                    label={t("settings.account.email")}
                     value={address}
-                    hint="Used for sign-in and for organization invitations."
+                    hint={t("settings.account.emailHint")}
                 />
-            </div>
+            </SettingsSection>
 
             {deletion ? (
-                <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-1">
-                        <h2 className="m-0 text-base font-semibold text-colorText">
-                            Delete account
-                        </h2>
-                        <span className="text-colorTextSecondary">
-                            Permanently delete your account and the organizations you own.
-                        </span>
-                    </div>
-
-                    <DangerCallout>
-                        Deletes your account, every organization you own, and all of their
-                        workspaces, projects, applications, and data. You will be signed out
-                        immediately.
-                    </DangerCallout>
-
-                    <div>
-                        <Button
-                            variant="destructive"
-                            disabled={!address}
-                            onClick={() => setOpen(true)}
-                            className="w-fit"
-                        >
-                            <Trash size={14} />
-                            Delete account
-                        </Button>
-                    </div>
-                </div>
+                <SettingsSection title={t("settings.account.dangerZone")} danger>
+                    <SettingsRow
+                        title={t("settings.account.deleteAccount")}
+                        description={t("settings.account.deleteAccountDescription")}
+                        control={
+                            <Button
+                                variant="destructive-ghost"
+                                disabled={!address}
+                                onClick={() => setOpen(true)}
+                            >
+                                <Trash size={14} />
+                                {t("settings.account.deleteAccount")}
+                            </Button>
+                        }
+                    />
+                </SettingsSection>
             ) : null}
 
             {deletion
@@ -134,23 +139,25 @@ export const AccountPage = ({
                       confirmed,
                       body: (
                           <div className="flex flex-col gap-3">
-                              <DangerCallout>
-                                  Permanently deletes your account and every organization you own,
-                                  including all workspaces, projects, applications, and data.
-                              </DangerCallout>
+                              <DangerCallout>{t("settings.account.deleteCallout")}</DangerCallout>
                               <div className="flex flex-col gap-2">
-                                  <div className="flex flex-wrap items-center gap-2 text-colorText">
-                                      <span>Type</span>
-                                      <code className="rounded border border-solid border-colorErrorBorder bg-colorErrorBg px-1 text-colorError">
-                                          {address}
-                                      </code>
-                                      <span>to confirm:</span>
+                                  <div className="flex flex-wrap items-center gap-2 text-foreground">
+                                      {richText(
+                                          t("settings.account.typeToConfirm", {email: address}),
+                                          {
+                                              code: (text) => (
+                                                  <code className="rounded border border-solid border-destructive/40 bg-destructive/10 px-1 text-destructive">
+                                                      {text}
+                                                  </code>
+                                              ),
+                                          },
+                                      )}
                                   </div>
                                   <Input
                                       autoFocus
                                       value={typed}
                                       onChange={(event) => setTyped(event.target.value)}
-                                      placeholder="Your email"
+                                      placeholder={t("settings.account.yourEmail")}
                                       autoComplete="off"
                                       spellCheck={false}
                                   />
@@ -159,6 +166,6 @@ export const AccountPage = ({
                       ),
                   })
                 : null}
-        </section>
+        </div>
     )
 }

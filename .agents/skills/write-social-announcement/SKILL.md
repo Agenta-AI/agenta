@@ -2,6 +2,43 @@
 
 This skill creates authentic social media announcements for LinkedIn, Twitter/X, and Slack that avoid common AI writing patterns.
 
+## The release announcement kit
+
+Only a minor release gets a kit (a release where the middle number of the version changes,
+for example `v0.132.0`). A patch release gets no social post. The rules for which release is
+announced are in the `create-changelog-announcement` skill.
+
+Draft the kit together with the changelog entry. It goes on the same review page as the entry,
+and Mahmoud approves both in one step. The kit has two items:
+
+1. **Company post**, for LinkedIn and X. Use the platform guidelines below.
+2. **Outline for the CEO's own post**, in Mahmoud's first person. Give the points in order,
+   not finished prose, and build it around one practical example of the feature: one real
+   task a user does with it, step by step, and what they get.
+
+Rules for both items:
+
+- Link to the changelog entry: `https://agenta.ai/docs/changelog/<slug>`.
+- Use only facts from the approved entry.
+- Agents never post. Mahmoud posts.
+
+Write the kit in this shape:
+
+```markdown
+## Company post (LinkedIn and X)
+
+<post text>
+
+https://agenta.ai/docs/changelog/<slug>
+
+## Outline for the CEO's post
+
+- Opening: <the problem the feature solves, in one sentence>
+- Example: <one real task, step by step>
+- Result: <what the user gets>
+- Link: https://agenta.ai/docs/changelog/<slug>
+```
+
 ## Writing Guidelines
 
 ### Core Principles

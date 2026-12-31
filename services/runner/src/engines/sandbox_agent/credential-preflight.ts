@@ -108,6 +108,11 @@
  * runner call that the provider's own auth endpoint answered with 200.
  */
 
+import {
+  throwIfAcquireAborted,
+  waitForAcquire,
+} from "../../environment/acquire-abort.ts";
+
 /**
  * Does this acquire deliver the run's MODEL credential as a Daytona Secret?
  *
@@ -133,6 +138,9 @@ export function deliversModelSecretOnCreate(input: {
     input.hasModelSecretCandidate
   );
 }
+
+/** The variable Claude Code reads a `claude setup-token` value from. */
+export const CLAUDE_TOKEN_BINDING = "CLAUDE_CODE_OAUTH_TOKEN";
 
 export interface PreflightSandbox {
   runProcess(request: {
@@ -233,6 +241,8 @@ const PROBE_TIMEOUT_S = 8;
 const CONTROL_TIMEOUT_MS = 8_000;
 /** Pinned by Anthropic's API, which refuses a versionless call. */
 const ANTHROPIC_VERSION = "2023-06-01";
+/** The beta header Anthropic requires before it reads an OAuth bearer. */
+const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
 /** A shell would expand anything else in the command string. */
 const SHELL_SAFE_ENV_VAR = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -344,6 +354,7 @@ function normalizeBaseUrl(baseUrl: string): string | undefined {
  */
 function probeShapeFor(
   baseUrl: string,
+  apiKeyVar: string,
   provider?: string,
   deployment?: string,
 ): ProbeShape {
@@ -372,10 +383,19 @@ function probeShapeFor(
       return {
         method: "GET",
         url: `${canonical}/v1/models?limit=1`,
-        buildHeaders: (credential) => ({
-          "x-api-key": credential,
-          "anthropic-version": ANTHROPIC_VERSION,
-        }),
+        // A Claude setup-token is an OAuth bearer, not an API key: the model list answers it
+        // 200 with these headers, and 401 for a placeholder.
+        buildHeaders: (credential): Record<string, string> =>
+          apiKeyVar === CLAUDE_TOKEN_BINDING
+            ? {
+                Authorization: `Bearer ${credential}`,
+                "anthropic-version": ANTHROPIC_VERSION,
+                "anthropic-beta": ANTHROPIC_OAUTH_BETA,
+              }
+            : {
+                "x-api-key": credential,
+                "anthropic-version": ANTHROPIC_VERSION,
+              },
         differential: true,
       };
     default:
@@ -508,6 +528,8 @@ function createFetchControlProbe(fetchImpl: typeof fetch): ControlProbe {
 export async function awaitCredentialSubstitution(
   input: CredentialPreflightInput,
 ): Promise<CredentialPreflightVerdict> {
+  const signal = input.signal;
+  throwIfAcquireAborted(signal);
   const now = input.now ?? Date.now;
   const sleep =
     input.sleep ??
@@ -532,7 +554,12 @@ export async function awaitCredentialSubstitution(
     return "ok";
   }
 
-  const shape = probeShapeFor(input.baseUrl, input.provider, input.deployment);
+  const shape = probeShapeFor(
+    input.baseUrl,
+    input.apiKeyVar,
+    input.provider,
+    input.deployment,
+  );
   const startedAt = now();
   const deadlineAt = startedAt + budgetMs;
   const remainingMs = () => Math.max(0, deadlineAt - now());
@@ -600,15 +627,23 @@ export async function awaitCredentialSubstitution(
       const script = sandboxProbeScript(shape, input.apiKeyVar, probeSeconds);
       let stdout: string | undefined;
       try {
-        const result = await input.sandbox.runProcess({
-          command: "sh",
-          args: ["-c", script],
-          // Capped by the same deadline. The exec channel gets its usual slack over curl's
-          // own ceiling only while the grace can pay for it.
-          timeoutMs: Math.max(1, Math.min((probeSeconds + 4) * 1000, leftMs)),
-        });
+        const result = await waitForAcquire(
+          () =>
+            input.sandbox.runProcess({
+              command: "sh",
+              args: ["-c", script],
+              // Capped by the same deadline. The exec channel gets its usual slack over curl's
+              // own ceiling only while the grace can pay for it.
+              timeoutMs: Math.max(
+                1,
+                Math.min((probeSeconds + 4) * 1000, leftMs),
+              ),
+            }),
+          signal,
+        );
         stdout = result?.stdout;
       } catch (error) {
+        throwIfAcquireAborted(signal);
         // The exec channel itself failed (sandbox tearing down, daemon hiccup): fail open.
         log(
           `[credential-preflight] probe errored, proceeding: ${String(
@@ -701,7 +736,10 @@ export async function awaitCredentialSubstitution(
         return "stuck";
       }
       log(`[credential-preflight] ${evidence.probeLine}`);
-      await sleep(Math.min(pollMs, remainingMs()));
+      await waitForAcquire(
+        () => sleep(Math.min(pollMs, remainingMs())),
+        signal,
+      );
     }
   } finally {
     // Nothing reads the runner's call after this point, on any exit path.

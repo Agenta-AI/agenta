@@ -1,6 +1,12 @@
 import type {ReactNode} from "react"
 
-import clsx from "clsx"
+import {useT} from "@agenta/i18n"
+import authSharedCatalog from "@agenta/i18n/catalogs/auth.shared"
+import {LoadingButton} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/ui"
+
+import {KEYCAP_CLASS, SURFACE_CLASS} from "./classes"
+import {LastUsedBadge} from "./LastUsedBadge"
 
 export interface SocialProvider {
     id: string
@@ -20,6 +26,8 @@ export interface SocialAuthButtonsProps {
     yellow?: boolean
     /** Tags exactly one provider with the inline "Last used" badge. */
     lastUsedProviderId?: string
+    /** The provider whose redirect is starting; it shows a spinner while `isLoading`. */
+    pendingProviderId?: string
 }
 
 export const SocialAuthButtons = ({
@@ -30,34 +38,42 @@ export const SocialAuthButtons = ({
     variant = "default",
     yellow = false,
     lastUsedProviderId,
+    pendingProviderId,
 }: SocialAuthButtonsProps) => {
+    const t = useT(authSharedCatalog)
     if (providers.length === 0) return null
 
     return (
-        <div className="flex flex-col gap-[10px]">
-            {providers.map((provider) => (
-                <button
-                    key={provider.id}
-                    type="button"
-                    className={clsx(
-                        "relative",
-                        yellow
-                            ? "auth-btn-yellow"
-                            : clsx(
-                                  "auth-surface-btn",
-                                  variant === "promoted" && "auth-surface-btn-promoted",
-                              ),
-                    )}
-                    onClick={() => onSelect(provider.id)}
-                    disabled={disabled || isLoading}
-                >
-                    {provider.icon}
-                    <span>Continue with {provider.label}</span>
-                    {provider.id === lastUsedProviderId && (
-                        <span className="auth-last-used-tag absolute right-3">Last used</span>
-                    )}
-                </button>
-            ))}
+        <div className="flex flex-col gap-2">
+            {providers.map((provider) => {
+                const pending = Boolean(isLoading) && provider.id === pendingProviderId
+                return (
+                    <LoadingButton
+                        key={provider.id}
+                        type="button"
+                        variant={yellow ? "default" : "outline"}
+                        size="lg"
+                        loading={pending}
+                        className={cn(
+                            "relative",
+                            yellow ? KEYCAP_CLASS : SURFACE_CLASS,
+                            variant === "promoted" && !yellow && "h-12 border-ring",
+                        )}
+                        onClick={() => onSelect(provider.id)}
+                        disabled={disabled || (isLoading && !pending)}
+                    >
+                        <span key={pending ? "busy" : "idle"} className="auth-swap">
+                            {pending ? null : provider.icon}
+                            {pending
+                                ? t("auth.shared.redirectingTo", {provider: provider.label})
+                                : t("auth.shared.continueWith", {provider: provider.label})}
+                        </span>
+                        {provider.id === lastUsedProviderId && !pending && (
+                            <LastUsedBadge className="sm:absolute sm:right-3" />
+                        )}
+                    </LoadingButton>
+                )
+            })}
         </div>
     )
 }

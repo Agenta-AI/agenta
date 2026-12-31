@@ -28,13 +28,14 @@ import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
 
 import type {StoreOptions} from "../../shared"
-import {queryEvaluationRuns, queryEvaluationResults} from "../api"
+import {queryEvaluationRuns, queryEvaluationResults, evaluationRunQueryKey} from "../api"
 import type {
     EvaluationRun,
     EvaluationRunDataMapping,
     EvaluationRunDataStep,
     EvaluationResult,
 } from "../core"
+import {findScenarioTraceResult, isHumanOrigin} from "../core"
 
 // ============================================================================
 // HELPERS
@@ -110,7 +111,7 @@ const runBatchFetcher = createBatchFetcher<RunBatchKey, EvaluationRun | null>({
  */
 export const evaluationRunQueryAtomFamily = atomFamily((runId: string) =>
     atomWithQuery(() => ({
-        queryKey: ["evaluationRun", runId],
+        queryKey: evaluationRunQueryKey(runId),
         queryFn: async (): Promise<EvaluationRun | null> => {
             const projectId = getStore().get(projectIdAtom)
             if (!runId) return null
@@ -182,21 +183,13 @@ const annotationStepsAtomFamily = atomFamily((runId: string) =>
 )
 
 /**
- * Evaluator workflow IDs extracted from annotation steps' references.
- * Each annotation step references an evaluator via `references.evaluator.id`.
+ * The annotation steps a person fills: origin `human`. The annotation form lists these. Not
+ * `annotationSteps`, which `scenarioTraceRef` needs whole to skip every evaluator's results.
  */
-const evaluatorIdsAtomFamily = atomFamily((runId: string) =>
-    atom<string[]>((get) => {
-        const steps = get(annotationStepsAtomFamily(runId))
-        const ids: string[] = []
-        for (const step of steps) {
-            const evaluatorId = step.references?.evaluator?.id
-            if (evaluatorId) {
-                ids.push(evaluatorId)
-            }
-        }
-        return ids
-    }),
+const humanAnnotationStepsAtomFamily = atomFamily((runId: string) =>
+    atom<EvaluationRunDataStep[]>((get) =>
+        get(annotationStepsAtomFamily(runId)).filter((step) => isHumanOrigin(step.origin)),
+    ),
 )
 
 /**
@@ -421,6 +414,10 @@ const scenarioInvocationStepKeyAtomFamily = atomFamily(
 // SCENARIO STEPS (Evaluation Results)
 // ============================================================================
 
+/** Query key of one scenario's step results, for a screen that reads them again after a change. */
+export const scenarioStepsQueryKey = (runId: string, scenarioId: string) =>
+    ["scenarioSteps", runId, scenarioId] as const
+
 /**
  * Fetch evaluation results (scenario steps) for a specific scenario.
  *
@@ -430,7 +427,7 @@ const scenarioInvocationStepKeyAtomFamily = atomFamily(
 export const scenarioStepsQueryAtomFamily = atomFamily(
     ({runId, scenarioId}: ScenarioStepsKey) =>
         atomWithQuery(() => ({
-            queryKey: ["scenarioSteps", runId, scenarioId],
+            queryKey: scenarioStepsQueryKey(runId, scenarioId),
             queryFn: async (): Promise<EvaluationResult[]> => {
                 const projectId = getStore().get(projectIdAtom)
                 if (!runId || !scenarioId) return []
@@ -458,25 +455,20 @@ export const scenarioStepsQueryAtomFamily = atomFamily(
 )
 
 /**
- * Derived atom: extract trace_id and span_id from the "input" step of a scenario.
- * The input step (or first step with a trace_id) provides the trace reference.
+ * Derived atom: the trace a scenario annotates (`findScenarioTraceResult`): the first result with
+ * a trace that is not an annotation result.
  */
 const scenarioTraceRefAtomFamily = atomFamily(
     ({runId, scenarioId}: ScenarioStepsKey) =>
         atom((get) => {
             const query = get(scenarioStepsQueryAtomFamily({runId, scenarioId}))
-            const steps = query.data ?? []
-
-            // Find the first step with a trace_id (typically the "input" step)
-            for (const step of steps) {
-                if (step.trace_id) {
-                    return {
-                        traceId: step.trace_id,
-                        spanId: step.span_id ?? "",
-                    }
-                }
-            }
-            return {traceId: "", spanId: ""}
+            const step = findScenarioTraceResult(
+                query.data ?? [],
+                get(annotationStepsAtomFamily(runId)),
+            )
+            return step?.trace_id
+                ? {traceId: step.trace_id, spanId: step.span_id ?? ""}
+                : {traceId: "", spanId: ""}
         }),
     (a: ScenarioStepsKey, b: ScenarioStepsKey) =>
         a.runId === b.runId && a.scenarioId === b.scenarioId,
@@ -542,8 +534,8 @@ export const evaluationRunMolecule = {
         steps: stepsAtomFamily,
         /** Annotation steps only (evaluators) */
         annotationSteps: annotationStepsAtomFamily,
-        /** Evaluator workflow IDs from annotation step references */
-        evaluatorIds: evaluatorIdsAtomFamily,
+        /** Annotation steps with origin `human`: the evaluators of the annotation form */
+        humanAnnotationSteps: humanAnnotationStepsAtomFamily,
         /** Evaluator revision IDs from annotation step references */
         evaluatorRevisionIds: evaluatorRevisionIdsAtomFamily,
         /** All mappings from the run data */
@@ -586,8 +578,8 @@ export const evaluationRunMolecule = {
             getStore(options).get(stepsAtomFamily(runId)),
         annotationSteps: (runId: string, options?: StoreOptions) =>
             getStore(options).get(annotationStepsAtomFamily(runId)),
-        evaluatorIds: (runId: string, options?: StoreOptions) =>
-            getStore(options).get(evaluatorIdsAtomFamily(runId)),
+        humanAnnotationSteps: (runId: string, options?: StoreOptions) =>
+            getStore(options).get(humanAnnotationStepsAtomFamily(runId)),
         evaluatorRevisionIds: (runId: string, options?: StoreOptions) =>
             getStore(options).get(evaluatorRevisionIdsAtomFamily(runId)),
         mappings: (runId: string, options?: StoreOptions) =>

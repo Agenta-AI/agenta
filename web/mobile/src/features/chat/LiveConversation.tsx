@@ -1,71 +1,191 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type MutableRefObject,
+    type ReactNode,
+} from "react"
 
+import {shouldShowStopControl, scrollEdgeMask} from "@agenta/chat/assets"
 import {
-    BOTTOM_FADE_HOVER_HIDE,
-    BOTTOM_FADE_OVERLAY_STYLE,
-    EDGE_FADE_MASK,
-    jumpGateOpen,
-} from "@agenta/chat/assets"
-import {
-    ConnectionDock,
-    ElicitationDock,
     ConnectionFocusProvider,
+    ModelSetupBanner,
+    QuoteReplyBox,
     QueuedMessagesDock,
-    RunningElsewhereStrip,
+    type ComposerAgent,
+    type ComposerFeatures,
 } from "@agenta/chat/components"
+import {
+    AgentMark,
+    ApprovalDock,
+    ConnectionDock,
+    ConnectRequestMark,
+    connectRequestName,
+    DEFAULT_DOCK_FEATURES,
+    DockFeaturesProvider,
+    DockStack,
+    ProviderKeyDock,
+    QuestionDock,
+    QueueDock,
+    SecretDock,
+    SecretMark,
+    secretRequestName,
+    useApprovalDockIdentity,
+    useApprovalDockKey,
+    type DockEntry,
+    type DockFeatures,
+    type DockStackHandle,
+} from "@agenta/chat/dock"
 import type {QueuedMessage} from "@agenta/chat/hooks"
 import {
     useAgentConversation,
     useAgentModelKeyStatus,
+    useAgentModelSetup,
+    useAgentSkillNames,
     useConnectionDock,
     useElicitationDock,
+    useSecretDock,
+    useComposerAttachments,
+    partsToStagedFiles,
+    type ComposerAttachment,
 } from "@agenta/chat/hooks"
-import {getPendingApprovals, type TurnViewModel} from "@agenta/chat/model"
-import {AgentIntroCard} from "@agenta/entity-ui/agent"
-import {modal} from "@agenta/ui/app-message"
 import {
-    ChatBubble,
-    ChatBubbleAvatar,
-    ChatJumpToLatest,
-    turnRowClass,
-} from "@agenta/ui/components/presentational"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
-import {useAtomValue, useSetAtom} from "jotai"
-import {User} from "lucide-react"
+    deriveRemoteTurnPresentation,
+    getInteractionAvailability,
+    getLivePendingApprovals,
+    isRunOpen,
+    mergeAssistantRuns,
+    SendRefusedError,
+    type TurnViewModel,
+    sendFailureReason,
+} from "@agenta/chat/model"
+import {resolveToolDisplay} from "@agenta/chat/skin"
+import {
+    FloatingRunBar,
+    Transcript,
+    useTranscriptAutoScroll,
+    useTranscriptFeatures,
+    type TranscriptHost,
+} from "@agenta/chat/transcript"
+import type {PaletteSection} from "@agenta/editor/palette"
+import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {personalAccountsAccessAtom} from "@agenta/entities/secret"
+import {
+    dropUnacceptedLocalSessionAtom,
+    isSessionFresh,
+    markLocalSessionAcceptedAtom,
+    registerLocalSessionAtom,
+} from "@agenta/entities/session"
+import {
+    builderAgentModelPendingAtomFamily,
+    invalidateAgentCommittedRevisionCache,
+    workflowBuildKitOverlayReadyAtomFamily,
+    workflowMolecule,
+} from "@agenta/entities/workflow"
+import {AgentIntroCard} from "@agenta/entity-ui/agent"
+import {modelSetupPlaceholder} from "@agenta/entity-ui/needs-setup"
+import {secretAttachView} from "@agenta/entity-ui/secret"
+import {createT, useT} from "@agenta/i18n"
+import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
+import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
+import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
+import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
+import {modal} from "@agenta/ui/app-message"
+import {IconTile, LoadingButton} from "@agenta/ui/composed"
+import {useIsTouch} from "@agenta/ui/hooks"
+import {cn} from "@agenta/ui/styles"
+import {useViewOpener} from "@agenta/ui/view-stack"
+import {ChatsCircle} from "@phosphor-icons/react"
+import {useQueryClient} from "@tanstack/react-query"
+import type {FileUIPart, UIMessage} from "ai"
+import {useAtomValue, useSetAtom, useStore} from "jotai"
+import dynamic from "next/dynamic"
 
 import {ContentRail} from "@/components/ContentRail"
+import {ContentRailCapContext} from "@/components/contentRailCap"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
 
-import {pendingTasksAtom, takePendingTaskAtom} from "../home/pendingTask"
+import {useBuilderCommitChecks} from "../builder/useBuilderCommitChecks"
+import {useProjectPermission} from "../context/useProjectPermission"
+import {
+    failPendingTaskAtom,
+    pendingTasksAtom,
+    sendPendingTaskAtom,
+    takePendingTaskAtom,
+} from "../home/pendingTask"
 import {AppShell} from "../nav/AppShell"
+import {livenessQueryKey, useLivenessUpdatedAt} from "../sessions/useLivenessPoll"
+import {CreditAlertStrip} from "../wallet/CreditAlertStrip"
+import {useWalletSummary, walletSummaryKey} from "../wallet/useWalletSummary"
 
-import {ApprovalDock} from "./ApprovalDock"
+import {useIsBuilderChat} from "./builderChat"
+import {waitForBuildKit} from "./buildKitWait"
+import {ChatOriginLine} from "./ChatOriginLine"
+import {ChildApprovalDock} from "./ChildApprovalDock"
+import {ChildSessionLink} from "./ChildSessionLink"
+import {createCommitFollower} from "./commitFollower"
+import {committedRevisionIds} from "./committedRevisionIds"
 import {Composer} from "./Composer"
 import {ConnectModelStrip} from "./ConnectModelStrip"
-import {
-    MODEL_KEY_WAIT_LIMIT_MS,
-    PENDING_TASK_NOT_SENT_MESSAGE,
-    pendingTaskDecision,
-} from "./pendingTaskPolicy"
+import {ownsShortcutAt} from "./conversationFocus"
+import {useConversationRole} from "./conversationRole"
+import {ConversationRoot} from "./ConversationRoot"
+import {conversationRun} from "./conversationRun"
+import {dockAccessFor} from "./dockAccess"
+import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
+import {outgoingMessage} from "./outgoingMessage"
+import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
+import {rewindPrompt} from "./rewindPrompt"
+import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevision"
+import type {SessionReadOnly} from "./sessionReadOnly"
+import {refreshOnSetupFailure} from "./setupFailureRefresh"
 import {ChatLoading} from "./states/ChatStates"
-import {StopButton} from "./StopButton"
-import {TurnRow} from "./TurnRow"
-import {showTrailingWorkingPulse} from "./turnStatus"
-import {TurnStatusLine} from "./TurnStatusLine"
-import {useApprovalActions, type ApprovalActions} from "./useApprovalActions"
+import {HistoryGap} from "./states/HistoryGap"
+import {TRANSCRIPT_PARTS} from "./transcriptParts"
+import {useChildApprovals} from "./useChildApprovals"
+import {useManageModelProviders} from "./useManageModelProviders"
 import {useSessionWatch} from "./useSessionWatch"
-import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
+import {useStartBlankSession} from "./useStartBlankSession"
+import {useStopRun} from "./useStopRun"
+import {useTranscriptTraces} from "./useTranscriptTraces"
+
+const tNow = createT(chatMobileLiveCatalog)
+
+// Loaded on the first Set up that no Configuration pane can take.
+const ProvidersDrawer = dynamic(
+    () => import("./RunErrorProviderDrawer").then((m) => m.RunErrorProviderDrawer),
+    {ssr: false},
+)
+
+/** After this, a message that was not sent can be tried again with the model still unknown. */
+const MODEL_KEY_WAIT_LIMIT_MS = 10_000
+
+/** A scroll edge mask without its top fade. */
+const withoutTopFade = (mask: string): string =>
+    mask === scrollEdgeMask(true, true)
+        ? scrollEdgeMask(false, true)
+        : mask === scrollEdgeMask(true, false)
+          ? "none"
+          : mask
+
+/** The caret is in a field that is not ours — leave it there. */
+const isTypingElsewhere = (active: Element | null): boolean =>
+    active instanceof HTMLElement &&
+    active !== document.body &&
+    (active.isContentEditable || active.tagName === "INPUT" || active.tagName === "TEXTAREA")
 
 /**
- * The LIVE conversation screen — the same engine the desktop chat runs on
- * (`useAgentConversation`: transport, streaming, hydration from records, localStorage cache,
- * queue, approvals, persistence), with mobile's skin: TurnRow transcript, the bottom approval
- * dock, and the pinned composer. Mount with `key={sessionId}`.
+ * The LIVE conversation screen: the conversation engine (`useAgentConversation`: transport,
+ * streaming, hydration from records, localStorage cache, queue, approvals, persistence) with the
+ * transcript, the docks and the pinned composer. Mount with `key={sessionId}`.
  *
  * Approvals route through the ENGINE (approve/deny ride the stream transport and auto-resume,
- * for live and restored gates alike — desktop parity). Steer (deny + redirect note) keeps
- * mobile's detached resume path; after it fires, the records change and the watch relay's
- * `revalidate()` folds the resumed turn in.
+ * for live and restored gates alike). Steer (deny + redirect note) keeps mobile's detached
+ * resume path; after it fires, the records change and the watch relay's `revalidate()` folds
+ * the resumed turn in.
  */
 export const LiveConversation = ({
     entityId,
@@ -73,8 +193,32 @@ export const LiveConversation = ({
     projectId,
     workspaceId,
     running,
+    stopStateLoading,
+    sessionTurnId,
+    stoppingTurnId,
+    sharedReader,
     agentId,
-    embedded = false,
+    readOnly = null,
+    canSend = true,
+    accessPending = false,
+    onRetryAccess,
+    parentOwnsShell = false,
+    beforeSend,
+    emptyState,
+    composerHeaderExtra,
+    aboveComposer,
+    belowComposer,
+    newChatFooter,
+    newChatLayout,
+    composerPlaceholder,
+    inputRef,
+    composerFeatures,
+    composerAgent,
+    slashSections,
+    hideComposer = false,
+    dockFeatures: dockFeatureOverrides,
+    userMessageAccessory,
+    onMessagesChanged,
 }: {
     entityId: string
     sessionId: string
@@ -82,43 +226,254 @@ export const LiveConversation = ({
     workspaceId: string
     /** Backend liveness (cross-device) — shows the running strip even when this device idles. */
     running: boolean
+    /** The first liveness read has not answered: an idle run reads as Checking, never as Stopping. */
+    stopStateLoading: boolean
+    sessionTurnId?: string | null
+    stoppingTurnId?: string | null
+    /** Backend-advertised ability to receive display-only live frames from another sender. */
+    sharedReader: boolean
     /** Scopes the session tab rail to this agent's sessions. */
     agentId?: string | null
-    /** Rendered inside a workspace pane — the shell and its rail belong to the parent. */
-    embedded?: boolean
+    /** The reader cannot send (`!sharing.can_send`): a notice takes the composer's place. */
+    readOnly?: SessionReadOnly | null
+    /**
+     * The reader may write here. False while read-only and while the sharing state is not known
+     * yet: every control that sends, approves, answers or re-runs is off, shortcuts included.
+     */
+    canSend?: boolean
+    /** The session row read has not answered yet. */
+    accessPending?: boolean
+    /** Reads the chat's access again (the read-only notice's Try again). */
+    onRetryAccess?: () => void
+    /**
+     * Rendered inside a workspace pane — the shell and its rail belong to the parent. Layout only:
+     * the conversation's role ("page" or "embedded" builder chat) comes from `ConversationRoleContext`.
+     */
+    parentOwnsShell?: boolean
+    /**
+     * Called when a message leaves the composer, with the person's trimmed words. Returns the
+     * text the model reads instead (the builder chat puts its context line first); the words
+     * stay the text the person sees. Omitted, the words are what the model reads.
+     */
+    beforeSend?: (text: string) => string | undefined
+    /** Shown in place of the agent's intro card while the conversation has no message. */
+    emptyState?: ReactNode
+    /** Inside the composer frame, above the editor (the builder's context chip). */
+    composerHeaderExtra?: ReactNode
+    /** Directly above the composer while the chat is new (the builder page's quick actions). */
+    aboveComposer?: ReactNode
+    /** Under the composer (the builder's quick actions). */
+    belowComposer?: ReactNode
+    /** At the bottom of a new chat, under everything else (the builder panel's recent chats). */
+    newChatFooter?: ReactNode
+    /** A new chat groups empty state, composer and `belowComposer` in the middle or at the top. */
+    newChatLayout?: "middle" | "top"
+    /** The composer's placeholder when it is not gated. */
+    composerPlaceholder?: string
+    /** The host's handle on the composer input, so the host can write into it. */
+    inputRef?: MutableRefObject<RichChatInputHandle | null>
+    /** What the host turns off in the composer (the builder panel offers no `/`). */
+    composerFeatures?: Partial<ComposerFeatures>
+    /** The builder page's agent chip. */
+    composerAgent?: ComposerAgent
+    /** The host's own `/` list, in place of the agent's commands. */
+    slashSections?: PaletteSection[]
+    /**
+     * No composer and no model or credit strips: a finished automation run is read here only.
+     * Its approval and connect cards still answer.
+     */
+    hideComposer?: boolean
+    /** Turns dock features off for this host (all on by default). */
+    dockFeatures?: Partial<DockFeatures>
+    /**
+     * Shown with each sent user message, from the message as stored (with its full text), given
+     * the shown messages before it (none for the first shown turn). Its chat drops the top fade.
+     */
+    userMessageAccessory?: (
+        message: UIMessage,
+        earlier: UIMessage[],
+        startedAt: string | null,
+    ) => ReactNode
+    /** Called after the messages change (the builder page reads its tool results). */
+    onMessagesChanged?: (messages: UIMessage[]) => void
 }) => {
-    const conversation = useAgentConversation({entityId, sessionId})
+    const t = useT(chatMobileLiveCatalog, chatMobileComposerCatalog)
+    // The builder's own chat: its answers carry the author line and its cards no always-allow.
+    const builderChat = useIsBuilderChat()
+    const role = useConversationRole()
+    const isTouch = useIsTouch()
+    const {quoteReply} = useTranscriptFeatures()
+    // The composer reads "Message <agent>" in the agent's own chat.
+    const skillNames = useAgentSkillNames(entityId)
+    const agentName = useAtomValue(workflowMolecule.selectors.artifactName(entityId))
+    // Subscribed HERE, not in ChatScreen: this timestamp moves on every poll tick even when the
+    // payload is identical, so reading it higher up re-rendered the config pane and its drawers.
+    const livenessUpdatedAt = useLivenessUpdatedAt(projectId)
+    const startBlankSession = useStartBlankSession(`/w/${workspaceId}/p/${projectId}`)
+    // The approvals that the sessions this chat's agent created wait on.
+    const childApprovals = useChildApprovals({sessionId, projectId})
+    // The composer's input handle. Declared here because the released task puts its text back in
+    // the composer, rewind (far below) refills it the same way, and a refused send comes back
+    // through it too.
+    const ownComposerRef = useRef<RichChatInputHandle | null>(null)
+    const composerRef = inputRef ?? ownComposerRef
+    const modelPickerRef = useRef<(() => void) | null>(null)
+    // Quote-to-reply anchors its pill and note box inside the transcript rail.
+    const quoteRootRef = useRef<HTMLDivElement>(null)
+    // The composer's tray, owned here for the same reason: a refusal that arrives after the send
+    // resolved has to put the files back from outside the composer's own submit.
+    const attachments = useComposerAttachments({sessionId, largeFilesToDrive: true})
+    const {restoreAttachments} = attachments
+    // The rail row for a fresh session follows its first send: admitted keeps it until the server
+    // lists the session, rejected or refused drops it (nothing will ever list that session).
+    const registerLocalSession = useSetAtom(registerLocalSessionAtom)
+    const markLocalSessionAccepted = useSetAtom(markLocalSessionAcceptedAtom)
+    const dropUnacceptedLocalSession = useSetAtom(dropUnacceptedLocalSessionAtom)
+    const followCommitRef = useRef<(revisionId: string) => void>(() => undefined)
+    const conversation = useAgentConversation({
+        entityId,
+        sessionId,
+        onCommittedRevision: ({revisionId}) => followCommitRef.current(revisionId),
+        sharedReaderAdvertised: sharedReader,
+        sharedReaderRunning: running,
+        sharedReaderLivenessUpdatedAt: livenessUpdatedAt,
+        onSendAccepted: () => markLocalSessionAccepted(sessionId),
+        onSendFailed: (_message, error) =>
+            refreshOnSetupFailure(error instanceof SendRefusedError ? error.refusalCode : null),
+    })
+    const canEditSecrets = useProjectPermission(projectId, "edit_secret")
+    const store = useStore()
+    const pinRevision = useSetAtom(selectedRevisionAtomFamily(sessionId))
+    const {adoptRevision} = conversation
+    const adoptSecretRevision = useCallback(
+        (next: string) => {
+            adoptRevision(next)
+            pinRevision(next)
+        },
+        [adoptRevision, pinRevision],
+    )
+    // The agent committing itself in THIS session: follow it — pin the workspace and retarget the
+    // next send — and drop the latest-revision caches, or the pane and the chip keep the revision
+    // it replaced. A durable send learns it from the records reader; a `useChat` stream carries a
+    // `data-committed-revision` part. The follower acts once per commit, and holds a commit that
+    // lands while the tab is hidden until the tab is visible again. Commits made elsewhere (another
+    // user, another session) never come through here: the top bar applies those.
+    const applyCommitRef = useRef<(revisionId: string) => void>(() => undefined)
+    applyCommitRef.current = (revisionId: string) => {
+        invalidateAgentCommittedRevisionCache(agentId)
+        if (revisionId === entityId) return
+        // Unsaved edits in the config pane belong to the pinned revision. Switching now would drop
+        // them, so the version pill offers the commit instead.
+        if (hasUnsavedConfigEdits(store, entityId)) {
+            store.set(heldCommitAtomFamily(sessionId), revisionId)
+            return
+        }
+        adoptSecretRevision(revisionId)
+    }
+    const [commitFollower] = useState(() =>
+        createCommitFollower({
+            apply: (revisionId) => applyCommitRef.current(revisionId),
+            isVisible: () => document.visibilityState === "visible",
+        }),
+    )
+    followCommitRef.current = commitFollower.report
+    useEffect(() => {
+        const onVisibility = () => commitFollower.flush()
+        document.addEventListener("visibilitychange", onVisibility)
+        return () => document.removeEventListener("visibilitychange", onVisibility)
+    }, [commitFollower])
+    useEffect(() => {
+        for (const revisionId of committedRevisionIds(conversation.messages))
+            followCommitRef.current(revisionId)
+    }, [conversation.messages])
+    // A builder in this conversation saved another agent: that agent's open sessions check for it.
+    useBuilderCommitChecks(conversation.messages)
+    // From an effect: the host reads the messages without rendering this conversation again.
+    const onMessagesChangedRef = useRef(onMessagesChanged)
+    onMessagesChangedRef.current = onMessagesChanged
+    useEffect(() => {
+        onMessagesChangedRef.current?.(conversation.messages)
+    }, [conversation.messages])
+    // A stable reader, so the memoized turn rows do not render again on every streamed chunk.
+    const messagesRef = useRef(conversation.messages)
+    messagesRef.current = conversation.messages
+    const accessoryRef = useRef(userMessageAccessory)
+    accessoryRef.current = userMessageAccessory
+    const hasAccessory = Boolean(userMessageAccessory)
+    // An accessory reads the person's messages before its own: a new reader whenever they change
+    // (a send, an edit, a rewind, older history), not at each streamed word.
+    const userMessageIds = hasAccessory
+        ? conversation.messages
+              .filter((message) => message.role === "user")
+              .map((message) => message.id)
+              .join(" ")
+        : ""
+    const readUserMessageAccessory = useMemo(
+        () =>
+            hasAccessory
+                ? (messageId: string, startedAt: string | null) => {
+                      // Only the person's messages carry an accessory.
+                      if (!userMessageIds) return null
+                      const messages = messagesRef.current
+                      const index = messages.findIndex((m) => m.id === messageId)
+                      if (index < 0) return null
+                      // The whole history, not the rendered window: a group goes on above it.
+                      return (
+                          accessoryRef.current?.(
+                              messages[index],
+                              messages.slice(0, index),
+                              startedAt,
+                          ) ?? null
+                      )
+                  }
+                : null,
+        [hasAccessory, userMessageIds],
+    )
 
     // The connect-model gate — desktop parity. The engine deliberately leaves this to the skin
     // (`useAgentConversation` says so): a keyless project must be told to add a key BEFORE the
     // send, not shown a raw 422 after it. Blocks the composer, holds the parked task, and raises
     // the strip below.
     const modelKey = useAgentModelKeyStatus(entityId)
-    const modelBlocked = modelKey.gateActive
-    // The strip stays hidden until the vault answers (`gateActive` is false while it loads), but
-    // the parked task must NOT go out on that same unknown — see `pendingTaskPolicy`.
-    const modelKeyLoading = modelKey.loading
+    const wallet = useWalletSummary(projectId, {poll: false})
+    const hasCredits = wallet.data?.mode === "enforce" && (wallet.data.spendable_musd ?? 0) > 0
+    // Wallet credits fund runs without a key, and an unanswered wallet is not "no credits".
+    const walletPending = modelKey.gateActive && wallet.isLoading
+    const modelBlocked = modelKey.gateActive && !hasCredits && !wallet.isLoading
+    // The server's needs-setup check: a model item that needs setup turns Send off, not typing.
+    // Subscribed here so the check starts with the screen's other requests.
+    const modelSetup = useAgentModelSetup(entityId)
+    const setupBlocked = modelSetup.blocked && !modelBlocked
+    // Set up on the banner: the pane's Model view, the builder pane's "Add a provider", else the providers drawer.
+    const modelProviders = useManageModelProviders()
+    // The builder's Set up picks another model in its composer; with no model to pick, it goes on
+    // to the providers to add one.
+    const setUpProviders = modelProviders.setUp
+    const setUpModel = useCallback(() => {
+        const openPicker = builderChat ? modelPickerRef.current : null
+        if (openPicker) openPicker()
+        else setUpProviders()
+    }, [builderChat, setUpProviders])
+    // A new project's builder has no model until the web app commits the default one in the
+    // background; a run sent before that lands carries no model and the gateway refuses it.
+    const builderModelPending = useAtomValue(
+        builderAgentModelPendingAtomFamily(builderChat ? entityId : ""),
+    )
+    // The strips stay hidden until the vault, the wallet and the needs-setup check answer, but the
+    // parked task must NOT go out on that same unknown.
+    const modelKeyLoading =
+        modelKey.loading || walletPending || modelSetup.loading || builderModelPending
 
-    // The vault wait is bounded (`pendingTaskPolicy`). This stays 0 while the wait is on and
-    // becomes the elapsed time when the deadline fires, which is the render that releases the task.
-    const modelKeyWaitStartRef = useRef<number | null>(null)
-    const [modelKeyWaitedMs, setModelKeyWaitedMs] = useState(0)
+    // A vault that never answers must not keep a failed message from its Try again.
+    const [modelKeyOverdue, setModelKeyOverdue] = useState(false)
     useEffect(() => {
-        if (!modelKeyLoading) {
-            modelKeyWaitStartRef.current = null
-            setModelKeyWaitedMs(0)
-            return
+        if (!modelKeyLoading) return
+        const timer = setTimeout(() => setModelKeyOverdue(true), MODEL_KEY_WAIT_LIMIT_MS)
+        return () => {
+            clearTimeout(timer)
+            setModelKeyOverdue(false)
         }
-        const startedAt = modelKeyWaitStartRef.current ?? Date.now()
-        modelKeyWaitStartRef.current = startedAt
-        const remaining = Math.max(0, MODEL_KEY_WAIT_LIMIT_MS - (Date.now() - startedAt))
-        const timer = setTimeout(() => setModelKeyWaitedMs(Date.now() - startedAt), remaining)
-        return () => clearTimeout(timer)
     }, [modelKeyLoading])
-
-    // The composer's input handle. Declared here because the released task puts its text back in
-    // the composer, and rewind (far below) refills it the same way.
-    const composerRef = useRef<RichChatInputHandle | null>(null)
 
     // Editing borrows the composer: the row's text goes in, the draft it displaces is stashed.
     const {beginEdit, cancelEdit} = conversation
@@ -129,389 +484,966 @@ export const LiveConversation = ({
             input?.setMarkdown(message.text)
             input?.focus()
         },
-        [beginEdit],
+        [beginEdit, composerRef],
     )
     const cancelQueuedEdit = useCallback(() => {
         const input = composerRef.current
         input?.setMarkdown(cancelEdit())
         input?.focus()
-    }, [cancelEdit])
+    }, [cancelEdit, composerRef])
 
-    // A task started from Home lands here as a stashed message: the session did not exist when
-    // it was typed, and the first send is what creates it. Ref-guarded and the slot is consumed
-    // on read, so a re-render (or React 18's double-invoke in dev) cannot send it twice. Held
-    // until hydration settles, or the engine would send into a transcript it is still filling,
-    // and held while the vault is unresolved or the model gate is up, so the first message is not
-    // spent on a run that cannot succeed — it goes out on its own the moment a key lands (or the
-    // vault says one already exists). The guard holds the SESSION it
-    // fired for, not a bare flag: this component survives a session switch, and a flag would
-    // swallow the next session's stashed task.
-
-    // Peek at the parked task WITHOUT consuming it — used only for display while the gate holds.
-    // `takePendingTaskAtom` removes the entry; this read leaves it in place for the send effect.
-    const pendingTasks = useAtomValue(pendingTasksAtom)
-    const heldTaskText = pendingTasks[sessionId]?.text ?? null
-
-    const takePendingTask = useSetAtom(takePendingTaskAtom)
-    const sentPendingTaskFor = useRef<string | null>(null)
-    const [pendingTaskError, setPendingTaskError] = useState<string | null>(null)
-    const {isHydrating, send} = conversation
+    // One gate for every write on this screen.
+    const locked = !canSend || Boolean(readOnly)
+    // Access can go while a confirm dialog is open: late callbacks read the gate as it is now.
+    const lockedRef = useRef(locked)
+    lockedRef.current = locked
+    // A screen that is gone (the chat was taken away) answers every late callback as locked.
     useEffect(() => {
-        const decision = pendingTaskDecision({
-            sessionId,
-            sentFor: sentPendingTaskFor.current,
-            hydrating: isHydrating,
-            modelKeyLoading,
-            modelKeyWaitedMs,
-            modelBlocked,
-        })
-        if (decision === "hold") return
-        const task = takePendingTask(sessionId)
-        if (!task) return
-        // Consumed either way — a released task must not replay on the next render.
-        sentPendingTaskFor.current = sessionId
-        if (decision === "abandon") {
-            setPendingTaskError(PENDING_TASK_NOT_SENT_MESSAGE)
-            // Hand the text back so "try again" is one tap. The composer is usable here: the gate
-            // is not up, because an unresolved vault never raises it.
-            if (task.text) composerRef.current?.setMarkdown(task.text)
-            return
+        lockedRef.current = locked
+        return () => {
+            lockedRef.current = true
         }
-        void send({text: task.text, parts: task.parts})
-    }, [
+    }, [locked])
+    const disabled = conversation.isHydrating || modelBlocked || walletPending || locked
+    // Landing on a session — a new one from `+` or the shortcut, or a switch to an existing one —
+    // puts the caret in the composer, once it can take input. Not while the caret is already in
+    // some other field: a self-commit remounts this screen mid-edit in the config pane.
+    // Not in a side conversation (the builder chats, a pane session): its composer waits at rest,
+    // and on a phone a focus there opens the keyboard over the page.
+    const sideConversation = builderChat || role === "embedded"
+    useEffect(() => {
+        // Messages that could not load keep the focus on their Try again.
+        if (disabled || sideConversation || conversation.historyReadFailed) return
+        const frame = requestAnimationFrame(() => {
+            if (isTypingElsewhere(document.activeElement)) return
+            composerRef.current?.focus()
+        })
+        return () => cancelAnimationFrame(frame)
+    }, [disabled, sideConversation, conversation.historyReadFailed, sessionId, composerRef])
+
+    // Keep Home tasks session-scoped until admission; failures require an explicit retry.
+    const pendingTasks = useAtomValue(pendingTasksAtom)
+    const pendingTask = pendingTasks[sessionId]
+    const sendPendingTask = useSetAtom(sendPendingTaskAtom)
+    const failPendingTask = useSetAtom(failPendingTaskAtom)
+    const takePendingTask = useSetAtom(takePendingTaskAtom)
+    const {
         isHydrating,
-        modelKeyLoading,
-        modelKeyWaitedMs,
-        modelBlocked,
+        revalidate,
+        send: sendToConversation,
+        stop,
+        voidPendingResume,
+        sendToolOutput,
+    } = conversation
+    // Subscribed here so the build-kit overlay loads while the user types the first message.
+    const buildKitReadyAtom = workflowBuildKitOverlayReadyAtomFamily(entityId)
+    useAtomValue(buildKitReadyAtom)
+    const firstTurn = conversation.messages.length === 0
+    // A fresh session becomes real on the server only once this first message is admitted, which
+    // can take seconds on a cold runner. Note it locally first, so the rail lists it now (#6776).
+    // Every first send (composer, Home task, retry) comes through here, so it is also where the
+    // first turn waits for the build kit.
+    const send = useCallback(
+        async (input: Parameters<typeof sendToConversation>[0]) => {
+            if (isSessionFresh(sessionId)) {
+                registerLocalSession({
+                    sessionId,
+                    projectId,
+                    agentId: agentId ?? null,
+                    name: input.text,
+                })
+            }
+            if (firstTurn && !(await waitForBuildKit(store, buildKitReadyAtom))) {
+                console.warn(
+                    "[mobile chat] build-kit overlay not ready after 10s; sending without it",
+                )
+            }
+            await sendToConversation(input)
+        },
+        [
+            agentId,
+            buildKitReadyAtom,
+            firstTurn,
+            projectId,
+            registerLocalSession,
+            sendToConversation,
+            sessionId,
+            store,
+        ],
+    )
+    // Sends fixed words as the person, through the composer's own gates.
+    const canSendWords = !disabled && !setupBlocked && !hideComposer
+    const sendWords = useCallback(
+        (text: string) => {
+            if (lockedRef.current) return
+            void send({text, executionText: beforeSend?.(text)}).catch(() => undefined)
+        },
+        [send, beforeSend],
+    )
+    // Sent too early, the first message would be refused: it waits for the transcript and the model.
+    const taskHeld = isHydrating || modelKeyLoading || modelBlocked || setupBlocked
+    const {sendInFlight} = conversation
+    useEffect(() => {
+        if (!pendingTask || pendingTask.delivery || locked) return
+        if (!taskHeld)
+            void sendPendingTask({
+                sessionId,
+                send: (task) =>
+                    send({text: task.text, executionText: task.executionText, parts: task.parts}),
+            })
+        // The person sent a message first: this one would land after it.
+        else if (sendInFlight) failPendingTask(sessionId)
+    }, [
+        pendingTask,
+        taskHeld,
+        sendInFlight,
         send,
         sessionId,
-        takePendingTask,
+        sendPendingTask,
+        failPendingTask,
+        locked,
     ])
 
-    // Push-invalidation: a records change (another device's turn, a steer resume) folds into
-    // the engine's transcript under its adopt guards.
-    const watch = useSessionWatch({sessionId, projectId, onRecordsChanged: conversation.revalidate})
-    // The watch relay is the primary cross-device signal; when it cannot connect, fall back to a
-    // slow revalidate poll only while the backend says the session is running elsewhere.
+    const queryClient = useQueryClient()
     useEffect(() => {
-        if (watch.connected || !running) return
-        const timer = setInterval(() => conversation.revalidate(), 7_500)
-        return () => clearInterval(timer)
-    }, [watch.connected, running, conversation.revalidate])
-
-    // The engine's own dock latches the shown set; the mobile dock renders the raw pending list
-    // (same source function, same index-0 ordering) and acts through the engine.
-    const pendingApprovals = useMemo(
-        () => getPendingApprovals(conversation.messages),
-        [conversation.messages],
-    )
-    // Steer keeps the detached resume dispatcher; plain approve/deny go through the engine.
-    const steerActions = useApprovalActions({
+        if (conversation.sharedSettledAt) {
+            void queryClient.invalidateQueries({queryKey: livenessQueryKey(projectId)})
+            // A turn from another device can settle between polls without `inputBusy` flipping.
+            void queryClient.invalidateQueries({queryKey: walletSummaryKey(projectId)})
+        }
+    }, [conversation.sharedSettledAt, projectId, queryClient])
+    const streamingHere = conversation.status === "submitted" || conversation.status === "streaming"
+    // The chat reads the wallet unpolled, so a finished turn is what refreshes its balance.
+    const turnRunning = streamingHere || conversation.inputBusy
+    const turnWasRunningRef = useRef(turnRunning)
+    useEffect(() => {
+        if (turnWasRunningRef.current && !turnRunning)
+            void queryClient.invalidateQueries({queryKey: walletSummaryKey(projectId)})
+        turnWasRunningRef.current = turnRunning
+    }, [turnRunning, projectId, queryClient])
+    const remoteTurn = deriveRemoteTurnPresentation({
+        livenessRunning: running,
+        livenessUpdatedAt,
+        sharedSettledAt: conversation.sharedSettledAt,
+        snapshotRunning: conversation.runningFromSnapshot,
+        sharedReaderAdvertised: sharedReader,
+        readerReady: conversation.readerReady,
+        ownedContinuation: conversation.acceptedRunPending,
+    })
+    // `sendInFlight` covers the gap the other two cannot: the message has left the composer, and
+    // neither `useChat` (the server-owned path never moves its status) nor liveness (a poll away)
+    // knows yet. Without it the pulse arrived a runner accept plus a poll after the send (#6778).
+    // `inputBusy`: the server's execution state, the same signal as the composer's ring.
+    const showingTurnActivity =
+        streamingHere ||
+        conversation.sendInFlight ||
+        conversation.inputBusy ||
+        remoteTurn.showActivity
+    const {stopping, stopFailure, stopHere, clearStop} = useStopRun({
         sessionId,
         projectId,
-        pendingApprovalIds: useMemo(
-            () => pendingApprovals.map((approval) => approval.approvalId),
-            [pendingApprovals],
-        ),
+        messages: conversation.messages,
+        sessionTurnId,
+        stoppingTurnId,
+        hitlPending: conversation.hitlPending,
+        streamingHere,
+        working: showingTurnActivity || conversation.hitlPending,
+        stop,
+        voidPendingResume,
     })
-    const approvalActions: ApprovalActions = useMemo(
-        () => ({
-            phase: conversation.approvals.responding ? "resuming" : steerActions.phase,
-            errorText: steerActions.errorText,
-            respond: ({approved, message, approvalId}) => {
-                if (message) {
-                    steerActions.respond({approvalId, approved, message})
-                    return
-                }
-                conversation.approvals.respond(approved)
-            },
-            approveAll: () => conversation.approvals.approveAll(),
-        }),
-        [conversation.approvals, steerActions],
+
+    // Push invalidation folds cross-device changes into the guarded transcript.
+    const {interactionChanged} = conversation
+    const watch = useSessionWatch({
+        sessionId,
+        projectId,
+        onRecordsChanged: revalidate,
+        onInteractionChanged: interactionChanged,
+        sharedReaderAdvertised: sharedReader,
+    })
+    // Poll slowly while a cross-device run cannot be watched live.
+    useEffect(() => {
+        if (watch.connected || !running) return
+        const timer = setInterval(() => revalidate(), 7_500)
+        return () => clearInterval(timer)
+    }, [watch.connected, running, revalidate])
+    const interactionAvailability = getInteractionAvailability({
+        stopped: conversation.stopped,
+        stopping,
+        streaming: streamingHere,
+    })
+    // A sent message denies the gates: their dock closes now, not when the transcript catches up.
+    const {dismissedIds: deniedBySend} = conversation.approvals
+    const pendingApprovals = useMemo(
+        () =>
+            getLivePendingApprovals(conversation.messages, {
+                stopped: !interactionAvailability.approvals,
+            }).filter((approval) => !deniedBySend.has(approval.approvalId)),
+        [conversation.messages, interactionAvailability.approvals, deniedBySend],
+    )
+    // An answered gate leaves the stack before the transcript catches up.
+    const approvalsOpen = pendingApprovals.some(
+        (approval) => !conversation.approvals.settledIds.has(approval.approvalId),
     )
 
     // The auto-scroll effect keys on IDENTITY, so a fresh array every render would re-pin the
     // transcript on renders that changed nothing about it (a watch reconnect, a steer phase).
     // Memoized, it re-pins exactly when the turns actually change.
     const visibleTurns = useMemo(
-        () => conversation.turns.filter((turn) => !turn.hidden),
+        () => mergeAssistantRuns(conversation.turns.filter((turn) => !turn.hidden)),
         [conversation.turns],
     )
-    const autoScroll = useTranscriptAutoScroll(visibleTurns)
 
-    const streamingHere = conversation.status === "submitted" || conversation.status === "streaming"
-    // Parked connect interactions → the dock above the composer owns their actions, so a paused
-    // run can't scroll out of reach. Gated the same way desktop gates it.
-    // Parked question forms → the docked card owns the questions and the answers; the transcript
-    // rows are passive markers.
+    // Every request the run parks on the user gets a dock above the composer.
+    const docksEnabled = interactionAvailability.parkedDocks
     const elicits = useElicitationDock({
         messages: conversation.messages,
-        enabled: !streamingHere && !conversation.stopped,
-        approvalsPending: pendingApprovals.length > 0,
+        enabled: docksEnabled,
         onOutput: conversation.sendToolOutput,
     })
     const connects = useConnectionDock({
         messages: conversation.messages,
-        enabled: !streamingHere && !conversation.stopped,
-        approvalsPending: pendingApprovals.length > 0,
-        elicitationPending: elicits.open,
+        enabled: docksEnabled,
+        onOutput: conversation.sendToolOutput,
     })
-    // Any blocking dock on screen. The queue card yields to all of them rather than stacking,
-    // mid-edit included — the composer keeps the edit, so Enter still rewrites the held row.
-    const gateDockOpen = pendingApprovals.length > 0 || elicits.open || connects.open
-    // A docked gate holds the jump pill back — same rule, same reasons, as the desktop. This
-    // surface has no question-form dock yet, so only approvals and connect cards can gate it.
-    const gateOpen = jumpGateOpen({
-        approvals: pendingApprovals.length,
-        elicitationOpen: false,
-        connectionOpen: connects.open,
+    const secrets = useSecretDock({
+        messages: conversation.messages,
+        enabled: docksEnabled,
+        onOutput: conversation.sendToolOutput,
     })
+    const stackRef = useRef<DockStackHandle>(null)
+    const tDock = useT(chatDockCatalog)
+    const tQueue = useT(chatQueuedMessagesDockCatalog)
+    const approvalIdentity = useApprovalDockIdentity(
+        pendingApprovals,
+        pendingApprovals.length > 0 ? entityId : undefined,
+        builderChat,
+    )
+    const approvalKey = useApprovalDockKey(pendingApprovals)
+    const [composerHasDraft, setComposerHasDraft] = useState(false)
+    const canConnect = useProjectPermission(projectId, "edit_tools")
+    const personalAccounts = useAtomValue(personalAccountsAccessAtom) !== "off"
+    const agentShared = useAtomValue(workflowMolecule.selectors.artifactShared(entityId))
+    const views = useViewOpener()
+    const dockFeatures = useMemo(
+        () => ({
+            ...DEFAULT_DOCK_FEATURES,
+            ...dockFeatureOverrides,
+            // The Builder's own chat writes no tool permissions, and shows the Builder's plain mark.
+            ...(builderChat ? {alwaysAllow: false, agentIcon: false} : {}),
+        }),
+        [dockFeatureOverrides, builderChat],
+    )
+    // A transcript row's "Connect below" brings its dock to the front.
+    const focusConnection = useCallback(
+        (toolCallId: string) => stackRef.current?.bringForward(`connection:${toolCallId}`),
+        [],
+    )
+    // This chat's own requests. Another session's approvals are never answered by a message here.
+    const parkedDocks = [
+        {open: approvalsOpen, dismiss: conversation.approvals.dismiss},
+        elicits,
+        connects,
+        secrets,
+    ]
+    const cardOpen = parkedDocks.some((dock) => dock.open)
+    const answerInFlight =
+        conversation.approvals.settledIds.size > 0 ||
+        elicits.settlingIds.size > 0 ||
+        connects.settlingIds.size > 0 ||
+        secrets.settlingIds.size > 0
+    // How many of this chat's requests a sent message skips (the Send tooltip says so).
+    const skipRequests =
+        pendingApprovals.filter(
+            (approval) => !conversation.approvals.settledIds.has(approval.approvalId),
+        ).length +
+        elicits.queue.filter((meta) => !meta.settled && !elicits.settlingIds.has(meta.toolCallId))
+            .length +
+        connects.requests.filter((request) => !connects.settlingIds.has(request.meta.toolCallId))
+            .length +
+        secrets.requests.filter((meta) => !secrets.settlingIds.has(meta.toolCallId)).length
+    // A message over open docks declines each of them, then steers into the resumed run.
+    const steerOverDocks = async (input: Parameters<typeof conversation.steer>[0]) => {
+        const open = parkedDocks.filter((dock) => dock.open)
+        if (open.length === 0) return false
+        const dismissed = Promise.all(open.map((dock) => dock.dismiss()))
+        await conversation.steer(input, {after: dismissed})
+        return true
+    }
+    const parkedOnUser = conversation.hitlPending && (cardOpen || !answerInFlight)
+    const resumingAfterAnswer = conversation.hitlPending && !cardOpen && answerInFlight
 
     // Rewind: re-run the conversation from a turn. The hook only SCANS (it never opens dialogs),
     // so the warning about tools that already ran, and putting a rewound user message back into
-    // the composer, are this surface's job — same division the desktop uses. `composerRef` is
-    // declared above, with the parked task that also refills the input.
+    // the composer, are this surface's job — same division the desktop uses.
+    const {rewind} = conversation
     const handleRewind = useCallback(
         (turn: TurnViewModel) => {
-            const plan = conversation.rewind(turn.message)
+            const plan = rewind(turn.message)
             if (!plan) return
             const run = () => {
+                // Access can go while the confirmation is open: the OK then writes nothing.
+                if (lockedRef.current) return
                 plan.confirm()
                 if (plan.restoreText === undefined) return
                 composerRef.current?.setMarkdown(plan.restoreText)
                 requestAnimationFrame(() => composerRef.current?.focus())
             }
-            if (plan.sideEffects.length === 0) {
+            const prompt = rewindPrompt({
+                isUser: turn.message.role === "user",
+                removed: plan.removed,
+                // Readable names ("Rename session"), not wire names ("mcp__agenta-tools__…").
+                tools: [...new Set(plan.sideEffects.map((name) => resolveToolDisplay(name).label))],
+            })
+            if (!prompt) {
                 run()
                 return
             }
             modal.confirm({
-                title: "Rewind past a tool that already ran?",
-                content: `${plan.sideEffects.join(", ")} already executed. Rewinding re-runs the conversation from here but will NOT undo it.`,
-                okText: "Rewind anyway",
-                okButtonProps: {danger: true},
-                cancelText: "Cancel",
+                title: prompt.title,
+                content: prompt.body,
+                okText: tNow("chat.mobileLive.runAgain"),
+                cancelText: tNow("chat.mobileLive.cancel"),
                 centered: true,
                 onOk: run,
             })
         },
-        [conversation],
+        [rewind, composerRef],
     )
 
+    const heldBy =
+        pendingTask && !pendingTask.delivery
+            ? modelBlocked || setupBlocked
+                ? "model_setup"
+                : modelKeyLoading
+                  ? "model_check"
+                  : null
+            : null
+    const leaving = Boolean(pendingTask && !pendingTask.delivery)
+    const connectionLost = Boolean(conversation.connectionWarning)
+    const working = resumingAfterAnswer || showingTurnActivity
+    const checking = stopStateLoading || conversation.runStateLoading
+    const here = streamingHere || conversation.sendInFlight || resumingAfterAnswer
+    // One object while the facts hold, so the last turn does not render again for nothing.
+    const run = useMemo(
+        () =>
+            conversationRun({
+                heldBy,
+                leaving,
+                stopping,
+                steering: conversation.sendNowPending,
+                stopFailure,
+                onRetryStop: stopHere,
+                connectionLost,
+                waiting: parkedOnUser,
+                working,
+                checking,
+                here,
+            }),
+        [
+            heldBy,
+            leaving,
+            stopping,
+            conversation.sendNowPending,
+            stopFailure,
+            stopHere,
+            connectionLost,
+            parkedOnUser,
+            working,
+            checking,
+            here,
+        ],
+    )
+    // Keyed by session: a remount (a move to an agent page and back) puts the position back.
+    // A run read without a composer opens at its answer, not at the end of it.
+    const autoScroll = useTranscriptAutoScroll({
+        content: visibleTurns,
+        sessionId,
+        live: isRunOpen(run),
+        openAt: hideComposer ? "answer" : "latest",
+    })
+    const retryPendingTask = useCallback(() => {
+        if (lockedRef.current) return
+        void sendPendingTask({
+            sessionId,
+            retry: true,
+            send: (task) =>
+                send({text: task.text, executionText: task.executionText, parts: task.parts}),
+        })
+    }, [send, sendPendingTask, sessionId])
+    const {failedSends, takeFailedSend} = conversation
+    const putBack = useCallback(
+        ({text, files}: {text: string; files: ComposerAttachment[]}) => {
+            const editor = composerRef.current
+            const draft = editor?.getMarkdown() ?? ""
+            void editor?.setMarkdown([text, draft].filter(Boolean).join("\n\n"))
+            restoreAttachments(files)
+            requestAnimationFrame(() => composerRef.current?.focus())
+        },
+        [composerRef, restoreAttachments],
+    )
+    const canSendTask =
+        !locked &&
+        !isHydrating &&
+        !modelBlocked &&
+        !setupBlocked &&
+        !(modelKeyLoading && !modelKeyOverdue)
+    // Messages with no turn of their own: a Home task that waits, and every message not sent.
+    const outgoing = useMemo(() => {
+        const canEdit = !locked && !hideComposer
+        const editing = (parts: FileUIPart[] | undefined, take: () => {text: string} | null) => {
+            const files = partsToStagedFiles(parts ?? [])
+            if (!canEdit || !files) return undefined
+            return () => {
+                const taken = take()
+                if (taken) putBack({text: taken.text, files})
+            }
+        }
+        const rows = failedSends.map((failed) =>
+            outgoingMessage({
+                id: `pending-send-${failed.id}`,
+                text: failed.text,
+                parts: failed.fileParts,
+                failure: {
+                    what: "send",
+                    reason: failed.reason,
+                    onEdit: editing(failed.fileParts, () => {
+                        dropUnacceptedLocalSession(sessionId)
+                        return takeFailedSend(failed.id)
+                    }),
+                    onRetry: canSendTask
+                        ? () => {
+                              const taken = takeFailedSend(failed.id)
+                              if (!taken) return
+                              void send({
+                                  text: taken.text,
+                                  executionText: taken.executionText,
+                                  parts: taken.fileParts,
+                              })
+                          }
+                        : undefined,
+                },
+            }),
+        )
+        if (!pendingTask || pendingTask.delivery === "sending") return rows
+        const held = outgoingMessage({
+            id: `outgoing:${sessionId}`,
+            text: pendingTask.text,
+            parts: pendingTask.parts,
+            failure:
+                pendingTask.delivery === "failed"
+                    ? {
+                          what: "send",
+                          reason: sendFailureReason(null),
+                          onEdit: editing(pendingTask.parts, () => takePendingTask(sessionId)),
+                          onRetry: canSendTask ? retryPendingTask : undefined,
+                      }
+                    : null,
+        })
+        return [held, ...rows]
+    }, [
+        canSendTask,
+        dropUnacceptedLocalSession,
+        failedSends,
+        hideComposer,
+        locked,
+        pendingTask,
+        putBack,
+        retryPendingTask,
+        send,
+        sessionId,
+        takeFailedSend,
+        takePendingTask,
+    ])
+
+    const traces = useTranscriptTraces()
+    // Stable, so a streamed token renders no finished turn.
+    const transcriptHost = useMemo<TranscriptHost>(
+        () => ({
+            sessionId,
+            readsTurns: true,
+            parts: TRANSCRIPT_PARTS,
+            // A tool answer and a rewind both write: a reader who cannot send can do neither.
+            onClientToolOutput: locked ? undefined : sendToolOutput,
+            // Rewind puts the message back in the composer: none without one.
+            onRewind: locked || hideComposer ? undefined : handleRewind,
+            traces,
+            fixesMcpServers: !locked,
+            skillNames,
+            onReload: revalidate,
+            onReply: canSendWords ? sendWords : undefined,
+            messageAccessory: readUserMessageAccessory,
+        }),
+        [
+            sessionId,
+            locked,
+            sendToolOutput,
+            hideComposer,
+            handleRewind,
+            traces,
+            skillNames,
+            revalidate,
+            canSendWords,
+            sendWords,
+            readUserMessageAccessory,
+        ],
+    )
+    // The last turn failed because the agent needs setup: the banner reads the server again.
+    const lastErrorCode = visibleTurns.at(-1)?.status.errorCode
+    useEffect(() => refreshOnSetupFailure(lastErrorCode), [lastErrorCode])
+
+    // Loaded and empty: a chat that still loads its messages is not new yet.
+    const empty = conversation.isEmpty && outgoing.length === 0
+    const unread = empty && conversation.historyReadFailed
+    const newChat = empty && !conversation.isHydrating && !conversation.historyReadFailed
+    // "middle" splits the free space above the group and the footer; "top" gives it to the footer.
+    const groupLayout = newChat ? newChatLayout : undefined
+
+    // The messages took the place of Try again: the focus goes to them, not to the page.
+    const readFailedRef = useRef(conversation.historyReadFailed)
+    useEffect(() => {
+        const recovered = readFailedRef.current && !conversation.historyReadFailed
+        readFailedRef.current = conversation.historyReadFailed
+        if (recovered && document.activeElement === document.body)
+            quoteRootRef.current?.focus({preventScroll: true})
+    }, [conversation.historyReadFailed])
+
     let body
-    if (conversation.isHydrating) {
+    if (conversation.isHydrating && !conversation.historyReadFailed) {
         body = <ChatLoading />
     } else {
         body = (
-            <ContentRail className="flex grow flex-col gap-3 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                {/* A task typed before any provider key exists is held in `pendingTasksAtom`
-                    (not yet sent — the gate is up). Render it as a user bubble so the person
-                    can see what they wrote, matching desktop parity: the desktop shows the
-                    held seed above the connect-model banner. Cleared the moment the gate
-                    drops and the send effect fires (`takePendingTaskAtom` removes the entry). */}
-                {heldTaskText ? (
-                    <div className={`${turnRowClass} justify-end`}>
-                        <ChatBubble
-                            placement="end"
-                            variant="filled"
-                            avatar={<ChatBubbleAvatar icon={<User className="size-4" />} />}
-                            className="min-w-0 max-w-[85%]"
-                            classNames={{
-                                content: "min-w-0 max-w-full overflow-hidden text-xs",
-                                body: "min-w-0 max-w-full overflow-hidden",
-                            }}
-                            content={
-                                <span className="whitespace-pre-wrap break-words">
-                                    {heldTaskText}
-                                </span>
-                            }
+            // The 16 px side inset sits outside the rail, so the messages are as wide as the
+            // composer column.
+            <div className="flex grow flex-col px-4">
+                <ContentRail
+                    ref={quoteRootRef}
+                    tabIndex={-1}
+                    className="relative flex grow flex-col outline-none pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                >
+                    {/* A quote reply is sent by the composer: none without one. */}
+                    {hideComposer || !quoteReply ? null : (
+                        <QuoteSelectionLayer
+                            rootRef={quoteRootRef}
+                            sessionId={sessionId}
+                            touch
+                            NoteBox={QuoteReplyBox}
                         />
-                    </div>
-                ) : null}
-                {conversation.isEmpty ? (
-                    // The SAME card the desktop shows a conversation with no messages: who you are
-                    // about to talk to. A blank session is not an error state — /m rendered nothing
-                    // here, and for a freshly minted one it claimed the history was unavailable,
-                    // which is a different and much more alarming thing to say.
-                    <div className="m-auto w-full max-w-[420px]">
-                        <AgentIntroCard entityId={entityId} />
-                        {conversation.historyUnavailable ? (
-                            <p className="text-muted-foreground mt-3 text-center text-xs">
-                                This session&apos;s earlier messages are no longer stored. New
-                                messages still work.
+                    )}
+                    {unread ? (
+                        // The messages may exist, so nothing here may look like a new chat.
+                        <div className="m-auto flex flex-col items-center gap-2">
+                            <p className="text-muted-foreground m-0 text-center text-meta">
+                                {t("chat.mobileLive.couldNotLoadEarlier")}
                             </p>
-                        ) : null}
-                    </div>
-                ) : null}
-                {visibleTurns.map((turn) => (
-                    <TurnRow
-                        workflowId={agentId}
-                        key={turn.message.id}
-                        turn={turn}
-                        onClientToolOutput={conversation.sendToolOutput}
-                        onRewind={handleRewind}
-                        sessionId={sessionId}
+                            <LoadingButton
+                                variant="outline"
+                                size="sm"
+                                loading={conversation.isHydrating}
+                                onClick={conversation.retryHistory}
+                            >
+                                {t("chat.mobileLive.tryAgain")}
+                            </LoadingButton>
+                        </div>
+                    ) : null}
+                    {newChat ? (
+                        // Who you are about to talk to. A blank session is not an error state.
+                        <div
+                            className={`${groupLayout === "middle" ? "mx-auto mt-auto" : groupLayout === "top" ? "mx-auto" : "m-auto"} w-full max-w-[420px]`}
+                        >
+                            {emptyState ?? <AgentIntroCard entityId={entityId} />}
+                        </div>
+                    ) : null}
+                    <Transcript
+                        // Messages that land after a failed load were always there: none arrives.
+                        key={unread ? "unread" : "read"}
+                        opening={
+                            <>
+                                <ChatOriginLine
+                                    projectId={projectId}
+                                    base={`/w/${workspaceId}/p/${projectId}`}
+                                    sessionId={sessionId}
+                                />
+                                {conversation.historyUnavailable ? <HistoryGap /> : null}
+                            </>
+                        }
+                        turns={visibleTurns}
+                        run={run}
+                        host={transcriptHost}
+                        outgoing={outgoing}
+                        scrollerRef={autoScroll.ref}
                     />
-                ))}
-                {/* The working indicator moved into the streaming turn itself, beside its avatar,
-                    where the desktop has always had it — as a line after the whole list it floated
-                    far below the turn it described. It falls back to here for the one case that
-                    turn cannot cover: the request is submitted and no assistant turn exists yet. */}
-                <TurnStatusLine
-                    working={showTrailingWorkingPulse(streamingHere, visibleTurns)}
-                    waitingForInput={conversation.hitlPending}
-                />
-            </ContentRail>
+                </ContentRail>
+            </div>
         )
     }
 
+    const dockAccess = dockAccessFor({
+        readOnly,
+        // Until the reader's access is known, the docks answer nothing.
+        accessPending: accessPending || (locked && !readOnly),
+        retry: () => onRetryAccess?.(),
+    })
+    const agentMark = <AgentMark workflowId={agentId ?? undefined} />
+    const sessionMark = (
+        <IconTile aria-hidden>
+            <ChatsCircle />
+        </IconTile>
+    )
+    const dockEntries: DockEntry[] = [
+        ...(pendingApprovals.length > 0
+            ? [
+                  {
+                      key: approvalKey,
+                      asks: pendingApprovals.map((approval) => approval.approvalId),
+                      kind: "approval" as const,
+                      name: approvalIdentity.name,
+                      mark: approvalIdentity.mark,
+                      status: tDock("chat.dock.statusApproval"),
+                      render: () => (
+                          <ApprovalDock
+                              approvals={pendingApprovals}
+                              respond={(id, approved, reason) =>
+                                  conversation.approvals.respondOne({id, approved, reason})
+                              }
+                              respondAll={(ids, approved) =>
+                                  conversation.approvals.respondAll({ids, approved})
+                              }
+                              entityId={entityId}
+                              access={dockAccess}
+                              composerHasDraft={composerHasDraft}
+                          />
+                      ),
+                  },
+              ]
+            : []),
+        ...(dockFeatures.childApprovals ? childApprovals : []).map((child) => {
+            const name = child.name ?? tDock("chat.dock.untitledSession")
+            return {
+                key: `session:${child.sessionId}`,
+                asks: child.approvals.map((approval) => approval.approvalId),
+                kind: "session-approval" as const,
+                name,
+                mark: sessionMark,
+                status: tDock("chat.dock.statusSession"),
+                render: () => (
+                    <ChildApprovalDock
+                        sessionId={child.sessionId}
+                        sessionName={name}
+                        approvals={child.approvals}
+                        projectId={projectId}
+                        workspaceId={workspaceId}
+                    />
+                ),
+            }
+        }),
+        ...secrets.requests.map((meta) => ({
+            key: `secret:${meta.toolCallId}`,
+            kind: "secret" as const,
+            name: secretRequestName(meta),
+            mark: <SecretMark />,
+            status: tDock("chat.dock.statusSecret"),
+            render: () => (
+                <SecretDock
+                    meta={meta}
+                    settle={secrets.settle}
+                    revisionId={entityId}
+                    onAdoptRevision={adoptSecretRevision}
+                    canEditSecrets={canEditSecrets}
+                    agentShared={agentShared}
+                    openNewSecret={(request, owner) => {
+                        if (!entityId) return
+                        void views.open(
+                            secretAttachView,
+                            {request, initialMode: "create", owner},
+                            {kind: "agent_draft", revisionId: entityId},
+                        )
+                    }}
+                    access={dockAccess}
+                />
+            ),
+        })),
+        ...elicits.queue.map((meta) => ({
+            key: `question:${meta.toolCallId}`,
+            asks: meta.settled ? [] : [meta.toolCallId],
+            kind: "question" as const,
+            name: agentName ?? tDock("chat.dock.statusQuestion"),
+            mark: agentMark,
+            status: tDock("chat.dock.statusQuestion"),
+            render: () => (
+                <QuestionDock
+                    meta={meta}
+                    settle={elicits.settle}
+                    asker={agentName ?? tDock("chat.dock.statusQuestion")}
+                    access={dockAccess}
+                    mark={agentMark}
+                />
+            ),
+        })),
+        ...connects.requests.map((request) => ({
+            key: `connection:${request.meta.toolCallId}`,
+            kind: "connection" as const,
+            name: connectRequestName(request),
+            mark: <ConnectRequestMark request={request} />,
+            status:
+                request.kind === "app"
+                    ? tDock("chat.dock.statusSignIn")
+                    : tDock("chat.dock.statusKey"),
+            render: () =>
+                request.kind === "app" ? (
+                    <ConnectionDock
+                        meta={request.meta}
+                        settle={connects.settle}
+                        agentShared={agentShared}
+                        personalAccounts={personalAccounts}
+                        canConnect={canConnect}
+                        position={request.position}
+                        access={dockAccess}
+                    />
+                ) : (
+                    <ProviderKeyDock
+                        meta={request.meta}
+                        settle={connects.settle}
+                        canAddKeys={canEditSecrets}
+                        access={dockAccess}
+                    />
+                ),
+        })),
+    ]
+    // The queue stacks with the requests, but it is not one: the composer ignores it.
+    const stackEntries: DockEntry[] =
+        locked || (conversation.queued.length === 0 && !conversation.editingId)
+            ? dockEntries
+            : [
+                  ...dockEntries,
+                  {
+                      key: "queue",
+                      kind: "queue",
+                      name: tQueue("chat.queuedMessagesDock.queuedCount", {
+                          count: conversation.queued.length,
+                      }),
+                      mark: null,
+                      status: tDock("chat.dock.statusQueue"),
+                      render: () => (
+                          <QueueDock>
+                              <QueuedMessagesDock
+                                  queued={conversation.queued}
+                                  onRemove={conversation.removeQueued}
+                                  onSendNow={conversation.sendQueuedNow}
+                                  sendNowBlocked={conversation.sendNowPending}
+                                  // An edit borrows the composer: none without one.
+                                  onEdit={hideComposer ? undefined : editQueued}
+                                  onCancelEdit={cancelQueuedEdit}
+                                  editingId={conversation.editingId}
+                                  SessionLink={ChildSessionLink}
+                                  // Edit and Remove show on hover; touch has no hover.
+                                  touch={isTouch}
+                              />
+                          </QueueDock>
+                      ),
+                  },
+              ]
+    // The stuck context divider marks the top edge; a fade there would wash it out.
+    const edgeMask = hasAccessory ? withoutTopFade(autoScroll.edgeMask) : autoScroll.edgeMask
     // Wraps transcript AND dock: a parked "Connect to X below" row taps through to X's card.
     const scaffold = (
-        <ConnectionFocusProvider connects={connects}>
+        <ConnectionFocusProvider connects={connects} focus={focusConnection}>
             <ScreenScaffold
                 scrollRef={autoScroll.ref}
                 onScroll={autoScroll.onScroll}
-                scrollOverlay={
-                    <ChatJumpToLatest
-                        show={autoScroll.showJump && !gateOpen}
-                        onClick={autoScroll.jumpToLatest}
-                    />
+                embedded={parentOwnsShell}
+                scrollClassName={
+                    groupLayout === "middle"
+                        ? "basis-auto"
+                        : groupLayout === "top"
+                          ? "grow-0 basis-auto"
+                          : undefined
                 }
-                embedded={embedded}
-                // The top edge fades as a MASK, exactly as the desktop transcript does — content
-                // dissolves under the tab bar instead of being cut by a hard line.
-                scrollStyle={{maskImage: EDGE_FADE_MASK, WebkitMaskImage: EDGE_FADE_MASK}}
+                // Edge fades as a MASK, only where content is clipped — the Home list's rule, so
+                // the first message reads crisp at the top and the bottom says there is more.
+                scrollStyle={{maskImage: edgeMask, WebkitMaskImage: edgeMask}}
                 footer={
-                    <div className="relative">
-                        {/* Bottom fade: a sibling overlay, NOT a second mask. A mask on the scroller
-                        would fade any hover toolbar that scrolls into the band, and no z-index
-                        escapes an ancestor's mask — the desktop learned this the same way. It sits
-                        above the footer and is dropped while a turn is hovered. */}
-                        <div
-                            aria-hidden
-                            className={`pointer-events-none absolute inset-x-0 bottom-full ${BOTTOM_FADE_HOVER_HIDE}`}
-                            style={BOTTOM_FADE_OVERLAY_STYLE}
+                    <div className={groupLayout ? "relative flex grow flex-col" : "relative"}>
+                        <FloatingRunBar
+                            turns={visibleTurns}
+                            run={run}
+                            host={transcriptHost}
+                            show={autoScroll.showJump}
+                            onJump={autoScroll.jumpToLatest}
                         />
-                        {/* What you have lined up. Yields to the gate docks entirely: those are
-                        blocked runs wanting an answer, and stacking a second card above one
-                        buries the composer. It comes back when the gate clears. */}
-                        {conversation.queued.length > 0 && !gateDockOpen ? (
-                            <div className="bg-background shrink-0 px-3 pt-3 pb-0">
-                                <ContentRail>
-                                    <QueuedMessagesDock
-                                        queued={conversation.queued}
-                                        held={conversation.hitlPending}
-                                        onRemove={conversation.removeQueued}
-                                        onEdit={editQueued}
-                                        onCancelEdit={cancelQueuedEdit}
-                                        editingId={conversation.editingId}
-                                        touch
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
-                        {/* A run this device is not driving. Docked with the other strips above the
-                        composer, as on the desktop — it used to be a top bar that also appeared for
-                        THIS device's own turns, duplicating the composer's Stop and shifting the
-                        transcript twice per run. */}
-                        {running && !streamingHere ? (
+                        {/* One dock in front, every other waiting dock as an edge above it. */}
+                        {/* Always mounted, so the last dock can fold out after its entry has left. */}
+                        <div className="shrink-0 px-4 has-[[data-dock-stack]]:pt-3">
                             <ContentRail>
-                                <RunningElsewhereStrip
-                                    action={
-                                        <StopButton sessionId={sessionId} projectId={projectId} />
-                                    }
-                                />
+                                <DockFeaturesProvider features={dockFeatures}>
+                                    <DockStack
+                                        ref={stackRef}
+                                        entries={stackEntries}
+                                        ownsKeys={ownsShortcutAt}
+                                        focusComposer={() => composerRef.current?.focus()}
+                                    />
+                                </DockFeaturesProvider>
                             </ContentRail>
-                        ) : null}
-                        {pendingApprovals.length > 0 ? (
-                            <ApprovalDock
-                                approvals={pendingApprovals}
-                                actions={approvalActions}
-                                entityId={entityId}
-                                bottomMost={false}
-                            />
-                        ) : null}
-                        {/* Parked question forms, between approval and connect — the same order as
-                        desktop, and the same order as the keyboard precedence. */}
-                        {elicits.open ? (
-                            <div className="bg-background shrink-0 px-3 pt-3 pb-0">
-                                <ContentRail>
-                                    <ElicitationDock
-                                        elicits={elicits}
-                                        onOutput={conversation.sendToolOutput}
-                                        touch
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
-                        {/* Parked connections. The rail and padding are all this host adds; the dock
-                        itself is the shared package component. */}
-                        {connects.open ? (
-                            <div className="bg-background shrink-0 px-3 pt-3 pb-0">
-                                <ContentRail>
-                                    <ConnectionDock
-                                        connects={connects}
-                                        onOutput={conversation.sendToolOutput}
-                                        touch
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
+                        </div>
+                        {/* A new chat's quick actions sit above the banner, which stays next to the
+                        composer it disables. */}
+                        {newChat ? aboveComposer : null}
                         {/* Docked with the other strips, directly above the composer it disables —
                         the same place the desktop banner sits. */}
-                        <ContentRail>
-                            <ConnectModelStrip
-                                providerEntry={modelKey.providerEntry}
-                                gateActive={modelBlocked}
+                        {hideComposer ? null : (
+                            <div
+                                className={cn(
+                                    "shrink-0 px-4",
+                                    // Under the builder's quick actions the composer has no top
+                                    // padding on a desktop: the banner keeps 8 px.
+                                    newChat &&
+                                        Boolean(aboveComposer) &&
+                                        "md:has-[[role=status]]:pb-2",
+                                )}
+                            >
+                                <ContentRail>
+                                    {modelProviders.drawerOpen ? (
+                                        <ProvidersDrawer
+                                            open
+                                            onClose={modelProviders.closeDrawer}
+                                        />
+                                    ) : null}
+                                </ContentRail>
+                            </div>
+                        )}
+                        {readOnly || hideComposer ? null : (
+                            <div className="bg-background shrink-0 px-4">
+                                <ContentRail>
+                                    <CreditAlertStrip
+                                        projectId={projectId}
+                                        entityId={entityId}
+                                        hidden={modelBlocked || setupBlocked}
+                                        dockOpen={dockEntries.length > 0}
+                                        onSwitchModel={() => modelPickerRef.current?.()}
+                                    />
+                                </ContentRail>
+                            </div>
+                        )}
+                        {hideComposer ? null : readOnly ? (
+                            <ReadOnlyComposerSlot
+                                readOnly={readOnly}
+                                sessionId={sessionId}
+                                onRetry={onRetryAccess}
                             />
-                        </ContentRail>
-                        {/* The parked task gave up waiting for the vault. Its text is back in the
-                        composer, so this says what happened and the send is one tap away. */}
-                        {pendingTaskError ? (
-                            <ContentRail>
-                                <p className="text-destructive m-0 mb-2 text-xs">
-                                    {pendingTaskError}
-                                </p>
-                            </ContentRail>
-                        ) : null}
-                        <Composer
-                            sessionId={sessionId}
-                            onSend={({text, parts}) => {
-                                // An open edit rewrites its held message instead of sending. The
-                                // input clears on submit, so the displaced draft goes back after.
-                                if (!conversation.editingId) {
-                                    conversation.send({text, parts})
-                                    return
+                        ) : (
+                            <Composer
+                                // A new chat's group: 16 px under the intro, and the quick actions
+                                // 12 px under the box, 14 px on a phone.
+                                className={cn(
+                                    groupLayout && Boolean(belowComposer) && "pt-0 pb-3.5 md:pb-3",
+                                )}
+                                skipRequests={skipRequests}
+                                onDraftChange={setComposerHasDraft}
+                                entityId={entityId}
+                                sessionId={sessionId}
+                                // The setup notices sit inside the composer's shell (setup states).
+                                notice={
+                                    <>
+                                        <ConnectModelStrip gateActive={modelBlocked} />
+                                        {modelBlocked ? null : (
+                                            <ModelSetupBanner
+                                                revisionId={entityId}
+                                                onSetUp={setUpModel}
+                                            />
+                                        )}
+                                    </>
                                 }
-                                const draft = conversation.commitEdit({text, fileParts: parts})
-                                if (draft)
-                                    requestAnimationFrame(() =>
-                                        composerRef.current?.setMarkdown(draft),
-                                    )
-                            }}
-                            disabled={conversation.isHydrating || modelBlocked}
-                            placeholder={
-                                modelBlocked ? "Connect a model to start chatting…" : undefined
-                            }
-                            waitingOnUser={conversation.hitlPending}
-                            streaming={streamingHere}
-                            onStop={conversation.stop}
-                            inputRef={composerRef}
-                        />
+                                agentName={builderChat ? undefined : agentName}
+                                attachments={attachments}
+                                onSend={async ({text, parts}) => {
+                                    if (locked) return
+                                    clearStop()
+                                    // An open edit rewrites its held message instead of sending. The
+                                    // input clears on submit, so the displaced draft goes back after.
+                                    if (!conversation.editingId) {
+                                        const input = {
+                                            text,
+                                            parts,
+                                            executionText: beforeSend?.(text.trim()),
+                                        }
+                                        if (await steerOverDocks(input)) return
+                                        await send(input)
+                                        return
+                                    }
+                                    const draft = await conversation.commitEdit({
+                                        text,
+                                        fileParts: parts,
+                                    })
+                                    if (draft)
+                                        requestAnimationFrame(() =>
+                                            composerRef.current?.setMarkdown(draft),
+                                        )
+                                }}
+                                disabled={disabled}
+                                sendDisabled={setupBlocked}
+                                sendDisabledReason={t("chat.mobileComposer.setUpModelToSend")}
+                                placeholder={
+                                    modelBlocked
+                                        ? t("chat.mobileComposer.connectModelPlaceholder")
+                                        : setupBlocked
+                                          ? modelSetupPlaceholder()
+                                          : composerPlaceholder
+                                }
+                                hasTurns={!conversation.isEmpty}
+                                waitingOnUser={parkedOnUser}
+                                streaming={shouldShowStopControl({
+                                    busy: streamingHere,
+                                    hitlPending: conversation.hitlPending,
+                                })}
+                                stopping={stopping}
+                                onStop={stopHere}
+                                inputBusy={conversation.inputBusy}
+                                inputRef={composerRef}
+                                modelPickerRef={modelPickerRef}
+                                header={composerHeaderExtra}
+                                features={{
+                                    ...composerFeatures,
+                                    // The builder has no Model view, so its composer keeps the picker.
+                                    ...(modelBlocked || (setupBlocked && !builderChat)
+                                        ? {modelPicker: false}
+                                        : null),
+                                }}
+                                agent={composerAgent}
+                                slashSections={slashSections}
+                                // Same gate the rail's `+` uses: starting one needs an agent.
+                                onNewSession={
+                                    agentId ? () => startBlankSession(agentId) : undefined
+                                }
+                            />
+                        )}
+                        {/* On the composer's column, in a pane or across a full page. */}
+                        {belowComposer ? <ContentRail>{belowComposer}</ContentRail> : null}
+                        {newChat && newChatFooter ? (
+                            <ContentRail className="mt-auto">{newChatFooter}</ContentRail>
+                        ) : null}
                     </div>
                 }
             >
                 {body}
             </ScreenScaffold>
+            {views.drawer}
         </ConnectionFocusProvider>
     )
 
-    // Embedded: the workspace owns the shell and the pane geometry.
-    return embedded ? (
-        scaffold
+    // Marks this conversation for the focus rule of its shortcuts and its approval card. Every rail
+    // inside takes the canvas column: 720 px in a session, 780 px on the builder page.
+    const rootedScaffold = (
+        <ContentRailCapContext.Provider value="max-w-content-md">
+            <ConversationRoot>{scaffold}</ConversationRoot>
+        </ContentRailCapContext.Provider>
+    )
+
+    // The workspace owns the shell and the pane geometry.
+    return parentOwnsShell ? (
+        rootedScaffold
     ) : (
         <AppShell workspaceId={workspaceId} projectId={projectId}>
-            {scaffold}
+            {rootedScaffold}
         </AppShell>
     )
 }

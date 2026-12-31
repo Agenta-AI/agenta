@@ -1,9 +1,12 @@
 from inspect import isawaitable
-from typing import Optional
+from typing import Any, Optional
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Request, status, HTTPException, Depends
+from fastapi import APIRouter, Body, Request, status, HTTPException, Depends
+from fastapi.encoders import jsonable_encoder
+from pydantic import ValidationError
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
@@ -15,16 +18,18 @@ from oss.src.core.shared.dtos import (
 )
 from oss.src.core.git.utils import build_retrieval_info
 from oss.src.core.git.types import CommitLockTimeout
-from oss.src.core.embeds.exceptions import NonEmbeddableWorkflowReferenceError
+from oss.src.core.embeds.exceptions import (
+    EmbedReferenceInconsistentError,
+    NonEmbeddableWorkflowReferenceError,
+)
 from oss.src.apis.fastapi.git.exceptions import handle_git_exceptions
 from oss.src.apis.fastapi.workflows.exceptions import handle_workflow_exceptions
-from oss.src.core.workflows.change_set import ChangeSetError
+from oss.src.core.workflows.change_set import ChangeSetError, segment_name
 from oss.src.core.workflows.service import (
     RevisionConflictError,
     WorkflowsService,
     SimpleWorkflowsService,
 )
-from oss.src.core.workflows.types import InvalidAgentHarnessError
 from oss.src.core.environments.service import (
     EnvironmentsService,
 )
@@ -52,6 +57,7 @@ from oss.src.apis.fastapi.workflows.models import (
     WorkflowRevisionCreateRequest,
     WorkflowRevisionEditRequest,
     WorkflowRevisionQueryRequest,
+    WorkflowRevisionRequirementsQueryRequest,
     WorkflowRevisionCommitRequest,
     WorkflowRevisionRetrieveRequest,
     WorkflowRevisionDeployRequest,
@@ -90,7 +96,6 @@ from oss.src.apis.fastapi.workflows.utils import (
     parse_workflow_variant_query_request_from_body,
     merge_workflow_variant_query_requests,
     parse_workflow_revision_query_request_from_params,
-    parse_workflow_revision_query_request_from_body,
     merge_workflow_revision_query_requests,
 )
 from oss.src.apis.fastapi.environments.utils import (
@@ -111,9 +116,109 @@ from oss.src.resources.workflows.catalog import (
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+from oss.src.apis.fastapi.sharing.utils import (
+    agent_owner_for_request,
+    agent_read_scope_for_request,
+    allow_agent,
+    artifact_id_of,
+    policy_for_request,
+    visible_by_agent,
+)
+from oss.src.core.git.types import VariantForkError, VariantNotFound
+from oss.src.core.shared.exceptions import EntityCreationConflict
+from oss.src.core.sharing.dtos import SharedItemKind
+from oss.src.core.agent_requirements.dtos import AgentRequirements
+from oss.src.core.agent_requirements.service import AgentRequirementsService
+from oss.src.utils.context import get_auth_scope
+from oss.src.core.access.context import get_request_access
+from oss.src.core.access.organizations import OrganizationAction, decide_organization
+from oss.src.core.account_choices.items import run_person_id
+from oss.src.middlewares.auth import request_run_envelope
 
 
 log = get_module_logger(__name__)
+
+_SANDBOX_CREDENTIAL_PATH = ("parameters", "agent", "sandbox", "credentials")
+
+
+def _overlaps_sandbox_credentials(path: tuple[str, ...]) -> bool:
+    if not path:
+        return False
+    common = min(len(path), len(_SANDBOX_CREDENTIAL_PATH))
+    return path[:common] == _SANDBOX_CREDENTIAL_PATH[:common]
+
+
+def _target_names(target: list) -> tuple[str, ...]:
+    """A delta target as names, by the change-set engine's own rule, so an item operation
+    on one credential counts as a change of the credentials. The names stop at a segment
+    that names nothing."""
+    names = []
+    for segment in target:
+        name = segment_name(segment)
+        if not isinstance(name, str):
+            break
+        names.append(name)
+    return tuple(names)
+
+
+def _changes_sandbox_credentials(value: Any, path: tuple[str, ...] = ()) -> bool:
+    if hasattr(value, "model_dump"):
+        value = value.model_dump(mode="json", exclude_none=True)
+    if isinstance(value, dict):
+        for key, child in value.items():
+            segments = tuple(
+                part for part in str(key).replace("/", ".").split(".") if part
+            )
+            next_path = (*path, *segments)
+            if len(next_path) >= 2 and next_path[-2:] == ("sandbox", "credentials"):
+                return True
+            if _changes_sandbox_credentials(child, next_path):
+                return True
+    elif isinstance(value, list):
+        if path[-1:] in (("target",), ("path",)) and value:
+            if _overlaps_sandbox_credentials(_target_names(value)):
+                return True
+        if path[-1:] == ("remove",):
+            for item in value:
+                if not isinstance(item, str):
+                    continue
+                segments = tuple(
+                    part for part in item.replace("/", ".").split(".") if part
+                )
+                if _overlaps_sandbox_credentials(segments):
+                    return True
+        return any(_changes_sandbox_credentials(item, path) for item in value)
+    return False
+
+
+async def _require_secret_attachment_access(request: Request, payload: Any) -> None:
+    serialized = (
+        payload.model_dump(mode="json", exclude_none=True)
+        if hasattr(payload, "model_dump")
+        else payload
+    )
+    if not _changes_sandbox_credentials(serialized):
+        return
+    if not await check_action_access(  # type: ignore
+        user_uid=request.state.user_id,
+        project_id=request.state.project_id,
+        permission=Permission.EDIT_SECRET,  # type: ignore
+    ):
+        raise FORBIDDEN_EXCEPTION  # type: ignore
+
+
+async def _require_fork_secret_attachment_access(
+    request: Request,
+    workflows_service: WorkflowsService,
+    workflow_fork_request: WorkflowVariantForkRequest,
+) -> None:
+    source_revision = await workflows_service.fetch_workflow_revision(
+        project_id=UUID(request.state.project_id),
+        workflow_variant_ref=workflow_fork_request.workflow_variant_ref,
+        workflow_revision_ref=workflow_fork_request.workflow_revision_ref,
+    )
+    if source_revision is not None:
+        await _require_secret_attachment_access(request, source_revision)
 
 
 class WorkflowsRouter:
@@ -124,8 +229,10 @@ class WorkflowsRouter:
     ):
         self.workflows_service = workflows_service
         self.environments_service = environments_service
+        # Set at wiring, after the gateway services it reads exist.
+        self.requirements_service: Optional[AgentRequirementsService] = None
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # WORKFLOW CATALOG -----------------------------------------------------
 
@@ -416,6 +523,16 @@ class WorkflowsRouter:
         )
 
         self.router.add_api_route(
+            "/revisions/requirements/query",
+            self.query_workflow_revision_requirements,
+            methods=["POST"],
+            operation_id="query_workflow_revision_requirements",
+            status_code=status.HTTP_200_OK,
+            response_model=AgentRequirements,
+            response_model_exclude_none=True,
+        )
+
+        self.router.add_api_route(
             "/revisions/query",
             self.query_workflow_revisions,
             methods=["POST"],
@@ -453,6 +570,44 @@ class WorkflowsRouter:
             status_code=status.HTTP_200_OK,
             response_model=WorkflowRevisionResolveResponse,
             response_model_exclude_none=True,
+        )
+
+    # SHARING --------------------------------------------------------------------
+
+    async def _allow_variant_agent(
+        self,
+        request: Request,
+        *,
+        action: Permission,
+        workflow_variant_id: UUID,
+        unknown_allowed: bool = True,
+    ) -> bool:
+        """The policy of the agent a variant belongs to, read from the variant. An
+        unknown variant is allowed (the route's own not-found path answers), unless
+        `unknown_allowed` is False: a commit then answers `VariantNotFound` for an
+        unknown and a hidden variant alike."""
+        variant = await self.workflows_service.fetch_workflow_variant(
+            project_id=UUID(request.state.project_id),
+            workflow_variant_ref=Reference(id=workflow_variant_id),
+        )
+        if variant is None:
+            return unknown_allowed
+        return await allow_agent(
+            request, action=action, artifact_id=artifact_id_of(variant)
+        )
+
+    async def _allow_revision_agent(
+        self, request: Request, *, action: Permission, workflow_revision_id: UUID
+    ) -> bool:
+        """The policy of the agent a revision belongs to, read from the revision."""
+        revision = await self.workflows_service.fetch_workflow_revision(
+            project_id=UUID(request.state.project_id),
+            workflow_revision_ref=Reference(id=workflow_revision_id),
+        )
+        if revision is None:
+            return True
+        return await allow_agent(
+            request, action=action, artifact_id=artifact_id_of(revision)
         )
 
     # WORKFLOW CATALOG ---------------------------------------------------------
@@ -703,6 +858,12 @@ class WorkflowsRouter:
             user_id=UUID(request.state.user_id),
             #
             workflow_create=workflow_create_request.workflow,
+            #
+            access=policy_for_request(
+                request,
+                kind=SharedItemKind.AGENT,
+                requested=workflow_create_request.workflow.visibility,
+            ),
         )
 
         # Invalidate legacy caches so the registry/apps list reflects the new workflow
@@ -744,6 +905,10 @@ class WorkflowsRouter:
             #
             workflow_ref=Reference(id=workflow_id),
         )
+        if workflow and not await allow_agent(
+            request, action=Permission.VIEW_WORKFLOWS, artifact_id=workflow.id
+        ):
+            workflow = None
 
         workflow_response = WorkflowResponse(
             count=1 if workflow else 0,
@@ -791,15 +956,21 @@ class WorkflowsRouter:
         edit_name = workflow_edit_request.workflow.name
         if edit_name is not None and not edit_name.strip():
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="workflow.name must contain a non-whitespace character.",
             )
 
-        workflow = await self.workflows_service.edit_workflow(
-            project_id=UUID(request.state.project_id),
-            user_id=UUID(request.state.user_id),
-            #
-            workflow_edit=workflow_edit_request.workflow,
+        workflow = (
+            await self.workflows_service.edit_workflow(
+                project_id=UUID(request.state.project_id),
+                user_id=UUID(request.state.user_id),
+                #
+                workflow_edit=workflow_edit_request.workflow,
+            )
+            if await allow_agent(
+                request, action=Permission.EDIT_WORKFLOWS, artifact_id=workflow_id
+            )
+            else None
         )
 
         if not workflow:
@@ -837,6 +1008,10 @@ class WorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await allow_agent(
+            request, action=Permission.EDIT_WORKFLOWS, artifact_id=workflow_id
+        ):
+            return WorkflowResponse(count=0, workflow=None)
 
         workflow = await self.workflows_service.archive_workflow(
             project_id=UUID(request.state.project_id),
@@ -876,6 +1051,10 @@ class WorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await allow_agent(
+            request, action=Permission.EDIT_WORKFLOWS, artifact_id=workflow_id
+        ):
+            return WorkflowResponse(count=0, workflow=None)
 
         workflow = await self.workflows_service.unarchive_workflow(
             project_id=UUID(request.state.project_id),
@@ -939,6 +1118,7 @@ class WorkflowsRouter:
 
         workflows = await self.workflows_service.query_workflows(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             workflow_query=workflow_query_request.workflow,
             #
@@ -989,6 +1169,12 @@ class WorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        artifact_id = artifact_id_of(workflow_variant_create_request.workflow_variant)
+        if not await allow_agent(
+            request, action=Permission.EDIT_WORKFLOWS, artifact_id=artifact_id
+        ):
+            # What a variant of an unknown workflow answers: the foreign key conflict.
+            raise EntityCreationConflict(conflict={"artifact_id": str(artifact_id)})
 
         workflow_variant = await self.workflows_service.create_workflow_variant(
             project_id=UUID(request.state.project_id),
@@ -1036,6 +1222,12 @@ class WorkflowsRouter:
             #
             workflow_variant_ref=Reference(id=workflow_variant_id),
         )
+        if workflow_variant and not await allow_agent(
+            request,
+            action=Permission.VIEW_WORKFLOWS,
+            artifact_id=artifact_id_of(workflow_variant),
+        ):
+            workflow_variant = None
 
         workflow_variant_response = WorkflowVariantResponse(
             count=1 if workflow_variant else 0,
@@ -1072,6 +1264,12 @@ class WorkflowsRouter:
             workflow_variant_edit_request.workflow_variant.id
         ):
             return WorkflowVariantResponse()
+        if not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_variant_id=workflow_variant_id,
+        ):
+            return WorkflowVariantResponse(count=0, workflow_variant=None)
 
         workflow_variant = await self.workflows_service.edit_workflow_variant(
             project_id=UUID(request.state.project_id),
@@ -1107,6 +1305,12 @@ class WorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_variant_id=workflow_variant_id,
+        ):
+            return WorkflowVariantResponse(count=0, workflow_variant=None)
 
         workflow_variant = await self.workflows_service.archive_workflow_variant(
             project_id=UUID(request.state.project_id),
@@ -1144,6 +1348,12 @@ class WorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_variant_id=workflow_variant_id,
+        ):
+            return WorkflowVariantResponse(count=0, workflow_variant=None)
 
         workflow_variant = await self.workflows_service.unarchive_workflow_variant(
             project_id=UUID(request.state.project_id),
@@ -1209,6 +1419,7 @@ class WorkflowsRouter:
 
         workflow_variants = await self.workflows_service.query_workflow_variants(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             workflow_variant_query=workflow_variant_query_request.workflow_variant,
             #
@@ -1251,6 +1462,25 @@ class WorkflowsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
+        source = await self.workflows_service.fetch_workflow_revision(
+            project_id=UUID(request.state.project_id),
+            workflow_variant_ref=workflow_fork_request.workflow_variant_ref,
+            workflow_revision_ref=workflow_fork_request.workflow_revision_ref,
+        )
+        if source and not await allow_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            artifact_id=artifact_id_of(source),
+        ):
+            # What a fork of an unknown source answers.
+            raise VariantForkError("Fork source variant could not be resolved.")
+
+        await _require_fork_secret_attachment_access(
+            request,
+            self.workflows_service,
+            workflow_fork_request,
+        )
+
         workflow_variant = await self.workflows_service.fork_workflow_variant(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -1288,6 +1518,21 @@ class WorkflowsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
+        create_variant_id = (
+            workflow_revision_create_request.workflow_revision.workflow_variant_id
+        )
+        if create_variant_id and not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_variant_id=create_variant_id,
+            unknown_allowed=False,
+        ):
+            raise VariantNotFound(variant_id=create_variant_id)
+
+        await _require_secret_attachment_access(
+            request, workflow_revision_create_request.workflow_revision
+        )
+
         workflow_revision = await self.workflows_service.commit_workflow_revision(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -1301,6 +1546,10 @@ class WorkflowsRouter:
             ),
             #
             initial=True,
+            #
+            first_agent_owner_user_id=policy_for_request(
+                request, kind=SharedItemKind.AGENT
+            ).owner_user_id,
         )
 
         # Invalidate legacy caches so the registry page reflects the new revision
@@ -1317,6 +1566,109 @@ class WorkflowsRouter:
         )
 
         return workflow_revision_response
+
+    @intercept_exceptions()
+    async def query_workflow_revision_requirements(
+        self,
+        request: Request,
+        *,
+        body: WorkflowRevisionRequirementsQueryRequest,
+    ) -> AgentRequirements:
+        """The items an agent names that need setup where it runs.
+
+        Reads references only and never changes the agent. Saving never runs this check.
+        """
+        if not await check_action_access(  # type: ignore
+            user_uid=request.state.user_id,
+            project_id=request.state.project_id,
+            permission=Permission.VIEW_WORKFLOWS,  # type: ignore
+        ):
+            raise FORBIDDEN_EXCEPTION  # type: ignore
+        assert self.requirements_service is not None, "wired in entrypoints/routers.py"
+
+        parameters = body.parameters
+        artifact_id: Optional[UUID] = body.workflow_id
+        if body.workflow_revision_ref is None:
+            if artifact_id is not None and not await allow_agent(
+                request,
+                action=Permission.VIEW_WORKFLOWS,
+                artifact_id=artifact_id,
+            ):
+                raise HTTPException(status_code=404, detail="Workflow not found.")
+        else:
+            revision = await self.workflows_service.fetch_workflow_revision(
+                project_id=UUID(request.state.project_id),
+                #
+                workflow_revision_ref=body.workflow_revision_ref,
+            )
+            artifact_id = artifact_id_of(revision) if revision else None
+            if (
+                revision is None
+                # Another agent's revision: the answer an unknown revision gets.
+                or (body.workflow_id is not None and body.workflow_id != artifact_id)
+                or not await allow_agent(
+                    request,
+                    action=Permission.VIEW_WORKFLOWS,
+                    artifact_id=artifact_id,
+                )
+            ):
+                raise HTTPException(status_code=404, detail="Revision not found.")
+            parameters = revision.data.parameters if revision.data else None
+
+        async def _allowed(permission: Permission) -> bool:
+            return bool(
+                await check_action_access(  # type: ignore
+                    user_uid=request.state.user_id,
+                    project_id=request.state.project_id,
+                    permission=permission,  # type: ignore
+                )
+            )
+
+        async def _can_edit_agent() -> bool:
+            if not await _allowed(Permission.EDIT_WORKFLOWS):
+                return False
+            if artifact_id is None:
+                return True
+            return bool(
+                await allow_agent(
+                    request,
+                    action=Permission.EDIT_WORKFLOWS,
+                    artifact_id=artifact_id,
+                )
+            )
+
+        async def _may_run_agent() -> bool:
+            if not await _allowed(Permission.RUN_SESSIONS):
+                return False
+            return bool(
+                await allow_agent(
+                    request,
+                    action=Permission.RUN_SESSIONS,
+                    artifact_id=artifact_id,
+                )
+            )
+
+        async def _manages_organization() -> bool:
+            organization_id = getattr(request.state, "organization_id", None)
+            if not organization_id:
+                return False
+            decision = await decide_organization(
+                access=get_request_access(),
+                organization_id=UUID(str(organization_id)),
+                action=OrganizationAction.MANAGE_ORGANIZATION_SECRETS,
+            )
+            return bool(decision.allowed)
+
+        return await self.requirements_service.check(
+            scope=get_auth_scope(),
+            parameters=parameters if isinstance(parameters, dict) else None,
+            artifact_id=artifact_id,
+            run_person_id=run_person_id(request_run_envelope(request)),
+            can_edit_agent=_can_edit_agent,
+            allowed=_allowed,
+            may_run_agent=_may_run_agent,
+            manages_organization=_manages_organization,
+        )
 
     @intercept_exceptions()
     @suppress_exceptions(default=WorkflowRevisionResponse(), exclude=[HTTPException])
@@ -1338,6 +1690,12 @@ class WorkflowsRouter:
             #
             workflow_revision_ref=Reference(id=workflow_revision_id),
         )
+        if workflow_revision and not await allow_agent(
+            request,
+            action=Permission.VIEW_WORKFLOWS,
+            artifact_id=artifact_id_of(workflow_revision),
+        ):
+            workflow_revision = None
 
         await publish_revision_event(
             request=request,
@@ -1374,6 +1732,12 @@ class WorkflowsRouter:
             workflow_revision_request.workflow_revision.id
         ):
             return WorkflowRevisionResponse()
+        if not await self._allow_revision_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_revision_id=workflow_revision_id,
+        ):
+            return WorkflowRevisionResponse(count=0, workflow_revision=None)
 
         workflow_revision = await self.workflows_service.edit_workflow_revision(
             project_id=UUID(request.state.project_id),
@@ -1402,6 +1766,12 @@ class WorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_revision_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_revision_id=workflow_revision_id,
+        ):
+            return WorkflowRevisionResponse(count=0, workflow_revision=None)
 
         workflow_revision = await self.workflows_service.archive_workflow_revision(
             project_id=UUID(request.state.project_id),
@@ -1433,6 +1803,12 @@ class WorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await self._allow_revision_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_revision_id=workflow_revision_id,
+        ):
+            return WorkflowRevisionResponse(count=0, workflow_revision=None)
 
         workflow_revision = await self.workflows_service.unarchive_workflow_revision(
             project_id=UUID(request.state.project_id),
@@ -1459,24 +1835,19 @@ class WorkflowsRouter:
         query_request_params: Optional[WorkflowRevisionQueryRequest] = Depends(
             parse_workflow_revision_query_request_from_params
         ),
+        query_request_body: Optional[WorkflowRevisionQueryRequest] = Body(None),
     ) -> WorkflowRevisionsResponse:
-        body_json = None
-        query_request_body = None
-
         try:
-            body_json = await request.json()
-
-            if body_json:
-                query_request_body = parse_workflow_revision_query_request_from_body(
-                    **body_json
-                )
-
-        except Exception:  # pylint: disable=bare-except
-            pass
-
-        workflow_revision_query_request = merge_workflow_revision_query_requests(
-            query_request_params, query_request_body
-        )
+            workflow_revision_query_request = merge_workflow_revision_query_requests(
+                query_request_params, query_request_body
+            )
+        except ValidationError as exc:
+            # Merging re-runs request validation, so an invalid params/body combination
+            # must reach the caller as 422 instead of being suppressed into an empty 200.
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=jsonable_encoder(exc.errors()),
+            ) from exc
 
         if not await check_action_access(  # type: ignore
             user_uid=request.state.user_id,
@@ -1487,6 +1858,7 @@ class WorkflowsRouter:
 
         workflow_revisions = await self.workflows_service.query_workflow_revisions(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             workflow_revision_query=workflow_revision_query_request.workflow_revision,
             #
@@ -1496,14 +1868,20 @@ class WorkflowsRouter:
             #
             include_archived=workflow_revision_query_request.include_archived,
             #
+            grouping=workflow_revision_query_request.grouping,
+            #
             windowing=workflow_revision_query_request.windowing,
         )
 
-        next_windowing = compute_next_windowing(
-            entities=workflow_revisions,
-            attribute="id",
-            windowing=workflow_revision_query_request.windowing,
-            order="descending",
+        next_windowing = (
+            None
+            if workflow_revision_query_request.grouping
+            else compute_next_windowing(
+                entities=workflow_revisions,
+                attribute="id",
+                windowing=workflow_revision_query_request.windowing,
+                order="descending",
+            )
         )
 
         await publish_revision_event(
@@ -1513,6 +1891,12 @@ class WorkflowsRouter:
             revisions=workflow_revisions,
             count=len(workflow_revisions),
         )
+
+        if workflow_revision_query_request.include_data is False:
+            workflow_revisions = [
+                workflow_revision.model_copy(update={"data": None})
+                for workflow_revision in workflow_revisions
+            ]
 
         workflow_revisions_response = WorkflowRevisionsResponse(
             count=len(workflow_revisions),
@@ -1572,6 +1956,18 @@ class WorkflowsRouter:
                 status_code=400,
                 detail="workflow_revision.workflow_variant_id is required when committing a workflow revision.",
             )
+        # The agent comes from the variant, never from the body's own workflow id. A static
+        # workflow with editable fields is visible to the whole project and has no owner,
+        # and its variant has no row before the project's first commit.
+        if not self.workflows_service.static_editable_paths(
+            variant_id
+        ) and not await self._allow_variant_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            workflow_variant_id=variant_id,
+            unknown_allowed=False,
+        ):
+            raise VariantNotFound(variant_id=variant_id)
 
         # A commit carries data (full replace) or delta (ops merged onto the latest revision),
         # never both. Empty is allowed only as the v0 seed (intentionally null data/flags/meta);
@@ -1586,6 +1982,17 @@ class WorkflowsRouter:
                 status_code=400,
                 detail="Provide either data or delta for a commit, not both.",
             )
+
+        secret_access_payload: Any = workflow_revision_commit
+        if has_data and not _changes_sandbox_credentials(workflow_revision_commit):
+            current_revision = await self.workflows_service.fetch_workflow_revision(
+                project_id=UUID(request.state.project_id),
+                workflow_variant_ref=Reference(id=variant_id),
+                include_archived=False,
+            )
+            if current_revision and _changes_sandbox_credentials(current_revision):
+                secret_access_payload = current_revision
+        await _require_secret_attachment_access(request, secret_access_payload)
         # A scoped caller states changes, never a whole configuration: a full replacement
         # carries every field the scope exists to protect, so it is refused rather than
         # filtered. The agent's tool only ever sends a delta.
@@ -1643,15 +2050,29 @@ class WorkflowsRouter:
                 workflow_revision_commit=workflow_revision_commit_request.workflow_revision,
                 #
                 scope_policy=scope_policy,
+                #
+                first_agent_owner_user_id=policy_for_request(
+                    request, kind=SharedItemKind.AGENT
+                ).owner_user_id,
             )
         except RevisionConflictError as e:
             raise HTTPException(status_code=409, detail=e.to_detail()) from e
-        except InvalidAgentHarnessError as e:
-            # 422, the same status every other "your change is not committable" answer on this
-            # route uses: the request is well-formed, the configuration in it is not.
-            raise HTTPException(status_code=422, detail=e.to_detail()) from e
         except ChangeSetError as e:
             raise HTTPException(status_code=422, detail=e.to_detail()) from e
+        except EmbedReferenceInconsistentError as e:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "inconsistent_embed_reference",
+                    "message": e.message,
+                    "retryable": False,
+                    "next_step": (
+                        "Remove that entry, add it again from the picker, and send the "
+                        "commit again."
+                    ),
+                    "details": {"slug": e.slug} if e.slug else {},
+                },
+            ) from e
         except NonEmbeddableWorkflowReferenceError as e:
             # One code, one status. This used to answer 422 here and 400 everywhere else
             # the same failure is raised, so a caller had to learn the status per route
@@ -1743,6 +2164,9 @@ class WorkflowsRouter:
             #
             workflow_revisions_log=workflow_revisions_log_request.workflow_revisions,
         )
+        workflow_revisions = await visible_by_agent(
+            request, workflow_revisions, action=Permission.VIEW_WORKFLOWS
+        )
 
         await publish_revision_event(
             request=request,
@@ -1811,6 +2235,12 @@ class WorkflowsRouter:
             workflow_variant_ref=workflow_deploy_request.workflow_variant_ref,
             workflow_revision_ref=workflow_deploy_request.workflow_revision_ref,
         )
+        if workflow_revision and not await allow_agent(
+            request,
+            action=Permission.EDIT_WORKFLOWS,
+            artifact_id=artifact_id_of(workflow_revision),
+        ):
+            workflow_revision = None
 
         if not workflow_revision:
             raise HTTPException(
@@ -2009,7 +2439,21 @@ class WorkflowsRouter:
             workflow_revision_ref=workflow_revision_ref,
             #
             resolve=workflow_revision_retrieve_request.resolve or False,
+            #
+            include_archived=(
+                workflow_revision_retrieve_request.include_archived
+                if workflow_revision_retrieve_request.include_archived is not None
+                else True
+            ),
         )
+
+        if workflow_revision and not await allow_agent(
+            request,
+            action=Permission.VIEW_WORKFLOWS,
+            artifact_id=artifact_id_of(workflow_revision),
+        ):
+            # What a retrieve of an unknown reference answers.
+            workflow_revision, resolution_info, retrieval_info = None, None, None
 
         if environment_lookup_requested and not workflow_revision:
             raise HTTPException(
@@ -2079,6 +2523,12 @@ class WorkflowsRouter:
 
         # Unpack the result tuple
         workflow_revision, resolution_info = result
+        if workflow_revision and not await allow_agent(
+            request,
+            action=Permission.VIEW_WORKFLOWS,
+            artifact_id=artifact_id_of(workflow_revision),
+        ):
+            return WorkflowRevisionResolveResponse()
 
         # Build resolution metadata
         resolution_info = ResolutionInfo(
@@ -2145,7 +2595,7 @@ class SimpleWorkflowsRouter:
     ):
         self.simple_workflows_service = simple_workflows_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         self.router.add_api_route(
             "/",
@@ -2226,6 +2676,11 @@ class SimpleWorkflowsRouter:
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
+        access = policy_for_request(
+            request,
+            kind=SharedItemKind.AGENT,
+            requested=simple_workflow_create_request.workflow.visibility,
+        )
         simple_workflow = await self.simple_workflows_service.create(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
@@ -2233,6 +2688,9 @@ class SimpleWorkflowsRouter:
             simple_workflow_create=simple_workflow_create_request.workflow,
             #
             workflow_id=workflow_id,
+            #
+            access=access,
+            first_agent_owner_user_id=access.owner_user_id,
         )
 
         await invalidate_cache(project_id=request.state.project_id)
@@ -2262,6 +2720,10 @@ class SimpleWorkflowsRouter:
             #
             workflow_id=workflow_id,
         )
+        if simple_workflow and not await allow_agent(
+            request, action=Permission.VIEW_WORKFLOWS, artifact_id=workflow_id
+        ):
+            simple_workflow = None
 
         return SimpleWorkflowResponse(
             count=1 if simple_workflow else 0,
@@ -2269,6 +2731,7 @@ class SimpleWorkflowsRouter:
         )
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_simple_workflow(
         self,
         request: Request,
@@ -2286,12 +2749,18 @@ class SimpleWorkflowsRouter:
 
         if str(workflow_id) != str(simple_workflow_edit_request.workflow.id):
             return SimpleWorkflowResponse()
+        if not await allow_agent(
+            request, action=Permission.EDIT_WORKFLOWS, artifact_id=workflow_id
+        ):
+            return SimpleWorkflowResponse(count=0, workflow=None)
 
         simple_workflow = await self.simple_workflows_service.edit(
             project_id=UUID(request.state.project_id),
             user_id=UUID(request.state.user_id),
             #
             simple_workflow_edit=simple_workflow_edit_request.workflow,
+            #
+            first_agent_owner_user_id=agent_owner_for_request(request),
         )
 
         return SimpleWorkflowResponse(
@@ -2312,6 +2781,10 @@ class SimpleWorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await allow_agent(
+            request, action=Permission.EDIT_WORKFLOWS, artifact_id=workflow_id
+        ):
+            return SimpleWorkflowResponse(count=0, workflow=None)
 
         simple_workflow = await self.simple_workflows_service.archive(
             project_id=UUID(request.state.project_id),
@@ -2340,6 +2813,10 @@ class SimpleWorkflowsRouter:
             permission=Permission.EDIT_WORKFLOWS,  # type: ignore
         ):
             raise FORBIDDEN_EXCEPTION  # type: ignore
+        if not await allow_agent(
+            request, action=Permission.EDIT_WORKFLOWS, artifact_id=workflow_id
+        ):
+            return SimpleWorkflowResponse(count=0, workflow=None)
 
         simple_workflow = await self.simple_workflows_service.unarchive(
             project_id=UUID(request.state.project_id),
@@ -2372,6 +2849,7 @@ class SimpleWorkflowsRouter:
 
         simple_workflows = await self.simple_workflows_service.query(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             simple_workflow_query=simple_workflow_query_request.workflow,
             #

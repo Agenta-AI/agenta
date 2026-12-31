@@ -2,11 +2,15 @@ import {useState} from "react"
 
 import {RevealCollapse} from "@agenta/chat/components"
 import type {AgentModelKeyStatus} from "@agenta/chat/hooks"
-import {Lock} from "lucide-react"
+import {providerAddView} from "@agenta/entity-ui/secretProvider"
+import {useT} from "@agenta/i18n"
+import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
+import {Button} from "@agenta/ui/ui"
+import {ViewDrawerHost} from "@agenta/ui/view-stack"
+import {Info} from "@phosphor-icons/react"
 
-import {Button} from "@/components/ui/button"
-
-import {ProviderKeySheet} from "../settings/ProviderKeySheet"
+/** "Add a provider or subscription" in a drawer; a picked provider's form takes its place. */
+const ADD_PROVIDER_REQUEST = {view: providerAddView, params: {}, target: {kind: "project"}} as const
 
 /**
  * Mobile skin of the desktop `ConnectModelBanner` — the set-up-your-key prompt above the composer
@@ -14,43 +18,39 @@ import {ProviderKeySheet} from "../settings/ProviderKeySheet"
  * which is project-wide, not per-provider). The composer is disabled alongside it, and the task
  * parked by Home waits instead of being spent on a run that would fail (see `pendingTaskPolicy`).
  *
- * Before this, /m had no gate at all: a first message on a keyless project went out, the runner
- * answered 422 "no usable credential", and the user got a red "The agent run failed" bubble with a
- * raw backend reason and nothing to click. The vault lived only in Settings, which a new user has
- * no reason to open.
- *
- * The button opens THIS app's provider-key sheet — the same one Settings → LLM providers opens —
- * scoped to the agent's own provider (`providerEntry`). Desktop instead opens a drawer listing
- * every provider, and then repoints the agent's model at whatever was connected. Asking for the
- * one key the agent already needs reaches the same end state in one field, with no config write.
- *
  * Always mounted so it can animate IN (gate activates) and OUT (key saved) through `RevealCollapse`
- * — the shared composer-chrome idiom this app already uses for the mic notice — instead of
- * popping. The sheet sits outside the collapse: it must survive the strip closing under it, which
- * is exactly what happens when the key lands.
+ * instead of popping. The sheet sits outside the collapse: it must survive the strip closing under
+ * it, which is exactly what happens when the key lands.
  */
-export const ConnectModelStrip = ({
-    providerEntry,
-    gateActive,
-}: Pick<AgentModelKeyStatus, "providerEntry" | "gateActive">) => {
+export const ConnectModelStrip = ({gateActive}: Pick<AgentModelKeyStatus, "gateActive">) => {
+    const t = useT(chatMobileComposerCatalog)
     const [open, setOpen] = useState(false)
 
     return (
         <>
             <RevealCollapse open={gateActive}>
-                <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-solid border-colorWarning/30 bg-colorWarningBg px-3 py-2">
-                    <span className="flex min-w-0 items-center gap-2 text-xs text-colorWarningText">
-                        <Lock className="size-3.5 shrink-0" />
-                        <span className="truncate">
-                            Add your model provider key to run this agent.
-                        </span>
+                {/* The neutral setup banner (provider-gate): secondary fill, a muted info icon. */}
+                <div
+                    role="status"
+                    className="mx-1 mt-1 flex min-h-8 items-center justify-between gap-2 rounded-sm bg-secondary py-1 pl-2 pr-1"
+                >
+                    <span className="flex min-w-0 items-center gap-2 text-meta text-foreground">
+                        <Info size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="truncate">{t("chat.mobileComposer.addProviderKey")}</span>
                     </span>
-                    <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>
-                        Add key
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => setOpen(true)}
+                    >
+                        {t("chat.mobileComposer.setUpProviders")}
                     </Button>
                 </div>
             </RevealCollapse>
-            <ProviderKeySheet open={open} provider={providerEntry} onClose={() => setOpen(false)} />
+            {open ? (
+                <ViewDrawerHost request={ADD_PROVIDER_REQUEST} onClosed={() => setOpen(false)} />
+            ) : null}
         </>
     )
 }

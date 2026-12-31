@@ -1,14 +1,18 @@
 /**
  * The 404 page: the same full-screen surface in oss, ee and mobile.
  *
- * It sits beside `AuthShell` because it is the other surface a signed-out visitor lands on,
- * and it is built from the same scoped auth.css tokens. Plain elements only, like the rest of
- * this package, so it renders the same inside antd and inside shadcn. Routing arrives as a
- * prop; the package has no router of its own.
+ * It sits beside `AuthShell` because it is the other surface a signed-out visitor lands on, and
+ * it uses the same primitives and theme tokens. Routing arrives as a prop; the package has no
+ * router of its own.
  */
 import {useEffect, useState} from "react"
 
+import {useT} from "@agenta/i18n"
+import notFoundCatalog from "@agenta/i18n/catalogs/auth.notFound"
+import {Button} from "@agenta/ui/ui"
+
 import {AgentaMark, AgentaWordmark} from "./AgentaBrand"
+import {HEADLINE_CLASS, KEYCAP_CLASS, SUBLINE_CLASS} from "./classes"
 
 /** Same for every host, so it is a constant rather than another prop each page has to pass. */
 const ISSUES_URL = "https://github.com/Agenta-AI/agenta/issues"
@@ -18,57 +22,80 @@ export interface NotFoundScreenProps {
     onBack?: () => void
     /** The address that failed, printed small at the bottom beside the code. */
     path?: string
+    /** Where the wordmark links. Omitted, the wordmark is not a link. */
+    homeHref?: string
 }
 
-export const NotFoundScreen = ({onBack, path}: NotFoundScreenProps) => {
+export const NotFoundScreen = ({onBack, path, homeHref}: NotFoundScreenProps) => {
+    const t = useT(notFoundCatalog)
     // Next prerenders /404 with `asPath` as the literal "/404", so the real address is
     // client-only or it hydrates against different text.
     const [mounted, setMounted] = useState(false)
     useEffect(() => setMounted(true), [])
 
     return (
-        <main className="auth-redesign relative flex min-h-dvh w-full flex-col">
+        <main className="auth-redesign relative flex min-h-dvh w-full flex-col bg-background text-foreground">
             <div className="px-9 pt-7">
                 {/* 104x23 keeps the SVG's 361:80 ratio at the sign-in page's brand height. */}
-                <AgentaWordmark width={104} height={23} markClassName="fill-current" />
+                {homeHref ? (
+                    <a
+                        href={homeHref}
+                        aria-label={t("auth.notFound.homeLink")}
+                        className="inline-flex text-inherit"
+                    >
+                        <AgentaWordmark width={104} height={23} markClassName="fill-current" />
+                    </a>
+                ) : (
+                    <AgentaWordmark width={104} height={23} markClassName="fill-current" />
+                )}
             </div>
 
             <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-                <div className="auth-404-digits" role="img" aria-label="404">
+                {/* The mark stands in for the middle zero, sized to the numerals' cap height. */}
+                <div
+                    className="flex items-center justify-center text-[clamp(96px,15vw,196px)] font-semibold leading-none tracking-[-0.04em]"
+                    role="img"
+                    aria-label="404"
+                >
                     <span aria-hidden>4</span>
                     <AgentaMark
-                        className="auth-404-mark"
+                        className="-mx-[0.04em] h-[0.7em] w-auto flex-none"
                         markClassName="fill-current"
                         aria-hidden
                     />
                     <span aria-hidden>4</span>
                 </div>
 
-                <h1 className="auth-headline auth-headline-form mt-4">This page isn&apos;t here</h1>
-                <p className="auth-subline mt-2 max-w-[440px]">
-                    This link doesn&apos;t point anywhere. Go back to where you were, or report it
-                    if you think it should work.
+                <h1 className={`${HEADLINE_CLASS} mt-4`}>{t("auth.notFound.heading")}</h1>
+                <p className={`${SUBLINE_CLASS} mt-2 max-w-[440px]`}>
+                    {t("auth.notFound.description")}
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     {onBack ? (
-                        <button
+                        <Button
                             type="button"
-                            className="auth-btn-yellow auth-btn-auto"
+                            size="lg"
+                            className={`${KEYCAP_CLASS} w-auto px-5`}
                             onClick={onBack}
                         >
-                            Go back
-                        </button>
+                            {t("auth.notFound.goBack")}
+                        </Button>
                     ) : null}
-                    <a className="auth-surface-btn auth-btn-auto" href={ISSUES_URL}>
-                        Report
-                    </a>
+                    <Button
+                        asChild
+                        variant="outline"
+                        size="lg"
+                        className="h-control-lg rounded-md px-5"
+                    >
+                        <a href={ISSUES_URL}>{t("auth.notFound.report")}</a>
+                    </Button>
                 </div>
             </div>
 
             {/* Quietest text on the page: it is here to be quoted into a bug report. */}
-            <p className="auth-404-code px-6 pb-10 text-center">
-                Error 404
+            <p className="px-6 pb-10 text-center text-meta text-muted-foreground">
+                {t("auth.notFound.error404")}
                 {mounted && path ? (
                     <>
                         {" · "}

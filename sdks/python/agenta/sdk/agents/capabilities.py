@@ -12,7 +12,7 @@ concern, and the vault resolve stays harness-agnostic.
 The provider lists are the REAL harness facts, derived from
 ``docs/design/agent-workflows/projects/provider-model-auth/harness-provider-matrix.md``:
 
-- **Pi** reaches eight Agenta-vault-mapped providers directly (the ones whose ``provider_key``
+- **Pi** reaches nine Agenta-vault-mapped providers directly (the ones whose ``provider_key``
   secret drives a Pi provider via its env-key map), plus ``openai-codex`` (OpenAI's ChatGPT/Codex
   subscription), which Pi reaches through its own OAuth login rather than a vault key, usable
   under ``self_managed``. Pi also
@@ -22,9 +22,10 @@ The provider lists are the REAL harness facts, derived from
   the ``openai`` family only — the runner's ``models.json`` builder speaks openai-completions.
   The published ``custom`` capability lets the UI surface the connection; server-side pair
   validation (:func:`harness_allows_pair`) is authoritative because the flat ``providers`` and
-  ``deployments`` lists cannot express the openai-only cross-product on their own. Pi's cloud
-  deployments (azure/bedrock/vertex) are *declared* but Pi *consumption* of them stages with the
-  model-config sibling, so v1 fails loud for those.
+  ``deployments`` lists cannot express the openai-only cross-product on their own. Pi also
+  consumes ``bedrock`` for Claude models, only through the LLM gateway: the gateway resolves
+  them to ``anthropic`` and relays Pi's Anthropic Messages calls to Bedrock. Azure and Vertex
+  are not consumed by Pi.
 - **Claude** reaches anthropic only, direct, via a custom gateway, or through Anthropic on
   Bedrock/Vertex. The runner passes the selected model id through to Claude Code and lets the
   configured backend fail loudly if it rejects it.
@@ -41,9 +42,14 @@ from typing import Dict, Iterable, List, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from agenta.sdk.agents.model_catalog import (
+    claude_model_catalog,
+    codex_model_catalog,
+    model_catalog_entries,
+)
 from agenta.sdk.utils.assets import supported_llm_models
 
-# The eight Agenta-vault-mapped providers Pi reaches directly via its env-key map (a stored
+# The nine Agenta-vault-mapped providers Pi reaches directly via its env-key map (a stored
 # ``provider_key`` secret of these drives Pi). Kept in agreement with the SDK resolver
 # provider-env maps.
 PI_VAULT_PROVIDERS: List[str] = [
@@ -55,6 +61,7 @@ PI_VAULT_PROVIDERS: List[str] = [
     "minimax",
     "together_ai",
     "openrouter",
+    "xai",
 ]
 
 # Subscription/OAuth-only providers Pi also reaches. ``openai-codex`` is OpenAI's ChatGPT/Codex
@@ -70,49 +77,45 @@ PI_VAULT_PROVIDERS: List[str] = [
 PI_SUBSCRIPTION_MODELS: Dict[str, List[str]] = {
     # Bare ids (like the ``openai`` catalog); the ``openai-codex`` provider disambiguates from the
     # plain ``openai`` models that share these names. The runner normalizes any of these onto the
-    # harness's ``openai-codex/<id>`` model. This is the full ``openai-codex`` model set Pi's
-    # vendored catalog exposes (``@earendil-works/pi-ai`` ``models.generated`` ->
-    # ``openai-codex``, served via ``chatgpt.com/backend-api``); keep it in sync when the pinned
-    # Pi version changes its codex model list.
+    # harness's ``openai-codex/<id>`` model. This is the ``openai-codex`` model set of the Pi
+    # catalog (``data/pi_models.generated.json``, from the newest ``@earendil-works/pi-ai``,
+    # served via ``chatgpt.com/backend-api``), minus the ids a ChatGPT account refuses ("not
+    # supported when using Codex with a ChatGPT account"). Keep it in sync when the catalog's
+    # ``openai-codex`` list changes, and run one turn per new id on a ChatGPT login before you
+    # add it. The API reads this
+    # list as the ChatGPT subscription default, so a change also adds the new set to
+    # ``SUBSCRIPTION_PROVIDER_MODEL_SNAPSHOTS`` in ``api/oss/src/core/secrets/enums.py``.
     "openai-codex": [
+        # GPT-6.1 Sol stays first, the ChatGPT default.
+        "gpt-6.1-sol",
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+        "gpt-6.1-terra",
+        "gpt-6-sol",
+        "gpt-6-astra",
+        "gpt-6-luna",
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
-        "gpt-5.5",
-        "gpt-5.4",
-        "gpt-5.4-mini",
-        "gpt-5.3-codex-spark",
     ],
 }
 PI_SUBSCRIPTION_PROVIDERS: List[str] = list(PI_SUBSCRIPTION_MODELS)
 
-# Claude Code selects a model by alias, not a ``provider/id`` string. These are stable request
-# values for the picker. A live Claude session can expose a context-hinted variant such as
-# ``claude-fable-5[1m]`` while promotional long-context access is available, then expose the bare
-# ``claude-fable-5`` value later. The runner safely widens a bare request to the hinted option
-# when that is the only available variant, so the catalog must keep the stable bare value. They
-# live under the ``anthropic`` provider in the ``models`` map (Claude reaches anthropic only).
-# Revisit if the model family changes (see the ``sync-model-catalog`` skill and
-# ``docs/design/agent-workflows/projects/model-config/``).
-CLAUDE_MODEL_ALIASES: List[str] = [
-    "default",
-    "sonnet",
-    "haiku",
-    "opus[1m]",
-    "claude-fable-5",
-]
+# Claude Code selects a model by alias, not a ``provider/id`` string. These are the stable request
+# values for the picker, in the order of ``data/claude_models.curated.json``, which records the
+# concrete model behind each tier alias as ``resolved_id``. The runner widens a bare alias to a
+# ``[1m]`` option when that is the only variant on offer, and runs a concrete id the build does
+# not list on its tier alias. They live under the ``anthropic``
+# provider in the ``models`` map (Claude reaches anthropic only). Revisit on every adapter bump
+# (see the ``sync-model-catalog`` skill and ``docs/design/agent-workflows/projects/model-config/``).
+CLAUDE_MODEL_ALIASES: List[str] = [entry.id for entry in claude_model_catalog().models]
 
-# The curated Codex model set the harness advertises under the ``openai`` family. The
-# ``gpt-5.1-codex`` family is API-listed but backend-deprecated, so it is excluded. Keep this in
-# sync with ``data/codex_models.curated.json`` and the ``sync-model-catalog`` skill. See decision
-# D-006.
-CODEX_MODELS: List[str] = [
-    "gpt-5.6-sol",
-    "gpt-5.6-terra",
-    "gpt-5.6-luna",
-    "gpt-5.5",
-    "gpt-5.2",
-]
+# The curated Codex model set the harness advertises under the ``openai`` family, in the order of
+# ``data/codex_models.curated.json``: the models the pinned Codex CLI lists, newest first.
+# The ChatGPT backend hides GPT-6 models from older Codex clients, so a new model can need a Codex
+# bump, not just a catalog entry. See the ``sync-model-catalog`` skill and decision D-006.
+CODEX_MODELS: List[str] = [entry.id for entry in codex_model_catalog().models]
 
 # Both modes every harness supports today. (No ``default`` mode: the project default is just
 # ``agenta`` with no slug.)
@@ -135,6 +138,7 @@ PROVIDER_ENV_VARS: Dict[str, str] = {
     # must use Pi's name or the key never reaches the harness.
     "together_ai": "TOGETHER_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "xai": "XAI_API_KEY",
 }
 
 
@@ -144,24 +148,30 @@ PROVIDER_ENV_VARS: Dict[str, str] = {
 # ids are the shared catalog spelling (``provider/id``); each harness republishes them below in
 # the spelling it accepts. A saved list on a connection — including an empty one — always wins.
 PROVIDER_DEFAULT_MODELS: Dict[str, List[str]] = {
+    # Set by audit_provider_models.py on 2026-12-25: the newest stable OpenAI model of each
+    # tier, from models.dev.
     "openai": [
-        "openai/gpt-5.6-luna",
-        "openai/gpt-5.6-terra",
-        "openai/gpt-5.6-sol",
+        "openai/gpt-6.1-terra",
+        "openai/gpt-6.3-astra",
+        "openai/gpt-6.2-sol",
+        "openai/gpt-6-luna",
     ],
+    # Set by audit_provider_models.py on 2026-12-25: the newest active Anthropic model of each
+    # line, from Anthropic's models overview page.
     "anthropic": [
-        "anthropic/claude-fable-5",
-        "anthropic/claude-opus-5",
-        "anthropic/claude-sonnet-5",
-        "anthropic/claude-haiku-4-5",
+        "anthropic/claude-sonnet-5-6",
+        "anthropic/claude-fable-5-2",
+        "anthropic/claude-opus-5-6",
+        "anthropic/claude-haiku-5-5",
     ],
-    # New Gemini Flash releases can postdate the pinned pi-ai catalog, so their facts ride the
-    # curated ``additions`` list until a regeneration carries them.
+    # Set by audit_provider_models.py on 2026-12-25: the newest stable Google model of each
+    # tier, from models.dev.
     "gemini": [
-        "gemini/gemini-3.7-flash",
-        "gemini/gemini-3.6-flash",
-        "gemini/gemini-3.5-flash",
-        "gemini/gemini-3.1-pro-preview",
+        "gemini/gemini-3.8-flash",
+        "gemini/gemini-4-carbon",
+        "gemini/gemini-4-neon",
+        "gemini/gemini-helium",
+        "gemini/gemini-3.5-flash-lite",
     ],
     "mistral": [
         "mistral/mistral-medium-latest",
@@ -175,72 +185,81 @@ PROVIDER_DEFAULT_MODELS: Dict[str, List[str]] = {
         "minimax/MiniMax-M3",
         "minimax/MiniMax-M2.7-highspeed",
     ],
+    # Kimi K2.7 Code left the pi-ai catalog with the 0.99.1 bump; K3 replaced it.
     "together_ai": [
-        "together_ai/moonshotai/Kimi-K2.7-Code",
+        "together_ai/moonshotai/Kimi-K3",
         "together_ai/zai-org/GLM-5.2",
     ],
+    # Set by audit_provider_models.py on 2026-12-25: the 10 most used OpenRouter models with
+    # tools that the Pi catalog lists, from GET
+    # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
-        "openrouter/z-ai/glm-5.2",
-        "openrouter/deepseek/deepseek-v4-flash",
-        "openrouter/deepseek/deepseek-v4-pro",
-        "openrouter/openai/gpt-5.6-luna",
-        "openrouter/xiaomi/mimo-v2.5",
-        "openrouter/tencent/hy3-preview",
+        "openrouter/deepseek/deepseek-v4.1-flash-1017",
+        "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "openrouter/deepseek/deepseek-v4.1-flash",
+        "openrouter/openai/gpt-6-luna",
+        "openrouter/z-ai/glm-5.3-flash",
+        "openrouter/anthropic/claude-opus-5.5",
+        "openrouter/meta/muse-ember-1.1",
+        "openrouter/tencent/hy4-flash",
+        "openrouter/moonshotai/kimi-k3.1-pro",
+        "openrouter/upstage/solar-mini-4-5",
+    ],
+    "xai": [
+        "xai/grok-4.7",
+        "xai/grok-4.6",
+        "xai/grok-4.5",
     ],
 }
 
 
 # A harness that selects by alias (Claude) names a TIER, not a model id, so a curated id has to
 # be translated before it can be matched. Keyed by prefix because the alias tracks the tier
-# across versions (``claude-sonnet-5`` and its successor both answer to ``sonnet``). Only ids a
-# harness could otherwise not name belong here: ``claude-fable-5`` is its own alias, so it needs
-# no entry. Opus maps to the bracketed ``opus[1m]`` rather than a bare ``opus`` because that
-# bracketed spelling is the exact value Claude Code publishes for the Opus tier in its accepted
-# alias set (see :data:`CLAUDE_MODEL_ALIASES`), and a harness only advertises defaults it can
-# actually select, so any other spelling would be dropped instead of offered.
+# across versions (``claude-sonnet-5`` and its successor both answer to ``sonnet``). Each value is
+# a request value in :data:`CLAUDE_MODEL_ALIASES`, because a harness only advertises defaults it
+# can actually select.
 MODEL_ID_ALIASES: Dict[str, str] = {
+    "anthropic/claude-fable-": "fable",
     "anthropic/claude-sonnet-": "sonnet",
     "anthropic/claude-haiku-": "haiku",
-    "anthropic/claude-opus-": "opus[1m]",
+    "anthropic/claude-opus-": "opus",
 }
 
 
-def _model_catalog(harness: str) -> List[Dict[str, object]]:
-    """The curated catalog entries for a harness, as plain dicts (published ADDITIVELY alongside
-    ``models``).
-
-    Defensive: a missing or malformed data file returns an empty catalog rather than taking down
-    the whole capability table. Readers fall back to the ``models`` map when the catalog is empty.
-    The catalog decorates the accepted set; it never gates selection (design: model-catalog-schema).
-    """
-    # Defensive: a bad data file must not break /inspect. pragma: no cover.
-    try:
-        from agenta.sdk.agents.model_catalog import model_catalog_entries
-
-        return model_catalog_entries(harness)
-    except Exception:  # noqa: BLE001
-        return []
-
-
 def _pi_models() -> Dict[str, List[str]]:
-    """The per-provider model ids Pi reaches: the catalog entry for each vault provider, plus the
-    explicit ids for the subscription/OAuth providers (``openai-codex``) that the shared catalog
-    does not list.
+    """The per-provider model ids Pi reaches: the shared catalog's ids for each vault provider,
+    plus the explicit ids for the subscription/OAuth providers (``openai-codex``) that the shared
+    catalog does not list.
 
-    Defensive against a provider missing from ``supported_llm_models`` (skip it) so a catalog
-    edit never breaks the capability document. The ids match the shared catalog's shape (mostly
-    provider-prefixed like ``anthropic/...``; some, e.g. ``openai``, are bare like ``gpt-5.5``),
-    the same shape the playground model picker already renders.
+    Pi can only select a model its pinned pi-ai catalog carries, so every list is narrowed to the
+    ids in the Pi model catalog (``data/pi_models.*.json``); an id the playground's litellm catalog
+    knows but Pi does not would only fail at run time. The ids keep the shared catalog's shape
+    (mostly provider-prefixed like ``anthropic/...``; some, e.g. ``openai``, are bare like
+    ``gpt-5.5``), the same shape the playground model picker already renders.
     """
+    accepted = {str(entry.get("id")) for entry in model_catalog_entries("pi_core")}
+
+    def runnable(provider: str, ids: Iterable[str]) -> List[str]:
+        return [
+            model_id
+            for model_id in ids
+            if (
+                model_id
+                if model_id.startswith(f"{provider}/")
+                else f"{provider}/{model_id}"
+            )
+            in accepted
+        ]
+
     models = {
-        provider: list(supported_llm_models[provider])
+        provider: runnable(provider, supported_llm_models[provider])
         for provider in PI_VAULT_PROVIDERS
         if provider in supported_llm_models
     }
     # The subscription/OAuth providers are not in the litellm-derived catalog, so carry their ids
     # explicitly (like the Claude alias set).
     for provider, ids in PI_SUBSCRIPTION_MODELS.items():
-        models[provider] = list(ids)
+        models[provider] = runnable(provider, ids)
     return models
 
 
@@ -334,9 +353,9 @@ class HarnessConnectionCapabilities(BaseModel):
     """The connection-relevant capabilities of one harness (the ``/inspect`` ``meta`` shape).
 
     - ``providers``: the provider families the harness can reach (a literal list; never ``"*"``).
-    - ``deployments``: the deployment surfaces it can *consume* in v1 (``direct`` and ``custom``
-      for Pi, where ``custom`` is the OpenAI-compatible surface; Claude additionally consumes the
-      Anthropic custom gateway, Bedrock, and Vertex deployments). The list is per-axis only;
+    - ``deployments``: the deployment surfaces it can *consume* in v1 (``direct``, ``custom`` and
+      ``bedrock`` for Pi, where ``custom`` is the OpenAI-compatible surface; Claude additionally
+      consumes the Anthropic custom gateway and Vertex deployments). The list is per-axis only;
       cross-product pairing (which provider a ``custom`` deployment accepts) lives in
       :func:`harness_allows_pair`.
     - ``connection_modes``: which :class:`Connection` ``mode`` values it supports
@@ -384,11 +403,17 @@ HARNESS_CONNECTION_CAPABILITIES: Dict[str, HarnessConnectionCapabilities] = {
         # openai-only pairing is enforced server-side by ``harness_allows_pair``, not by this
         # flat list (which cannot express the cross-product on its own).
         providers=list(PI_VAULT_PROVIDERS) + list(PI_SUBSCRIPTION_PROVIDERS),
-        deployments=["direct", "custom"],
+        deployments=["direct", "custom", "bedrock"],
         connection_modes=list(_ALL_MODES),
         model_selection="provider/id",
         models=_pi_models(),
-        model_catalog=_model_catalog("pi_core"),
+        model_catalog=model_catalog_entries("pi_core"),
+        # Pi has no built-in MCP client; the Agenta Pi extension is one, and it takes only an
+        # already-resolved Agenta gateway route (``/gateways/mcps/...``), never a direct author
+        # URL — enforced in ``services/runner/src/extensions/pi-mcp.ts``.
+        mcp=HarnessMCPCapabilities(
+            user_servers=UserMCPServerCapabilities(),
+        ),
     ),
     "claude": HarnessConnectionCapabilities(
         providers=["anthropic"],
@@ -396,23 +421,35 @@ HARNESS_CONNECTION_CAPABILITIES: Dict[str, HarnessConnectionCapabilities] = {
         connection_modes=list(_ALL_MODES),
         model_selection="alias",
         models={"anthropic": list(CLAUDE_MODEL_ALIASES)},
-        model_catalog=_model_catalog("claude"),
+        model_catalog=model_catalog_entries("claude"),
         mcp=HarnessMCPCapabilities(
             user_servers=UserMCPServerCapabilities(),
         ),
     ),
-    # Codex reaches OpenAI through managed direct connections and self_managed subscription OAuth
-    # via the mounted CODEX_HOME login. It accepts user HTTP MCP servers like Claude.
+    # Codex reaches OpenAI through managed direct or OpenAI-compatible custom connections and
+    # self_managed subscription OAuth via the mounted CODEX_HOME login. It accepts user HTTP MCP
+    # servers like Claude.
     "codex": HarnessConnectionCapabilities(
         providers=["openai"],
-        deployments=["direct"],
+        deployments=["direct", "custom"],
         connection_modes=list(_ALL_MODES),
         model_selection="provider/id",
         models={"openai": list(CODEX_MODELS)},
-        model_catalog=_model_catalog("codex"),
+        model_catalog=model_catalog_entries("codex"),
         mcp=HarnessMCPCapabilities(
             user_servers=UserMCPServerCapabilities(),
         ),
+    ),
+    # Mock makes no network call and reaches no real provider; "mock" is a placeholder provider
+    # family so an author-declared model/connection still clears capability gating instead of
+    # being rejected as an unknown harness.
+    "mock": HarnessConnectionCapabilities(
+        providers=["mock"],
+        deployments=["direct"],
+        connection_modes=list(_ALL_MODES),
+        model_selection="provider/id",
+        models={"mock": ["mock-1"]},
+        model_catalog=model_catalog_entries("mock"),
     ),
 }
 
@@ -481,13 +518,15 @@ def harness_allows_deployment(harness: str, deployment: str) -> bool:
 
     A harness with no entry is unknown, so it gets no capability (closed). The cloud surfaces
     are allowed only when the harness lists them as consumable. ``pi_core`` lists
-    ``direct`` and ``custom`` (the OpenAI-compatible surface); Claude also lists
-    ``bedrock``/``vertex_ai``.
+    ``direct``, ``custom`` (the OpenAI-compatible surface) and ``bedrock``; Claude also lists
+    ``vertex_ai``.
     """
     entry = HARNESS_CONNECTION_CAPABILITIES.get(harness)
     if entry is None:
         return False
     normalized = "vertex_ai" if deployment == "vertex" else deployment
+    if normalized == "mock":
+        normalized = "custom"
     return normalized in entry.deployments
 
 
@@ -499,6 +538,7 @@ def harness_allows_deployment(harness: str, deployment: str) -> bool:
 HARNESS_CUSTOM_DEPLOYMENT_PROVIDERS: Dict[str, str] = {
     "pi_core": "openai",
     "claude": "anthropic",
+    "codex": "openai",
 }
 
 
@@ -509,25 +549,31 @@ def harness_allows_pair(harness: str, provider: str, deployment: str) -> bool:
     ``harness_allows_deployment`` gate each axis independently; this gates their cross product,
     which those flat lists cannot express on their own. A ``direct`` (or cloud) deployment is
     allowed for any provider the harness already reaches, so the pair reduces to the two
-    independent checks there. A ``custom`` deployment is narrower: Pi consumes it only with the
-    ``openai`` family and Claude only with ``anthropic`` (per
+    independent checks there. A ``custom`` deployment is narrower: Pi and Codex consume it only
+    with the ``openai`` family, and Claude only with ``anthropic`` (per
     :data:`HARNESS_CUSTOM_DEPLOYMENT_PROVIDERS`). An unknown harness is closed.
 
     The allowed triples:
 
     - ``pi_core`` + ``openai`` + ``direct`` or ``custom`` -> allowed;
+    - ``pi_core`` + ``anthropic`` + ``bedrock`` -> allowed;
     - ``pi_core`` + any other family + ``custom`` -> rejected;
     - ``claude`` + ``anthropic`` + ``direct``/``custom``/``bedrock``/``vertex_ai`` -> allowed;
     - ``claude`` + ``openai`` + anything -> rejected (Claude reaches anthropic only);
+    - ``codex`` + ``openai`` + ``direct`` or ``custom`` -> allowed;
     - unknown harness -> rejected.
     """
     if HARNESS_CONNECTION_CAPABILITIES.get(harness) is None:
         return False
+    if deployment == "mock":
+        return True
     if not harness_allows_provider(harness, provider):
         return False
     if not harness_allows_deployment(harness, deployment):
         return False
     normalized = "vertex_ai" if deployment == "vertex" else deployment
+    if normalized == "mock":
+        normalized = "custom"
     if normalized == "custom":
         allowed = HARNESS_CUSTOM_DEPLOYMENT_PROVIDERS.get(harness)
         return allowed is not None and provider.lower() == allowed.lower()

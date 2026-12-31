@@ -1,9 +1,8 @@
 /**
  * One registry for every keyboard binding the agent playground ships.
  *
- * The bindings themselves are declared in six different files (`useSessionShortcuts`,
- * `AgentConversation`, `SubmitPlugin`, `useRovingList`, `ApprovalCard`, `ConnectionDock`,
- * `ElicitationDock`, `usePushToTalk`). Nothing named them on screen, so nothing could drift.
+ * The bindings themselves are declared where they act (`useSessionShortcuts`, `SubmitPlugin`,
+ * `useListMenu`, the docks in `@agenta/chat/dock`, `usePushToTalk`). Nothing named them on screen, so nothing could drift.
  * Now that tooltips, menus and a shortcuts sheet all print the keys, they read them from here.
  */
 import {isMacPlatform} from "./platform"
@@ -40,12 +39,14 @@ export type ShortcutGroupId =
     | "run"
     | "composer"
     | "commands"
+    | "mentions"
     | "picker"
-    | "approval"
-    | "connection"
+    | "dock"
     | "elicitation"
     | "voice"
+    | "quote"
     | "rename"
+    | "files"
     | "help"
 
 export const SHORTCUT_GROUP_TITLES: Record<ShortcutGroupId, string> = {
@@ -54,12 +55,14 @@ export const SHORTCUT_GROUP_TITLES: Record<ShortcutGroupId, string> = {
     run: "While the agent runs",
     composer: "Composer",
     commands: "The / menu",
-    picker: "Permission picker",
-    approval: "Approval card",
-    connection: "Connection dock",
-    elicitation: "Forms the agent asks",
+    mentions: "The @ file menu",
+    picker: "Model and agent menus",
+    dock: "Requests above the composer",
+    elicitation: "Questions the agent asks",
     voice: "Voice",
+    quote: "Replying to a quote",
     rename: "Renaming a session",
+    files: "Files pane",
     help: "Help",
 }
 
@@ -117,6 +120,14 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         modifiers: ["alt"],
         key: "K",
     },
+    // The mobile app's search-everything palette — MobileCommandPalette.tsx
+    {
+        id: "palette.open",
+        group: "sessions",
+        label: "Search sessions, agents and pages",
+        modifiers: ["mod"],
+        key: "K",
+    },
 
     // Side panels — ShowConfigPanelButton.tsx, OpenFilesPaneButton.tsx
     {
@@ -134,6 +145,85 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         key: "O",
     },
 
+    // Files pane — DriveExplorer.tsx, VirtualTileGrid.tsx, FolderList.tsx
+    {id: "drive.move", group: "files", label: "Move between files", key: "↑", alt: {key: "↓"}},
+    {id: "drive.open", group: "files", label: "Open the focused file or folder", key: "↵"},
+    {
+        id: "drive.up",
+        group: "files",
+        label: "Up to the parent folder",
+        key: "⌫",
+        alt: {modifiers: ["mod"], key: "↑"},
+    },
+    {
+        id: "drive.close",
+        group: "files",
+        label: "Back to the open file's folder",
+        key: "Esc",
+        when: "while a file is open",
+    },
+    {
+        id: "drive.back",
+        group: "files",
+        label: "Back in history",
+        modifiers: ["alt"],
+        key: "←",
+        alt: {modifiers: ["mod"], key: "["},
+    },
+    {
+        id: "drive.forward",
+        group: "files",
+        label: "Forward in history",
+        modifiers: ["alt"],
+        key: "→",
+        alt: {modifiers: ["mod"], key: "]"},
+    },
+    {
+        id: "drive.save",
+        group: "files",
+        label: "Save the open file",
+        modifiers: ["mod"],
+        key: "S",
+        when: "while editing a file",
+    },
+    {
+        id: "drive.comment",
+        group: "files",
+        label: "Comment on the preview, or stop",
+        modifiers: ["alt"],
+        key: "M",
+        when: "an HTML, Word, PowerPoint or spreadsheet file is open",
+    },
+    // Quote-to-reply — QuoteSelection/useQuoteSelection.ts
+    {
+        id: "quote.reply",
+        group: "quote",
+        label: "Reply to the selected part",
+        modifiers: ["alt"],
+        key: "Q",
+        when: "text is selected in a settled reply or a file",
+    },
+    {
+        id: "quote.stage",
+        group: "quote",
+        label: "Add the quote to your message",
+        key: "↵",
+        when: "in the quote note",
+    },
+    {
+        id: "quote.send",
+        group: "quote",
+        label: "Send the quote reply now",
+        modifiers: ["mod"],
+        key: "↵",
+        when: "in the quote note",
+    },
+    {
+        id: "quote.dismiss",
+        group: "quote",
+        label: "Dismiss the quote pill or note",
+        key: "Esc",
+    },
     // The running turn — AgentConversation.tsx
     {
         id: "run.stop",
@@ -158,9 +248,10 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
     {id: "composer.bold", group: "composer", label: "Bold", modifiers: ["mod"], key: "B"},
     {id: "composer.italic", group: "composer", label: "Italic", modifiers: ["mod"], key: "I"},
     {id: "composer.commands", group: "composer", label: "Open commands", key: "/"},
+    {id: "composer.mentions", group: "composer", label: "Mention a file", key: "@"},
+    {id: "composer.upload", group: "composer", label: "Upload files", modifiers: ["mod"], key: "U"},
 
-    // The / menu — SlashCommandPlugin.tsx. It binds no Home, End or ArrowLeft; those belong to
-    // the permission picker below, which is a different surface with its own key handler.
+    // The / menu — CommandPalettePlugin.tsx
     {
         id: "commands.move",
         group: "commands",
@@ -168,10 +259,26 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         key: "↑",
         alt: {key: "↓"},
     },
-    {id: "commands.pick", group: "commands", label: "Pick the command", key: "↵", alt: {key: "⇥"}},
-    {id: "commands.dismiss", group: "commands", label: "Close the menu", key: "Esc"},
+    {id: "commands.pick", group: "commands", label: "Pick the command", key: "↵"},
+    {
+        id: "commands.dismiss",
+        group: "commands",
+        label: "Step back from a second level, then close the menu",
+        key: "Esc",
+    },
 
-    // The permission picker the / menu opens — useRovingList.ts
+    // The @ file menu — the same plugin
+    {
+        id: "mentions.move",
+        group: "mentions",
+        label: "Move through the list",
+        key: "↑",
+        alt: {key: "↓"},
+    },
+    {id: "mentions.pick", group: "mentions", label: "Insert the file or folder", key: "↵"},
+    {id: "mentions.dismiss", group: "mentions", label: "Close the menu", key: "Esc"},
+
+    // The model menu and the agent picker — useListMenu.ts
     {id: "picker.move", group: "picker", label: "Move through the list", key: "↑", alt: {key: "↓"}},
     {
         id: "picker.ends",
@@ -181,30 +288,33 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         alt: {key: "End"},
     },
     {id: "picker.pick", group: "picker", label: "Pick the item", key: "↵"},
-    {id: "picker.back", group: "picker", label: "Back to the command list", key: "←"},
-    {id: "picker.dismiss", group: "picker", label: "Close the picker", key: "Esc"},
+    {id: "picker.dismiss", group: "picker", label: "Close the menu", key: "Esc"},
 
-    // Approval card — ApprovalCard.tsx
-    {id: "approval.approve", group: "approval", label: "Approve", modifiers: ["mod"], key: "↵"},
-    {id: "approval.deny", group: "approval", label: "Deny", key: "Esc"},
-
-    // Connection dock — ConnectionDock.tsx
-    {id: "connection.connect", group: "connection", label: "Connect", modifiers: ["mod"], key: "↵"},
+    // Every dock above the composer — @agenta/chat/dock (DockShell, DockStack)
     {
-        id: "connection.decline",
-        group: "connection",
-        label: "Decline, or cancel the popup",
-        key: "Esc",
-    },
-
-    // Elicitation dock — ElicitationDock.tsx and its controls
-    {
-        id: "form.next",
-        group: "elicitation",
-        label: "Next step, or submit",
+        id: "dock.primary",
+        group: "dock",
+        label: "Answer the dock in front (Approve, Send answer, Save secret, Connect)",
         modifiers: ["mod"],
         key: "↵",
+        when: "focus is not in the composer",
     },
+    {
+        id: "dock.dismiss",
+        group: "dock",
+        label: "Deny, Skip or Cancel the dock in front",
+        key: "Esc",
+    },
+    {
+        id: "dock.cycle",
+        group: "dock",
+        label: "Next or previous waiting dock",
+        modifiers: ["alt"],
+        key: "↓",
+        alt: {modifiers: ["alt"], key: "↑"},
+    },
+
+    // Questions — QuestionDock.tsx and its controls
     {
         id: "form.step",
         group: "elicitation",
@@ -213,7 +323,6 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         key: "←",
         alt: {modifiers: ["mod"], key: "→"},
     },
-    {id: "form.skip", group: "elicitation", label: "Skip the step", modifiers: ["mod"], key: "⌫"},
     {id: "form.pick", group: "elicitation", label: "Pick option 1 to 9", key: "1…9"},
     {id: "form.move", group: "elicitation", label: "Move the cursor", key: "↑", alt: {key: "↓"}},
     {
@@ -241,7 +350,7 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         when: "the field is empty",
     },
 
-    // Voice — usePushToTalk.ts, RecordingBar.tsx
+    // Voice — usePushToTalk.ts, ComposerRecorder.tsx
     {
         id: "voice.hold",
         group: "voice",
@@ -249,7 +358,8 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         modifiers: ["ctrl", "alt"],
         key: "",
     },
-    {id: "voice.cancel", group: "voice", label: "Cancel the recording", key: "Esc"},
+    {id: "voice.done", group: "voice", label: "Keep the dictated words", key: "↵"},
+    {id: "voice.cancel", group: "voice", label: "Drop the dictated words", key: "Esc"},
 
     // Help — KeyboardShortcutsSheet.tsx
     {id: "help.sheet", group: "help", label: "Keyboard shortcuts", key: "?"},

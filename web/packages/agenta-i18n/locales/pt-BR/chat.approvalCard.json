@@ -1,0 +1,14 @@
+{
+    "anAgent": "um agente",
+    "createAgentSchedule": "Criar um agendamento para o agente {{agent}}: {{when}}. O agendamento inicia uma sessão desse agente cada vez que é executado.",
+    "createAgentSubscription": "Criar um gatilho para o agente {{agent}}: {{name}}. O gatilho inicia uma sessão desse agente cada vez que é acionado.",
+    "itemContent": "Conteúdo",
+    "itemEvent": "Evento",
+    "itemName": "Nome",
+    "startSession": "Iniciar uma sessão de {{agent}}. A nova sessão roda sozinha.",
+    "startSessionMessage": "Primeira mensagem",
+    "startSessionName": "Nome da sessão",
+    "writeAgentFile": "Gravar o arquivo {{path}} no volume do agente {{agent}}. Se o arquivo existir, ele será substituído.",
+    "writeVolumeFile": "Salvar o arquivo {{path}} em um volume. Se o arquivo existir, ele será substituído.",
+    "deleteVolumeFile": "Excluir {{path}} de um volume."
+}

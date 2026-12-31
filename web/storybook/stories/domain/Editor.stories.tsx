@@ -1,8 +1,14 @@
-import {Editor} from "@agenta/ui/editor"
+import {
+    Editor,
+    EditorProvider,
+    TOGGLE_FORM_VIEW,
+    useLexicalComposerContext,
+} from "@agenta/editor/editor"
+import {Button} from "@agenta/ui/ui"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 /**
- * Editor — the @agenta/ui Lexical-based rich/code editor engine (`@agenta/ui/editor`).
+ * Editor — the @agenta/ui Lexical-based rich/code editor engine (`@agenta/editor/editor`).
  *
  * In the app this is fed by playground/eval state (token schemas, remote hydration,
  * onChange wiring). Here it renders entirely off local props with MOCK initial content
@@ -19,7 +25,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    "The @agenta/ui Lexical-based rich/code editor engine (`@agenta/ui/editor`). Rendered entirely off local props with mocked content — no atoms, fetchers, or remote hydration.",
+                    "The @agenta/ui Lexical-based rich/code editor engine (`@agenta/editor/editor`). Rendered entirely off local props with mocked content — no atoms, fetchers, or remote hydration.",
             },
         },
     },
@@ -155,6 +161,50 @@ export const RichTextWithTokens: Story = {
                 boundWidth
                 dimensions={{width: "100%", height: "auto"}}
             />
+        </Frame>
+    ),
+}
+
+/** Flips the editor into its form view; it must sit inside the editor's provider. */
+const FormViewToggle = () => {
+    const [editor] = useLexicalComposerContext()
+    return (
+        <Button
+            size="sm"
+            variant="outline"
+            className="m-2"
+            onClick={() => editor.dispatchCommand(TOGGLE_FORM_VIEW, undefined)}
+        >
+            Toggle form view
+        </Button>
+    )
+}
+
+/** Form view nodes and the code fold gutter, both with the shared collapse caret. */
+export const FormViewNodes: Story = {
+    render: () => (
+        <Frame label="language=json · form view nodes (NodeHeader) and code fold gutter">
+            <EditorProvider
+                id="story-editor-form-view"
+                initialValue={MOCK_JSON}
+                language="json"
+                codeOnly
+                showToolbar={false}
+            >
+                <FormViewToggle />
+                <Editor
+                    noProvider
+                    id="story-editor-form-view"
+                    initialValue={MOCK_JSON}
+                    language="json"
+                    codeOnly
+                    showToolbar={false}
+                    showLineNumbers
+                    enableResize={false}
+                    boundWidth
+                    dimensions={{width: "100%", height: "auto"}}
+                />
+            </EditorProvider>
         </Frame>
     ),
 }

@@ -1,22 +1,14 @@
-from os import getenv
-from json import loads
-from typing import List, Optional
-from traceback import format_exc
+import asyncio
+from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.locking import acquire_lock, release_lock
-from oss.src.utils.common import env, is_ee
+from oss.src.utils.env import env
 
-from oss.src.middlewares import analytics
+from oss.src.core.telemetry.service import schedule_install_ping
 from oss.src.services import db_manager
-from oss.src.services.db_manager import (
-    add_user_to_organization,
-    add_user_to_workspace,
-    add_user_to_project,
-)
 from oss.src.services.user_service import create_new_user, delete_user
 from oss.src.models.db_models import (
     OrganizationDB,
@@ -24,64 +16,14 @@ from oss.src.models.db_models import (
     ProjectDB,
     ProjectMemberDB,
     UserDB,
-    WorkspaceDB,
-    WorkspaceMemberDB,
 )
-from oss.src.core.organizations.exceptions import OrganizationCreationNotAllowedError
+from oss.src.core.auth.helper import is_auth_info_blocked, parse_auth_info
+from oss.src.core.organizations.exceptions import (
+    OrganizationCreationNotAllowedError,
+    OrganizationLimitReachedError,
+)
 
 log = get_module_logger(__name__)
-
-DEMOS = "AGENTA_DEMOS"
-DEMO_ROLE = "viewer"
-
-
-class Demo(BaseModel):
-    organization_id: str
-    workspace_id: str
-    project_id: str
-
-
-async def list_all_demos() -> List[Demo]:
-    demos = []
-
-    try:
-        demo_project_ids = loads(getenv(DEMOS) or "[]")
-
-        for project_id in demo_project_ids:
-            project = await db_manager.get_project_by_id(project_id)
-
-            if project is None:
-                continue
-
-            try:
-                demos.append(
-                    Demo(
-                        organization_id=str(project.organization_id),
-                        workspace_id=str(project.workspace_id),
-                        project_id=str(project.id),
-                    )
-                )
-
-            except Exception:
-                log.error(format_exc())
-
-    except Exception:
-        log.error(format_exc())
-
-    return demos
-
-
-async def add_user_to_demos(user_id: str) -> None:
-    demos = await list_all_demos()
-
-    for organization_id in {demo.organization_id for demo in demos}:
-        await add_user_to_organization(organization_id, user_id)
-
-    for workspace_id in {demo.workspace_id for demo in demos}:
-        await add_user_to_workspace(workspace_id, user_id, DEMO_ROLE)
-
-    for project_id in {demo.project_id for demo in demos}:
-        await add_user_to_project(project_id, user_id, DEMO_ROLE, is_demo=True)
 
 
 def can_create_organization(email: str) -> bool:
@@ -105,8 +47,8 @@ async def create_organization(
     name: Optional[str] = None,
     description: Optional[str] = None,
 ) -> OrganizationDB:
-    """Create an organization with its owner membership, default workspace,
-    default project, and seeded defaults.
+    """Create an organization with its owner membership, default project (no
+    workspace: workspace removal step 2), and seeded defaults.
 
     This is the shared creation core: OSS uses it directly; EE wraps it with
     subscription/entitlement setup.
@@ -156,34 +98,18 @@ async def create_organization(
             membership_id=organization_member.id,
         )
 
-        workspace_db = WorkspaceDB(
-            name="Default",
-            type="default",
-            description="",
-            organization_id=organization_db.id,
-        )
-        session.add(workspace_db)
-        await session.commit()
+        # The default-project writers' organization lock (task 2.1d), before the default
+        # project is written.
+        from sqlalchemy import text  # noqa: PLC0415
 
-        log.info(
-            "[scopes] workspace created",
-            organization_id=organization_db.id,
-            workspace_id=workspace_db.id,
+        await session.execute(
+            text(db_manager._PROJECT_DEFAULT_LOCK_SQL),
+            {"organization_id": str(organization_db.id)},
         )
-
-        workspace_member = WorkspaceMemberDB(
-            user_id=user.id,
-            workspace_id=workspace_db.id,
-            role="owner",
-        )
-        session.add(workspace_member)
-        await session.commit()
-
         project_db = ProjectDB(
             project_name="Default",
             is_default=True,
             organization_id=organization_db.id,
-            workspace_id=workspace_db.id,
         )
         session.add(project_db)
         await session.commit()
@@ -191,7 +117,6 @@ async def create_organization(
         log.info(
             "[scopes] project created",
             organization_id=organization_db.id,
-            workspace_id=workspace_db.id,
             project_id=project_db.id,
         )
 
@@ -231,15 +156,12 @@ async def create_organization_for_signup(
 ) -> OrganizationDB:
     """Create an organization for a newly signed-up user.
 
-    EE provisions the signup subscription + seeds the user gauge; OSS captures
-    a deployment-created analytics event for the first org.
+    EE provisions the signup subscription + seeds the user gauge.
     """
 
     user = await db_manager.get_user(str(user_id))
     if not user:
         raise ValueError(f"User {user_id} not found")
-
-    is_first_organization = not await db_manager.get_organizations()
 
     organization = await create_organization(
         user=user,
@@ -249,20 +171,16 @@ async def create_organization_for_signup(
 
     log.info("[scopes] Organization [%s] created", organization.id)
 
-    if is_ee():
-        from ee.src.core.organizations.service import (  # noqa: PLC0415
-            provision_signup_subscription,
-        )
+    from ee.src.core.organizations.service import (  # noqa: PLC0415
+        provision_signup_subscription,
+    )
 
-        await provision_signup_subscription(
-            organization,
-            organization_email=organization_email,
-        )
-    elif is_first_organization:
-        analytics.capture_oss_deployment_created(
-            user_email=organization_email,
-            organization_id=str(organization.id),
-        )
+    await provision_signup_subscription(
+        organization,
+        organization_email=organization_email,
+    )
+
+    schedule_install_ping()
 
     return organization
 
@@ -284,6 +202,24 @@ async def create_organization_for_user(
     if not can_create_organization(user.email):
         raise OrganizationCreationNotAllowedError(email=user.email)
 
+    # A session issued before its domain was blocked still reaches this endpoint.
+    auth_info = parse_auth_info(user.email)
+    if auth_info is not None and await is_auth_info_blocked(auth_info):
+        raise OrganizationCreationNotAllowedError(email=user.email)
+
+    max_owned = env.agenta.access.max_owned_organizations
+    if (
+        max_owned is not None
+        and await db_manager.count_organizations_by_owner(str(user.id)) >= max_owned
+    ):
+        raise OrganizationLimitReachedError(email=user.email, limit=max_owned)
+
+    from ee.src.core.access.entitlements.service import (  # noqa: PLC0415
+        check_instance_organization_limit,
+    )
+
+    await check_instance_organization_limit()
+
     organization = await create_organization(
         user=user,
         name=organization_name,
@@ -292,25 +228,68 @@ async def create_organization_for_user(
 
     log.info("[scopes] Organization [%s] created", organization.id)
 
-    if is_ee():
-        from ee.src.core.organizations.service import (  # noqa: PLC0415
-            provision_user_subscription,
-        )
+    from ee.src.core.organizations.service import (  # noqa: PLC0415
+        provision_user_subscription,
+    )
 
-        await provision_user_subscription(organization)
+    await provision_user_subscription(organization, organization_email=user.email)
+
+    schedule_install_ping()
 
     return organization
+
+
+async def _instance_has_room_for_an_organization(user_id) -> bool:
+    """False when the instance is at its organization limit; sign-up then skips the
+    personal organization instead of failing (a raise below deletes the new user)."""
+    from ee.src.core.access.entitlements.service import (  # noqa: PLC0415
+        check_instance_organization_limit,
+    )
+    from ee.src.core.access.entitlements.types import (  # noqa: PLC0415
+        InstanceOrganizationLimitReachedError,
+    )
+
+    try:
+        await check_instance_organization_limit()
+    except InstanceOrganizationLimitReachedError:
+        log.info(
+            "[scopes] Instance at its organization limit, skipping org creation for user [%s]",
+            user_id,
+        )
+        return False
+    return True
+
+
+class AccountAlreadyExistsError(Exception):
+    """Raised when a sign-up needs a new account but one already exists."""
+
+
+_LOCK_WAIT_ATTEMPTS = 20
+_LOCK_WAIT_SECONDS = 0.25
+
+
+def _created_for_login(user: Optional[UserDB], uid: str) -> bool:
+    return user is not None and str(user.uid) == str(uid)
 
 
 async def create_accounts(
     payload: dict,
     organization_name: Optional[str] = None,
+    *,
+    allow_existing: bool = True,
+    email_verified: bool = False,
+    create_personal_organization: bool = True,
 ) -> UserDB:
     """Create a user account and, when allowed, a personal organization.
 
-    Demo seeding runs in both editions. Subscription-backed org creation and
-    the Loops marketing contact layer on (EE) via `is_ee()` seams inside the
-    org-creation flow / below.
+    With `allow_existing=False`, an existing user for the email raises
+    AccountAlreadyExistsError, unless that user was created for this same
+    SuperTokens login (`uid`), for example by a parallel request of the same
+    sign-in. The check runs under the account-creation lock, so a user created
+    by a concurrent sign-up is refused too.
+
+    Subscription-backed org creation and the Loops marketing contact come from
+    the `ee` code, called inside the org-creation flow and below.
     """
 
     user_dict = {
@@ -329,7 +308,27 @@ async def create_accounts(
     if not lock_owner:
         log.info("[scopes] account creation lock already taken")
         user = await db_manager.get_user_with_email(email=email)
-        return user
+        if allow_existing:
+            return user
+        # Another request is creating an account for this email. Wait for its
+        # row, so a parallel request of the same sign-in reuses it, or for the
+        # lock, when that request ended without a row. If neither happens in
+        # time (or the lock store is down), refuse: an account this request
+        # cannot check must never be reused.
+        for _ in range(_LOCK_WAIT_ATTEMPTS):
+            if user is not None:
+                break
+            await asyncio.sleep(_LOCK_WAIT_SECONDS)
+            lock_owner = await acquire_lock(namespace="account-creation", key=email)
+            if lock_owner:
+                break
+            user = await db_manager.get_user_with_email(email=email)
+        if not lock_owner:
+            if not _created_for_login(user, payload["uid"]):
+                raise AccountAlreadyExistsError(
+                    "An account already exists for this email."
+                )
+            return user
 
     log.info("[scopes] account creation lock acquired")
 
@@ -337,8 +336,23 @@ async def create_accounts(
         user = await db_manager.get_user_with_email(email=email)
         user_is_new = user is None
 
+        if (
+            not user_is_new
+            and not allow_existing
+            and not _created_for_login(user, payload["uid"])
+        ):
+            raise AccountAlreadyExistsError("An account already exists for this email.")
+
         if user is None:
             user = await create_new_user(user_dict)
+            # create_new_user returns the row of a parallel insert for the same
+            # email. Treat only a row of this login as new, and refuse another.
+            if not _created_for_login(user, payload["uid"]):
+                user_is_new = False
+                if not allow_existing:
+                    raise AccountAlreadyExistsError(
+                        "An account already exists for this email."
+                    )
             log.info("[scopes] User [%s] created", user.id)
 
         user_organizations = await db_manager.get_user_organizations(str(user.id))
@@ -347,16 +361,20 @@ async def create_accounts(
         if user_is_new and not user_has_organization:
             # If setup fails, delete the user to avoid orphaned records.
             try:
-                await add_user_to_demos(str(user.id))
-
-                if can_create_organization(email):
-                    resolved_org_name = organization_name or user_dict["username"]
-                    await create_organization_for_signup(
-                        user_id=UUID(str(user.id)),
-                        organization_email=email,
-                        organization_name=resolved_org_name,
-                        organization_description="Default Organization",
+                if not create_personal_organization:
+                    log.info(
+                        "[scopes] Personal organization not created for user [%s]",
+                        user.id,
                     )
+                elif can_create_organization(email):
+                    if await _instance_has_room_for_an_organization(user.id):
+                        resolved_org_name = organization_name or user_dict["username"]
+                        await create_organization_for_signup(
+                            user_id=UUID(str(user.id)),
+                            organization_email=email,
+                            organization_name=resolved_org_name,
+                            organization_description="Default Organization",
+                        )
                 else:
                     log.info(
                         "[scopes] User [%s] not in org creation allowlist, skipping org creation",
@@ -385,27 +403,28 @@ async def create_accounts(
 
         log.info("[scopes] User [%s] authenticated", user.id)
 
-        from oss.src.core.auth.service import AuthService
+        if email_verified:
+            from oss.src.core.auth.service import AuthService
+
+            try:
+                await AuthService().enforce_domain_policies(
+                    email=email,
+                    user_id=user.id,
+                )
+            except Exception:
+                log.error(
+                    "Error enforcing domain policies after signup",
+                    exc_info=True,
+                )
 
         try:
-            await AuthService().enforce_domain_policies(
-                email=email,
-                user_id=user.id,
-            )
+            # Adds the contact to Loops for marketing emails.
+            from oss.src.utils import emailing  # noqa: PLC0415
+
+            await emailing.add_contact(email)
         except Exception:
-            log.error(
-                "Error enforcing domain policies after signup",
-                exc_info=True,
-            )
-
-        if is_ee():
-            try:
-                # Adds the contact to Loops for marketing emails.
-                from oss.src.utils import emailing  # noqa: PLC0415
-
-                emailing.add_contact(email)
-            except ConnectionError as ex:
-                log.warn("error adding contact to loops %s", ex)
+            # A Loops failure must never fail sign-up.
+            log.warn("error adding contact to loops", exc_info=True)
 
         return user
 

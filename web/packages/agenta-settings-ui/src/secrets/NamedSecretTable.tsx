@@ -1,181 +1,333 @@
-import {useMemo, useState} from "react"
+import {type ReactNode, useMemo, useState} from "react"
 
-import {CustomSecretFormat, useVaultSecret, type NamedSecretRow} from "@agenta/entities/secret"
+import {secretChoicesQueryAtomFamily} from "@agenta/entities/accountChoice"
+import {
+    personalAccountsAccessAtom,
+    personalNamedSecretsAtom,
+    personalSecretsQueryAtom,
+    useVaultSecret,
+    type NamedSecretRow,
+} from "@agenta/entities/secret"
+import {workflowMolecule} from "@agenta/entities/workflow"
+import {OwnerChip, type SecretOwner} from "@agenta/entity-ui/secret"
+import {formatLocale, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsSecretsCatalog from "@agenta/i18n/catalogs/settings.secrets"
+import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
+import {getSettingsSidebarIcon} from "@agenta/settings"
 import type {LlmProvider} from "@agenta/shared/types"
-import {formatDay} from "@agenta/shared/utils/dateTime"
-import {Tag} from "@agenta/ui/components/presentational"
-import {Button, DataTable, EmptyState, type DataTableColumn} from "@agenta/ui/ui"
-import {PencilSimpleLine, Plus, Trash} from "@phosphor-icons/react"
+import {LoadError} from "@agenta/ui/components/presentational"
+import {IconTile} from "@agenta/ui/composed"
+import {
+    formatListDateTime,
+    LIST_COLUMN_WIDTH,
+    ListTable,
+    ListTableNameCell,
+    type ListTableColumn,
+    type ListTableGroup,
+} from "@agenta/ui/list-table"
+import {Button} from "@agenta/ui/ui"
+import {PencilSimple, Plus, Trash, Vault} from "@phosphor-icons/react"
+import {atom, useAtomValue} from "jotai"
 
-/**
- * Mask stored secret content for display. `text` is masked like an API key
- * (first/last few chars); `json` shows the key names only, never the values.
- */
-const maskContent = (record: NamedSecretRow): string => {
-    const {format, content} = record
-    if (format === CustomSecretFormat.Json) {
-        const keys = content && typeof content === "object" ? Object.keys(content) : []
-        return keys.length ? `{ ${keys.join(", ")} }` : "{ }"
-    }
-    const text = typeof content === "string" ? content : ""
-    if (text.length <= 6) return text ? "•••" : "-"
-    return `${text.slice(0, 3)}...${text.slice(-3)}`
-}
+import {SettingsPageActions} from "../SettingsPageShell"
+import {
+    agentsBySecret,
+    ownerShown,
+    ownersWithDefault,
+    secretIdsKey,
+    showsYours,
+    usedByLine,
+    type OwnerFilter,
+} from "../shared/accountOwners"
+import {ConnectionsToolbar} from "../shared/ConnectionsToolbar"
+import {hoverableRow} from "../shared/hoverableRow"
+import {SettingsEmpty} from "../shared/SettingsEmpty"
+import {SettingsRowMenu} from "../shared/SettingsRowMenu"
+import {usePhoneColumns} from "../shared/usePhoneColumns"
+
+import {maskContent} from "./maskContent"
 
 export interface NamedSecretTableProps {
-    /** Create/edit secret dialog — the host's. */
+    /** The host's create/edit dialog; `owners` lists a new secret's owners, the default first. */
     renderConfigureDialog?: (state: {
         selectedSecret: NamedSecretRow | null
         open: boolean
+        owners: SecretOwner[] | undefined
         onClose: () => void
-    }) => React.ReactNode
+    }) => ReactNode
     /** Delete dialog — the model registry's. */
     renderDeleteDialog?: (state: {
         selectedProvider: LlmProvider | null
         open: boolean
         onClose: () => void
-    }) => React.ReactNode
+    }) => ReactNode
+    /** Who may own a new secret (`addAccountOwners`); two show the owner segment and field. */
+    owners?: SecretOwner[]
 }
 
+interface SecretRow extends NamedSecretRow {
+    key: string
+    owner: SecretOwner
+}
+
+const columnsFor = (t: ReturnType<typeof useT>): ListTableColumn[] => [
+    {key: "name", label: t("common.name"), width: LIST_COLUMN_WIDTH.primary},
+    {key: "content", label: t("settings.secrets.value"), width: LIST_COLUMN_WIDTH.secondary},
+    {key: "created_at", label: t("common.created"), width: LIST_COLUMN_WIDTH.name},
+    {key: "actions", label: t("common.actions"), srOnly: true, width: LIST_COLUMN_WIDTH.actions},
+]
+const PHONE_KEYS = ["name", "actions"]
+
+const toRows = (secrets: NamedSecretRow[] | undefined, owner: SecretOwner): SecretRow[] =>
+    (secrets ?? []).map((secret, index) => ({
+        ...secret,
+        owner,
+        key: `${owner}:${secret.id || secret.name || index}`,
+    }))
+
+const matches = (row: SecretRow, term: string) =>
+    !term || [row.name, row.slug].some((value) => value?.toLowerCase().includes(term))
+
+/** "Used by Release bot, Triage": the agents whose choice names this secret. */
+const UsedBy = ({agentIds}: {agentIds: string[]}) => {
+    const namesAtom = useMemo(
+        () =>
+            atom((get) =>
+                agentIds.map((agentId) => get(workflowMolecule.selectors.artifactName(agentId))),
+            ),
+        [agentIds],
+    )
+    const line = usedByLine(useAtomValue(namesAtom))
+    return line ? <> · {line}</> : null
+}
+
+const NO_AGENTS: string[] = []
+
+/**
+ * The person's own secrets with the agents that use each one. One account-choices read for all
+ * of them, so the "Used by" lines cost one request.
+ */
+const useUsedBy = (rows: SecretRow[]): Map<string, string[]> | null => {
+    const key = secretIdsKey(rows.map((row) => row.id))
+    const query = useAtomValue(secretChoicesQueryAtomFamily(key))
+    return useMemo(() => {
+        if (!key) return new Map()
+        return query.data ? agentsBySecret(query.data) : null
+    }, [key, query.data])
+}
+
+/** Settings → Secrets: the person's own secrets first, then the project's; Owner narrows. */
 export const NamedSecretTable = ({
     renderConfigureDialog,
     renderDeleteDialog,
+    owners,
 }: NamedSecretTableProps) => {
-    const {namedSecrets, loading, mutate} = useVaultSecret()
+    const t = useT(commonCatalog, settingsSecretsCatalog, settingsSharedCatalog)
+    const {namedSecrets, loading, loadFailed, mutate} = useVaultSecret()
+    const access = useAtomValue(personalAccountsAccessAtom)
+    const personalSecrets = useAtomValue(personalNamedSecretsAtom)
+    const personalQuery = useAtomValue(personalSecretsQueryAtom)
+    const [search, setSearch] = useState("")
+    const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>("all")
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
     const [isConfigModalOpen, setIsConfigModalOpen] = useState(false)
     const [selectedSecret, setSelectedSecret] = useState<NamedSecretRow | null>(null)
 
-    interface SecretRow extends NamedSecretRow {
-        key: string
-        [extra: string]: unknown
-    }
-
-    const rows = useMemo<SecretRow[]>(
-        () =>
-            (namedSecrets ?? []).map((secret, index) => ({
-                ...secret,
-                key: secret.id || secret.name || `secret-${index}`,
-            })),
-        [namedSecrets],
+    const personal = showsYours(access)
+    const projectRows = useMemo(() => toRows(namedSecrets, "project"), [namedSecrets])
+    const personalRows = useMemo(
+        () => (personal ? toRows(personalSecrets, "user") : []),
+        [personal, personalSecrets],
+    )
+    const usedBy = useUsedBy(personalRows)
+    const {columns, shows, wide} = usePhoneColumns(
+        useMemo(() => columnsFor(t), [t]),
+        PHONE_KEYS,
     )
 
-    const columns = useMemo<DataTableColumn<SecretRow>[]>(
-        () => [
-            {key: "name", title: "Name", width: 200, render: (record) => record.name},
-            {key: "slug", title: "Slug", width: 240, mono: true, render: (record) => record.slug},
-            {
-                key: "content",
-                title: "Value",
-                width: 200,
-                render: (record) => <span className="ph-no-capture">{maskContent(record)}</span>,
-            },
-            {
-                key: "format",
-                title: "Format",
-                width: 120,
-                render: (record) => <Tag>{record.format}</Tag>,
-            },
-            {
-                key: "created_at",
-                title: "Created",
-                width: 160,
-                render: (record) =>
-                    record.created_at
-                        ? formatDay({date: record.created_at, outputFormat: "YYYY-MM-DD HH:mm"})
-                        : "-",
-            },
-        ],
-        [],
+    const term = search.trim().toLowerCase()
+    // One list, narrow owners first; the owner tab narrows it, a chip names the owner in All.
+    const groups = useMemo<ListTableGroup<SecretRow>[]>(() => {
+        const rows = [
+            ...(personal && ownerShown(ownerFilter, "user") ? personalRows : []),
+            ...(ownerShown(ownerFilter, "project") ? projectRows : []),
+        ].filter((row) => matches(row, term))
+        return [{key: "secrets", label: null, rows}]
+    }, [ownerFilter, personal, personalRows, projectRows, term])
+    const showsChip = personal && ownerFilter === "all"
+
+    const openCreate = () => {
+        setSelectedSecret(null)
+        setIsConfigModalOpen(true)
+    }
+    const openSecret = renderConfigureDialog
+        ? (record: SecretRow) => {
+              setSelectedSecret(record)
+              setIsConfigModalOpen(true)
+          }
+        : undefined
+    const deleteSecret = renderDeleteDialog
+        ? (record: SecretRow) => {
+              setSelectedSecret(record)
+              setIsDeleteModalOpen(true)
+          }
+        : undefined
+
+    // The form is the host's; without one this would open nothing, so it is absent rather than dead.
+    const create = renderConfigureDialog ? (
+        <Button disabled={loading} onClick={openCreate}>
+            <Plus size={14} />
+            {t("settings.secrets.createSecret")}
+        </Button>
+    ) : null
+
+    // Each owner tab has its own empty state and start button; the button opens the form on it.
+    const tabEmpty =
+        ownerFilter === "user"
+            ? {
+                  title: t("settings.secrets.emptyPersonalTitle"),
+                  body: t("settings.secrets.emptyPersonalBody"),
+                  cta: t("settings.secrets.createPersonal"),
+              }
+            : ownerFilter === "project"
+              ? {
+                    title: t("settings.secrets.emptyProjectTitle"),
+                    body: t("settings.secrets.emptyProjectBody"),
+                    cta: t("settings.secrets.createProject"),
+                }
+              : null
+    const empty = term ? (
+        <SettingsEmpty
+            compact
+            icon={getSettingsSidebarIcon("secrets")}
+            title={t("settings.shared.noMatchTitle")}
+            description={t("settings.shared.noMatchSearchBody")}
+            action={
+                <Button variant="outline" onClick={() => setSearch("")}>
+                    {t("common.clearSearch")}
+                </Button>
+            }
+        />
+    ) : (
+        <SettingsEmpty
+            compact
+            icon={getSettingsSidebarIcon("secrets")}
+            title={tabEmpty?.title ?? t("settings.secrets.emptyTitle")}
+            description={tabEmpty?.body ?? t("settings.secrets.emptyDescription")}
+            action={
+                tabEmpty && renderConfigureDialog ? (
+                    <Button disabled={loading} onClick={openCreate}>
+                        <Plus size={14} />
+                        {tabEmpty.cta}
+                    </Button>
+                ) : (
+                    create
+                )
+            }
+        />
     )
 
     return (
         <>
-            <div className="flex flex-col gap-2">
-                <DataTable<SecretRow>
+            <SettingsPageActions>{create}</SettingsPageActions>
+            <ConnectionsToolbar
+                search={search}
+                onSearchChange={setSearch}
+                searchPlaceholder={t("settings.secrets.searchSecrets")}
+                owners={owners}
+                owner={ownerFilter}
+                onOwnerChange={setOwnerFilter}
+            />
+            {!loadFailed && access === "error" ? (
+                <LoadError
+                    framed
+                    title={t("settings.secrets.loadFailed")}
+                    onRetry={() => void personalQuery.refetch()}
+                />
+            ) : null}
+            {loadFailed ? (
+                <LoadError
+                    framed
+                    title={t("settings.secrets.loadFailed")}
+                    onRetry={() => void mutate()}
+                />
+            ) : (
+                <ListTable<SecretRow>
                     className="ph-no-capture"
                     columns={columns}
-                    rows={rows}
+                    groups={groups}
+                    wrapRow={hoverableRow}
                     rowKey={(record) => record.key}
-                    loading={loading}
-                    actions={(record) => [
-                        {
-                            key: "edit",
-                            label: "Edit",
-                            icon: <PencilSimpleLine size={16} />,
-                            hidden: !renderConfigureDialog,
-                            onClick: () => {
-                                setSelectedSecret(record)
-                                setIsConfigModalOpen(true)
-                            },
-                        },
-                        {type: "divider"},
-                        {
-                            key: "delete",
-                            label: "Delete",
-                            icon: <Trash size={16} />,
-                            danger: true,
-                            hidden: !renderDeleteDialog,
-                            onClick: () => {
-                                setSelectedSecret(record)
-                                setIsDeleteModalOpen(true)
-                            },
-                        },
-                    ]}
-                    onReload={mutate}
-                    reloading={loading}
-                    reloadLabel="Reload secrets"
-                    primaryActions={
-                        // The form is the host's; without one this would open nothing, so it
-                        // is absent rather than dead.
-                        renderConfigureDialog ? (
-                            <Button
-                                disabled={loading}
-                                onClick={() => {
-                                    setSelectedSecret(null)
-                                    setIsConfigModalOpen(true)
-                                }}
-                            >
-                                <Plus size={14} />
-                                Create secret
-                            </Button>
-                        ) : null
-                    }
-                    empty={
-                        <EmptyState
-                            image="simple"
-                            description={
-                                <div className="flex flex-col gap-1">
-                                    <span className="text-xs font-medium text-colorText">
-                                        No secrets yet
-                                    </span>
-                                    <span>
-                                        Store a named secret to reference credentials without
-                                        exposing their values.
-                                    </span>
-                                </div>
-                            }
-                        >
-                            {renderConfigureDialog ? (
-                                <Button
-                                    variant="outline"
-                                    onClick={() => {
-                                        setSelectedSecret(null)
-                                        setIsConfigModalOpen(true)
-                                    }}
-                                >
-                                    <Plus size={14} />
-                                    Create secret
-                                </Button>
+                    minWidth={0}
+                    onOpenRow={openSecret}
+                    // Both sources first: personal rows and chips must not pop in above.
+                    loading={loading || access === "loading"}
+                    // A phone shows one column: a lone header there says nothing.
+                    hideHeader={!wide}
+                    skeleton={{mark: true}}
+                    empty={empty}
+                    renderRow={(record) => (
+                        <>
+                            <ListTableNameCell
+                                mark={
+                                    <IconTile size={32} tone="neutral" aria-hidden="true">
+                                        <Vault />
+                                    </IconTile>
+                                }
+                                title={record.name ?? ""}
+                                badge={showsChip ? <OwnerChip owner={record.owner} /> : undefined}
+                                meta={
+                                    <>
+                                        <span className="text-code">{record.slug}</span>
+                                        {record.owner === "user" && usedBy ? (
+                                            <UsedBy
+                                                agentIds={usedBy.get(record.id ?? "") ?? NO_AGENTS}
+                                            />
+                                        ) : null}
+                                    </>
+                                }
+                            />
+                            {shows("content") ? (
+                                <span className="ph-no-capture truncate text-code text-muted-foreground">
+                                    {maskContent(record)}
+                                </span>
                             ) : null}
-                        </EmptyState>
-                    }
+                            {shows("created_at") ? (
+                                <span className="truncate text-label tabular-nums text-muted-foreground">
+                                    {formatListDateTime(record.created_at, formatLocale())}
+                                </span>
+                            ) : null}
+                            <SettingsRowMenu
+                                label={t("settings.secrets.secretActions")}
+                                items={[
+                                    {
+                                        key: "edit",
+                                        label: t("common.edit"),
+                                        icon: <PencilSimple size={14} />,
+                                        hidden: !openSecret,
+                                        onClick: () => openSecret?.(record),
+                                    },
+                                    {type: "divider"},
+                                    {
+                                        key: "delete",
+                                        label: t("common.delete"),
+                                        icon: <Trash size={14} />,
+                                        danger: true,
+                                        hidden: !deleteSecret,
+                                        onClick: () => deleteSecret?.(record),
+                                    },
+                                ]}
+                            />
+                        </>
+                    )}
                 />
-            </div>
+            )}
 
             {renderConfigureDialog?.({
                 selectedSecret,
                 open: isConfigModalOpen,
+                owners: owners && ownersWithDefault(owners, ownerFilter),
                 onClose: () => {
                     setSelectedSecret(null)
                     setIsConfigModalOpen(false)
@@ -183,8 +335,7 @@ export const NamedSecretTable = ({
             })}
 
             {renderDeleteDialog?.({
-                // `NamedSecretRow extends LlmProvider`, so this needs no cast — the double
-                // assertion that was here would have hidden a real mismatch if the types drifted.
+                // `NamedSecretRow extends LlmProvider`, so this needs no cast.
                 selectedProvider: selectedSecret,
                 open: isDeleteModalOpen,
                 onClose: () => {

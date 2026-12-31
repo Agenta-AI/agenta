@@ -1,0 +1,9 @@
+{
+    "files": "文件",
+    "folder": "文件夹",
+    "folderItems_other": "文件夹 · {{count}} 项",
+    "insert": "插入",
+    "noFiles": "还没有文件。用 + 添加，或拖放到这里。",
+    "noMatch": "没有与“{{query}}”匹配的文件",
+    "recent": "最近"
+}

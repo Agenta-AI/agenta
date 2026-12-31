@@ -4,8 +4,12 @@ on:
   push:
     branches: [main]
     paths:
-      - 'website/**'
-      # The site publishes /openapi.json from this spec (website/scripts/copy-openapi.mjs),
+      - 'web/website/**'
+      - 'web/packages/**'
+      - 'web/mobile/src/styles/theme.generated.css'
+      - 'web/pnpm-lock.yaml'
+      - 'web/pnpm-workspace.yaml'
+      # The site publishes /openapi.json from this spec (web/website/scripts/copy-openapi.mjs),
       # so a regenerated spec has to redeploy the site.
       - 'docs/docs/reference/openapi.json'
       - '.github/workflows/16-website-production.yml'
@@ -19,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # wrangler itself is a pinned devDependency in website/package.json (the worker
+  # wrangler itself is a pinned devDependency in web/website/package.json (the worker
   # bundler must match everywhere); this stays as documentation of that pin.
   WRANGLER_VERSION: "4.113.0"
   R2_FONTS_BUCKET: agenta-brand-fonts
@@ -28,30 +32,35 @@ jobs:
   deploy:
     name: Build and deploy production
     runs-on: ubuntu-latest
+    # Production credentials live in this environment, which accepts only main.
+    environment: cloudflare-production
+    # No GitHub Actions cache access at all: this job restores and saves no
+    # cache, so no cache written by another run reaches it.
+    cache-mode: none
     # Only deploy from this repo (skip forks/mirrors that lack the secrets).
     if: github.repository == 'Agenta-AI/agenta'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
-          package_json_file: website/package.json
+          package_json_file: web/package.json
 
+      # No dependency cache: this job holds production credentials, so it
+      # restores nothing that another run wrote.
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: 'pnpm'
-          cache-dependency-path: website/pnpm-lock.yaml
 
       - name: Install dependencies
-        run: cd website && pnpm install --frozen-lockfile
+        run: cd web/website && pnpm install --filter website... --frozen-lockfile
 
       # Gate production on the worker's unit tests: a negotiation regression
       # would be invisible in the build output.
       - name: Run unit tests
-        run: cd website && pnpm test
+        run: cd web/website && pnpm test
 
       - name: Build site
         env:
@@ -63,7 +72,7 @@ jobs:
           PUBLIC_POSTHOG_KEY: phc_cFT4a4081mXuKxYIrhIt6cmDwSjAO8zQlw9CFE05oSI
           # GA4 measurement ID: public by design, same property as the pre-pivot site.
           PUBLIC_GA_ID: G-368ZWZSH5D
-        run: cd website && pnpm run build
+        run: cd web/website && pnpm run build
 
       - name: Deploy production
         id: deploy
@@ -71,8 +80,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          cd website
-          # wrangler is a pinned devDependency (see website/package.json), so the
+          cd web/website
+          # wrangler is a pinned devDependency (see web/website/package.json), so the
           # worker bundles with the same version everywhere.
           pnpm exec wrangler deploy \
             --config wrangler.production.jsonc 2>&1 | tee /tmp/wrangler.log
@@ -88,14 +97,16 @@ jobs:
       - name: Enforce canonical host and protocol
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: cd website && node scripts/configure-canonical-redirect.mjs
+        run: cd web/website && node scripts/configure-canonical-redirect.mjs
 
       # Asserts the site serves AND that the edge worker's agent-readiness
       # behavior survived: content negotiation, Vary, 406, the JSON/markdown
       # 404s, /openapi.json — plus the static behavior it must not break
       # (the _redirects 308s and trailing-slash normalization).
       - name: Verify production serves the site
-        run: cd website && bash scripts/verify-deployment.sh "${{ steps.deploy.outputs.url }}"
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: cd web/website && bash scripts/verify-deployment.sh "$DEPLOY_URL"
 
       - name: Verify canonical host and protocol
-        run: cd website && bash scripts/verify-canonical-redirects.sh
+        run: cd web/website && bash scripts/verify-canonical-redirects.sh

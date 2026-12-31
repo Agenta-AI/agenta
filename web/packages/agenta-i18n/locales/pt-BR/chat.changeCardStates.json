@@ -1,0 +1,22 @@
+{
+    "filesCount_one": "{{count}} arquivo",
+    "filesCount_many": "{{count}} arquivos",
+    "filesCount_other": "{{count}} arquivos",
+    "linesAdded_one": "{{count}} linha adicionada",
+    "linesAdded_many": "{{count}} linhas adicionadas",
+    "linesAdded_other": "{{count}} linhas adicionadas",
+    "linesAddedRemoved": "{{added}}, {{removed}} removidas",
+    "linesRemoved_one": "{{count}} linha removida",
+    "linesRemoved_many": "{{count}} linhas removidas",
+    "linesRemoved_other": "{{count}} linhas removidas",
+    "readOnly": "Só o dono pode aprovar",
+    "readOnlyDetail": "Você pode ler este chat.",
+    "reasonAccessDenied": "Você não pode alterar este agente.",
+    "reasonFailed": "Não foi possível salvar a alteração.",
+    "reasonInvalidConfiguration": "A nova configuração não pode ser executada.",
+    "reasonNoChange": "O agente já tem esses valores.",
+    "valueFromTo": "{{old}} para {{new}}",
+    "createdSchedule": "Agendamento {{name}} criado",
+    "createdTrigger": "Gatilho {{name}} criado",
+    "wroteFile": "{{path}} gravado"
+}

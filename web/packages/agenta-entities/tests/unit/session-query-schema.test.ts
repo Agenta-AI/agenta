@@ -12,7 +12,11 @@
  */
 import {describe, expect, it} from "vitest"
 
-import {sessionsQueryResponseSchema, sessionStreamSchema} from "../../src/session/core/schema"
+import {
+    pendingSessionInputSchema,
+    sessionsQueryResponseSchema,
+    sessionStreamSchema,
+} from "../../src/session/core/schema"
 
 /** A fully-populated `/sessions/query` row exactly as the backend serializes it today:
  * `SessionListItem` (`SessionStream` + `Identifier`/`Header`/`Lifecycle` + `references`),
@@ -27,6 +31,7 @@ const wireRow = {
     tags: {priority: "high"},
     meta: {source: "web"},
     turn_id: "turn-7",
+    stopping_turn_id: "turn-7",
     created_at: "2026-07-20T10:00:00Z",
     updated_at: "2026-07-24T09:30:00Z",
     references: [
@@ -71,6 +76,7 @@ describe("sessionStreamSchema (/sessions/query rows)", () => {
         expect(out.name).toBe("Refactor the auth flow")
         expect(out.flags).toEqual({is_alive: true, is_running: false, is_attached: false})
         expect(out.updated_at).toBe("2026-07-24T09:30:00Z")
+        expect(out.stopping_turn_id).toBe("turn-7")
         expect(out.references?.[0]?.id).toBe("33333333-3333-3333-3333-333333333333")
         expect(out.references?.[0]?.slug).toBe("support-router")
         expect(out.references?.[0]?.version).toBe("v3")
@@ -90,6 +96,7 @@ describe("sessionStreamSchema (/sessions/query rows)", () => {
         expect(out.description).toBeUndefined()
         expect(out.flags).toBeUndefined()
         expect(out.turn_id).toBeUndefined()
+        expect(out.stopping_turn_id).toBeUndefined()
         expect(out.created_at).toBeUndefined()
         expect(out.updated_at).toBeUndefined()
         expect(out.deleted_at).toBeUndefined()
@@ -197,6 +204,28 @@ describe("sessionsQueryResponseSchema (envelope)", () => {
     })
 })
 
+describe("queued input kind", () => {
+    const row = {
+        id: "input-1",
+        session_id: "session-1",
+        content: {},
+        position: 0,
+        state: "pending",
+        policy: "queue",
+    }
+
+    it("keeps the kind, and reads a row without one as unset", () => {
+        expect(pendingSessionInputSchema.parse({...row, kind: "child_update"}).kind).toBe(
+            "child_update",
+        )
+        expect(pendingSessionInputSchema.parse(row).kind).toBeUndefined()
+    })
+
+    it("degrades a malformed kind instead of failing the snapshot", () => {
+        expect(pendingSessionInputSchema.parse({...row, kind: 7}).kind).toBeUndefined()
+    })
+})
+
 describe("drift guard: a renamed wire key is silently dropped, not rejected", () => {
     // This is the failure mode the whole file exists to catch early: zod schemas built from
     // `.nullish()` fields don't fail on an unknown key, they just parse it away. If the backend
@@ -219,5 +248,47 @@ describe("drift guard: a renamed wire key is silently dropped, not rejected", ()
         const out = sessionStreamSchema.parse(renamed)
         expect(out.references).toBeUndefined()
         expect((out as Record<string, unknown>).refs).toBeUndefined()
+    })
+})
+
+describe("sessionStreamSchema origin", () => {
+    it.each(["manual", "trigger", "channel", "api", "calling_session"])(
+        "keeps the origin %s",
+        (origin) => {
+            expect(sessionStreamSchema.parse({...wireRow, origin}).origin).toBe(origin)
+        },
+    )
+
+    it("keeps the calling session of a child session", () => {
+        const callingSession = {
+            id: "sess-parent",
+            turn_id: "turn-1",
+            agent_id: "66666666-6666-6666-6666-666666666666",
+            revision_id: "77777777-7777-7777-7777-777777777777",
+        }
+        const out = sessionStreamSchema.parse({
+            ...wireRow,
+            origin: "calling_session",
+            calling_session: callingSession,
+        })
+        expect(out.calling_session).toEqual(callingSession)
+    })
+
+    it("reads a malformed calling session as undefined and keeps the row", () => {
+        const out = sessionsQueryResponseSchema.parse({
+            count: 1,
+            sessions: [{...wireRow, calling_session: {turn_id: "turn-1"}}],
+        })
+        expect(out.sessions).toHaveLength(1)
+        expect(out.sessions[0].calling_session).toBeUndefined()
+    })
+
+    it("reads an unknown origin as undefined and keeps the row", () => {
+        const out = sessionsQueryResponseSchema.parse({
+            count: 1,
+            sessions: [{...wireRow, origin: "not-an-origin"}],
+        })
+        expect(out.sessions).toHaveLength(1)
+        expect(out.sessions[0].origin).toBeUndefined()
     })
 })

@@ -116,6 +116,12 @@ export function normalizeDesiredState(
     // served by a rebuild (audit finding 4). The rest of `runContext` stays out of every
     // facet — it is per-turn metadata.
     agentArtifactId: request.runContext?.workflow?.artifact?.id?.trim() || null,
+    // Mounted with the sandbox, so a changed list or home is a rebuild too.
+    ...(request.drives !== undefined ? { drives: request.drives } : {}),
+    ...(request.homeDrive !== undefined ? { homeDrive: request.homeDrive } : {}),
+    ...(request.hasSessionDrive !== undefined
+      ? { hasSessionDrive: request.hasSessionDrive }
+      : {}),
   });
 
   // RUNTIME: what is baked into the agent daemon at start. Model connection, process
@@ -127,11 +133,17 @@ export function normalizeDesiredState(
           provider: request.modelConnection.provider,
           deployment: request.modelConnection.deployment,
           endpoint: request.modelConnection.endpoint ?? null,
+          // Only when present, so every connection without it keeps the digest it had.
+          ...(request.modelConnection.protocol
+            ? { protocol: request.modelConnection.protocol }
+            : {}),
           credentialMode: request.modelConnection.credentialMode,
           environment: request.modelConnection.environment ?? null,
           credentials: credentialShapes(request.modelConnection.credentials),
         }
       : null,
+    sandboxCredentials:
+      request.sandboxCredentials?.map((credential) => ({ binding: credential.binding })) ?? null,
   });
 
   // WORKSPACE FILES: the managed files the runner writes and OWNS. Instructions and skills only.
@@ -144,9 +156,10 @@ export function normalizeDesiredState(
     skills: request.skills ?? null,
   });
 
-  // PROMPTS: the system and append prompts. `gatewayGuidance` is deliberately absent here and
-  // from every other facet (mirroring `configFingerprint`): it is derived config the runner
-  // splices at build time, refreshed by whatever rebuild happens anyway, never a reason for one.
+  // PROMPTS: the authored system and append prompts. SDK-owned `platformInstructions` and legacy
+  // `gatewayGuidance` are deliberately absent here and from every other facet (mirroring
+  // `configFingerprint`): the runner splices generated text at build time, and it never causes an
+  // otherwise reusable warm environment to be replaced.
   //
   // SEPARATE FROM `workspaceFiles`, and not live. For Pi these land as files under the agent
   // directory, and the adapter matrix records active-session observation as NOT GUARANTEED: a

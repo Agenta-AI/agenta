@@ -11,7 +11,12 @@ import {
   resolvePromptText,
   userTurnCarriesContent,
 } from "../../protocol.ts";
-import { approvalDecisionOf } from "../../responder.ts";
+import {
+  approvalDecisionOf,
+  approvalEnvelopeOf,
+} from "../../responder.ts";
+import type { TurnApprovalRows } from "../../sessions/interactions.ts";
+import type { ParkedApproval } from "./runtime-contracts.ts";
 import { normalizedHarnessMode } from "../../harness-kind.ts";
 import type { TeardownReason } from "./teardown.ts";
 import { loadRunnerConfig } from "../../config/runner-config.ts";
@@ -26,14 +31,28 @@ export interface KeepaliveConfig {
   enabled: boolean;
   ttlMs: number;
   approvalTtlMs: number;
+  /**
+   * The idle window for a session PARKED BY A USER STOP.
+   *
+   * Defaults to 600 s for both providers, matching the local approval window because both waits
+   * begin when a human is about to act. This deliberately differs from the ordinary 60 s local
+   * and 120 s Daytona idle windows. The trade-off is that a stopped Daytona sandbox can remain
+   * billed for up to ten minutes. Override with AGENTA_RUNNER_SESSION_STOPPED_TTL_MS.
+   *
+   * Optional so a hand-built config (every test fixture) keeps meaning what it always meant:
+   * omitted reads as "same as the idle window". `readKeepaliveConfig`, the only production
+   * source, always sets it.
+   */
+  stoppedTtlMs?: number;
   poolMax: number;
 }
 
-export type KeepaliveProviderName = "local" | "daytona";
+export type KeepaliveProviderName = "local" | "daytona" | "inprocess";
 
 const KEEPALIVE_ENV = "AGENTA_RUNNER_SESSION_KEEPALIVE";
 const TTL_ENV = "AGENTA_RUNNER_SESSION_TTL_MS";
 const APPROVAL_TTL_ENV = "AGENTA_RUNNER_SESSION_APPROVAL_TTL_MS";
+const STOPPED_TTL_ENV = "AGENTA_RUNNER_SESSION_STOPPED_TTL_MS";
 const POOL_MAX_ENV = "AGENTA_RUNNER_SESSION_POOL_MAX";
 
 const DEFAULT_TTL_MS = 60_000;
@@ -46,6 +65,7 @@ const DEFAULT_TTL_MS = 60_000;
 // (never fails the turn), and an awaiting_approval entry keeps holding a pool slot — override
 // via AGENTA_RUNNER_SESSION_APPROVAL_TTL_MS if warm slots are contended.
 const DEFAULT_APPROVAL_TTL_MS = 600_000;
+const DEFAULT_STOPPED_TTL_MS = 600_000;
 const DEFAULT_POOL_MAX = 8;
 const DAYTONA_TTL_ENV = "AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS";
 const DAYTONA_POOL_MAX_ENV = "AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM";
@@ -53,6 +73,8 @@ const DAYTONA_POOL_MAX_ENV = "AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM";
 // enabled after the E3 live verification. 0 disables keeping Daytona sandboxes running.
 const DEFAULT_DAYTONA_TTL_MS = 120_000;
 const DEFAULT_DAYTONA_POOL_MAX = 20;
+/** Warm in-process sessions one runner keeps: larger than `local`'s, because eviction also stops the conversation's command sandbox. */
+const INPROCESS_POOL_MAX = 64;
 
 function positiveIntEnv(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -97,15 +119,24 @@ export function readKeepaliveConfig(
       // pool never sees an awaiting_approval park for Daytona today because parkedApproval is
       // only set by ACP gates.
       approvalTtlMs: ttlMs,
+      // A stopped Daytona session is deliberately held for the same human-response window as a
+      // local one, even though the sandbox remains billed. Zero remains a valid operator override.
+      stoppedTtlMs: nonNegativeIntEnv(STOPPED_TTL_ENV, DEFAULT_STOPPED_TTL_MS),
       // This budgets billed compute (idle warm sandboxes), deliberately separate from the local
       // pool's host-memory budget; Slice 4 adds the strict warm-slot accounting semantics.
       poolMax: positiveIntEnv(DAYTONA_POOL_MAX_ENV, DEFAULT_DAYTONA_POOL_MAX),
     };
   }
+  if (provider === "inprocess") {
+    // Local windows, because the warm state is a few MB of this process.
+    return { ...readKeepaliveConfig("local"), poolMax: INPROCESS_POOL_MAX };
+  }
   return {
     enabled: boolEnv(KEEPALIVE_ENV, true),
     ttlMs: positiveIntEnv(TTL_ENV, DEFAULT_TTL_MS),
     approvalTtlMs: positiveIntEnv(APPROVAL_TTL_ENV, DEFAULT_APPROVAL_TTL_MS),
+    // A settled Stop gets the same ten-minute human-response window as a pending approval.
+    stoppedTtlMs: positiveIntEnv(STOPPED_TTL_ENV, DEFAULT_STOPPED_TTL_MS),
     poolMax: positiveIntEnv(POOL_MAX_ENV, DEFAULT_POOL_MAX),
   };
 }
@@ -256,6 +287,15 @@ export function changedConfigFields(
   );
 }
 
+/** The drive settings a sandbox is set up with; a parked sandbox is reused only for the same ones. */
+export function driveIdentity(request: AgentRunRequest): string {
+  return JSON.stringify([
+    request.drives ?? null,
+    request.homeDrive ?? null,
+    request.hasSessionDrive ?? null,
+  ]);
+}
+
 function configShape(request: AgentRunRequest) {
   const shape = {
     harness: request.harness ?? null,
@@ -267,6 +307,13 @@ function configShape(request: AgentRunRequest) {
     // wrong (or no) agent mount attached. The REST of `runContext` stays out: revision ids,
     // variant identity, and trace identity are per-turn metadata (the step-1 rule).
     agentArtifactId: request.runContext?.workflow?.artifact?.id?.trim() || null,
+    // The drives are mounted at acquire, so a changed list or session setting needs a new
+    // environment. Only when present, so a request without them keeps the identity it had.
+    ...(request.drives !== undefined ? { drives: request.drives } : {}),
+    ...(request.homeDrive !== undefined ? { homeDrive: request.homeDrive } : {}),
+    ...(request.hasSessionDrive !== undefined
+      ? { hasSessionDrive: request.hasSessionDrive }
+      : {}),
     model: request.model ?? null,
     // Harness mode is applied once, at session acquire (codex-mode.ts). The SHARED normalizer
     // (audit findings 3 and 6) resolves Codex defaults and ignores the field elsewhere, and the
@@ -281,6 +328,10 @@ function configShape(request: AgentRunRequest) {
           provider: request.modelConnection.provider,
           deployment: request.modelConnection.deployment,
           endpoint: request.modelConnection.endpoint ?? null,
+          // Only when present, so every connection without it keeps the identity it had.
+          ...(request.modelConnection.protocol
+            ? { protocol: request.modelConnection.protocol }
+            : {}),
           credentialMode: request.modelConnection.credentialMode,
           environment: request.modelConnection.environment ?? null,
           credentials: (request.modelConnection.credentials ?? []).map(
@@ -289,8 +340,33 @@ function configShape(request: AgentRunRequest) {
               usage: credential.usage,
             }),
           ),
+          // A hosted subscription contributes IDENTITY and GENERATION, and nothing else.
+          //
+          // `id` because a warm session built on one connection's login must never serve a run on
+          // another connection: the agent dir is per-connection, and reuse would authenticate as
+          // the wrong account. `generation` because a new device login makes the running harness's
+          // cached token dead — Pi never re-reads `auth.json` while its cached token is unexpired,
+          // so the session has to start cold.
+          //
+          // NOT `version`, and not the login. Version moves on every background refresh, which is
+          // exactly the case warm reuse is for; hashing it would cold-start a session for a token
+          // rotation the harness handled itself. And the login is a credential — it does not enter
+          // a digest input any more than it enters a log line.
+          subscription:
+            (request.modelConnection.organizationSubscription ??
+            request.modelConnection.subscription)
+              ? {
+                  id: (request.modelConnection.organizationSubscription ??
+                    request.modelConnection.subscription)!.id,
+                  generation: (request.modelConnection
+                    .organizationSubscription ??
+                    request.modelConnection.subscription)!.generation,
+                }
+              : null,
         }
       : null,
+    sandboxCredentials:
+      request.sandboxCredentials?.map((credential) => ({ binding: credential.binding })) ?? null,
     agentsMd: request.agentsMd ?? null,
     systemPrompt: request.systemPrompt ?? null,
     appendSystemPrompt: request.appendSystemPrompt ?? null,
@@ -306,21 +382,22 @@ function configShape(request: AgentRunRequest) {
           // `?? []` matches the facet digest's normalization (`credentialShapes`): an omitted
           // array and an empty one are the same configuration, and the two identity views
           // must agree on that or a no-op request cold-evicts with a DISAGREE log.
-          credentials: server.connection?.credentials?.map((credential) => ({
-            binding: credential.binding,
-            usage: credential.usage,
-          })) ?? [],
+          credentials:
+            server.connection?.credentials?.map((credential) => ({
+              binding: credential.binding,
+              usage: credential.usage,
+            })) ?? [],
         },
       })) ?? null,
     // No `toolCallback.endpoint` (audit finding 5): every turn reads the INCOMING request's
     // callback (`run-turn.ts` builds each dispatch from it), nothing bakes the endpoint into
     // the environment, and hashing it evicted a warm session when the per-deployment gateway
     // URL moved. The endpoint's per-turn AUTHORIZATION was already excluded.
-    // No `gatewayGuidance` and no `gatewayPolicy`: both are DERIVED from the agent's gateway
-    // connections at resolve time. The guidance is spliced into the prompt at environment build
-    // (`buildRunPlan`) and its wording treats the integration names as examples, so a warm
-    // session serving a slightly stale list is honest — and hashing it would evict a warm
-    // session every time an integration is added, the exact cost this exclusion removes.
+    // No `platformInstructions`, legacy `gatewayGuidance`, or derived `gatewayPolicy`. Platform
+    // text is spliced at environment build and remains fixed while that environment is warm.
+    // Hashing it would restore the integration-change over-eviction that the separate guidance
+    // seam removed. The next ordinary environment build picks up changes.
+    // `turnContext` is delivered with each prompt and never configures the environment.
     permissions: request.permissions ?? null,
     sandboxPermission: request.sandboxPermission ?? null,
     harnessFiles: request.harnessFiles ?? null,
@@ -492,27 +569,52 @@ export function historyTailFromLastUserTurn(
 }
 
 /**
- * The approval decision (allow/deny) the incoming request carries for a specific parked gate's
- * tool-call id, or undefined when the request has no approval envelope for that id. Reuses the
- * cold path's `approvalDecisionOf` (responder.ts) to parse the `{approved}` envelope, and matches
- * strictly by toolCallId (the parked gate's id) — never by name+args — so a live resume answers
- * exactly the gate that parked. An incoming reply for a different id, or a plain user message,
- * yields undefined and the dispatch degrades to cold.
+ * The approval decision (allow/deny) for a specific parked gate, or undefined when the request
+ * carries no verified answer for it. The request must carry an approval envelope for the parked
+ * gate's tool-call id (matched strictly by toolCallId, never by name+args, so a live resume
+ * answers exactly the gate that parked), and the session's interaction row must agree with that
+ * envelope (`TurnApprovalRows.verifiedDecision`): the row is the source of the decision, the
+ * envelope only says that this request answers it. An incoming reply for a different id, a plain
+ * user message, or an envelope no row backs yields undefined and the dispatch degrades to cold.
  */
 export function approvalDecisionForToolCall(
   request: AgentRunRequest,
-  toolCallId: string,
+  gate: Pick<
+    ParkedApproval,
+    "toolCallId" | "interactionToken" | "toolName" | "args"
+  >,
+  rows: TurnApprovalRows,
 ): "allow" | "deny" | undefined {
+  const toolCallId = gate.toolCallId;
   if (!toolCallId) return undefined;
-  for (const message of request.messages ?? []) {
-    const content = message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const block of content) {
-      if (block?.type !== "tool_result" || block.toolCallId !== toolCallId) {
-        continue;
+  const messages = request.messages ?? [];
+  if (messages.length === 0) return undefined;
+
+  // A pure interaction reply carries its decision at the request tail. A fresh user turn can
+  // carry a rewritten `output-denied` tool part in its history; only the LAST assistant message
+  // is relevant there. Scanning the whole transcript lets an older denial bind to a newer gate
+  // that reused the id and incorrectly diverts the new user text into approval-resume.
+  let message: ChatMessage | undefined;
+  if (!tailIsFreshUserMessage(request)) {
+    message = messages[messages.length - 1];
+  } else {
+    for (let i = messages.length - 2; i >= 0; i--) {
+      if (messages[i]?.role === "assistant") {
+        message = messages[i];
+        break;
       }
-      const decision = approvalDecisionOf(block);
-      if (decision !== undefined) return decision;
+    }
+  }
+  if (message) {
+    const content = message?.content;
+    if (Array.isArray(content)) {
+      for (const block of content) {
+        if (block?.type !== "tool_result" || block.toolCallId !== toolCallId) {
+          continue;
+        }
+        const envelope = approvalEnvelopeOf(block);
+        if (envelope !== undefined) return rows.verifiedDecision(envelope, gate);
+      }
     }
   }
   return undefined;
@@ -652,6 +754,10 @@ export function computeCredentialEpoch(
         usage: credential.usage,
       }),
     ),
+    sandboxCredentials: (request.sandboxCredentials ?? []).map((credential) => ({
+      binding: credential.binding,
+      value: credential.value,
+    })),
     mcpCredentials: (request.mcpServers ?? []).flatMap((server) =>
       (server.connection?.credentials ?? []).map((credential) => ({
         server: server.name,
@@ -666,6 +772,10 @@ export function computeCredentialEpoch(
   // locally by the provider SDK, so they are baked into the daemon environment at create.
   const directMaterial = canonicalJson({
     modelEnvironment: request.modelConnection?.environment ?? {},
+    sandboxCredentials: (request.sandboxCredentials ?? []).map((credential) => ({
+      binding: credential.binding,
+      value: credential.value,
+    })),
     localUseCredentials: (request.modelConnection?.credentials ?? [])
       .filter((credential) => credential.usage === "local_use")
       .map((credential) => ({
@@ -694,16 +804,21 @@ export function sandboxCredentialsRotated(
  */
 export interface InstalledMountExpiries {
   cwd?: number;
-  agent?: number;
+  /** Per attached drive, by its mount path. */
+  drives?: Record<string, number | undefined>;
+  /** The harness transcript folders, when no session drive bounds them (their earliest expiry). */
+  transcripts?: number;
 }
 
 /** The environment's credential lease: the earliest expiry among its installed mounts. */
 export function installedMountLease(
   expiries: InstalledMountExpiries,
 ): number | undefined {
-  const values = Object.values(expiries).filter(
-    (v): v is number => typeof v === "number",
-  );
+  const values = [
+    expiries.cwd,
+    expiries.transcripts,
+    ...Object.values(expiries.drives ?? {}),
+  ].filter((v): v is number => typeof v === "number");
   return values.length ? Math.min(...values) : undefined;
 }
 
@@ -786,6 +901,7 @@ export type PoolScopeSource = "run-context" | "mount";
 /** A pool key plus the scope source that produced it (for the greppable `[keepalive] scope=` log). */
 export interface PoolScope {
   key: string;
+  projectId: string;
   source: PoolScopeSource;
 }
 
@@ -829,5 +945,5 @@ export function poolKeyFor(
   if (!sessionId) return null;
   const scope = projectScopeFor(request, mountProjectId);
   if (!scope) return null;
-  return { key: `${scope.id}:${sessionId}`, source: scope.source };
+  return { key: `${scope.id}:${sessionId}`, projectId: scope.id, source: scope.source };
 }

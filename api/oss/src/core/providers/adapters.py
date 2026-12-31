@@ -16,6 +16,7 @@ from re import fullmatch
 from typing import Any, Callable, Dict, FrozenSet, List, Optional, Protocol
 
 import httpx
+from agenta.sdk.utils.net import custom_provider_egress_allowed
 
 from oss.src.core.providers.dtos import (
     CredentialResult,
@@ -66,20 +67,31 @@ def _missing_key(label: str) -> ProbeOutcome:
     )
 
 
+# Most providers answer one page of at most this many models. A provider that pages
+# gets the largest page it allows, and a small cap on how many pages we follow.
+_MAX_PAGES = 5
+
+NextPage = Callable[[Any], Optional[Dict[str, str]]]
+
+
 async def _probe_catalog(
     *,
     client: httpx.AsyncClient,
     label: str,
     url: str,
     extract: Callable[[Any], List[str]],
+    extract_names: Optional[Callable[[Any], Dict[str, str]]] = None,
     headers: Optional[Dict[str, str]] = None,
     params: Optional[Dict[str, str]] = None,
-    extensions: Optional[Dict[str, Any]] = None,
     proves_credential: bool = True,
     unsupported_statuses: FrozenSet[int] = frozenset(),
     public_note: Optional[str] = None,
+    next_page: Optional[NextPage] = None,
 ) -> ProbeOutcome:
     """GET a model list and map the response onto the two statuses.
+
+    `next_page` reads a response and returns the query parameters that fetch the next
+    page, or `None` on the last page. At most `_MAX_PAGES` pages are read.
 
     `proves_credential=False` is the public-catalog case: a 200 says nothing about the
     key, so the credential stays `unknown` no matter how well the read went.
@@ -90,7 +102,6 @@ async def _probe_catalog(
             url,
             headers=headers or None,
             params=params or None,
-            extensions=extensions or None,
         )
     except httpx.HTTPError:
         return _unknown(f"Could not reach {label}.", DiscoveryStatus.FAILED)
@@ -131,7 +142,29 @@ async def _probe_catalog(
         )
 
     try:
-        models = extract(response.json())
+        pages = [response.json()]
+        while next_page and len(pages) < _MAX_PAGES:
+            following = next_page(pages[-1])
+            if not following:
+                break
+            # A later page that fails ends the list here. The key was already
+            # accepted, so the pages read so far still count.
+            try:
+                more = await client.get(
+                    url,
+                    headers=headers or None,
+                    params={**(params or {}), **following},
+                )
+                if not more.is_success:
+                    break
+                pages.append(more.json())
+            except (httpx.HTTPError, ValueError):
+                break
+        models = [model for page in pages for model in extract(page)]
+        model_names: Dict[str, str] = {}
+        if extract_names:
+            for page in pages:
+                model_names.update(extract_names(page))
     except (AttributeError, KeyError, TypeError, ValueError):
         return ProbeOutcome(
             credential=credential,
@@ -140,7 +173,11 @@ async def _probe_catalog(
 
     return ProbeOutcome(
         credential=credential,
-        discovery=DiscoveryResult(status=DiscoveryStatus.FETCHED, models=models),
+        discovery=DiscoveryResult(
+            status=DiscoveryStatus.FETCHED,
+            models=models,
+            model_names=model_names,
+        ),
     )
 
 
@@ -153,8 +190,24 @@ def _ids(items: Any, key: str = "id") -> List[str]:
     ]
 
 
+def _names(items: Any, *, id_key: str = "id", name_key: str = "name") -> Dict[str, str]:
+    return {
+        str(item[id_key]): str(item[name_key])
+        for item in items
+        if isinstance(item, dict) and item.get(id_key) and item.get(name_key)
+    }
+
+
 def _openai_style(payload: Any) -> List[str]:
     return _ids(payload["data"])
+
+
+def _openai_style_names(payload: Any) -> Dict[str, str]:
+    return _names(payload["data"])
+
+
+def _anthropic_names(payload: Any) -> Dict[str, str]:
+    return _names(payload["data"], name_key="display_name")
 
 
 def _bare_list(payload: Any) -> List[str]:
@@ -173,6 +226,18 @@ def _bedrock_models(payload: Any) -> List[str]:
     return _ids(payload["modelSummaries"], key="modelId")
 
 
+def _bedrock_claude_profiles(payload: Any) -> List[str]:
+    """The inference profile ids of Claude models, the ids `bedrock-runtime` accepts on
+    demand. Agents run only Claude on Bedrock."""
+    return [
+        profile_id
+        for profile_id in _ids(
+            payload["inferenceProfileSummaries"], key="inferenceProfileId"
+        )
+        if "anthropic.claude" in profile_id
+    ]
+
+
 def _gemini_models(payload: Any) -> List[str]:
     """Only models that can actually generate, with the `models/` resource prefix off."""
 
@@ -187,7 +252,31 @@ def _gemini_models(payload: Any) -> List[str]:
     return names
 
 
+def _gemini_names(payload: Any) -> Dict[str, str]:
+    return {
+        str(item["name"]).removeprefix("models/"): str(item["displayName"])
+        for item in payload["models"]
+        if isinstance(item, dict) and item.get("name") and item.get("displayName")
+    }
+
+
 # --- adapters --------------------------------------------------------------- #
+
+
+def _anthropic_next_page(payload: Any) -> Optional[Dict[str, str]]:
+    if payload.get("has_more") and payload.get("last_id"):
+        return {"after_id": str(payload["last_id"])}
+    return None
+
+
+def _gemini_next_page(payload: Any) -> Optional[Dict[str, str]]:
+    token = payload.get("nextPageToken")
+    return {"pageToken": str(token)} if token else None
+
+
+def _cohere_next_page(payload: Any) -> Optional[Dict[str, str]]:
+    token = payload.get("next_page_token")
+    return {"page_token": str(token)} if token else None
 
 
 def _bearer(key: str) -> Dict[str, str]:
@@ -201,21 +290,32 @@ class ApiKeyCatalogAdapter:
     label: str
     url: str
     extract: Callable[[Any], List[str]]
+    extract_names: Optional[Callable[[Any], Dict[str, str]]] = None
     authorize: Callable[[str], Dict[str, str]] = _bearer
     parameterize: Optional[Callable[[str], Dict[str, str]]] = None
+    # The provider's largest page size, as the query parameters that ask for it.
+    page_size: Optional[Dict[str, str]] = None
+    next_page: Optional[NextPage] = None
 
     async def probe(self, *, client, credentials) -> ProbeOutcome:
         key = _api_key(credentials)
         if not key:
             return _missing_key(self.label)
 
+        params = {
+            **(self.page_size or {}),
+            **(self.parameterize(key) if self.parameterize else {}),
+        }
+
         return await _probe_catalog(
             client=client,
             label=self.label,
             url=self.url,
             extract=self.extract,
+            extract_names=self.extract_names,
             headers=None if self.parameterize else self.authorize(key),
-            params=self.parameterize(key) if self.parameterize else None,
+            params=params or None,
+            next_page=self.next_page,
         )
 
 
@@ -226,6 +326,7 @@ class PublicCatalogAdapter:
     label: str
     url: str
     extract: Callable[[Any], List[str]]
+    extract_names: Optional[Callable[[Any], Dict[str, str]]] = None
     authorize: Optional[Callable[[str], Dict[str, str]]] = _bearer
 
     async def probe(self, *, client, credentials) -> ProbeOutcome:
@@ -235,6 +336,7 @@ class PublicCatalogAdapter:
             label=self.label,
             url=self.url,
             extract=self.extract,
+            extract_names=self.extract_names,
             headers=self.authorize(key) if key and self.authorize else None,
             proves_credential=False,
         )
@@ -288,6 +390,7 @@ class OpenRouterAdapter:
             label=self.label,
             url=self.models_url,
             extract=_openai_style,
+            extract_names=_openai_style_names,
             headers=_bearer(key),
             proves_credential=False,
         )
@@ -313,16 +416,19 @@ class AzureAdapter:
                 DiscoveryStatus.FAILED,
             )
 
-        endpoint = guard_endpoint(credentials.url or "", path="openai/models")
+        url = await guard_endpoint(
+            credentials.url or "",
+            path="openai/models",
+            allow_insecure=custom_provider_egress_allowed(),
+        )
 
         return await _probe_catalog(
             client=client,
             label=self.label,
-            url=endpoint.url,
+            url=url,
             extract=_openai_style,
-            headers={**endpoint.headers, "api-key": key},
+            headers={"api-key": key},
             params={"api-version": version},
-            extensions=endpoint.extensions,
         )
 
 
@@ -337,21 +443,22 @@ class OpenAICompatibleAdapter:
     label: str = "This endpoint"
 
     async def probe(self, *, client, credentials) -> ProbeOutcome:
-        endpoint = guard_endpoint(credentials.url or "", path="models")
+        url = await guard_endpoint(
+            credentials.url or "",
+            path="models",
+            allow_insecure=custom_provider_egress_allowed(),
+        )
         host = endpoint_host(credentials.url or "")
         key = _api_key(credentials)
 
-        headers = dict(endpoint.headers)
-        if key:
-            headers.update(_bearer(key))
+        headers = _bearer(key) if key else {}
 
         return await _probe_catalog(
             client=client,
             label=host,
-            url=endpoint.url,
+            url=url,
             extract=_openai_style,
             headers=headers,
-            extensions=endpoint.extensions,
             # An authenticated 200 on the user's own endpoint does prove the key there.
             proves_credential=bool(key),
             unsupported_statuses=frozenset({404, 405}),
@@ -364,12 +471,14 @@ _AWS_REGION = r"[a-z0-9-]{1,32}"
 
 @dataclass(frozen=True)
 class BedrockAdapter:
-    """`ListFoundationModels` is free and read-only, but only the bearer token is reachable.
+    """`ListFoundationModels`, then `ListInferenceProfiles`, with the Bedrock API key: both
+    free and read-only.
 
-    Access-key credentials need SigV4, which needs boto3 or botocore; neither is an API
-    dependency and this slice does not add one.
-    TODO(provider-connections): sign ListFoundationModels with SigV4 once the API gains
-    botocore, so access-key-and-secret Bedrock connections can be tested too.
+    The foundation models are what a classic prompt calls through LiteLLM. The Claude
+    inference profiles are the ids `bedrock-runtime` accepts on demand, which agents run
+    through the LLM gateway. One page of 1000 holds every profile of a region; a page of
+    100 leaves Claude profiles out in `us-east-1`. A key that may list foundation models
+    but not profiles keeps the foundation list.
     """
 
     label: str = "AWS Bedrock"
@@ -387,17 +496,34 @@ class BedrockAdapter:
 
         if not token:
             return _unknown(
-                f"{self.label} can only be tested with a bearer token; access-key credentials are saved untested.",
+                f"{self.label} needs a Bedrock API key to test.",
                 DiscoveryStatus.UNSUPPORTED,
             )
 
-        return await _probe_catalog(
+        foundation = await _probe_catalog(
             client=client,
             label=self.label,
             url=f"https://bedrock.{region}.amazonaws.com/foundation-models",
             extract=_bedrock_models,
             headers=_bearer(token),
         )
+        if foundation.discovery.status != DiscoveryStatus.FETCHED:
+            return foundation
+        profiles = await _probe_catalog(
+            client=client,
+            label=self.label,
+            url=f"https://bedrock.{region}.amazonaws.com/inference-profiles",
+            extract=_bedrock_claude_profiles,
+            headers=_bearer(token),
+            params={"maxResults": "1000"},
+        )
+        if profiles.discovery.status != DiscoveryStatus.FETCHED:
+            return foundation
+        models = foundation.discovery.models
+        foundation.discovery.models = models + [
+            profile for profile in profiles.discovery.models if profile not in models
+        ]
+        return foundation
 
 
 @dataclass(frozen=True)
@@ -433,14 +559,20 @@ _ADAPTERS: Dict[str, ProviderAdapter] = {
         label="Anthropic",
         url="https://api.anthropic.com/v1/models",
         extract=_openai_style,
+        extract_names=_anthropic_names,
         authorize=lambda key: {"x-api-key": key, "anthropic-version": "2023-06-01"},
+        page_size={"limit": "1000"},
+        next_page=_anthropic_next_page,
     ),
     "openrouter": OpenRouterAdapter(),
     "gemini": ApiKeyCatalogAdapter(
         label="Google Gemini",
         url="https://generativelanguage.googleapis.com/v1beta/models",
         extract=_gemini_models,
+        extract_names=_gemini_names,
         parameterize=lambda key: {"key": key},
+        page_size={"pageSize": "1000"},
+        next_page=_gemini_next_page,
     ),
     "mistral": ApiKeyCatalogAdapter(
         label="Mistral AI",
@@ -456,6 +588,8 @@ _ADAPTERS: Dict[str, ProviderAdapter] = {
         label="Cohere",
         url="https://api.cohere.com/v1/models",
         extract=_cohere_models,
+        page_size={"page_size": "1000"},
+        next_page=_cohere_next_page,
     ),
     "together_ai": ApiKeyCatalogAdapter(
         label="Together AI",
@@ -471,6 +605,11 @@ _ADAPTERS: Dict[str, ProviderAdapter] = {
     "perplexityai": PublicCatalogAdapter(
         label="Perplexity AI",
         url="https://api.perplexity.ai/v1/models",
+        extract=_openai_style,
+    ),
+    "xai": ApiKeyCatalogAdapter(
+        label="xAI",
+        url="https://api.x.ai/v1/models",
         extract=_openai_style,
     ),
     "minimax": UntestableAdapter(

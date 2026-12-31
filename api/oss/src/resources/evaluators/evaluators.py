@@ -61,7 +61,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -100,7 +100,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -146,7 +146,7 @@ evaluators = [
                             "content": "## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -191,7 +191,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -254,12 +254,9 @@ evaluators = [
                 "default": "gpt-4o",
                 "type": "multiple_choice",
                 "options": [
-                    "gpt-4-turbo",
                     "gpt-4o",
                     "gpt-4o-mini",
-                    "gpt-5",
-                    "gpt-5-mini",
-                    "gpt-5-nano",
+                    "gpt-5.6-luna",
                     "claude-3-7-sonnet-20250219",
                     "claude-opus-4-20250514",
                     "claude-sonnet-4-20250514",
@@ -479,7 +476,7 @@ evaluators = [
                 "description": "If set to True, only keys present in the ground truth will be considered. The result will be 1.0 if a key from the ground truth is correctly predicted, regardless of any additional predicted keys. Otherwise both ground truth and prediction keys will be checked.",
             },
             "case_insensitive_keys": {
-                "label": "Enable Case-sensitive keys",
+                "label": "Case-insensitive keys",
                 "type": "boolean",
                 "default": False,
                 "x-ag-ui-advanced": True,

@@ -2,9 +2,10 @@ import {useState} from "react"
 
 import {resolveDriveFileKind} from "@agenta/entities/drive"
 import {type Mount} from "@agenta/entities/session"
-import {EnhancedButton as Button} from "@agenta/ui/components/presentational"
+import {useT} from "@agenta/i18n"
+import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
+import {LoadingButton, SimpleTooltip} from "@agenta/ui/composed"
 import {DownloadSimple} from "@phosphor-icons/react"
-import {Tooltip} from "antd"
 import {AnimatePresence, motion} from "motion/react"
 
 import {DriveFileBody} from "./renderers"
@@ -23,13 +24,16 @@ export const DriveFileContentViewer = ({
     size,
     displayPath,
     onNavigate,
+    linkExists,
 }: {
     mount: Mount | null
     path: string
     size?: number | null
-    /** Presented path + navigate callback — used by the HTML preview to route internal links. */
+    /** Presented path + navigate callback — used by the markdown and HTML previews to route
+     * internal links. */
     displayPath?: string
     onNavigate?: (path: string) => void
+    linkExists?: (path: string) => boolean
 }) => {
     const kind = resolveDriveFileKind(path)
     return (
@@ -48,6 +52,7 @@ export const DriveFileContentViewer = ({
                     size={size}
                     displayPath={displayPath}
                     onNavigate={onNavigate}
+                    linkExists={linkExists}
                 />
             </motion.div>
         </AnimatePresence>
@@ -58,15 +63,17 @@ export const DriveFileContentViewer = ({
  * the drawer header and the file preview, so both report a failure the same way. Icon-only: the
  * label crowded the pane header, and the tooltip carries the word. */
 export const DriveFileDownloadButton = ({mount, path}: {mount: Mount | null; path: string}) => {
+    const t = useT(drivePreviewCatalog)
     const download = useDriveFileDownload()
     const [downloading, setDownloading] = useState(false)
     return (
-        <Tooltip title="Download">
-            <Button
-                icon={<DownloadSimple size={13} />}
-                aria-label="Download"
-                disabled={!mount}
+        <SimpleTooltip title={t("entityUi.drivePreview.download")}>
+            <LoadingButton
+                variant="outline"
+                size="default"
                 loading={downloading}
+                aria-label={t("entityUi.drivePreview.download")}
+                disabled={!mount}
                 onClick={async () => {
                     setDownloading(true)
                     try {
@@ -75,7 +82,9 @@ export const DriveFileDownloadButton = ({mount, path}: {mount: Mount | null; pat
                         setDownloading(false)
                     }
                 }}
-            />
-        </Tooltip>
+            >
+                <DownloadSimple size={13} />
+            </LoadingButton>
+        </SimpleTooltip>
     )
 }

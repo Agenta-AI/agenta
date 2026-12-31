@@ -14,6 +14,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
 
+from oss.src.core.secrets.headers import mask_revision_data
 from oss.src.core.workflows.change_set import (
     KEY_FIELDS,
     Reason,
@@ -50,9 +51,7 @@ _NEXT_STEPS = {
     Reason.TARGET_TYPE_MISMATCH: (
         "That segment is a scalar, so it has no fields. Read its parent instead."
     ),
-    Reason.ITEM_NOT_FOUND: (
-        "Read the list itself to see the keys it holds, then retry with one of them."
-    ),
+    Reason.ITEM_NOT_FOUND: "Retry with one of the keys in `details.children`.",
     Reason.DUPLICATE_ITEM_KEY: (
         "Two entries share that key, so it does not address one entry. Read the whole "
         "list instead."
@@ -83,6 +82,7 @@ class ReadConfigError(Exception):
         path: Optional[Target] = None,
         children: Optional[Sequence[str]] = None,
         status_code: int = 422,
+        next_step: Optional[str] = None,
         **context: Any,
     ) -> None:
         super().__init__(message)
@@ -91,6 +91,9 @@ class ReadConfigError(Exception):
         self.path = list(path) if path is not None else None
         self.children = list(children) if children is not None else None
         self.status_code = status_code
+        # A refusal whose way forward depends on what the list holds cannot come from the
+        # table, so a raise site may carry its own sentence.
+        self.explicit_next_step = next_step
         self.context = context
 
     def to_detail(self) -> Dict[str, Any]:
@@ -106,7 +109,7 @@ class ReadConfigError(Exception):
             "message": self.message,
             "retryable": False,
         }
-        next_step = _NEXT_STEPS.get(self.reason)
+        next_step = self.explicit_next_step or _NEXT_STEPS.get(self.reason)
         if next_step:
             detail["next_step"] = next_step
 
@@ -275,11 +278,22 @@ def _resolve(data: Dict[str, Any], path: Sequence[Segment]) -> Any:
                     match_count=len(matches),
                 )
             if not matches:
+                children = _list_children(list_name, entries)
                 raise ReadConfigError(
                     Reason.ITEM_NOT_FOUND,
                     f"'{list_name}' has no entry named {key!r}",
                     path=walked,
-                    children=_list_children(list_name, entries),
+                    children=children,
+                    # `children` lists only the keys there are. When an entry has none, or
+                    # the list is empty, "retry with one of them" sends the agent in a circle.
+                    next_step=(
+                        None
+                        if children and len(children) == len(entries)
+                        else (
+                            f"Read '{list_name}' without a selector. An entry without "
+                            "a key cannot be selected: to change it, set the whole list."
+                        )
+                    ),
                 )
             node = matches[0]
     return node
@@ -313,6 +327,11 @@ def project_config(
 
     segments = list(path or [])
     _check_scope(segments)
+
+    # The answer reaches a model and, through it, a person: stored header values are
+    # masked here as on every read route. A change the agent sends keeps the stored
+    # values under the same addresses (`WorkflowsService._resolve_revision_delta`).
+    data = mask_revision_data(data)
 
     value = _resolve(data, segments) if segments else _readable_root_view(data)
 

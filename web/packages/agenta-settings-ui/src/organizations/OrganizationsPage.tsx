@@ -1,27 +1,47 @@
-import type {ReactNode} from "react"
-import {useMemo} from "react"
+import {useMemo, useState, type ReactNode} from "react"
 
 import type {Org} from "@agenta/entities/organization"
-import {InitialsAvatar, Tag} from "@agenta/ui/components/presentational"
-import {Button, DataTable, EmptyState, type DataTableColumn} from "@agenta/ui/ui"
-import {ArrowsLeftRight, PencilSimpleLine, Plus, SignOut, Trash} from "@phosphor-icons/react"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsOrganizationsCatalog from "@agenta/i18n/catalogs/settings.organizations"
+import {getSettingsSidebarIcon} from "@agenta/settings"
+import {StatusIndicator} from "@agenta/ui/components/presentational"
+import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
+import {Button} from "@agenta/ui/ui"
+import {ArrowsLeftRight, Copy, PencilSimple, Plus, SignOut, Trash} from "@phosphor-icons/react"
+
+import {SettingsPageActions} from "../SettingsPageShell"
+import {copyWithMessage} from "../shared/copyWithMessage"
+import {hoverableRow} from "../shared/hoverableRow"
+import {InlineName} from "../shared/InlineName"
+import {NameAvatar} from "../shared/NameAvatar"
+import {SettingsEmpty} from "../shared/SettingsEmpty"
+import {SettingsRowMenu} from "../shared/SettingsRowMenu"
+import {usePhoneColumns} from "../shared/usePhoneColumns"
 
 interface OrgRow extends Org {
     key: string
 }
 
+const columnsFor = (t: ReturnType<typeof useT>): ListTableColumn[] => [
+    {key: "name", label: t("settings.organizations.organization"), width: "minmax(0,2fr)"},
+    {key: "status", label: t("common.status"), width: "minmax(0,1fr)"},
+    {key: "owner_id", label: t("common.yourRole"), width: "minmax(0,1fr)"},
+    {key: "actions", label: t("common.actions"), srOnly: true, width: "32px"},
+]
+const PHONE_KEYS = ["name", "status", "actions"]
+
 export interface OrganizationsPageProps {
-    /** Every organization you belong to; this page owns the search filter. */
+    /** Every organization you belong to. */
     organizations: Org[]
     loading?: boolean
-    searchTerm: string
-    onSearchChange: (value: string) => void
     /** Marks the "Current" row and scopes the ownership transfer. */
     selectedOrgId?: string | null
     currentUserId?: string | null
     onSwitch?: (org: Org) => void
     onCreate?: () => void
-    onRename?: (org: Org) => void
+    /** Saves a new name typed in place on the row. */
+    onRename?: (org: Org, name: string) => Promise<unknown>
     onTransferOwnership?: (org: Org) => void
     onLeave?: (org: Org) => void
     onDelete?: (org: Org) => void
@@ -38,8 +58,6 @@ export interface OrganizationsPageProps {
 export const OrganizationsPage = ({
     organizations,
     loading = false,
-    searchTerm,
-    onSearchChange,
     selectedOrgId,
     currentUserId,
     onSwitch,
@@ -50,140 +68,148 @@ export const OrganizationsPage = ({
     onDelete,
     children,
 }: OrganizationsPageProps) => {
-    const rows = useMemo<OrgRow[]>(() => {
-        const term = searchTerm.trim().toLowerCase()
-        const matching = term
-            ? organizations.filter((org) =>
-                  [org.name, org.id].some((value) => value?.toLowerCase().includes(term)),
-              )
-            : organizations
-        return matching.map((org) => ({...org, key: org.id}))
-    }, [organizations, searchTerm])
-
-    const isOwner = (org: Org) => Boolean(currentUserId) && org.owner_id === currentUserId
-
-    const columns = useMemo<DataTableColumn<OrgRow>[]>(
-        () => [
-            {
-                key: "name",
-                title: "Organization",
-                width: 280,
-                render: (record) => {
-                    const name = record.name ?? record.slug ?? record.id
-                    return (
-                        <div className="flex min-w-0 items-center gap-2">
-                            {/* The identity column carries an avatar on every other settings
-                                table; the extraction dropped it here and on Projects. */}
-                            <InitialsAvatar size="small" name={name} />
-                            <span className="truncate font-medium" title={name}>
-                                {name}
-                            </span>
-                            {record.id === selectedOrgId ? <Tag>Current</Tag> : null}
-                        </div>
-                    )
-                },
-            },
-            // Its own copyable column, not a tag beside the page title.
-            {key: "id", title: "Organization ID", width: 330, mono: true, render: (r) => r.id},
-            {
-                key: "owner_id",
-                title: "Your role",
-                width: 140,
-                render: (record) => (isOwner(record) ? "Owner" : "Member"),
-            },
-        ],
-        [selectedOrgId, currentUserId],
+    const t = useT(commonCatalog, settingsOrganizationsCatalog)
+    const rows = useMemo<OrgRow[]>(
+        () => organizations.map((org) => ({...org, key: org.id})),
+        [organizations],
     )
+
+    const [renamingId, setRenamingId] = useState<string | null>(null)
+    const {columns, shows} = usePhoneColumns(
+        useMemo(() => columnsFor(t), [t]),
+        PHONE_KEYS,
+    )
+    const isOwner = (org: Org) => Boolean(currentUserId) && org.owner_id === currentUserId
 
     const createButton = (variant?: "outline") =>
         onCreate ? (
             <Button variant={variant} onClick={onCreate} disabled={loading}>
                 <Plus size={14} />
-                New organization
+                {t("settings.organizations.newOrganization")}
             </Button>
         ) : null
 
     return (
-        <div className="flex flex-col gap-2">
-            <DataTable<OrgRow>
+        <div className="flex flex-col">
+            <SettingsPageActions>{createButton()}</SettingsPageActions>
+            <ListTable<OrgRow>
                 columns={columns}
-                rows={rows}
+                groups={[{key: "all", label: null, rows}]}
+                wrapRow={hoverableRow}
                 rowKey={(record) => record.key}
-                loading={loading}
-                actions={(record) => [
-                    {
-                        key: "switch",
-                        label: "Switch to this organization",
-                        icon: <ArrowsLeftRight size={16} />,
-                        hidden: record.id === selectedOrgId || !onSwitch,
-                        onClick: () => onSwitch?.(record),
-                    },
-                    {
-                        key: "rename",
-                        label: "Rename",
-                        icon: <PencilSimpleLine size={16} />,
-                        hidden: !isOwner(record) || !onRename,
-                        onClick: () => onRename?.(record),
-                    },
-                    {
-                        key: "transfer",
-                        label: "Transfer ownership",
-                        icon: <ArrowsLeftRight size={16} />,
-                        // The member list is scoped to the current organization.
-                        hidden:
-                            !isOwner(record) || record.id !== selectedOrgId || !onTransferOwnership,
-                        onClick: () => onTransferOwnership?.(record),
-                    },
-                    {type: "divider"},
-                    {
-                        key: "leave",
-                        label: "Leave organization",
-                        icon: <SignOut size={16} />,
-                        danger: true,
-                        hidden: isOwner(record) || !onLeave,
-                        onClick: () => onLeave?.(record),
-                    },
-                    {
-                        key: "delete",
-                        label: "Delete organization",
-                        icon: <Trash size={16} />,
-                        danger: true,
-                        hidden: !isOwner(record) || !onDelete,
-                        onClick: () => onDelete?.(record),
-                    },
-                ]}
-                search={{
-                    placeholder: "Search organizations",
-                    value: searchTerm,
-                    onChange: onSearchChange,
-                    disabled: loading,
-                }}
-                primaryActions={createButton()}
-                empty={
-                    searchTerm.trim() ? (
-                        <EmptyState
-                            image="simple"
-                            description={`No organizations match “${searchTerm.trim()}”`}
-                        />
-                    ) : (
-                        <EmptyState
-                            image="simple"
-                            description={
-                                <div className="flex flex-col gap-1">
-                                    <span className="text-xs font-medium text-colorText">
-                                        No organizations yet
-                                    </span>
-                                    <span>
-                                        An organization groups your workspaces, projects and the
-                                        people who work in them.
-                                    </span>
-                                </div>
-                            }
-                        >
-                            {createButton("outline")}
-                        </EmptyState>
-                    )
+                minWidth={0}
+                density="compact"
+                onOpenRow={
+                    onSwitch
+                        ? (record) => {
+                              if (record.id !== selectedOrgId) onSwitch(record)
+                          }
+                        : undefined
                 }
+                loading={loading && rows.length === 0}
+                hideHeader={!loading && rows.length === 0}
+                empty={
+                    <SettingsEmpty
+                        icon={getSettingsSidebarIcon("organizationGeneral")}
+                        title={t("settings.organizations.emptyTitle")}
+                        description={t("settings.organizations.emptyDescription")}
+                        action={createButton("outline")}
+                    />
+                }
+                renderRow={(record) => {
+                    const name = record.name ?? record.slug ?? record.id
+                    return (
+                        <>
+                            <div className="flex min-w-0 items-center gap-2.5">
+                                <NameAvatar name={name} />
+                                <InlineName
+                                    value={name}
+                                    editing={renamingId === record.id}
+                                    ariaLabel={t("settings.organizations.organizationName")}
+                                    onDone={() => setRenamingId(null)}
+                                    onSave={(next) => onRename?.(record, next) ?? Promise.resolve()}
+                                />
+                            </div>
+                            <span className="flex min-w-0 items-center">
+                                {record.id === selectedOrgId ? (
+                                    <StatusIndicator
+                                        tone="success"
+                                        label={t("settings.organizations.current")}
+                                        className="text-label"
+                                    />
+                                ) : (
+                                    <span className="text-muted-foreground">—</span>
+                                )}
+                            </span>
+                            {shows("owner_id") ? (
+                                <span className="truncate">
+                                    {isOwner(record)
+                                        ? t("settings.organizations.owner")
+                                        : t("settings.organizations.member")}
+                                </span>
+                            ) : null}
+                            <SettingsRowMenu
+                                label={t("settings.organizations.organizationActions")}
+                                items={[
+                                    {
+                                        key: "switch",
+                                        label: t("settings.organizations.switchTo"),
+                                        icon: <ArrowsLeftRight size={14} />,
+                                        hidden: record.id === selectedOrgId || !onSwitch,
+                                        onClick: () => onSwitch?.(record),
+                                    },
+                                    {
+                                        key: "rename",
+                                        label: t("common.rename"),
+                                        icon: <PencilSimple size={14} />,
+                                        hidden: !isOwner(record) || !onRename,
+                                        deferred: true,
+                                        onClick: () => setRenamingId(record.id),
+                                    },
+                                    {
+                                        key: "transfer",
+                                        label: t("settings.organizations.transferOwnership"),
+                                        icon: <ArrowsLeftRight size={14} />,
+                                        // The member list is scoped to the current organization.
+                                        hidden:
+                                            !isOwner(record) ||
+                                            record.id !== selectedOrgId ||
+                                            !onTransferOwnership,
+                                        onClick: () => onTransferOwnership?.(record),
+                                    },
+                                    {
+                                        key: "copy-id",
+                                        label: t("settings.organizations.copyId"),
+                                        icon: <Copy size={14} />,
+                                        onClick: () =>
+                                            void copyWithMessage(
+                                                record.id,
+                                                t("settings.organizations.idCopied"),
+                                                t("settings.organizations.copyIdFailed"),
+                                            ),
+                                    },
+                                    {type: "divider"},
+                                    {
+                                        key: "leave",
+                                        label: t("settings.organizations.leave"),
+                                        icon: <SignOut size={14} />,
+                                        danger: true,
+                                        hidden: isOwner(record) || !onLeave,
+                                        onClick: () => onLeave?.(record),
+                                    },
+                                    {
+                                        key: "delete",
+                                        label: t("settings.organizations.delete"),
+                                        icon: <Trash size={14} />,
+                                        danger: true,
+                                        hidden: !isOwner(record) || !onDelete,
+                                        onClick: () => onDelete?.(record),
+                                    },
+                                ]}
+                            />
+                        </>
+                    )
+                }}
             />
 
             {children}

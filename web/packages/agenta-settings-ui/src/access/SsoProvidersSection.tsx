@@ -1,10 +1,31 @@
-import type {ReactNode} from "react"
-import {useMemo} from "react"
+import {useMemo, type ReactNode} from "react"
 
 import type {OrganizationProvider} from "@agenta/entities/organization"
+import {useT, type CatalogKey} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsAccessCatalog from "@agenta/i18n/catalogs/settings.access"
+import {getSettingsSidebarIcon} from "@agenta/settings"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
-import {Button, DataTable, EmptyState, type DataTableColumn} from "@agenta/ui/ui"
-import {PencilSimpleLine, Plus, Trash} from "@phosphor-icons/react"
+import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
+import {Button} from "@agenta/ui/ui"
+import {PencilSimple, Plus, Trash} from "@phosphor-icons/react"
+
+import {hoverableRow} from "../shared/hoverableRow"
+import {SettingsEmpty} from "../shared/SettingsEmpty"
+import {SettingsRowMenu} from "../shared/SettingsRowMenu"
+import {SettingsToolbar} from "../shared/SettingsToolbar"
+import {usePhoneColumns} from "../shared/usePhoneColumns"
+
+const COLUMNS: (ListTableColumn & {
+    label: CatalogKey<typeof commonCatalog | typeof settingsAccessCatalog>
+})[] = [
+    {key: "slug", label: "settings.access.provider", width: "minmax(0,1.2fr)"},
+    {key: "callback_url", label: "settings.access.callbackUrl", width: "minmax(0,2.4fr)"},
+    {key: "status", label: "common.status", width: "minmax(0,1fr)"},
+    {key: "enable", label: "common.enable", srOnly: true, width: "72px"},
+    {key: "actions", label: "common.actions", srOnly: true, width: "32px"},
+]
+const PHONE_KEYS = ["slug", "status", "enable", "actions"]
 
 export interface SsoProvidersSectionProps {
     providers: OrganizationProvider[]
@@ -41,7 +62,7 @@ export const SsoProvidersSection = ({
     loading = false,
     callbackUrlFor,
     onAdd,
-    addLabel = "Add provider",
+    addLabel,
     onEdit,
     onEnable,
     onDelete,
@@ -50,120 +71,118 @@ export const SsoProvidersSection = ({
     renderInstructions,
     children,
 }: SsoProvidersSectionProps) => {
-    const columns = useMemo<DataTableColumn<OrganizationProvider>[]>(
-        () => [
-            {key: "slug", title: "Provider", width: 200, render: (record) => record.slug},
-            {
-                key: "callback_url",
-                title: "Callback URL",
-                width: 320,
-                mono: true,
-                render: (record) => {
-                    const url = callbackUrlFor?.(record)
-                    if (!url) return <span className="text-colorTextSecondary">Set org slug</span>
-                    return (
-                        <span className="block truncate" title={url}>
-                            {url}
-                        </span>
-                    )
-                },
-            },
-            {
-                key: "status",
-                title: "Status",
-                width: 140,
-                render: (record) => {
-                    if (!isEnabled(record)) return <StatusIndicator label="Disabled" />
-                    return isValid(record) ? (
-                        <StatusIndicator tone="success" label="Active" />
-                    ) : (
-                        <StatusIndicator tone="warning" label="Pending" />
-                    )
-                },
-            },
-            {
-                key: "enable",
-                title: "",
-                width: 100,
-                render: (record) =>
-                    (!isEnabled(record) || !isValid(record)) && onEnable ? (
-                        <Button size="sm" disabled={enabling} onClick={() => onEnable(record)}>
-                            Enable
-                        </Button>
-                    ) : null,
-            },
-        ],
-        [callbackUrlFor, onEnable, enabling],
+    const t = useT(commonCatalog, settingsAccessCatalog)
+    const translatedColumns = useMemo(
+        () => COLUMNS.map((column) => ({...column, label: t(column.label)})),
+        [t],
     )
-
+    const {columns, shows} = usePhoneColumns(translatedColumns, PHONE_KEYS)
     const addButton = (variant?: "outline") =>
         onAdd ? (
             <Button variant={variant} onClick={onAdd} disabled={loading}>
                 <Plus size={14} />
-                {addLabel}
+                {addLabel ?? t("settings.access.addProvider")}
             </Button>
         ) : null
 
     return (
-        <section className="flex flex-col gap-3">
-            <div className="flex items-start justify-between">
-                <div>
-                    <h2 className="m-0 text-lg font-medium text-colorText">SSO Providers</h2>
-                    <p className="m-0 mt-1 text-xs text-colorTextSecondary">
-                        Configure identity providers for single sign-on
-                    </p>
-                </div>
-                {addButton()}
+        <section className="flex flex-col">
+            <div className="mb-3">
+                <h2 className="m-0 text-label font-medium text-muted-foreground">
+                    {t("settings.access.ssoProviders")}
+                </h2>
+                <p className="m-0 mt-1 text-meta text-muted-foreground">
+                    {t("settings.access.ssoProvidersDescription")}
+                </p>
             </div>
 
-            {children}
+            {children ? <div className="mb-3">{children}</div> : null}
 
-            <DataTable<OrganizationProvider>
+            <SettingsToolbar actions={addButton()} />
+            <ListTable<OrganizationProvider>
                 columns={columns}
-                rows={providers}
+                groups={[{key: "all", label: null, rows: providers}]}
+                wrapRow={hoverableRow}
                 rowKey={(record) => record.id}
-                loading={loading}
-                expandedContent={
-                    renderInstructions
-                        ? (record) => (isValid(record) ? null : renderInstructions(record))
-                        : undefined
-                }
-                actions={(record) => [
-                    {
-                        key: "edit",
-                        label: "Edit provider",
-                        icon: <PencilSimpleLine size={16} />,
-                        hidden: !onEdit,
-                        onClick: () => onEdit?.(record),
-                    },
-                    {
-                        key: "delete",
-                        label: "Delete provider",
-                        icon: <Trash size={16} />,
-                        danger: true,
-                        hidden: !onDelete,
-                        disabled: deleting,
-                        onClick: () => onDelete?.(record),
-                    },
-                ]}
+                minWidth={0}
+                onOpenRow={onEdit}
+                loading={loading && providers.length === 0}
+                hideHeader={!loading && providers.length === 0}
                 empty={
-                    <EmptyState
-                        image="simple"
-                        description={
-                            <div className="flex flex-col gap-1">
-                                <span className="text-xs font-medium text-colorText">
-                                    No SSO providers yet
-                                </span>
-                                <span>
-                                    Add an OIDC provider to let members sign in with your identity
-                                    provider.
-                                </span>
-                            </div>
-                        }
-                    >
-                        {addButton("outline")}
-                    </EmptyState>
+                    <SettingsEmpty
+                        icon={getSettingsSidebarIcon("organization")}
+                        title={t("settings.access.noSsoProvidersTitle")}
+                        description={t("settings.access.noSsoProvidersDescription")}
+                        action={addButton("outline")}
+                    />
                 }
+                renderRow={(record) => {
+                    const url = callbackUrlFor?.(record)
+                    const instructions =
+                        renderInstructions && !isValid(record) ? renderInstructions(record) : null
+                    return (
+                        <>
+                            <span className="truncate font-medium text-foreground">
+                                {record.slug}
+                            </span>
+                            {!shows("callback_url") ? null : url ? (
+                                <span
+                                    className="truncate text-code text-muted-foreground"
+                                    title={url}
+                                >
+                                    {url}
+                                </span>
+                            ) : (
+                                <span className="truncate text-muted-foreground">
+                                    {t("settings.access.setOrgSlug")}
+                                </span>
+                            )}
+                            {!isEnabled(record) ? (
+                                <StatusIndicator label={t("common.disabled")} />
+                            ) : isValid(record) ? (
+                                <StatusIndicator tone="success" label={t("common.active")} />
+                            ) : (
+                                <StatusIndicator tone="warning" label={t("common.pending")} />
+                            )}
+                            {/* The row opens the edit drawer on click. A disabled button lets
+                                the click through, so the cell stops it, not the button. */}
+                            <span
+                                className="flex justify-end"
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                {(!isEnabled(record) || !isValid(record)) && onEnable ? (
+                                    <Button disabled={enabling} onClick={() => onEnable(record)}>
+                                        {t("common.enable")}
+                                    </Button>
+                                ) : null}
+                            </span>
+                            <SettingsRowMenu
+                                label={t("settings.access.providerActions")}
+                                items={[
+                                    {
+                                        key: "edit",
+                                        label: t("settings.access.editProvider"),
+                                        icon: <PencilSimple size={14} />,
+                                        hidden: !onEdit,
+                                        onClick: () => onEdit?.(record),
+                                    },
+                                    {
+                                        key: "delete",
+                                        label: t("settings.access.deleteProvider"),
+                                        icon: <Trash size={14} />,
+                                        danger: true,
+                                        hidden: !onDelete,
+                                        disabled: deleting,
+                                        onClick: () => onDelete?.(record),
+                                    },
+                                ]}
+                            />
+                            {instructions ? (
+                                <div className="col-span-full">{instructions}</div>
+                            ) : null}
+                        </>
+                    )
+                }}
             />
         </section>
     )

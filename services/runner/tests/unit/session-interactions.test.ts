@@ -1,17 +1,22 @@
 /**
  * Unit tests for interaction ingest (sessions/interactions.ts).
  */
-import { describe, it, beforeEach, vi } from "vitest";
+import { describe, it, beforeEach, afterEach, vi } from "vitest";
 import assert from "node:assert/strict";
 
 const postedBodies: Array<{url: string; body: unknown; headers: Record<string, string>}> = [];
 let fetchFailCount = 0;
+// While set, every request fails the way it does while the API container is recreated.
+let apiDownUntil = 0;
+let attempts = 0;
 
 vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+  attempts++;
   const body = init?.body ? JSON.parse(init.body as string) : undefined;
   const headers = Object.fromEntries(
     Object.entries(init?.headers ?? {}) as [string, string][],
   );
+  if (Date.now() < apiDownUntil) throw new TypeError("fetch failed");
   if (fetchFailCount > 0) {
     fetchFailCount--;
     return new Response("error", { status: 500 });
@@ -26,6 +31,12 @@ const { createInteraction, resolveInteraction } =
 beforeEach(() => {
   postedBodies.length = 0;
   fetchFailCount = 0;
+  apiDownUntil = 0;
+  attempts = 0;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("createInteraction", () => {
@@ -53,11 +64,29 @@ describe("createInteraction", () => {
     assert.equal(headers["authorization"], "Secret t");
   });
 
-  it("retries on failure then gives up without throwing", async () => {
-    fetchFailCount = 3; // all 3 attempts fail
-    await assert.doesNotReject(() =>
-      createInteraction("sess-2", "turn-2", "tok-def", "user_approval", {}, () => "Secret t"),
+  it("keeps saving the row while the API restarts, then saves it once", async () => {
+    // The production loss: the API was recreated seconds after the gate opened, and three quick
+    // attempts all landed inside the outage.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    apiDownUntil = Date.now() + 40_000;
+    const saved = createInteraction(
+      "sess-2", "turn-2", "tok-def", "user_approval", {}, () => "Secret t",
     );
+    await vi.advanceTimersByTimeAsync(60_000);
+    await saved;
+    assert.equal(postedBodies.length, 1);
+    assert.equal((postedBodies[0].body as any).token, "tok-def");
+    assert.ok(attempts > 3, `expected more than 3 attempts, got ${attempts}`);
+  });
+
+  it("gives up without throwing once the records retry budget is spent", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    apiDownUntil = Infinity;
+    const saved = createInteraction(
+      "sess-2", "turn-2", "tok-def", "user_approval", {}, () => "Secret t",
+    );
+    await vi.advanceTimersByTimeAsync(200_000);
+    await assert.doesNotReject(() => saved);
     assert.equal(postedBodies.length, 0);
   });
 

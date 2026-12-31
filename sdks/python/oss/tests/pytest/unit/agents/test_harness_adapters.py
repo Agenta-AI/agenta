@@ -1,11 +1,9 @@
 """Harness adapters: the neutral ``SessionConfig`` -> per-harness config translation.
 
 Pi and Claude genuinely differ (Pi takes built-ins and never gates tool use; Claude has no
-built-ins, delivers tools over MCP, and gates on a permission policy). Agenta is Pi with a
-fixed opinion: a forced preamble, persona, tools, and platform skills. The author's resolved
-inline skills ride the neutral config and the forced platform skill(s) are unioned in. These
-tests lock that the translation honors those differences and that ``make_harness`` validates
-support.
+built-ins, delivers tools over MCP, and gates on a permission policy). The author's resolved
+inline skills and instructions ride the neutral config unchanged. These tests lock that the
+translation honors those differences and that ``make_harness`` validates support.
 """
 
 from __future__ import annotations
@@ -20,14 +18,22 @@ from agenta.sdk.agents import (
     CodexAgentTemplate,
     CodexHarness,
     HarnessKind,
+    MockAgentTemplate,
+    MockHarness,
     PiAgentTemplate,
     PiHarness,
+    ResolvedSandboxCredential,
     SessionConfig,
     ToolCallback,
     UnsupportedHarnessError,
     make_harness,
 )
-from agenta.sdk.agents.adapters.agenta_builtins import gateway_guidance
+from agenta.sdk.agents.connections import EnvironmentCredentialBinding
+from agenta.sdk.agents.platform_instructions import (
+    AGENTA_PLATFORM_BASE,
+    compose_platform_instructions,
+    gateway_guidance,
+)
 from agenta.sdk.agents.adapters.harnesses import _normalize_tool_specs, _opt_str
 from agenta.sdk.agents.tools import (
     CompiledTool,
@@ -229,6 +235,75 @@ def test_codex_managed_renders_file_free_provider_block(make_env):
     assert 'env_key = "OPENAI_API_KEY"' in content
 
 
+# ---------------------------------------------------------------------------- Mock
+
+
+def test_mock_has_no_tools(make_env):
+    harness = MockHarness(make_env(supported=[HarnessKind.MOCK]))
+    config = _session_config(
+        custom_tools=[{"name": "t", "callRef": "ref"}],
+        permission_default="deny",
+    )
+
+    result = harness._to_harness_config(config)
+
+    assert isinstance(result, MockAgentTemplate)
+    assert result.wire_tools() == {}
+
+
+def test_mock_reads_its_harness_extras_slice_into_behavior_and_kwargs(make_env):
+    harness = MockHarness(make_env(supported=[HarnessKind.MOCK]))
+    agent = AgentTemplate(
+        instructions="hi",
+        harness_extras={"behavior": "echo", "kwargs": {"text": "hello"}},
+    )
+
+    result = harness._to_harness_config(_session_config(agent=agent))
+
+    assert result.behavior == "echo"
+    assert result.behavior_kwargs == {"text": "hello"}
+
+
+def test_mock_drops_a_blank_behavior_and_a_non_dict_kwargs(make_env):
+    harness = MockHarness(make_env(supported=[HarnessKind.MOCK]))
+    agent = AgentTemplate(
+        instructions="hi",
+        harness_extras={"behavior": "   ", "kwargs": "not-a-dict"},
+    )
+
+    result = harness._to_harness_config(_session_config(agent=agent))
+
+    assert result.behavior is None
+    assert result.behavior_kwargs == {}
+
+
+def test_mock_renders_its_behavior_into_a_generic_harness_file(make_env):
+    import json
+
+    harness = MockHarness(make_env(supported=[HarnessKind.MOCK]))
+    agent = AgentTemplate(
+        instructions="hi",
+        harness_extras={"behavior": "score", "kwargs": {"score": 0.9}},
+    )
+
+    result = harness._to_harness_config(_session_config(agent=agent))
+    wire = result.wire_harness_files()
+
+    assert wire["harnessFiles"][0]["path"] == ".agenta/mock.json"
+    assert json.loads(wire["harnessFiles"][0]["content"]) == {
+        "behavior": "score",
+        "kwargs": {"score": 0.9},
+    }
+
+
+def test_mock_is_sandbox_agent_supported():
+    # The runner drives Mock in-process (no subprocess), but it is still the sandbox-agent
+    # backend that reaches it, like Pi/Claude/Codex/Agenta.
+    from agenta.sdk.agents import SandboxAgentBackend
+
+    assert SandboxAgentBackend(url="http://runner").supports(HarnessKind.MOCK)
+
+
 # --------------------------------------------------------------- _normalize_tool_specs
 
 
@@ -284,6 +359,7 @@ def test_make_harness_maps_string_to_class(make_env):
             HarnessKind.PI,
             HarnessKind.CLAUDE,
             HarnessKind.CODEX,
+            HarnessKind.MOCK,
         ]
     )
     assert isinstance(make_harness("pi_core", env), PiHarness)
@@ -296,6 +372,8 @@ def test_make_harness_maps_string_to_class(make_env):
     assert isinstance(make_harness(HarnessKind.CODEX, env), CodexHarness)
     # The removed experiment's spelling still resolves (to plain Pi) for old stored configs.
     assert isinstance(make_harness("pi_agenta", env), PiHarness)
+    assert isinstance(make_harness("mock", env), MockHarness)
+    assert isinstance(make_harness(HarnessKind.MOCK, env), MockHarness)
 
 
 # ------------------------------------------------- gateway connection prompt guidance
@@ -318,15 +396,14 @@ _GATEWAY_POLICY = ResolvedGatewayPolicy(
     }
 )
 
-# Which prompt layer each harness puts the guidance in, and the author's own text on that
-# layer. Pi's AGENTS.md stays purely authored, so its carrier is `append_system`; the
-# file-based harnesses carry it in the instructions file.
+# Author fields stay unchanged while every harness gets the same platform instruction value.
 _AUTHOR_APPEND = "Be terse."
 _AUTHOR_INSTRUCTIONS = "My project rules."
 _HARNESS_CASES = [
-    (PiHarness, HarnessKind.PI, "append_system", "appendSystemPrompt", _AUTHOR_APPEND),
-    (ClaudeHarness, HarnessKind.CLAUDE, "agents_md", "agentsMd", _AUTHOR_INSTRUCTIONS),
-    (CodexHarness, HarnessKind.CODEX, "agents_md", "agentsMd", _AUTHOR_INSTRUCTIONS),
+    (PiHarness, HarnessKind.PI),
+    (ClaudeHarness, HarnessKind.CLAUDE),
+    (CodexHarness, HarnessKind.CODEX),
+    (MockHarness, HarnessKind.MOCK),
 ]
 
 
@@ -338,9 +415,7 @@ def test_every_registered_harness_declares_a_guidance_carrier():
     """
     from agenta.sdk.agents.adapters.harnesses import _HARNESSES
 
-    assert {kind for _cls, kind, _field, _carrier, _author in _HARNESS_CASES} == set(
-        _HARNESSES
-    )
+    assert {kind for _cls, kind in _HARNESS_CASES} == set(_HARNESSES)
 
 
 def _guidance_agent() -> AgentTemplate:
@@ -351,54 +426,61 @@ def _guidance_agent() -> AgentTemplate:
     )
 
 
-@pytest.mark.parametrize(
-    "harness_cls,kind,prompt_field,carrier,author_text", _HARNESS_CASES
-)
-def test_gateway_guidance_reaches_every_harness(
-    make_env, harness_cls, kind, prompt_field, carrier, author_text
-):
+@pytest.mark.parametrize("harness_cls,kind", _HARNESS_CASES)
+def test_platform_instructions_reach_every_harness(make_env, harness_cls, kind):
     """Every harness gets the same two derived tools, so every one gets the instructions.
 
-    The guidance now rides its own `gatewayGuidance` wire field (spliced by the runner at
-    environment build, so integration adds stop evicting warm sessions); the adapter's job
-    is to emit the field with the right carrier and keep the prompt strings purely authored.
+    The adapter emits one common string and keeps every author prompt field unchanged.
     """
     harness = harness_cls(make_env(supported=[kind]))
-    config = _session_config(agent=_guidance_agent(), gateway_policy=_GATEWAY_POLICY)
+    config = _session_config(
+        agent=_guidance_agent(),
+        gateway_policy=_GATEWAY_POLICY,
+        sandbox_credentials=[
+            ResolvedSandboxCredential(
+                binding=EnvironmentCredentialBinding(name="GITHUB_TOKEN"),
+                value="never-render-this-secret",
+            )
+        ],
+    )
 
     result = harness._to_harness_config(config)
 
-    guidance = result.gateway_guidance
-    assert guidance is not None
-    assert guidance.carrier == carrier
-    assert "search_tools" in guidance.text
-    assert "run_tool" in guidance.text
+    instructions = result.platform_instructions
+    assert instructions.startswith(AGENTA_PLATFORM_BASE)
+    assert "search_tools" in instructions
+    assert "run_tool" in instructions
     # The configured integration names read as EXAMPLES, so a stale list stays honest.
-    assert "github, slack" in guidance.text
-    assert "Others may exist" in guidance.text
-    # The prompt strings stay purely authored: the runner does the splice, not the adapter.
-    assert getattr(result, prompt_field) == author_text
-    assert result.wire_gateway_guidance() == {
-        "gatewayGuidance": {"text": guidance.text, "carrier": carrier}
-    }
+    assert "github, slack" in instructions
+    assert "Others may exist" in instructions
+    assert "`GITHUB_TOKEN`" in instructions
+    assert "never-render-this-secret" not in instructions
+    assert "Do not inspect or enumerate the environment" in instructions
+    # The credential rules ride the always-on base; the `request_secret` flow is named with an
+    # availability hedge because the tool ships through the build kit.
+    flat = " ".join(instructions.split())
+    assert "Never ask the person to paste a credential into chat" in flat
+    assert "do not ask again unless they say to retry" in flat
+    assert result.agents_md == _AUTHOR_INSTRUCTIONS
+    if isinstance(result, PiAgentTemplate):
+        assert result.append_system == _AUTHOR_APPEND
+    assert result.wire_platform_instructions() == {"platformInstructions": instructions}
 
 
-@pytest.mark.parametrize(
-    "harness_cls,kind,prompt_field,carrier,author_text", _HARNESS_CASES
-)
-def test_no_gateway_guidance_without_a_connection(
-    make_env, harness_cls, kind, prompt_field, carrier, author_text
-):
-    """G6's prompt half: an agent with no connection entry gets no gateway section."""
+@pytest.mark.parametrize("harness_cls,kind", _HARNESS_CASES)
+def test_platform_base_without_a_connection(make_env, harness_cls, kind):
+    """Every harness gets the common base without an inapplicable gateway section."""
     harness = harness_cls(make_env(supported=[kind]))
     config = _session_config(agent=_guidance_agent())
 
     result = harness._to_harness_config(config)
 
-    assert result.gateway_guidance is None
-    assert result.wire_gateway_guidance() == {}
-    text = getattr(result, prompt_field) or ""
-    assert "search_tools" not in text
+    assert result.platform_instructions == AGENTA_PLATFORM_BASE
+    assert result.wire_platform_instructions() == {
+        "platformInstructions": AGENTA_PLATFORM_BASE
+    }
+    assert "search_tools" not in result.platform_instructions
+    assert result.agents_md == _AUTHOR_INSTRUCTIONS
 
 
 def test_pi_prompt_strings_stay_purely_authored(make_env):
@@ -412,8 +494,8 @@ def test_pi_prompt_strings_stay_purely_authored(make_env):
 
     assert result.agents_md == _AUTHOR_INSTRUCTIONS
     assert result.append_system == _AUTHOR_APPEND
-    assert result.gateway_guidance is not None
-    assert result.gateway_guidance.carrier == "appendSystemPrompt"
+    assert result.platform_instructions is not None
+    assert "search_tools" in result.platform_instructions
 
 
 def test_gateway_guidance_is_never_stored_in_the_revision(make_env):
@@ -424,8 +506,8 @@ def test_gateway_guidance_is_never_stored_in_the_revision(make_env):
 
     result = harness._to_harness_config(config)
 
-    assert result.gateway_guidance is not None
-    assert "search_tools" in result.gateway_guidance.text
+    assert result.platform_instructions is not None
+    assert "search_tools" in result.platform_instructions
     assert agent.instructions == _AUTHOR_INSTRUCTIONS
     assert agent.harness_extras == {"append_system": _AUTHOR_APPEND}
 
@@ -437,7 +519,7 @@ def test_gateway_guidance_carries_all_six_prompt_items():
     the section actually says the six things. A rewrite that drops one, for example the
     single-retry rule, changes model behavior in a way no placement test would catch.
     """
-    section = gateway_guidance(["github", "slack"])
+    section = gateway_guidance({"github": [], "slack": []})
 
     # 1. The configured integration names, framed as examples so a stale list stays honest.
     assert "some of the integrations you have: github, slack" in section
@@ -467,16 +549,42 @@ def test_gateway_guidance_carries_all_six_prompt_items():
     assert "`run_tool`" in section
 
 
+def test_gateway_guidance_names_accounts_only_for_an_agent_with_accounts():
+    """An agent without account names keeps today's section; one with them gets the rules."""
+    plain = gateway_guidance({"gmail": [], "slack": []})
+    named = gateway_guidance({"gmail": ["work", "personal"], "slack": []})
+
+    assert "some of the integrations you have: gmail, slack." in plain
+    assert "account" not in plain
+    assert "some of the integrations you have: gmail (personal, work), slack." in named
+    assert "needs `account` on every `run_tool`" in named
+    assert "Every other refusal is final." in named
+    assert named.startswith(
+        plain.replace("gmail, slack", "gmail (personal, work), slack")
+    )
+
+
 def test_gateway_guidance_is_absent_for_an_empty_policy():
-    assert gateway_guidance([]) is None
+    assert gateway_guidance({}) is None
 
 
-@pytest.mark.parametrize(
-    "harness_cls,kind,prompt_field,carrier,author_text", _HARNESS_CASES
-)
-def test_gateway_policy_stays_out_of_every_harness_config(
-    make_env, harness_cls, kind, prompt_field, carrier, author_text
-):
+def test_platform_instruction_composition_is_deterministic():
+    expected = compose_platform_instructions(
+        {"github": [], "slack": []}, ["Z_TOKEN", "A_TOKEN"]
+    )
+    assert (
+        compose_platform_instructions(
+            {"slack": [], "github": []}, ["A_TOKEN", "Z_TOKEN", "A_TOKEN"]
+        )
+        == expected
+    )
+    assert expected.index("`A_TOKEN`, `Z_TOKEN`") < expected.index(
+        "## Connected integrations"
+    )
+
+
+@pytest.mark.parametrize("harness_cls,kind", _HARNESS_CASES)
+def test_gateway_policy_stays_out_of_every_harness_config(make_env, harness_cls, kind):
     """Runner policy stays neutral while harnesses receive only names for guidance."""
     harness = harness_cls(make_env(supported=[kind]))
     config = _session_config(gateway_policy=_GATEWAY_POLICY)
@@ -484,7 +592,7 @@ def test_gateway_policy_stays_out_of_every_harness_config(
     result = harness._to_harness_config(config)
 
     assert config.gateway_policy is _GATEWAY_POLICY
-    assert config.gateway_integration_names == ["github", "slack"]
+    assert config.gateway_accounts_by_integration == {"github": [], "slack": []}
     assert not hasattr(result, "gateway_policy")
 
 
@@ -493,7 +601,7 @@ def test_no_gateway_policy_gives_harness_no_policy_or_integration_names(make_env
     config = _session_config()
     result = harness._to_harness_config(config)
 
-    assert config.gateway_integration_names == []
+    assert config.gateway_accounts_by_integration == {}
     assert not hasattr(result, "gateway_policy")
 
 

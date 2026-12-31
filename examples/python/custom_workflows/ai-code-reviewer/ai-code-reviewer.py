@@ -26,7 +26,7 @@ Please provide a critique of the changes made in this file.
 class Config(BaseModel):
     system_prompt: str = prompt_system
     user_prompt: str = prompt_user
-    model: str = MCField(default="gpt-5", choices=supported_llm_models)
+    model: str = MCField(default="gpt-6.2-sol", choices=supported_llm_models)
 
 
 @ag.instrument()

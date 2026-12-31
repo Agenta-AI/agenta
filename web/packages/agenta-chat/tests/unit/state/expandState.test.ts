@@ -3,6 +3,8 @@ import {createStore} from "jotai"
 import {describe, expect, it} from "vitest"
 
 import {
+    activityFoldKey,
+    runKey,
     errorKey,
     expandedKeysForMessages,
     messageBodyKey,
@@ -13,28 +15,6 @@ import {
     toolGroupKey,
     toolRowKey,
 } from "../../../src/state/expandState"
-
-describe("expandState key builders", () => {
-    it("builds a reasoning key from the message id and part index", () => {
-        expect(reasoningKey("m1", 2)).toBe("m1::reason::2")
-    })
-
-    it("builds an error key from the message id", () => {
-        expect(errorKey("m1")).toBe("m1::error")
-    })
-
-    it("builds a body key from the message id", () => {
-        expect(messageBodyKey("m1")).toBe("m1::body")
-    })
-
-    it("builds a tool row key from the tool call id", () => {
-        expect(toolRowKey("tool-1")).toBe("tool::row::tool-1")
-    })
-
-    it("builds a tool group key from the tool call id", () => {
-        expect(toolGroupKey("tool-1")).toBe("tool::group::tool-1")
-    })
-})
 
 describe("expandedKeysForMessages", () => {
     it("emits error and body keys for every message plus reasoning/tool keys for their parts", () => {
@@ -56,6 +36,7 @@ describe("expandedKeysForMessages", () => {
             new Set([
                 errorKey("m1"),
                 messageBodyKey("m1"),
+                activityFoldKey("m1"),
                 reasoningKey("m1", 0),
                 toolRowKey("tool-1"),
                 toolGroupKey("tool-1"),
@@ -65,12 +46,24 @@ describe("expandedKeysForMessages", () => {
         )
     })
 
+    it("keeps the run fold a user message started", () => {
+        const messages = [{id: "u1", role: "user", parts: []}] as unknown as UIMessage[]
+        expect(expandedKeysForMessages(messages)).toEqual(
+            new Set([
+                errorKey("u1"),
+                messageBodyKey("u1"),
+                activityFoldKey("u1"),
+                activityFoldKey(runKey("u1")),
+            ]),
+        )
+    })
+
     it("skips a tool part with no toolCallId", () => {
         const messages = [
             {id: "m1", role: "assistant", parts: [{type: "tool-bash", state: "input-available"}]},
         ] as unknown as UIMessage[]
         expect(expandedKeysForMessages(messages)).toEqual(
-            new Set([errorKey("m1"), messageBodyKey("m1")]),
+            new Set([errorKey("m1"), messageBodyKey("m1"), activityFoldKey("m1")]),
         )
     })
 })

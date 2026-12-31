@@ -1,0 +1,15 @@
+{
+    "badAnswer": "良くない回答",
+    "copied": "コピーしました",
+    "copy": "コピー",
+    "editMessage": "メッセージを編集",
+    "goodAnswer": "良い回答",
+    "saveFailed": "保存できませんでした",
+    "send": "送信",
+    "skip": "スキップ",
+    "runAgain": "再実行",
+    "viewTrace": "トレースを表示",
+    "whyPrompt": "理由を教えてください（任意）",
+    "whatWorked": "良かった点は？",
+    "whatBetter": "改善してほしい点は？"
+}

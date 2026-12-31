@@ -6,7 +6,7 @@
  * arrays, so every codex tool result stored and streamed EMPTY — successes and errors alike — and
  * nothing caught it because this path had no test.
  *
- * The rawOutput fixtures below are the shapes `@agentclientprotocol/codex-acp` 1.1.7 actually
+ * The rawOutput fixtures below are the shapes `@agentclientprotocol/codex-acp` 1.7.0 actually
  * builds (`dist/index.js`: `createMcpRawOutput`, `completeCommandExecutionEvent`, and the unified
  * exec function-call path). Keep them faithful to the bundle — a fixture invented here proves
  * nothing about the bridge.
@@ -115,6 +115,71 @@ describe("codex tool results (object rawOutput)", () => {
       status: "ok",
       saved_path: "/w/a.png",
     });
+  });
+});
+
+describe("codex shell commands (streamed output)", () => {
+  /** The frames of one command: `pieces` while it runs, then the completing update. */
+  function shellResult(pieces: string[], completion: Record<string, unknown>) {
+    const run = createSandboxAgentOtel({ harness: "codex", model: "gpt-6.3-astra" });
+    run.start({ prompt: "go" });
+    run.handleUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "exec-1",
+      kind: "execute",
+      title: "ls",
+      status: "in_progress",
+      rawInput: { command: "ls", cwd: "/w" },
+      content: [{ type: "terminal", terminalId: "exec-1" }],
+    });
+    for (const data of pieces) {
+      run.handleUpdate({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "exec-1",
+        _meta: { terminal_output_delta: { data, terminal_id: "exec-1" } },
+      });
+    }
+    run.handleUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "exec-1",
+      status: "completed",
+      ...completion,
+    });
+    run.finish();
+    return run
+      .events()
+      .filter((event) => event.type === "tool_result")
+      .map((event) => (event as Extract<AgentEvent, { type: "tool_result" }>).output);
+  }
+  const exit = (exit_code: number) => ({
+    terminal_exit: { exit_code, signal: null, terminal_id: "exec-1" },
+  });
+
+  it("joins the pieces that arrived while the command ran", () => {
+    assert.deepEqual(shellResult(["AGENTS.md\n", "README.md\n"], { _meta: exit(0) }), [
+      "AGENTS.md\nREADME.md\n",
+    ]);
+  });
+
+  it("reads output that arrives only with the completion", () => {
+    const _meta = {
+      terminal_output_delta: { data: "hi\n", terminal_id: "exec-1" },
+      ...exit(0),
+    };
+    assert.deepEqual(shellResult([], { _meta }), ["hi\n"]);
+  });
+
+  it("prefers the full output when the adapter repeats it", () => {
+    const content = [{ type: "content", content: { type: "text", text: "one\ntwo\n" } }];
+    assert.deepEqual(shellResult(["one\n"], { content, _meta: exit(0) }), ["one\ntwo\n"]);
+  });
+
+  it("prefers the pieces over a rawOutput that holds only the exit code", () => {
+    assert.deepEqual(shellResult(["text\n"], { rawOutput: { exit_code: 0 } }), ["text\n"]);
+  });
+
+  it("keeps the exit code of a command that printed nothing", () => {
+    assert.deepEqual(shellResult([], { status: "failed", _meta: exit(1) }), ['{"exit_code":1}']);
   });
 });
 

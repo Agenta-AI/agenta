@@ -45,10 +45,12 @@ import "./snapshotAdapter"
 export {workflowMolecule, type WorkflowMolecule, type WorkflowType} from "./state/molecule"
 
 export {
+    agentFlagsQueryOptions,
     deriveWorkflowTypeFromRevision,
-    fetchAndClassifyWorkflows,
-    filterAgentWorkflows,
-    filterNonAgentWorkflows,
+    ensureAgentFlags,
+    selectAgentWorkflows,
+    selectNonAgentWorkflows,
+    withAgentFlags,
 } from "./state/helpers"
 
 // Per-harness capability map from the `/inspect` response `meta` (agent playground picker).
@@ -77,10 +79,46 @@ export {
 
 export {
     agentModelCandidatesAtomFamily,
+    builtinModelEndpointsQueryAtom,
     loadAgentModelCandidates,
     resolveAgentModelCandidateSources,
     type AgentModelCandidatesState,
 } from "./state/agentModelCandidates"
+
+// Needs setup: the items an agent names that are not ready where it runs.
+export {
+    agentRequirementsQueryAtomFamily,
+    agentRequirementsAtomFamily,
+    invalidateAgentRequirements,
+} from "./state/agentRequirements"
+export {
+    retrieveWorkflowRevisionByRefs,
+    type RetrievedWorkflowRevision,
+    type WorkflowRevisionRefs,
+} from "./api/retrieveRevisionByRefs"
+export {
+    retrievedWorkflowRevisionQueryAtomFamily,
+    retrievedWorkflowRevisionFamilyKey,
+    retrievedWorkflowRevisionQueryKey,
+} from "./state/retrievedRevision"
+export {
+    BUILDER_AGENT_SLUG,
+    builderAgentModelPendingAtomFamily,
+    builderAgentRevisionIdQueryAtom,
+    builderAgentWorkflowIdAtom,
+} from "./state/builderAgent"
+export {
+    AGENT_NEEDS_SETUP_CODE,
+    AGENT_NEEDS_SETUP_MESSAGE,
+    canFixRequirement,
+    requirementFixMessage,
+    isPersonalRequirement,
+    modelRequirement,
+    requirementAtPath,
+    requirementForItem,
+    type AgentRequirementItem,
+    type AgentRequirementsResult,
+} from "./requirements"
 
 export {
     type SubscriptionStatusResponse,
@@ -90,6 +128,10 @@ export {
 
 export {
     workflowAgentTemplateOverlayAtomFamily,
+    workflowBuildKitUiStateAtomFamily,
+    agentaToolsAccessAtom,
+    workflowBuildKitScopeAtomFamily,
+    migrateBuildKitStateAtom,
     workflowBuildKitEnabledAtomFamily,
     workflowBuildKitDisabledOpsAtomFamily,
     type BuildKitUiState,
@@ -104,7 +146,6 @@ export {
 export {
     // Sub-schemas
     jsonSchemasSchema,
-    type JsonSchemas,
     workflowFlagsSchema,
     type WorkflowFlags,
     workflowDataSchema,
@@ -113,9 +154,6 @@ export {
     workflowSchema,
     workflowSchemas,
     type Workflow,
-    type CreateWorkflow,
-    type UpdateWorkflow,
-    type LocalWorkflow,
     // Variant schema (for 3-level hierarchy)
     workflowVariantSchema,
     type WorkflowVariant,
@@ -132,6 +170,7 @@ export {
     type WorkflowRevisionsResponse,
     // URI utilities
     parseWorkflowKeyFromUri,
+    isAgentUri,
     buildWorkflowUri,
     generateSlug,
     // Workflow type utilities
@@ -142,7 +181,6 @@ export {
     type WorkflowTypeColor,
     // Evaluator-specific utilities (for evaluator-type workflows)
     parseEvaluatorKeyFromUri,
-    buildEvaluatorUri,
     isOnlineCapableEvaluator,
     hasFullPagePlaygroundUX,
     collectEvaluatorCandidates,
@@ -160,8 +198,39 @@ export {
     resolveScript,
 } from "./core"
 
+export {pickModelName} from "./core/pickModelName"
+
 // Flag query type
 export type {WorkflowQueryFlags} from "./core"
+
+// Which evaluators a list shows
+export {
+    isHumanEvaluator,
+    isManagedEvaluator,
+    selectEvaluators,
+    type EvaluatorCategory,
+    type EvaluatorEntry,
+    type EvaluatorListMode,
+} from "./core"
+
+// Which templates a create picker offers
+export {
+    ALL_EVALUATOR_TEMPLATES_TAB,
+    CREATABLE_EVALUATOR_TEMPLATE_KEYS,
+    buildEvaluatorTemplateTabs,
+    evaluatorTemplateCategories,
+    filterEvaluatorTemplates,
+    selectCreatableEvaluatorTemplates,
+    type EvaluatorTemplateTab,
+} from "./core"
+
+// The feedback fields of a human evaluator
+export {
+    CHOICE_FEEDBACK_TYPES,
+    HUMAN_FEEDBACK_TYPES,
+    NUMERIC_FEEDBACK_TYPES,
+    humanEvaluatorMetricsFromSchema,
+} from "./core"
 
 export type {
     // API parameter types
@@ -199,6 +268,7 @@ export {
     queryWorkflowRevisionsByWorkflow,
     queryWorkflowRevisionsByWorkflows,
     queryWorkflowRevisions,
+    archiveWorkflowRevision,
     type WorkflowRevisionWindowing,
     // Retrieve (single revision by ref — slug/version/id)
     retrieveWorkflowRevision,
@@ -225,6 +295,7 @@ export {
     archiveWorkflowVariant,
     unarchiveWorkflow,
     // Batch
+    fetchWorkflowAgentFlags,
     fetchWorkflowsBatch,
     // Schema
     fetchAgTypeSchema,
@@ -250,6 +321,8 @@ export {
     appWorkflowsListQueryStateAtom,
     promptWorkflowsListQueryStateAtom,
     agentWorkflowsListQueryStateAtom,
+    appWorkflowsAgentFlagsQueryAtom,
+    appWorkflowsWithAgentFlagsAtom,
     // Single workflow artifact by id (current-workflow resolution without listing all)
     workflowDetailQueryAtomFamily,
     // Union atoms (app + evaluator combined)
@@ -262,6 +335,7 @@ export {
     workflowVariantsCachedListAtomFamily,
     workflowRevisionsQueryAtomFamily,
     workflowRevisionRefsByVariantAtomFamily,
+    workflowVariantNewestVersionAtomFamily,
     workflowRevisionsListDataAtomFamily,
     // Revision by workflow
     workflowRevisionsByWorkflowQueryAtomFamily,
@@ -270,6 +344,7 @@ export {
     type WorkflowListRef,
     // Single entity
     workflowQueryAtomFamily,
+    workflowIncludeArchivedAtom,
     workflowDraftAtomFamily,
     workflowBaseEntityAtomFamily,
     workflowEntityAtomFamily,
@@ -277,12 +352,14 @@ export {
     // Mutations
     updateWorkflowDraftAtom,
     discardWorkflowDraftAtom,
+    workflowDraftConsumedAtomFamily,
     registerWorkflowDraftCallbacks,
     clearWorkflowDraftCallbacks,
     // Cache invalidation
     invalidateWorkflowsListCache,
     invalidateWorkflowCache,
     invalidateAgentCommittedRevisionCache,
+    revalidateAgentRevisionReads,
     seedCreatedWorkflowCache,
     // ListQueryState wrappers (for selection adapters and relations)
     workflowVariantsListQueryStateAtomFamily,
@@ -300,16 +377,21 @@ export {
     workflowLatestRevisionIdAtomFamily,
     workflowAppTypeAtomFamily,
     workflowLatestRevisionQueryAtomFamily,
+    reloadWorkflowLatestRevisionAtom,
     agTypeSchemaAtomFamily,
-    // Agent icon (per-agent glyph + colour, persisted client-side)
+    // Agent icon (per-agent glyph + colour, stored on the artifact's tags)
     agentIconAtomFamily,
+    readAgentIconTag,
+    withAgentIconTag,
     type AgentIconRecord,
+    type AgentIconSetting,
     readPersistedAgentType,
     // Artifact (workflow-level container — entity display name)
     workflowArtifactQueryAtomFamily,
     workflowArtifactScopedQueryAtomFamily,
     workflowVariantsScopedQueryAtomFamily,
     primeWorkflowArtifactCacheImperative,
+    primeWorkflowRevisionDetailCacheImperative,
     // Commit / Archive
     commitWorkflowRevisionAtom,
     commitWorkflowRevision,
@@ -329,6 +411,19 @@ export {
     // Create from Ephemeral
     createWorkflowFromEphemeralAtom,
     type WorkflowCreateFromEphemeralParams,
+    loadAgentTemplateFromEphemeralAtom,
+    abandonAgentTemplateLoad,
+    templateConnectionChoices,
+    type LoadAgentTemplateFromEphemeralParams,
+    agentTemplatesQueryAtom,
+    agentTemplatesAtom,
+    agentTemplatesStatusAtom,
+    refetchAgentTemplatesAtom,
+    agentTemplateLookupAtomFamily,
+    type AgentTemplatesStatus,
+    type AgentTemplateLookup,
+    buildCreatePayloadFromEphemeral,
+    type EphemeralCreatePayload,
     archiveWorkflowRevisionAtom,
     type WorkflowArchiveParams,
     type WorkflowArchiveResult,
@@ -358,9 +453,6 @@ export {
     evaluatorsListQueryAtom,
     evaluatorsListDataAtom,
     nonArchivedEvaluatorsAtom,
-    llmEvaluatorsAtom,
-    fullPagePlaygroundEvaluatorsAtom,
-    nonHumanEvaluatorsAtom,
     nonDeterministicEvaluatorsAtom,
     // Lazy enrichment gate (defers the per-evaluator latest-revision fan-out)
     evaluatorEnrichmentActivatedAtom,
@@ -404,6 +496,7 @@ export {
     type CreateHumanEvaluatorParams,
     type UpdateHumanEvaluatorParams,
     type HumanEvaluatorMetric,
+    type CreatedHumanEvaluator,
     // Selection config
     evaluatorSelectionConfig,
     type EvaluatorSelectionConfig,
@@ -418,6 +511,8 @@ export {
     applyAgentCreationPrefs,
     ensureEnabledSandbox,
     type AgentCreationPrefs,
+    DEFAULT_AGENT_TOOLS,
+    isDefaultAgentTool,
 } from "./state"
 
 // ============================================================================
@@ -432,9 +527,26 @@ export {
     type EvaluatorCatalogPreset,
     type EvaluatorCatalogPresetsResponse,
     /** @deprecated Use EvaluatorCatalogTemplate */
-    type EvaluatorTemplate,
     /** @deprecated Use EvaluatorCatalogTemplatesResponse */
-    type EvaluatorTemplatesResponse,
+    validateAgentTemplate,
+    scanAgentTemplateSource,
+    previewAgentTemplateExport,
+    exportAgentTemplate,
+    toAgentTemplateExportError,
+    AgentTemplateExportError,
+    type AgentTemplateExportArchive,
+    type AgentTemplateExportExcludedItem,
+    type AgentTemplateExportFileEntry,
+    type AgentTemplateExportMetadata,
+    type AgentTemplateExportPin,
+    type AgentTemplateExportPossibleSecret,
+    type AgentTemplateExportPreviewResult,
+    type AgentTemplateExportSelection,
+    type AgentTemplateRepositoryScan,
+    type AgentTemplateSource,
+    type AgentTemplateSourcePin,
+    type AgentTemplateValidationIssue,
+    type AgentTemplateValidationResult,
 } from "./api"
 
 // ============================================================================
@@ -477,24 +589,65 @@ export {workflowSnapshotAdapter} from "./snapshotAdapter"
 // ============================================================================
 
 export {
-    AGENT_TEMPLATES,
     ALL_TEMPLATES_CATEGORY,
     PROVIDERS,
+    SHARE_TEMPLATE_IN_MARKETPLACE_MESSAGE,
     TEMPLATE_CATEGORY_ORDER,
     agentTemplateByKey,
+    agentStarterTemplateFromEntry,
     agentTemplateSeed,
     categoryFromSlug,
     categorySlug,
+    composioLogo,
     templateBuilderMessage,
     templateCategories,
+    templateConnections,
+    templatePrimaryProvider,
     templateProviderSlugs,
     templateToolCount,
+    UNAVAILABLE_TEMPLATE_MESSAGE,
 } from "./agentTemplates"
 export type {
     AgentStarterTemplate,
+    TemplateConnection,
     RequiredIntegration,
     TemplateExampleSession,
     TemplateTool,
 } from "./agentTemplates"
 
+export {
+    detectAccounts,
+    detectAccountsFromTemplate,
+    detectAccountsFromText,
+    requiredAccounts,
+    suggestionAccounts,
+} from "./detectAccounts"
+export type {DetectedAccount} from "./detectAccounts"
+
+export {
+    appendSetupPreamble,
+    buildSetupPreamble,
+    canCreateAgent,
+    isAccountSatisfied,
+    outstandingRequired,
+    setupStatus,
+    setupStepNeeded,
+} from "./agentSetup"
+export type {AgentSetupSelection, AgentSetupStatus} from "./agentSetup"
+
 export {agentRosterSearchAtom, matchesAgentQuery} from "./state/agentRoster"
+
+export {
+    commitAgentCredentialsAtom,
+    AGENT_CREDENTIALS_CONFLICT_MESSAGE,
+} from "./state/agentCredentials"
+
+export {buildKitDefaultPermission, resolveBuildKitPermissions} from "./buildKitPolicy"
+export {
+    ALWAYS_ALLOW_AGENTA_TOOLS,
+    readAgentaTools,
+    writeAgentaTools,
+    type AgentaToolsMap,
+} from "./agentaTools"
+
+export * from "./folder"

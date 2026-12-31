@@ -1,0 +1,10 @@
+{
+    "agentReply": "Agent reply",
+    "somethingWentWrong": "Something went wrong.",
+    "entityOpenAgent": "Open agent",
+    "entityOpenSkill": "Open skill",
+    "entityOpenAutomation": "Open automation",
+    "entityOpenSession": "Open session",
+    "entityDetailsFailed": "Could not load details",
+    "entityNoDescription": "No description"
+}

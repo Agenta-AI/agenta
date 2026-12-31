@@ -20,6 +20,7 @@ import {
 import { dirname } from "node:path";
 
 import {
+  RELAY_CANCEL_SUFFIX,
   RELAY_POLL_MS,
   RELAY_REQ_SUFFIX,
   RELAY_RES_SUFFIX,
@@ -56,6 +57,26 @@ export function publishRelayRequest(
   writeFileSync(tmpPath, serializeRelayRequest(req), "utf-8");
   renameSync(tmpPath, reqPath);
   return { reqPath, resPath };
+}
+
+/**
+ * Withdraw a request whose caller stopped waiting. An unclaimed request file is removed, so the
+ * runner never starts it; a cancel marker tells the runner to abort a call it already started.
+ * Best-effort: a marker that cannot be written leaves the call to run to its own limit.
+ */
+export function publishRelayCancel(reqPath: string): void {
+  try {
+    unlinkSync(reqPath);
+  } catch {
+    /* already claimed by the runner, or gone */
+  }
+  const cancelPath =
+    reqPath.slice(0, -RELAY_REQ_SUFFIX.length) + RELAY_CANCEL_SUFFIX;
+  try {
+    writeFileSync(cancelPath, "{}", "utf-8");
+  } catch {
+    /* best-effort */
+  }
 }
 
 /** Thrown by `waitForRelayResponse` when the deadline passes with no response file. */
@@ -257,6 +278,8 @@ export async function relayToolCall(
       signal,
     });
   } catch (err) {
+    // The caller stopped waiting: tell the runner, so it stops the call too.
+    if (signal?.aborted) publishRelayCancel(reqPath);
     if (err instanceof RelayTimeoutError) {
       throw new Error(`tool relay timed out for ${toolName}`);
     }

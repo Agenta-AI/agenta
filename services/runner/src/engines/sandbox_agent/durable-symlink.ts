@@ -12,17 +12,24 @@
  * a dangling one, because the target may sit behind a mount that is not up yet — and replaces
  * anything else, which self-heals a working directory that already holds a degraded entry.
  *
+ * "Anything else" includes a real DIRECTORY, which is the shape this path takes most often in
+ * practice. Delete the link mid-turn and the harness's very next write recreates it as a
+ * directory, because that is what an ordinary `mkdir -p` of the parent does. `unlink(2)` never
+ * removes a directory, so an empty one is removed with `rmdir`; a directory with content is left
+ * where it is and the call reports `failed`.
+ *
  * It never throws: a link that cannot be established is logged, and the caller's own failure path
  * takes it from there.
  */
 
-import { lstat, readlink, symlink, unlink } from "node:fs/promises";
+import { lstat, readlink, rmdir, symlink, unlink } from "node:fs/promises";
 
 export interface EnsureDurableSymlinkDeps {
   lstat?: typeof lstat;
   readlink?: typeof readlink;
   symlink?: typeof symlink;
   unlink?: typeof unlink;
+  rmdir?: typeof rmdir;
   log?: (msg: string) => void;
 }
 
@@ -51,7 +58,9 @@ export async function ensureDurableSymlink(
   const readLink = deps.readlink ?? readlink;
   const createLink = deps.symlink ?? symlink;
   const removeLink = deps.unlink ?? unlink;
+  const removeDirectory = deps.rmdir ?? rmdir;
   let replaceExisting = false;
+  let replaceDirectory = false;
   let unlinkFailed = false;
   try {
     const stats = await inspect(linkPath);
@@ -59,13 +68,24 @@ export async function ensureDurableSymlink(
       return "kept";
     }
     replaceExisting = true;
+    replaceDirectory = stats.isDirectory();
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
       log(`${label} check failed ${linkPath}: ${detail(err)}`);
       return "failed";
     }
   }
-  if (replaceExisting) {
+  if (replaceExisting && replaceDirectory) {
+    // `rmdir` only ever succeeds on an empty directory, so files stay put.
+    try {
+      await removeDirectory(linkPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        log(`${label} directory replace failed ${linkPath}: ${detail(err)}`);
+        unlinkFailed = true;
+      }
+    }
+  } else if (replaceExisting) {
     try {
       await removeLink(linkPath);
     } catch (err) {
@@ -78,13 +98,16 @@ export async function ensureDurableSymlink(
   try {
     await createLink(target, linkPath);
   } catch (err) {
-    // EEXIST after a clean (or unnecessary) unlink means a concurrent creator won the race: the
-    // link is there, which is all this promised. EEXIST after a FAILED unlink means something
-    // else entirely — the degraded entry this call exists to replace is still sitting on the
-    // path (a transient EBUSY/EACCES/EIO on the FUSE mount), so reporting success would leave
-    // the caller believing a 0-byte auth.json had been repaired when it had not.
+    // A concurrent creator may have won the path. Accept it only when it is the right link.
     if ((err as NodeJS.ErrnoException).code === "EEXIST" && !unlinkFailed) {
-      return "linked";
+      try {
+        const stats = await inspect(linkPath);
+        if (stats.isSymbolicLink() && (await readLink(linkPath)) === target) {
+          return "linked";
+        }
+      } catch {
+        // The entry changed again. Report failure so the caller can retry next turn.
+      }
     }
     log(`${label} link failed ${linkPath}: ${detail(err)}`);
     return "failed";

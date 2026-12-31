@@ -23,8 +23,9 @@ import {
     isDeploymentProviderKind,
     modelIdFromConfig,
     modelDisplayName,
+    modelIconProvider,
     modelLabel,
-    modelSelectionMode,
+    modelSummary,
     providerForModel,
     vaultModelGroups,
     vaultPickedProviderFamily,
@@ -42,6 +43,14 @@ const CAPABILITIES: HarnessCapabilitiesMap = {
             openai: ["gpt-5.5", "gpt-5.4"],
             anthropic: ["anthropic/claude-opus-4-7"],
             gemini: ["gemini/gemini-2.5-pro"],
+        },
+        // The shipped catalog publishes user MCP servers for Pi too: the Agenta Pi extension is
+        // Pi's MCP client and consumes registered gateway routes.
+        mcp: {
+            user_servers: {
+                connection_types: ["http"],
+                credentials: ["none", "header_secret_refs"],
+            },
         },
     },
     claude: {
@@ -93,7 +102,13 @@ describe("connectionUtils: connectionFromConfig", () => {
                 provider: "openai",
                 connection: {mode: "agenta", slug: "openai-prod"},
             }),
-        ).toEqual({provider: "openai", mode: "agenta", slug: "openai-prod"})
+        ).toEqual({
+            provider: "openai",
+            mode: "agenta",
+            slug: "openai-prod",
+            namespace: null,
+            scope: null,
+        })
     })
 
     it("defaults the mode to agenta when the connection block is absent or unknown", () => {
@@ -111,15 +126,80 @@ describe("connectionUtils: connectionFromConfig", () => {
             provider: null,
             mode: "agenta",
             slug: null,
+            namespace: null,
+            scope: null,
         })
     })
 })
 
 describe("connectionUtils: composeModelValue (always a ModelRef)", () => {
+    it("round-trips an organization subscription login with its scope", () => {
+        const stored = {
+            provider: "openai-codex",
+            model: "gpt-5.5",
+            connection: {
+                mode: "self_managed",
+                slug: "chatgpt",
+                scope: "organization",
+                namespace: "organization",
+            },
+        }
+        const fields = connectionFromConfig(stored)
+        expect(
+            composeModelValue({
+                modelId: "gpt-5.5",
+                provider: fields.provider,
+                mode: fields.mode,
+                slug: fields.slug,
+                namespace: fields.namespace,
+                scope: fields.scope,
+                existing: stored,
+            }),
+        ).toEqual(stored)
+    })
+
+    it("writes a built-in pick's namespace beside its slug, and only there", () => {
+        const compose = (mode: "agenta" | "self_managed", slug: string | null) =>
+            composeModelValue({
+                modelId: "gpt-5.5",
+                provider: "openai",
+                mode,
+                slug,
+                namespace: "builtin",
+            })
+        expect(compose("agenta", "agenta").connection).toEqual({
+            mode: "agenta",
+            slug: "agenta",
+            namespace: "builtin",
+        })
+        expect(compose("agenta", null).connection).toBeUndefined()
+        expect(compose("self_managed", "chatgpt").connection).toEqual({
+            mode: "self_managed",
+            slug: "chatgpt",
+        })
+    })
+
     it("returns a structured object even for the default connection (no bare string)", () => {
         expect(
             composeModelValue({modelId: "gpt-5.5", provider: "openai", mode: "agenta", slug: null}),
         ).toEqual({model: "gpt-5.5", provider: "openai"})
+    })
+
+    it("writes an organization pick with its scope and the organization namespace", () => {
+        expect(
+            composeModelValue({
+                modelId: "gpt-5.5",
+                provider: "openai",
+                mode: "agenta",
+                slug: "openai-company",
+                scope: "organization",
+            }).connection,
+        ).toEqual({
+            mode: "agenta",
+            slug: "openai-company",
+            scope: "organization",
+            namespace: "organization",
+        })
     })
 
     it("includes the agenta connection with its slug", () => {
@@ -137,7 +217,7 @@ describe("connectionUtils: composeModelValue (always a ModelRef)", () => {
         })
     })
 
-    it("omits the slug for a self_managed connection", () => {
+    it("writes no slug for a self_managed run that names no record", () => {
         expect(
             composeModelValue({
                 modelId: "opus",
@@ -146,6 +226,23 @@ describe("connectionUtils: composeModelValue (always a ModelRef)", () => {
                 slug: null,
             }),
         ).toEqual({model: "opus", provider: "anthropic", connection: {mode: "self_managed"}})
+    })
+
+    it("writes the slug for a hosted subscription, which is self_managed AND a record", () => {
+        // The resolver selects the stored sign-in by this slug. Without it the run falls back to
+        // whatever login the deployment mounted, which on cloud is none.
+        expect(
+            composeModelValue({
+                modelId: "gpt-5.6-sol",
+                provider: "openai-codex",
+                mode: "self_managed",
+                slug: "chatgpt",
+            }),
+        ).toEqual({
+            model: "gpt-5.6-sol",
+            provider: "openai-codex",
+            connection: {mode: "self_managed", slug: "chatgpt"},
+        })
     })
 
     it("round-trips a structured object through the helpers", () => {
@@ -180,7 +277,9 @@ describe("connectionUtils: composeModelValue (always a ModelRef)", () => {
 describe("connectionUtils: capability gating (inspect-fed)", () => {
     it("shows external MCP authoring only when the harness publishes it", () => {
         expect(harnessSupportsUserMcp(CAPABILITIES, "claude")).toBe(true)
-        expect(harnessSupportsUserMcp(CAPABILITIES, "pi_core")).toBe(false)
+        expect(harnessSupportsUserMcp(CAPABILITIES, "pi_core")).toBe(true)
+        // A harness that publishes no `mcp` block at all still hides the section.
+        expect(harnessSupportsUserMcp(CAPABILITIES, "pi_openai_compat")).toBe(false)
         expect(harnessSupportsUserMcp(null, "claude")).toBe(false)
     })
 
@@ -193,18 +292,12 @@ describe("connectionUtils: capability gating (inspect-fed)", () => {
         expect(harnessAllowsProvider(CAPABILITIES, "claude", "openai")).toBe(false)
     })
 
-    it("exposes the per-harness model selection mode", () => {
-        expect(modelSelectionMode(CAPABILITIES, "pi_core")).toBe("provider/id")
-        expect(modelSelectionMode(CAPABILITIES, "claude")).toBe("alias")
-    })
-
     it("is permissive when the map or harness is missing", () => {
         expect(allowedProviders(null, "pi_core")).toEqual(["*"])
         expect(allowedProviders(CAPABILITIES, "future-harness")).toEqual(["*"])
         expect(allowedProviders(CAPABILITIES, null)).toEqual(["*"])
         expect(allowedConnectionModes(undefined, "pi_core")).toEqual(["agenta", "self_managed"])
         expect(harnessAllowsProvider(CAPABILITIES, "future-harness", "whatever")).toBe(true)
-        expect(modelSelectionMode(null, "pi_core")).toBe("provider/id")
     })
 })
 
@@ -463,6 +556,7 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
                     source: "pi_generated",
                     name: "Claude Fable 5",
                     label: "Fable",
+                    tagline: "Most capable",
                     pricing: {input_per_mtok: 10, output_per_mtok: 50, currency: "USD"},
                     description: "Anthropic's most capable model.",
                     ratings: {cost: 1, intelligence: 5, speed: 2},
@@ -503,6 +597,27 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
             // The uncataloged case the picker labels with the user's own saved spelling.
             expect(modelLabel(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4:nitro")).toBeNull()
             expect(modelLabel(WITH_CATALOG, "pi_core", null)).toBeNull()
+        })
+    })
+
+    describe("modelSummary", () => {
+        it("gives the catalog's tagline and description for the stored or bare id", () => {
+            expect(modelSummary(WITH_CATALOG, "pi_core", "claude-fable-5")).toEqual({
+                tagline: "Most capable",
+                description: "Anthropic's most capable model.",
+            })
+            // No curated tagline: one is written from the facts.
+            expect(modelSummary(WITH_CATALOG, "pi_core", "openai/gpt-5.5")).toEqual({
+                tagline: "Everyday text, premium price",
+                description: "OpenAI's flagship general model.",
+            })
+        })
+
+        it("gives nothing when the model is not listed", () => {
+            expect(modelSummary(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4")).toEqual({
+                tagline: null,
+                description: null,
+            })
         })
     })
 
@@ -662,6 +777,29 @@ describe("connectionUtils: vaultModelGroups (custom_provider connections)", () =
                 "pi_core",
             ),
         ).toEqual([])
+    })
+
+    it("offers only the Claude entries of a Bedrock connection to an agent", () => {
+        // The list also holds the foundation models classic prompts call; the LLM gateway
+        // serves agents only Claude inference profiles on Bedrock.
+        const groups = vaultModelGroups(
+            [
+                {
+                    name: "my-bedrock",
+                    provider: "bedrock",
+                    models: [
+                        "meta.llama3-70b-instruct-v1:0",
+                        "anthropic.claude-3-haiku-20240307-v1:0",
+                        "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                    ],
+                },
+            ],
+            CAPABILITIES,
+            "claude",
+        )
+        expect(groups[0]?.options.map((option) => option.value)).toEqual([
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ])
     })
 
     it("gates an OpenAI-compatible (custom) connection by BOTH consumable deployment and openai reach", () => {
@@ -892,5 +1030,33 @@ describe("connectionUtils: a custom pick keeps the slug and omits the provider",
             connection: {mode: "agenta", slug: "my-gateway"},
         })
         expect(ref).not.toHaveProperty("provider")
+    })
+})
+
+describe("modelIconProvider", () => {
+    it("names a built-in model's vendor from its id, not the protocol it is stored with", () => {
+        const llm = {
+            model: "google/gemini-4-neon",
+            provider: "openai",
+            connection: {mode: "agenta", slug: "agenta", namespace: "builtin"},
+        }
+        expect(modelIconProvider(llm)).toBe("google")
+    })
+
+    it("falls back to the Agenta mark for a built-in model with no vendor prefix", () => {
+        const llm = {
+            model: "gpt-5.5",
+            provider: "openai",
+            connection: {mode: "agenta", slug: "mock", namespace: "builtin"},
+        }
+        expect(modelIconProvider(llm)).toBe("agenta")
+    })
+
+    it("keeps the stored provider for any other connection", () => {
+        expect(modelIconProvider({model: "openai/gpt-6.2-sol", provider: "openrouter"})).toBe(
+            "openrouter",
+        )
+        expect(modelIconProvider({model: "anthropic/claude-haiku-5-5"})).toBe("anthropic")
+        expect(modelIconProvider({model: "", provider: "openai"})).toBeNull()
     })
 })
