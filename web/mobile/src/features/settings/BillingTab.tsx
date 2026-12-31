@@ -17,6 +17,7 @@ import {useWalletSummary} from "../wallet/useWalletSummary"
 import {dailyCredit, monthlyCredit} from "../wallet/walletCredits"
 import {formatCredits} from "../wallet/walletFormat"
 
+import {planMonthlyCreditsMusd} from "./billingFormat"
 import {BillingPaymentsSection} from "./BillingPaymentsSection"
 import {CancelSubscriptionSheet} from "./CancelSubscriptionSheet"
 import {PlanChooserSheet} from "./PlanChooserSheet"
@@ -122,7 +123,11 @@ export const BillingTab = ({projectId}: SettingsTabProps) => {
                             <PlanSummaryCard
                                 subscription={subscription.data}
                                 plan={currentPlan}
-                                monthlyCreditsMusd={monthly?.amount_musd ?? null}
+                                monthlyCreditsMusd={
+                                    enforced
+                                        ? planMonthlyCreditsMusd(subscription.data, monthly)
+                                        : null
+                                }
                                 isOnFreePlan={catalog.isOnFreePlan}
                                 isCustomPlan={catalog.isCustomPlan}
                                 selfHosted={!billingEnabled}

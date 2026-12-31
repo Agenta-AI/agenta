@@ -21,3 +21,9 @@ export const planPrice = (plan?: BillingPlanOption | null): string | null => {
 /** The period boundary the backend sent, absent on plans that never renew. */
 export const periodEnd = (subscription?: BillingSubscription | null): Date | null =>
     subscription?.period_end ? new Date(subscription.period_end * 1000) : null
+
+/** The plan's own monthly credits; the wallet's grant can still hold the old plan's amount. */
+export const planMonthlyCreditsMusd = (
+    subscription?: BillingSubscription | null,
+    grant?: {amount_musd: number} | null,
+): number | null => subscription?.monthly_credits_musd ?? grant?.amount_musd ?? null

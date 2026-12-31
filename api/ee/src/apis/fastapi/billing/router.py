@@ -54,6 +54,7 @@ from ee.src.core.subscriptions.service import (
     EventException,
     StaleEventException,
 )
+from ee.src.core.wallets.plans import allowance_musd_for_plan
 from ee.src.core.wallets.purchases import (
     MUSD_PER_CREDIT,
     PURCHASE_LIFETIME_DAYS,
@@ -1200,6 +1201,9 @@ class BillingRouter:
         _status: Dict[str, Any] = dict(
             plan=plan,
             type="standard",
+            # The current plan's amount. The wallet's running grant keeps the old plan's
+            # amount until the next period.
+            monthly_credits_musd=allowance_musd_for_plan(plan=plan),
         )
 
         if plan == get_free_plan():

@@ -12,6 +12,8 @@ export interface BillingSubscription {
     period_start?: number
     period_end?: number
     free_trial?: boolean
+    /** What the plan grants each month, 0 for none; absent from an API that does not send it. */
+    monthly_credits_musd?: number
 }
 
 /** `null` period means non-periodic (a gauge rather than a window). */
