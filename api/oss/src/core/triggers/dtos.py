@@ -34,13 +34,22 @@ from oss.src.core.shared.dtos import (
 # Configuration
 # ---------------------------------------------------------------------------
 
-TRIGGER_MAX_RETRIES = 5
+# How long a fire waits before each new try, in seconds. Only a fire whose agent provably
+# did not start is tried again.
+TRIGGER_RETRY_DELAYS = (10, 60, 300)
 
 # The one delivery status that a retry may re-claim (P1-8): a transient failure
 # (the runner was unreachable) rather than a permanent one (invalid config,
 # unresolvable reference). Shared by the dedup pre-check and the atomic claim so
 # they can never disagree on what counts as retryable.
 TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE = "500"
+
+# The status message of a retryable delivery while its next try waits.
+TRIGGER_DELIVERY_RETRYING_MESSAGE = "retrying"
+
+# The start request may have left and its answer was lost, so the agent may be at work.
+# Never retryable: a second claim could start the agent twice.
+TRIGGER_DELIVERY_UNCONFIRMED_STATUS_CODE = "504"
 
 # The status of a delivery that a fire claimed and has not completed yet.
 TRIGGER_DELIVERY_CLAIMED_STATUS_CODE = "102"

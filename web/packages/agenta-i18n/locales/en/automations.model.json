@@ -22,10 +22,13 @@
     "outcomeSucceeded": "Succeeded",
     "outcomeFailed": "Failed",
     "outcomeRunning": "Running",
+    "outcomeRetrying": "Trying again",
+    "outcomeUnconfirmed": "May have run",
     "skippedNeedsSetup": "Skipped: agent needs setup",
     "failureConnection": "The app connection is no longer valid. Reconnect it, then turn the automation back on.",
     "failurePrepare": "The run couldn't be prepared from this event's data.",
     "failureStart": "The agent couldn't be started.",
+    "failureUnconfirmed": "We lost contact while the agent was starting, so it may have run. Check its work before you run it again.",
     "failureStopped": "The agent stopped before finishing.",
     "failureWithDetail": "{{lead}} {{detail}}"
 }

@@ -21,10 +21,13 @@
     "outcomeSucceeded": "成功",
     "outcomeFailed": "失敗",
     "outcomeRunning": "実行中",
+    "outcomeRetrying": "再試行中",
+    "outcomeUnconfirmed": "実行された可能性あり",
     "skippedNeedsSetup": "スキップ: エージェントの設定が必要です",
     "failureConnection": "アプリの接続が無効になりました。再接続してから、自動化をもう一度オンにしてください。",
     "failurePrepare": "このイベントのデータから実行を準備できませんでした。",
     "failureStart": "エージェントを起動できませんでした。",
+    "failureUnconfirmed": "エージェントの起動中に接続が切れたため、実行された可能性があります。もう一度実行する前に、作業内容を確認してください。",
     "failureStopped": "エージェントが完了前に停止しました。",
     "failureWithDetail": "{{lead}} {{detail}}"
 }
