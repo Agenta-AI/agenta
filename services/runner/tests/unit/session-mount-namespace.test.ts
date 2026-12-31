@@ -431,6 +431,7 @@ describe("a runner that runs as root", () => {
     assert.equal(withScript("exit 0", 0), undefined);
     assert.match(withScript("exit 3", 0)!, /cannot write to HOME/);
     assert.match(withScript("exit 1", 0)!, /SETPCAP/);
+    assert.equal(rootRunnerProblem(0, "/no/such/script"), undefined, "no result, no claim");
     assert.equal(withScript("exit 1", 1000), undefined, "another user is not checked");
   });
 });

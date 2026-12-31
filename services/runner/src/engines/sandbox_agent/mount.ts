@@ -295,12 +295,12 @@ function credEnv(creds: MountCredentials): Record<string, string> {
 const MOUNT_READY_TIMEOUT_MS = 15_000;
 
 /**
- * `ls -A cwd`, rejecting after `timeoutMs`. It does not wait for `ls` to die: a process blocked in
- * a FUSE request ignores SIGKILL until geesefs answers or exits.
+ * Run a probe command, rejecting after `timeoutMs`. It does not wait for the command to die: a
+ * process blocked in a FUSE request ignores SIGKILL until geesefs answers or exits.
  */
-function listWithin(cwd: string, timeoutMs: number): Promise<void> {
+function probeWithin(command: string, args: string[], timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = execFile("ls", ["-A", cwd], (err) => {
+    const child = execFile(command, args, (err) => {
       clearTimeout(timer);
       if (err) reject(err);
       else resolve();
@@ -321,8 +321,9 @@ function listWithin(cwd: string, timeoutMs: number): Promise<void> {
  * check trusts it, so `mountStorage` short-circuits and the next session inherits a dead cwd.
  * Probe with a real access (`ls -A`) and treat ENOTCONN as NOT-mounted so the caller remounts.
  *
- * The access has a time limit: geesefs retries an unreachable store forever, so `ls` would never
- * return and the run would stay in its first startup phase with no error.
+ * Both commands have a time limit. A hung geesefs answers neither, and geesefs retries an
+ * unreachable store forever, so `ls` would never return. The run would stay in its first startup
+ * phase with no error.
  */
 export async function isMounted(
   cwd: string,
@@ -330,13 +331,13 @@ export async function isMounted(
   timeoutMs = MOUNT_READY_TIMEOUT_MS,
 ): Promise<boolean> {
   try {
-    await pExecFile("mountpoint", ["-q", cwd]);
+    await probeWithin("mountpoint", ["-q", cwd], timeoutMs);
   } catch {
     return false;
   }
   // Mountpoint present — verify the backend is alive, not a stale ENOTCONN node.
   try {
-    await listWithin(cwd, timeoutMs);
+    await probeWithin("ls", ["-A", cwd], timeoutMs);
     log(`mount alive: ${cwd}`);
     return true;
   } catch (err) {

@@ -271,7 +271,8 @@ export function rootRunnerProblem(
       timeout: PROBE_TIMEOUT_MS,
     },
   );
-  if (status === 0) return undefined;
+  // No status means the check did not finish, which proves nothing.
+  if (status === 0 || status === null) return undefined;
   return status === 3
     ? `the runner runs as root, and local agents have no Linux capabilities, so they cannot write ` +
         `to HOME (${process.env.HOME}). Set HOME to a folder that root owns`
