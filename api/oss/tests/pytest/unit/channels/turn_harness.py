@@ -284,14 +284,9 @@ class InMemoryChannels:
             and row.event_id == trigger.event_id
         ]
 
-    def _close_waiting(self, *, project_id, event_id, thread_id=None):
+    def _close_waiting(self, *, project_id, event_id):
         for row in list(self.triggers):
-            chosen = (
-                row.event_id == event_id
-                if thread_id is None
-                else row.thread_id == thread_id and row.event_id <= event_id
-            )
-            if chosen and waits_for_next_try(row):
+            if row.event_id == event_id and waits_for_next_try(row):
                 self._transition(
                     project_id=project_id,
                     trigger_id=row.id,

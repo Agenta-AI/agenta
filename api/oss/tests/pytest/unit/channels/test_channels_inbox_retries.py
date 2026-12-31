@@ -28,7 +28,7 @@ from oss.src.tasks.taskiq.channels.inbox_worker import ChannelsInboxWorker
 from oss.src.tasks.taskiq.shared.retries import RETRY_COUNT_LABEL, TaskRetries
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
-from .turn_harness import InMemoryChannels, texts, waits_for_next_try
+from .turn_harness import LOCATOR, InMemoryChannels, texts, waits_for_next_try
 
 
 NOT_SENT = WorkflowDetachedStartNeverSent("connection refused")
@@ -289,6 +289,26 @@ async def test_a_carried_message_does_not_follow_into_a_new_conversation(monkeyp
     await chat.finish()
 
     assert chat.received == [["first", "second"]]
+
+
+@pytest.mark.parametrize(
+    "thread, starts", [(LOCATOR, 1), ({**LOCATOR, "thread_ts": "2000.2"}, 2)]
+)
+async def test_a_stop_ends_only_the_tries_of_its_own_thread(
+    monkeypatch, thread, starts
+):
+    chat = _Chat(monkeypatch, start=[NOT_SENT, "turn"])
+    chat.channels.adapter._capabilities["commands"].append("stop")
+
+    await chat.send("hello")
+    # The same channel. The stop was carried out.
+    stop = chat.channels.store("!stop")
+    stop.data.external_locator = thread
+    stop.space_id = chat.channels.space.id
+    stop.flags.is_consumed = True
+    await chat.finish()
+
+    assert chat.start.await_count == starts
 
 
 @pytest.mark.parametrize("fails_in", ["before", "inside"])

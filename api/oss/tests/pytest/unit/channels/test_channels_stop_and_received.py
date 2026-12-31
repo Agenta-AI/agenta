@@ -67,7 +67,6 @@ class _Dispatch:
         )
         self.service.set_pending_choice = AsyncMock(side_effect=self._note("forget"))
         self.service.mark_event_consumed = AsyncMock(side_effect=self._note("consume"))
-        self.service.close_waiting_turns = AsyncMock(side_effect=self._note("close"))
         self.service.dismiss_approval_choices = AsyncMock()
         dao = self.service.channels_dao
         dao.fetch_outbox_event_by_key = AsyncMock(return_value=None)
@@ -238,7 +237,7 @@ async def test_an_answer_that_could_not_be_stored_is_still_retried():
 async def test_a_stop_forgets_the_approval_and_is_never_read_by_the_agent():
     dispatch = _Dispatch(text="!stop", capabilities=_stops())
 
-    assert await dispatch.run() == ["cancel", "close", "forget", "consume", "message"]
+    assert await dispatch.run() == ["cancel", "forget", "consume", "message"]
     posted = dispatch.adapter.post_message.await_args.kwargs["content"]
     assert [part["text"] for part in posted] == ["Stopping the current run."]
 
@@ -248,7 +247,7 @@ async def test_a_retried_stop_leaves_the_approval_of_a_newer_run_alone():
     pending = dispatch.resolution.thread.data.pending_choice
     pending.posted_at = dispatch.event.created_at + timedelta(seconds=1)
 
-    assert await dispatch.run() == ["cancel", "close", "consume", "message"]
+    assert await dispatch.run() == ["cancel", "consume", "message"]
 
 
 async def test_a_retried_stop_arrived_when_the_first_one_did():
