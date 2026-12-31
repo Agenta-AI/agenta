@@ -1030,6 +1030,40 @@ describe("the Pi MCP client's own SSRF posture (CR9)", () => {
     }
   });
 
+  it("accepts a route on an internal base with its own path, and no other path there", () => {
+    process.env.AGENTA_API_URL = "https://agenta.example.test/api";
+    process.env.AGENTA_API_INTERNAL_URL = "http://proxy:8080/agenta/api";
+    const accept = (url: string) =>
+      piGatewayMcpServersFromWire([
+        {
+          name: "ok",
+          connection: {
+            type: "http",
+            url,
+            credentials: [
+              {
+                binding: { kind: "header", name: "X-AG-Credentials" },
+                value: "short-lived-gateway-token",
+                usage: "opaque_http",
+              },
+            ],
+          },
+          policy: { tools: { mode: "all" } },
+        },
+      ]);
+
+    const url = "http://proxy:8080/agenta/api/gateways/mcps/custom/ok";
+    assert.equal(accept(url)[0].url, url);
+    for (const refused of [
+      "http://proxy:8080/other/gateways/mcps/custom/ok",
+      "http://proxy:8080/agenta/api/gateways/mcps/endpoints/ok/connect",
+      "http://proxy:8080/agenta/api/gateways/mcps/endpoints/gateways/mcps/custom/ok",
+      "http://proxy:8080/agenta/api/sessions/query",
+    ]) {
+      assert.throws(() => accept(refused), /must be a registered Agenta gateway route/);
+    }
+  });
+
   it("accepts the host.docker.internal form of a localhost public base", () => {
     // The SDK writes the gateway URL through `parse_url`, which turns a loopback public base
     // into host.docker.internal for a container. The runner must accept that same origin.
