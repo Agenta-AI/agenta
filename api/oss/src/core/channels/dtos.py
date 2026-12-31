@@ -97,6 +97,10 @@ CHANNEL_TRIGGER_NEVER_SENT = "never_sent"
 # The status code of a FAILED trigger whose start the workflow service itself
 # answered with a failure. The turn never ran; the offset rule stays the default.
 CHANNEL_TRIGGER_START_REJECTED = "start_rejected"
+# The status code of a STARTED trigger whose start never reached the workflow service and
+# whose next try waits. It counts for the offset, so a newer message does not carry this
+# one along; only this trigger can be claimed again.
+CHANNEL_TRIGGER_RETRYING = "retrying"
 
 
 class ChannelDeliveryState(str, Enum):
@@ -190,6 +194,17 @@ class ChannelControls(BaseModel):
     # "native" uses only the platform's own typing signal, for platforms that
     # cannot remove a message once sent (WhatsApp).
     indicator: Literal["message", "native"] = "message"
+    # Whether a running turn also shows the name of each tool it uses, through
+    # the adapter's `post_step`. Only without `update`: an edited message already
+    # shows progress.
+    steps: bool = False
+    # Whether "Thinking…" or a step makes the platform show a finished or waiting
+    # conversation as active again. Core then never posts one after the end of its
+    # run.
+    progress_reopens: bool = False
+    # Whether the platform itself shows that a person asked for a stop. The stop
+    # command then posts nothing while the run ends.
+    stop_shown: bool = False
 
 
 class ChannelButtons(BaseModel):
@@ -347,8 +362,8 @@ class ChannelThreadFlags(BaseModel):
 
 class ChannelInboxEventFlags(BaseModel):
     # consumed as a control answer (an approval's typed reply or its button
-    # click): it went to the parked interaction, so it is never sent to the
-    # agent again as conversation
+    # click): it went to the parked interaction, or was dropped as unclear, so it
+    # is never sent to the agent as conversation
     is_consumed: bool = False
 
 
@@ -546,7 +561,11 @@ class ChannelPendingChoice(BaseModel):
     expiry bookkeeping."""
 
     choices: List[ChannelPendingChoiceItem]
+    # before the send, so never a limit for answers: that is `shown_at`
     posted_at: datetime
+    # when the platform accepted the card, None until then: an answer that names
+    # no card (a typed "Approve" or "1") counts only if it was written later
+    shown_at: Optional[datetime] = None
     # the parked session interaction this choice answers, when it is an
     # approval card: the answer goes to the sessions respond path, and no
     # new turn opens
@@ -572,6 +591,7 @@ _REDACTED_CREDENTIAL_FIELDS = {
     "webhook_secret",
     "access_token",
     "app_secret",
+    "client_secret",
 }
 _REDACTED_VALUE = "[REDACTED]"
 
@@ -604,9 +624,15 @@ class ChannelInboxEventProcessed(BaseModel):
     # first and matches the bot's own posts by the second
     sent_at: Optional[datetime] = None
     message_ref: Optional[str] = None
+    # the message this one replies to, where the platform names it
+    quoted_ref: Optional[str] = None
     # facts the sender's side supplied about where the message came from (the
     # embed's host page); shown to the model as provided, never verified
     context: Optional[Dict[str, Any]] = None
+    # what the chat in Agenta shows for this message, where `content` is a text
+    # that the platform wrote for the agent (Linear's prompt for an issue). It
+    # becomes the turn's `display_content` when one person wrote the turn.
+    display_content: Optional[str] = None
 
     @field_validator("content", "sender", "context", mode="after")
     @classmethod
@@ -661,7 +687,8 @@ class ChannelConnectionCreate(Slug, Header, Metadata):
     channel: str
     # derived, never taken from the caller — the service composes it from the
     # locator once verification discovers what it must, so a caller cannot
-    # know it and anything sent here is overwritten
+    # know it and anything sent here is overwritten. During
+    # `verify_connection` it is set only for a stored connection.
     external_key: Optional[UUID] = None
     #
     # the plain, non-secret bucket: locator fields (Telegram's chat id, the
@@ -980,6 +1007,14 @@ class ChannelInboxEvent(Identifier, Lifecycle):
     status: Optional[Status] = None
     data: ChannelInboxEventData
     flags: ChannelInboxEventFlags = Field(default_factory=ChannelInboxEventFlags)
+
+    @property
+    def written_at(self) -> Optional[datetime]:
+        """When the person wrote it, at the latest: a message can reach us late,
+        and a platform's clock can be ahead. None when a time is missing."""
+        if self.sent_at is None or self.created_at is None:
+            return None
+        return min(self.sent_at, self.created_at)
 
 
 class ChannelInboxEventCreate(BaseModel):

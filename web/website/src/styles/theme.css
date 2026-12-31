@@ -69,7 +69,7 @@
   --th-ctl-ring: var(--paper-200);
   --th-ctl-text: var(--ink-900);
 
-  /* ── ghost / outline button (nav "Book a demo", hero secondary,
+  /* ── ghost / outline button (nav "Book a call", hero secondary,
         "Load more", …). Light = the white keycap the mockups draw
         everywhere (stronger ring than the token outline recipe). */
   /* Framer's outline button: the paper gradient, a 1px hairline border and an

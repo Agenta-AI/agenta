@@ -37,6 +37,7 @@ const ADD_ANOTHER_TITLES: Record<ChannelPlatform, CatalogKey<typeof channelsPane
     whatsapp: "channels.panel.addWhatsAppNumber",
     discord: "channels.panel.addDiscordBot",
     teams: "channels.panel.addTeamsBot",
+    linear: "channels.panel.addLinearWorkspace",
 }
 
 const connectFlowPanel = lazyPanel(() =>
@@ -95,7 +96,7 @@ export interface UseChannelPanelOptions {
     /** The agent whose page this is; decides "connected here" versus "connected to X". */
     agentId?: string
     agentName?: string
-    /** Seeds the description of a new Slack app. */
+    /** Seeds the description of a new Slack or Linear app. */
     agentDescription?: string | null
     workspaceName?: string
     connections?: ChannelConnections
@@ -314,8 +315,9 @@ export const useChannelPanel = ({
 
     const onDisconnect = async (platform: ChannelPlatform, connectionId: string) => {
         let failure: unknown = null
+        let notice: string | null = null
         try {
-            await actions.disconnect(platform, connectionId)
+            notice = await actions.disconnect(platform, connectionId)
         } catch (error) {
             failure = error
         }
@@ -331,7 +333,9 @@ export const useChannelPanel = ({
                 !agentConnectionsOf(next, platform).some((c) => c.connectionId === connectionId)
             if (!gone) throw failure
         }
-        message.success(t("channels.panel.disconnected", {platform: platformLabel(platform)}))
+        message.success(
+            notice ?? t("channels.panel.disconnected", {platform: platformLabel(platform)}),
+        )
         if (stack.length > 1) {
             setDirection(-1)
             setStack((s) => s.slice(0, -1))

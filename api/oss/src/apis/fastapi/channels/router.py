@@ -978,6 +978,7 @@ class ChannelsRouter:
             )
         except (
             ChannelConnectionVerificationFailed,
+            ChannelConnectionIncomplete,
             ChannelSetupFieldInvalid,
         ) as e:
             raise HTTPException(status_code=400, detail=str(e)) from e

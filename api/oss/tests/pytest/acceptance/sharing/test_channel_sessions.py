@@ -284,7 +284,7 @@ def test_a_private_agent_s_channel_chat_belongs_to_its_owner(sharing_cast):
     )
     assert (refused.status_code, refused.json()) == (404, NOT_FOUND_BODY)
     # Neither does a channel run's credential (an installation acting for Alice).
-    refused = sharing_cast.installation.caller(
+    refused = sharing_cast.installation_caller()(
         "POST", "/channels/agents/", json=binding
     )
     assert (refused.status_code, refused.json()) == (404, NOT_FOUND_BODY)

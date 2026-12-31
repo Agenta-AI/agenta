@@ -868,6 +868,7 @@ class TestCommandAcknowledgment:
             resolution=resolution,
             command=inbox_module.COMMAND_SESSIONS,
             result=rows,
+            capabilities=ChannelCapabilities(channel="slack"),
         )
 
         assert text == "This conversation has 2 sessions."
@@ -927,6 +928,7 @@ class TestCommandAcknowledgment:
         target.data.pending_choice = ChannelPendingChoice(
             choices=[ChannelPendingChoiceItem(label="Approve", token="row:approve")],
             posted_at=datetime.now(timezone.utc),
+            shown_at=datetime.now(timezone.utc),
             interaction_id="row",
         )
         event, channels_service, dao, _ = self._use(

@@ -50,6 +50,7 @@ USER_ID = uuid4()
 @pytest.fixture(name="exchange")
 def _exchange(monkeypatch):
     monkeypatch.setattr(auth_module, "_SECRET_KEY", SECRET_KEY)
+    monkeypatch.setattr(auth_module, "_SECRET_TOKEN_KEY", SECRET_KEY)
     monkeypatch.setattr(env.agenta, "services_internal_key", RUNTIME_KEY)
 
     verdict = {"action": True, "resource": True}

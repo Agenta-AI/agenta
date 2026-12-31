@@ -23,9 +23,14 @@ from oss.src.core.channels.dtos import (
     ChannelConnectionResponse,
 )
 from oss.src.core.channels.service import ChannelsService
-from oss.src.core.channels.types import ChannelConnectionVerificationFailed
+from oss.src.core.channels.types import (
+    ChannelConnectionIncomplete,
+    ChannelConnectionVerificationFailed,
+)
 from oss.src.core.channels.utils import ChannelKeyGrain, compose_external_key
 from oss.src.core.shared.exceptions import EntityCreationConflict
+
+from .linear import fake_linear
 
 pytestmark = pytest.mark.asyncio
 
@@ -359,6 +364,35 @@ async def test_a_create_cannot_name_a_stored_credential():
     )
 
     assert "credential_secret_id" not in result.data
+
+
+async def test_a_create_cannot_pass_for_a_stored_connection():
+    """Linear skips its check when only the signing secret of a stored connection
+    changes. A caller who names another workspace must still prove the app."""
+    linear = fake_linear.FakeLinear()
+    dao = _fake_dao()
+    vault = _FakeVaultService()
+    service = _service(dao=dao, adapter=fake_linear.adapter_for(linear), vault=vault)
+
+    with pytest.raises(ChannelConnectionIncomplete):
+        await service.create_connection(
+            project_id=uuid4(),
+            user_id=uuid4(),
+            guard_user_id=None,
+            connection=ChannelConnectionCreate(
+                channel="linear",
+                external_key=uuid4(),
+                data={
+                    "client_id": "client",
+                    "linear_organization_id": fake_linear.ORGANIZATION_ID,
+                    "app_user_id": fake_linear.APP_USER_ID,
+                },
+                credentials={"signing_secret": "of the caller"},
+            ),
+        )
+
+    dao.create_connection.assert_not_called()
+    assert vault.create_calls == []
 
 
 async def test_no_response_body_contains_a_secret_value():

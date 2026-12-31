@@ -12,7 +12,9 @@ import type {
     ChannelSetupDocument,
     ChannelSetupField,
     ChannelsActions,
+    ChannelSetupInfo,
     ChannelToolSettings,
+    PlacePlatform,
 } from "./types"
 
 const t = createT(channelsLabelsCatalog, channelsStatusCatalog)
@@ -26,14 +28,38 @@ export const SECTION_LABEL = "text-label font-medium text-muted-foreground"
 /** A block or step title inside a channel view, the same as a kit Field label. */
 export const BLOCK_TITLE = "text-label font-medium text-foreground"
 
-/** Every platform, in the order the Channels card lists them. */
+/** Every platform the product shows, in the order the Channels card lists them. */
 export const CHANNEL_PLATFORMS: ChannelPlatform[] = [
     "slack",
     "telegram",
     "whatsapp",
     "discord",
     "teams",
+    "linear",
 ]
+
+/** The platforms whose check accepts any one new secret. The others need the first one. */
+const ANY_SECRET_PLATFORMS: ReadonlySet<string> = new Set(["linear"])
+
+/** Whether the filled fields are enough to save new secrets. A connection the platform
+ *  refused needs its first secret on every platform. */
+export const canSaveSecrets = (
+    connection: ChannelConnection,
+    fields: ChannelSetupField[],
+    isFilled: (field: ChannelSetupField) => boolean,
+): boolean =>
+    acceptsAnySecret(connection)
+        ? fields.some(isFilled)
+        : fields.every((field, index) => index > 0 || !field.required || isFilled(field))
+
+export const acceptsAnySecret = ({platform, status}: ChannelConnection): boolean =>
+    status !== "revoked" && ANY_SECRET_PLATFORMS.has(platform)
+
+/** The platforms where the user still has a step to do after a disconnect. */
+const DISCONNECT_NOTICE_PLATFORMS: ReadonlySet<string> = new Set(["linear"])
+
+export const showsDisconnectNotice = (platform: ChannelPlatform): boolean =>
+    DISCONNECT_NOTICE_PLATFORMS.has(platform)
 
 const PLATFORM_LABELS: Record<ChannelPlatform, string> = {
     slack: "Slack",
@@ -41,9 +67,14 @@ const PLATFORM_LABELS: Record<ChannelPlatform, string> = {
     whatsapp: "WhatsApp",
     discord: "Discord",
     teams: "Microsoft Teams",
+    linear: "Linear",
 }
 
 export const platformLabel = (platform: ChannelPlatform): string => PLATFORM_LABELS[platform]
+
+/** Whether a connection is an app in a workspace (Slack, Linear), not a bot or a number. */
+export const isWorkspacePlatform = (platform: ChannelPlatform): boolean =>
+    platform === "slack" || platform === "linear"
 
 type HelperTextKey = CatalogKey<typeof channelsLabelsCatalog | typeof channelsStatusCatalog>
 
@@ -54,6 +85,7 @@ const NOT_CONNECTED_SUBS: Record<ChannelPlatform, HelperTextKey> = {
     whatsapp: "channels.status.whatsappIdle",
     discord: "channels.status.discordIdle",
     teams: "channels.status.teamsIdle",
+    linear: "channels.status.linearIdle",
 }
 
 /** The row subtitle of a revoked connection: what the platform did, and what to do. */
@@ -63,6 +95,7 @@ const REVOKED_SUBS: Record<ChannelPlatform, HelperTextKey> = {
     whatsapp: "channels.status.accessTokenRejectedUpdate",
     discord: "channels.status.botTokenRevokedUpdate",
     teams: "channels.status.clientSecretRejectedUpdate",
+    linear: "channels.status.linearRefusedUpdate",
 }
 
 /** The short revoked text of a connection's line in a list. */
@@ -72,10 +105,11 @@ const REVOKED_DETAILS: Record<ChannelPlatform, HelperTextKey> = {
     whatsapp: "channels.status.accessTokenRejected",
     discord: "channels.status.botTokenRevoked",
     teams: "channels.status.clientSecretRejected",
+    linear: "channels.status.linearRefused",
 }
 
 /** A count of a platform's shared places. A Teams place is a team channel or a group chat. */
-const PLACE_COUNTS: Record<ChannelPlatform, HelperTextKey> = {
+const PLACE_COUNTS: Record<PlacePlatform, HelperTextKey> = {
     slack: "channels.labels.channelCount",
     telegram: "channels.labels.groupCount",
     whatsapp: "channels.labels.groupCount",
@@ -83,7 +117,7 @@ const PLACE_COUNTS: Record<ChannelPlatform, HelperTextKey> = {
     teams: "channels.labels.chatCount",
 }
 
-export const placeCount = (platform: ChannelPlatform, count: number): string =>
+export const placeCount = (platform: PlacePlatform, count: number): string =>
     t(PLACE_COUNTS[platform], {count})
 
 /** Whether the platform has channels (Slack, Discord, Teams) rather than only groups. Teams also
@@ -94,7 +128,7 @@ export const hasChannels = (platform: ChannelPlatform): boolean =>
 /** How a connection's install is described: the shared Agenta one, or the customer's own. */
 export const installKindLabel = (connection: ChannelConnection): string => {
     if (connection.kind === "hosted") return t("channels.labels.agentaHosted")
-    if (connection.platform === "slack") return t("channels.labels.yourOwnApp")
+    if (isWorkspacePlatform(connection.platform)) return t("channels.labels.yourOwnApp")
     return connection.platform === "whatsapp"
         ? t("channels.labels.yourOwnNumber")
         : t("channels.labels.yourOwnBot")
@@ -117,11 +151,11 @@ export const botHandle = (connection: ChannelConnection, hostedHandle = "@agenta
 
 /** How a connection was installed: the Agenta app or bot, or the customer's own. */
 export const connectionKindLabel = (connection: ChannelConnection): string => {
-    const slack = connection.platform === "slack"
+    const app = isWorkspacePlatform(connection.platform)
     if (connection.kind === "hosted")
-        return slack ? t("channels.labels.agentaApp") : t("channels.labels.agentaBot")
+        return app ? t("channels.labels.agentaApp") : t("channels.labels.agentaBot")
     if (connection.platform === "whatsapp") return t("channels.labels.yourNumber")
-    return slack ? t("channels.labels.yourApp") : t("channels.labels.yourBot")
+    return app ? t("channels.labels.yourApp") : t("channels.labels.yourBot")
 }
 
 /** A date as "Sep 22, 2026", or null when missing or unparseable. */
@@ -148,46 +182,57 @@ export const answeringPlaces = (connection: ChannelConnection): {dm: boolean; gr
     return {dm: behavior.dm, groups}
 }
 
+/** Where a live connection answers, as its line in a list says it: "DMs and 2 channels". */
+const listPlaces = (platform: PlacePlatform, connection: ChannelConnection): string => {
+    const {dm, groups} = answeringPlaces(connection)
+    const places = groups ? placeCount(platform, groups) : ""
+    if (dm) return groups ? t("channels.labels.dmsAndPlaces", {places}) : t("channels.labels.dms")
+    return places || t("channels.labels.answersNowhere")
+}
+
+/** The same for the summary row of a platform: "2 channels + DMs". */
+const summaryPlaces = (platform: PlacePlatform, connection: ChannelConnection): string => {
+    const {dm, groups} = answeringPlaces(connection)
+    const places = groups ? placeCount(platform, groups) : ""
+    if (dm)
+        return groups
+            ? t("channels.status.placesAndDms", {places})
+            : t("channels.labels.directMessages")
+    return places || t("channels.labels.answersNowhere")
+}
+
 /** A connection's line in a list: its name, then how it was installed and where it answers. */
 export const connectionRowText = (
     connection: ChannelConnection,
     hostedHandle = "@agenta",
 ): {title: string; detail: string} => {
-    const slack = connection.platform === "slack"
+    const {platform} = connection
+    const app = isWorkspacePlatform(platform)
     // A workspace holds one Agenta app but may hold several of the customer's own.
-    const title = !slack
+    const title = !app
         ? botHandle(connection, hostedHandle)
         : connection.kind === "hosted"
           ? connection.workspaceName || botHandle(connection, hostedHandle)
           : connectionLabel(connection, hostedHandle)
     if (connection.status === "revoked") {
-        return {title, detail: t(REVOKED_DETAILS[connection.platform])}
+        return {title, detail: t(REVOKED_DETAILS[platform])}
     }
-    const {dm, groups: nonDm} = answeringPlaces(connection)
-    const groupsText = nonDm ? placeCount(connection.platform, nonDm) : ""
-    const where =
-        dm && nonDm
-            ? t("channels.labels.dmsAndPlaces", {places: groupsText})
-            : dm
-              ? t("channels.labels.dms")
-              : nonDm
-                ? groupsText
-                : t("channels.labels.answersNowhere")
+    const where = platform === "linear" ? "" : ` · ${listPlaces(platform, connection)}`
     const people = connection.audienceCount ?? 0
     const who = people
-        ? ` · ${t(slack ? "channels.labels.onlyPeople" : "channels.labels.onlyAccounts", {count: people})}`
+        ? ` · ${t(app ? "channels.labels.onlyPeople" : "channels.labels.onlyAccounts", {count: people})}`
         : ""
-    return {title, detail: `${connectionKindLabel(connection)} · ${where}${who}`}
+    return {title, detail: `${connectionKindLabel(connection)}${where}${who}`}
 }
 
-/** How one of several connections on a platform is told apart: its handle, and on Slack the
- * workspace it is installed in. */
+/** How one of several connections on a platform is told apart: its handle, and on Slack and
+ * Linear the workspace it is installed in. */
 export const connectionLabel = (
     connection: ChannelConnection,
     hostedHandle = "@agenta",
 ): string => {
     const handle = botHandle(connection, hostedHandle)
-    return connection.platform === "slack" && connection.workspaceName
+    return isWorkspacePlatform(connection.platform) && connection.workspaceName
         ? `${handle} · ${connection.workspaceName}`
         : handle
 }
@@ -351,18 +396,11 @@ export const summarizeConnection = (
         }
     }
 
-    const {dm, groups: nonDm} = answeringPlaces(connection)
-    const groupsText = placeCount(platform, nonDm)
-    const where =
-        nonDm && dm
-            ? t("channels.status.placesAndDms", {places: groupsText})
-            : nonDm
-              ? groupsText
-              : dm
-                ? t("channels.labels.directMessages")
-                : t("channels.labels.answersNowhere")
     return {
-        sub: `${botHandle(connection)} · ${where}`,
+        sub:
+            platform === "linear"
+                ? connectionLabel(connection)
+                : `${botHandle(connection)} · ${summaryPlaces(platform, connection)}`,
         subClass: "text-muted-foreground",
         dotClass: "bg-success",
         connected: true,
@@ -401,6 +439,7 @@ export const EMPTY_CONNECTIONS: ChannelConnections = {
     whatsapp: null,
     discord: null,
     teams: null,
+    linear: null,
 }
 
 export const DIRECT_MESSAGES_CHAT = {name: "Direct messages", type: "dm" as const}
@@ -428,6 +467,20 @@ export const defaultSlackIdentity = (agentName: string, agentDescription?: strin
     }
 }
 
+/** What the Linear setup screen reads from the setup document: the prefilled form, the name the
+ *  app gets there, and the address Linear would send messages to. */
+export const linearSetupOf = ({manifest, link}: ChannelSetupInfo) => {
+    const {oauth, webhook} = JSON.parse(manifest ?? "{}") as {
+        oauth?: {client_name?: string}
+        webhook?: {url?: string}
+    }
+    return {
+        link: link ?? null,
+        appName: oauth?.client_name ?? null,
+        address: webhook?.url ? new URL(webhook.url).origin : "",
+    }
+}
+
 /** A readable message from a rejected action, for the UI's error states. */
 export const errorMessage = (error: unknown, fallback: string): string => {
     if (error instanceof Error && error.message.trim()) return error.message
@@ -451,7 +504,7 @@ export const NOOP_ACTIONS: ChannelsActions = {
     teamsAppPackage: async () => null,
     connectCustom: async () => null,
     connectHere: async () => {},
-    disconnect: async () => {},
+    disconnect: async () => null,
     turnOn: async () => {},
     listSpaces: async () => [],
     discoverSpaces: async () => [],

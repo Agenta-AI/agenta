@@ -13,13 +13,16 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from oss.src.core.access.dtos import RunDeadline
 from oss.src.core.workflows import service as service_module
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    start_can_be_retried,
 )
+from oss.src.utils.env import env
 from oss.tests.pytest.utils.principals import make_envelope
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
@@ -509,6 +512,7 @@ async def test_invoke_workflow_batch_still_returns_400_when_no_service_url():
         user_id=uuid4(),
         request=WorkflowServiceRequest(),
         envelope=make_envelope(),
+        run_deadline=None,
     )
     assert result.status.code == 400
 
@@ -527,6 +531,7 @@ async def test_ordinary_session_invoke_redelivers_recoverable_continuation(monke
         user_id=uuid4(),
         request=WorkflowServiceRequest(session_id="session-1"),
         envelope=make_envelope(),
+        run_deadline=None,
     )
 
     assert result.status.code == 409
@@ -549,6 +554,7 @@ async def test_control_continuation_bypasses_ordinary_send_recovery_hook(monkeyp
             session_id="session-1", meta={"control_command_id": "command-1"}
         ),
         envelope=make_envelope(),
+        run_deadline=None,
     )
 
     assert result.status.code == 400
@@ -603,17 +609,42 @@ _PROXY_NO_BACKEND_503 = (
     [_NEXT_JS_CATCH_ALL_404, _PROXY_NO_BACKEND_503],
 )
 async def test_a_response_that_never_reached_the_service_is_marked_never_sent(
-    status_code, headers, body
+    status_code, headers, body, monkeypatch
 ):
+    monkeypatch.setattr(env.agenta, "services_url", "http://svc")
     response = _FakeStreamResponse(status_code=status_code, headers=headers, body=body)
     with patch("httpx.AsyncClient", return_value=_FakeAsyncClient(response)):
-        with pytest.raises(WorkflowDetachedStartNeverSent):
+        with pytest.raises(WorkflowDetachedStartNeverSent) as raised:
             await _service()._stream_service_started(
                 url="http://svc/invoke",
                 credentials="Secret tok",
                 payload={},
                 run_id="run-x",
             )
+
+    assert start_can_be_retried(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "headers", "body"),
+    [_NEXT_JS_CATCH_ALL_404, _PROXY_NO_BACKEND_503],
+)
+async def test_the_same_response_of_a_foreign_service_is_not_tried_again(
+    status_code, headers, body, monkeypatch
+):
+    """A mesh proxy also sends a 503 when the service dies in the middle of its work."""
+    monkeypatch.setattr(env.agenta, "services_url", "http://platform")
+    response = _FakeStreamResponse(status_code=status_code, headers=headers, body=body)
+    with patch("httpx.AsyncClient", return_value=_FakeAsyncClient(response)):
+        with pytest.raises(WorkflowDetachedStartNeverSent) as raised:
+            await _service()._stream_service_started(
+                url="http://svc/invoke",
+                credentials="Secret tok",
+                payload={},
+                run_id="run-x",
+            )
+
+    assert not start_can_be_retried(raised.value)
 
 
 @pytest.mark.parametrize(
@@ -887,10 +918,12 @@ async def test_invoke_workflow_passes_the_parent_run_credential_deadline():
         user_id=uuid4(),
         request=WorkflowServiceRequest(),
         envelope=make_envelope(),
-        run_deadline_at=1_800_043_200,
+        run_deadline=RunDeadline(at=1_800_043_200, signing_key_id="key-1"),
     )
 
-    assert svc._prepare_invoke.await_args.kwargs["run_deadline_at"] == 1_800_043_200
+    assert svc._prepare_invoke.await_args.kwargs["run_deadline"] == RunDeadline(
+        at=1_800_043_200, signing_key_id="key-1"
+    )
 
 
 async def test_invoke_workflow_detached_starts_its_own_run_credential_deadline():
@@ -908,11 +941,12 @@ async def test_invoke_workflow_detached_starts_its_own_run_credential_deadline()
             envelope=make_envelope(),
         )
 
-    assert svc._prepare_invoke.await_args.kwargs["run_deadline_at"] is None
+    assert svc._prepare_invoke.await_args.kwargs["run_deadline"] is None
 
 
+@pytest.mark.parametrize("key_id", [None, "secret-token-1"])
 @pytest.mark.parametrize("queued", [False, True])
-async def test_detached_session_inherits_calling_run_deadline(queued):
+async def test_detached_session_inherits_calling_run_deadline(queued, key_id):
     from agenta.sdk.decorators.running import WorkflowServiceRequest
 
     from oss.src.core.access.principals import envelope_from_json, envelope_to_json
@@ -923,7 +957,7 @@ async def test_detached_session_inherits_calling_run_deadline(queued):
         envelope=make_envelope(),
         run_session_id="parent",
         run_agent_id=uuid4(),
-        run_deadline_at=1_800_043_200,
+        run_deadline=RunDeadline(at=1_800_043_200, signing_key_id=key_id),
     )
     envelope = child_envelope(caller=caller, calling_execution_id="turn")
     if queued:
@@ -939,7 +973,4 @@ async def test_detached_session_inherits_calling_run_deadline(queued):
         envelope=envelope,
         control_command_id=uuid4() if queued else None,
     )
-    assert (
-        svc._prepare_invoke.await_args.kwargs["run_deadline_at"]
-        == caller.run_deadline_at
-    )
+    assert svc._prepare_invoke.await_args.kwargs["run_deadline"] == caller.run_deadline

@@ -127,7 +127,7 @@ import { agentToolsCacheFor } from "./agent-tools-cache.ts";
 import {
   AGENT_TOOLS_DIR_NAME,
   agentToolsLocalDir,
-  localAgentToolsExec,
+  localAgentToolsExecIn,
   remoteAgentToolsExec,
   removeAgentToolsLocalDir,
   runAgentToolsSetup,
@@ -193,6 +193,10 @@ import {
   writeDrivesReadme,
   writeDrivesReadmeRemote,
 } from "./run-drives.ts";
+import {
+  planSessionMountNamespace,
+  SESSION_MOUNT_ROOT_ENV_VAR,
+} from "./session-mount-namespace.ts";
 import {
   commandSandboxDisposition,
   teardownDisposition,
@@ -384,6 +388,18 @@ export async function acquireEnvironment(
       );
       if (!result.ok && result.lease) lease = result.lease;
       if (
+        !result.ok &&
+        result.staleMountView &&
+        attempt < 2 &&
+        !signal?.aborted
+      ) {
+        presignedMount = undefined;
+        process.stderr.write(
+          "[sandbox-agent] disconnected isolated mount; rebuilding local environment\n",
+        );
+        continue;
+      }
+      if (
         result.ok ||
         !result.stuckSubstitution ||
         attempt >= STUCK_ACQUIRE_ATTEMPTS ||
@@ -424,6 +440,7 @@ type AcquireAttemptResult =
       errorCode?: RunErrorCode;
       stuckSubstitution?: boolean;
       lease?: DaytonaSecretLease;
+      staleMountView?: boolean;
     };
 
 /**
@@ -709,6 +726,8 @@ async function acquireEnvironmentOnce(
   // Declared out here so the catch below can read the Secrets a stuck sandbox kept. The provider
   // is opaque on purpose (local or Daytona), and the two Secret helpers duck-type it.
   let sandboxProvider: unknown;
+  // Set when the workspace write met a dead mount that an isolated daemon cannot get back.
+  let staleMountView = false;
 
   try {
     // Fail loud before any sandbox/mount infra spins up: an applicable-but-incomplete
@@ -835,6 +854,30 @@ async function acquireEnvironmentOnce(
       await activateHomeDriveGuidance();
       throwIfAcquireAborted(signal);
     }
+    // Per-session mount isolation, decided AFTER the mounts and BEFORE the freeze. Both halves of
+    // that position are load-bearing: the script binds mountpoints that must already exist, and
+    // the variables it reads are daemon env, which `freezeDaemonEnv` closes to writes.
+    const mountNamespacePlan = planSessionMountNamespace({
+      daemonBinary: binaryPath,
+      driveOnRunner: plan.driveOnRunner,
+      isolationPolicy: loadRunnerConfig().local.mountIsolation,
+      cwd: plan.workspace.cwd,
+      drivePaths: environment.drives.flatMap((d) => d.mountedPath ?? []),
+    });
+    if (mountNamespacePlan) {
+      for (const [name, value] of Object.entries(mountNamespacePlan.env)) {
+        ctx.writeDaemonEnv(name, value);
+      }
+      // Tell the ENOTCONN repair path that an in-place remount can no longer reach this daemon.
+      environment.daemonMountNamespaceIsolated = mountNamespacePlan.isolates;
+      // The ONLY place an operator learns that a boundary they rely on is not being enforced.
+      logger(
+        mountNamespacePlan.isolates
+          ? `per-session mount isolation ON: the daemon sees only its own drives, with ` +
+              `${mountNamespacePlan.env[SESSION_MOUNT_ROOT_ENV_VAR]} covered`
+          : `per-session mount isolation OFF: ${mountNamespacePlan.isolationSkipped}`,
+      );
+    }
     // INVARIANT 1: the provider takes `env` and `piExtEnv` BY REFERENCE and hands them to the
     // daemon, after which the daemon environment is fixed. Every local mount had to land above
     // this line. From here a `writeDaemonEnv` is a programming-order bug and throws.
@@ -848,7 +891,7 @@ async function acquireEnvironmentOnce(
           (deps.buildSandboxProvider ?? buildSandboxProvider)(
             plan.sandboxId,
             env,
-            binaryPath,
+            mountNamespacePlan?.binaryPath ?? binaryPath,
             piExtEnv,
             plan.credentials.modelEnvironment,
             plan.sandboxPermission,
@@ -1424,7 +1467,7 @@ async function acquireEnvironmentOnce(
         },
         plan.isDaytona
           ? remoteAgentToolsExec(environment.sandbox)
-          : localAgentToolsExec,
+          : localAgentToolsExecIn(mountNamespacePlan),
         {
           log: logger,
           signal,
@@ -1514,6 +1557,14 @@ async function acquireEnvironmentOnce(
       // The record a later in-place refresh needs to know what to DELETE.
       environment.workspaceInventory = materialized.inventory;
     } catch (err) {
+      if (
+        !plan.isDaytona &&
+        environment.daemonMountNamespaceIsolated &&
+        isTransportEndpointDisconnected(err)
+      ) {
+        staleMountView = true;
+        throw err;
+      }
       if (
         !plan.isDaytona &&
         environment.mountCreds &&
@@ -1958,7 +2009,12 @@ async function acquireEnvironmentOnce(
         ...(retainedLease ? { lease: retainedLease } : {}),
       };
     }
-    return { ok: false, error, errorCode: classified.code };
+    return {
+      ok: false,
+      error,
+      errorCode: classified.code,
+      staleMountView,
+    };
   }
 }
 

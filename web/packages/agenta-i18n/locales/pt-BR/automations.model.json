@@ -23,10 +23,13 @@
     "outcomeSucceeded": "Concluída",
     "outcomeFailed": "Falhou",
     "outcomeRunning": "Em andamento",
+    "outcomeRetrying": "Tentando novamente",
+    "outcomeUnconfirmed": "Pode ter sido executado",
     "skippedNeedsSetup": "Ignorada: o agente precisa ser configurado",
     "failureConnection": "A conexão com o app não é mais válida. Reconecte-a e ative a automação novamente.",
     "failurePrepare": "Não foi possível preparar a execução com os dados deste evento.",
     "failureStart": "Não foi possível iniciar o agente.",
+    "failureUnconfirmed": "Perdemos o contato enquanto o agente iniciava, então ele pode ter sido executado. Confira o trabalho dele antes de executar novamente.",
     "failureStopped": "O agente parou antes de terminar.",
     "failureWithDetail": "{{lead}} {{detail}}"
 }

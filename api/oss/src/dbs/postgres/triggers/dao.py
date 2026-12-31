@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime, timezone
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import Boolean, String, cast, delete, func, literal, select, update
@@ -13,6 +13,7 @@ from oss.src.core.triggers.dtos import (
     SCHEDULE_INPUT_KEY_PREFIX,
     TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
     TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+    TRIGGER_DELIVERY_RETRYING_MESSAGE,
     TriggerDelivery,
     TriggerDeliveryCreate,
     TriggerDeliveryData,
@@ -28,10 +29,12 @@ from oss.src.core.triggers.dtos import (
 )
 from oss.src.core.access.dtos import PrincipalRef, RunEnvelope
 from oss.src.core.sessions.inputs.dtos import PendingInputKind
+from oss.src.core.triggers.exceptions import SubscriptionBusyError
 from oss.src.core.triggers.interfaces import KEEP_ARTIFACT_ID, TriggersDAOInterface
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.dbs.postgres.access.mappings import map_envelope_to_column
+from oss.src.dbs.postgres.gateway.connections.dbes import ConnectionDBE
 from oss.src.dbs.postgres.shared.engine import (
     TransactionsEngine,
     get_transactions_engine,
@@ -52,6 +55,7 @@ from oss.src.dbs.postgres.triggers.mappings import (
     map_subscription_dbe_to_dto,
     map_subscription_dto_to_dbe_create,
     map_subscription_dto_to_dbe_edit,
+    subscription_meta_column,
 )
 from oss.src.dbs.postgres.triggers.upsert_utils import (
     build_trigger_delivery_claim,
@@ -197,6 +201,7 @@ class TriggersDAO(TriggersDAOInterface):
         trigger_id: str,
         principal: PrincipalRef,
         artifact_id: Optional[UUID],
+        provider_account_id: Optional[str] = None,
     ) -> TriggerSubscription:
         subscription_dbe = map_subscription_dto_to_dbe_create(
             project_id=project_id,
@@ -205,6 +210,7 @@ class TriggersDAO(TriggersDAOInterface):
             subscription=subscription,
             #
             trigger_id=trigger_id,
+            provider_account_id=provider_account_id,
         )
         _set_principal_and_target(
             subscription_dbe, principal=principal, artifact_id=artifact_id
@@ -300,6 +306,8 @@ class TriggersDAO(TriggersDAOInterface):
         artifact_id: Any = KEEP_ARTIFACT_ID,
         trigger_id: Optional[str] = None,
         principal: Optional[PrincipalRef] = None,
+        provider_account_id: Optional[str] = None,
+        unless_stopped_since: Optional[TriggerSubscription] = None,
     ) -> Optional[TriggerSubscription]:
         async with self.engine.session() as session:
             stmt = (
@@ -319,6 +327,19 @@ class TriggersDAO(TriggersDAOInterface):
             if not subscription_dbe:
                 return None
 
+            read = unless_stopped_since
+            if (
+                read is not None
+                and subscription.flags.is_active
+                and not (subscription_dbe.flags or {}).get("is_active", True)
+                # Paused already at the read: another stop shows in the time of the write.
+                and (
+                    read.flags.is_active
+                    or read.updated_at != subscription_dbe.updated_at
+                )
+            ):
+                raise SubscriptionBusyError()
+
             map_subscription_dto_to_dbe_edit(
                 subscription_dbe=subscription_dbe,
                 #
@@ -334,6 +355,9 @@ class TriggersDAO(TriggersDAOInterface):
                 subscription_dbe.artifact_id = artifact_id
             if trigger_id is not None:
                 subscription_dbe.trigger_id = trigger_id
+                subscription_dbe.meta = subscription_meta_column(
+                    subscription_dbe.meta, provider_account_id=provider_account_id
+                )
 
             await session.commit()
 
@@ -342,6 +366,44 @@ class TriggersDAO(TriggersDAOInterface):
             return map_subscription_dbe_to_dto(
                 subscription_dbe=subscription_dbe,
             )
+
+    async def replace_trigger_id(
+        self,
+        *,
+        project_id: UUID,
+        #
+        expected: TriggerSubscription,
+        #
+        trigger_id: str,
+        provider_account_id: Optional[str] = None,
+    ) -> bool:
+        async with self.engine.session() as session:
+            stmt = (
+                select(TriggerSubscriptionDBE)
+                .where(
+                    TriggerSubscriptionDBE.id == expected.id,
+                    TriggerSubscriptionDBE.project_id == project_id,
+                    TriggerSubscriptionDBE.deleted_at.is_(None),
+                )
+                .with_for_update()
+            )
+            subscription_dbe = (await session.execute(stmt)).scalar_one_or_none()
+            if not subscription_dbe:
+                return False
+            current = map_subscription_dbe_to_dto(subscription_dbe=subscription_dbe)
+            if (
+                current.connection_id != expected.connection_id
+                or current.trigger_id != expected.trigger_id
+                or current.data != expected.data
+                or current.flags != expected.flags
+            ):
+                return False
+            subscription_dbe.trigger_id = trigger_id
+            subscription_dbe.meta = subscription_meta_column(
+                subscription_dbe.meta, provider_account_id=provider_account_id
+            )
+            await session.commit()
+            return True
 
     async def delete_subscription(
         self,
@@ -486,6 +548,22 @@ class TriggersDAO(TriggersDAOInterface):
                 return None
 
             return map_subscription_dbe_to_dto(subscription_dbe=subscription_dbe)
+
+    async def fetch_connection_data(
+        self, *, project_id: UUID, connection_id: UUID
+    ) -> Optional[Dict[str, Any]]:
+        async with self.engine.session() as session:
+            row = (
+                await session.execute(
+                    select(ConnectionDBE.data).filter(
+                        ConnectionDBE.project_id == project_id,
+                        ConnectionDBE.id == connection_id,
+                    )
+                )
+            ).first()
+        if row is None:
+            return None
+        return row.data if isinstance(row.data, dict) else {}
 
     async def get_project_and_subscription_by_trigger_id(
         self,
@@ -660,8 +738,9 @@ class TriggersDAO(TriggersDAOInterface):
     ) -> Optional[TriggerDelivery]:
         """Record a refused delivery and pause its trigger, in one transaction.
 
-        The delivery is inserted with the existing dedup key `ON CONFLICT DO NOTHING`, so a
-        repeated event writes nothing (no delivery, no trigger update). The schedule or subscription (tenant-scoped by
+        The delivery takes the existing dedup key only when it is free or its row is
+        retryable (a new try of the same event), so a repeated event writes nothing (no
+        delivery, no trigger update). The schedule or subscription (tenant-scoped by
         `project_id`) gets `flags.is_active = false` and `meta.paused_reason = reason`.
         No session is created and no provider is synced. `write_subscription_delivery_if_live`
         cannot do this: it needs `is_active = true` and refuses schedules.
@@ -678,15 +757,18 @@ class TriggersDAO(TriggersDAOInterface):
         )
         values = build_trigger_delivery_values(delivery_dbe)
         index_elements, index_where = build_trigger_delivery_conflict(by_schedule)
-        insert_stmt = (
-            insert(TriggerDeliveryDBE)
-            .values(**values)
-            .on_conflict_do_nothing(
-                index_elements=index_elements,
-                index_where=index_where,
-            )
-            .returning(TriggerDeliveryDBE)
-        )
+        insert_stmt = insert(TriggerDeliveryDBE).values(**values)
+        insert_stmt = insert_stmt.on_conflict_do_update(
+            index_elements=index_elements,
+            index_where=index_where,
+            where=TriggerDeliveryDBE.status["code"].astext
+            == TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+            set_={
+                "status": insert_stmt.excluded.status,
+                "data": insert_stmt.excluded.data,
+                "updated_at": datetime.now(timezone.utc),
+            },
+        ).returning(TriggerDeliveryDBE)
 
         TriggerDBE = TriggerScheduleDBE if by_schedule else TriggerSubscriptionDBE
         trigger_id = delivery.schedule_id if by_schedule else delivery.subscription_id
@@ -992,6 +1074,49 @@ class TriggersDAO(TriggersDAOInterface):
             )
             return False
         return True
+
+    async def close_waiting_delivery(
+        self,
+        *,
+        project_id: UUID,
+        event_id: str,
+        subscription_id: Optional[UUID] = None,
+        schedule_id: Optional[UUID] = None,
+        #
+        error: str,
+    ) -> None:
+        if (schedule_id is None) == (subscription_id is None):
+            raise ValueError("A delivery names exactly one schedule or subscription.")
+        parent = (
+            TriggerDeliveryDBE.schedule_id == schedule_id
+            if schedule_id
+            else TriggerDeliveryDBE.subscription_id == subscription_id
+        )
+        async with self.engine.session() as session:
+            await session.execute(
+                update(TriggerDeliveryDBE)
+                .where(
+                    TriggerDeliveryDBE.project_id == project_id,
+                    parent,
+                    TriggerDeliveryDBE.event_id == event_id,
+                    TriggerDeliveryDBE.status["message"].astext
+                    == TRIGGER_DELIVERY_RETRYING_MESSAGE,
+                )
+                .values(
+                    status=Status(
+                        code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+                        message="failed",
+                    ).model_dump(mode="json", exclude_none=True),
+                    data=cast(
+                        func.coalesce(
+                            cast(TriggerDeliveryDBE.data, JSONB), cast({}, JSONB)
+                        ).op("||")(cast({"error": error}, JSONB)),
+                        JSON,
+                    ),
+                    updated_at=datetime.now(timezone.utc),
+                )
+            )
+            await session.commit()
 
     # --- SCHEDULES ---------------------------------------------------------- #
 

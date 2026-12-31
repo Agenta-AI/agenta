@@ -15,5 +15,8 @@
     "teamsIdle": "在 Microsoft Teams 中与 Agent 聊天",
     "telegramIdle": "在手机上与 Agent 聊天",
     "unassigned": "尚未以任何 Agent 身份回复 · 连接到这里",
-    "whatsappIdle": "回复发送到你的 WhatsApp Business 号码的消息"
+    "whatsappIdle": "回复发送到你的 WhatsApp Business 号码的消息",
+    "linearIdle": "提及它或将 Issue 委派给它",
+    "linearRefused": "Linear 拒绝了该应用",
+    "linearRefusedUpdate": "Linear 拒绝了该应用 · 请更新"
 }

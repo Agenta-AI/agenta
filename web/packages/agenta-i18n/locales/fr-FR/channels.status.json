@@ -17,5 +17,8 @@
     "teamsIdle": "Discutez avec l’agent dans Microsoft Teams",
     "telegramIdle": "Discutez avec l’agent depuis votre téléphone",
     "unassigned": "Ne répond encore sous aucun agent · connectez-le ici",
-    "whatsappIdle": "Répondez aux messages de votre numéro WhatsApp Business"
+    "whatsappIdle": "Répondez aux messages de votre numéro WhatsApp Business",
+    "linearIdle": "Mentionnez-le ou déléguez-lui des issues",
+    "linearRefused": "Linear a refusé l’application",
+    "linearRefusedUpdate": "Linear a refusé l’application · mettez-la à jour"
 }

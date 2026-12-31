@@ -3,6 +3,7 @@ import {useCallback, useMemo, useState} from "react"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import {message} from "@agenta/ui/app-message"
 import {Button} from "@agenta/ui/ui"
 import {Gear, LinkBreak} from "@phosphor-icons/react"
 
@@ -39,7 +40,7 @@ export interface ChannelsSettingsPageProps {
     agentId?: string
     /** Switch the agent the panel acts for; the host rebuilds `actions` for it. */
     onAgentChange: (agentId: string) => void
-    /** Seeds the description of a new Slack app. */
+    /** Seeds the description of a new Slack or Linear app. */
     agentDescription?: string | null
     workspaceName?: string
     /** The project's connections, as loaded by the host (`allConnections` lists them all). */
@@ -64,6 +65,7 @@ const PLATFORM_DESCRIPTIONS: Record<
     whatsapp: "channels.page.whatsappDescription",
     discord: "channels.page.discordDescription",
     teams: "channels.page.teamsDescription",
+    linear: "channels.page.linearDescription",
 }
 
 type Translate = ReturnType<typeof useT>
@@ -199,10 +201,11 @@ export const ChannelsSettingsPage = ({
                                             okText: t("common.disconnect"),
                                             danger: true,
                                             onOk: async () => {
-                                                await actions.disconnect(
+                                                const notice = await actions.disconnect(
                                                     connection.platform,
                                                     connection.connectionId as string,
                                                 )
+                                                if (notice) message.success(notice)
                                                 await actions.reload()
                                             },
                                         }),

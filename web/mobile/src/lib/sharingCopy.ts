@@ -90,7 +90,7 @@ export const sharingCopy = {
 
 /** The display name of a channel platform, as the agent privacy dialog names it. */
 export const channelPlatformLabel: Record<
-    "slack" | "telegram" | "whatsapp" | "discord" | "teams",
+    "slack" | "telegram" | "whatsapp" | "discord" | "teams" | "linear",
     string
 > = {
     slack: "Slack",
@@ -98,4 +98,5 @@ export const channelPlatformLabel: Record<
     whatsapp: "WhatsApp",
     discord: "Discord",
     teams: "Microsoft Teams",
+    linear: "Linear",
 }

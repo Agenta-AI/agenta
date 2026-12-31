@@ -88,6 +88,7 @@ def _world(pending_interaction_id):
     dao.fetch_space_by_key = AsyncMock(return_value=space)
     dao.fetch_default_agent = AsyncMock(return_value=agent)
     dao.fetch_current_thread = AsyncMock(return_value=thread)
+    dao.fetch_thread_by_interaction = AsyncMock(return_value=None)
     adapter = f.adapter_for(f.FakeMicrosoft())
     service = ChannelsService(
         channels_dao=dao,

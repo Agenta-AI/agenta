@@ -90,6 +90,9 @@ export function createAcquireContext(
     get runtimeRemount() {
       return environment.runtimeRemount;
     },
+    get daemonMountNamespaceIsolated() {
+      return environment.daemonMountNamespaceIsolated;
+    },
   };
 
   const context: AcquireContext = {

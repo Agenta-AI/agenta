@@ -44,6 +44,11 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
     }),
 }))
 
+const refreshConnection = vi.hoisted(() => vi.fn())
+vi.mock("../../src/gatewayTool/hooks/useRefreshToolConnection", () => ({
+    useRefreshToolConnection: () => refreshConnection,
+}))
+
 vi.mock("../../src/gatewayTool/components/IntegrationConnectionDetail", () => ({
     IntegrationConnectionDetail: ({connection}: {connection: {id: string}}) =>
         createElement("div", {"data-testid": "connection-detail"}, connection.id),
@@ -85,6 +90,7 @@ beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     // jsdom has no scrolling; the chip row keeps its selected chip in view.
     Element.prototype.scrollIntoView = vi.fn()
+    refreshConnection.mockClear()
     state.connections = []
     state.connectionsLoading = false
     state.personal = []
@@ -231,6 +237,37 @@ describe("the integration list on the Settings page", () => {
         expect(confirmConnectionAction).toHaveBeenCalledWith("delete", pending)
         // The catalog runs no dialog of its own.
         expect(text()).not.toContain("Delete connection:")
+    })
+
+    it.each([
+        {layout: "page" as const, opens: "its detail"},
+        {layout: undefined, opens: "the sign-in"},
+    ])("says Needs reconnect and opens $opens (layout $layout)", async ({layout}) => {
+        const swapped = {
+            id: "c3",
+            slug: "github-old",
+            name: "Old",
+            integration_key: "github",
+            provider_key: "composio",
+            flags: {is_active: true, is_valid: false, needs_reconnect: true},
+        }
+        state.connections = [swapped]
+        await mount(createElement(IntegrationCatalog, {layout, onConnect: vi.fn()}))
+        expect(text()).toContain("Needs reconnect")
+        expect(text()).not.toContain("Pending")
+        const row = [...document.querySelectorAll<HTMLElement>("[role=button]")].find((node) =>
+            (node.textContent ?? "").includes("Old"),
+        )
+        await act(async () => row!.click())
+        expect(text()).not.toContain("Finish connecting")
+        if (layout === "page") {
+            expect(document.querySelector("[data-testid=connection-detail]")?.textContent).toBe(
+                "c3",
+            )
+            expect(refreshConnection).not.toHaveBeenCalled()
+        } else {
+            expect(refreshConnection).toHaveBeenCalledWith(swapped)
+        }
     })
 
     // A new atom per render loops through useAtomValue; with the old code this case never ends.

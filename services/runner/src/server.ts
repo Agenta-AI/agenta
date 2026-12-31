@@ -76,7 +76,7 @@ import {
   resolveCancelSettleMs,
 } from "./engines/sandbox_agent/cancel-turn.ts";
 import {
-  isMounted,
+  isMountAnswering,
   type MountCredentials,
 } from "./engines/sandbox_agent/mount.ts";
 import type { TeardownReason } from "./engines/sandbox_agent/teardown.ts";
@@ -112,6 +112,7 @@ import {
   runnerConfigSummary,
 } from "./config/runner-config.ts";
 import { seedPinnedAgentProcesses } from "./engines/sandbox_agent/adapter-seed.ts";
+import { rootRunnerProblem } from "./engines/sandbox_agent/session-mount-namespace.ts";
 import { flushPendingDaytonaSecretCleanups } from "./engines/sandbox_agent/daytona-secret-provider.ts";
 import { isEntrypoint } from "./entry.ts";
 import { insecureEgressAllowed } from "./tools/ssrf-guard.ts";
@@ -390,9 +391,14 @@ export const makeKeepaliveEngine = (engineDeps: () => SandboxAgentDeps | Promise
   // every one of those cases there is no host mountpoint to probe and no claim to falsify, so the
   // answer is "alive" and the reuse proceeds unchanged.
   isMountAlive: async (env) => {
-    const cwd = env.mountedCwd;
-    if (!cwd) return true;
-    return isMounted(cwd, klog);
+    // A dead drive of an isolated daemon cannot be repaired in place, so it needs a rebuild as the
+    // session folder does. The daemon's bind and this mount are one filesystem and die together.
+    const drives = env.daemonMountNamespaceIsolated
+      ? env.drives.flatMap((drive) => drive.mountedPath ?? [])
+      : [];
+    const paths = [...(env.mountedCwd ? [env.mountedCwd] : []), ...drives];
+    const alive = await Promise.all(paths.map((path) => isMountAnswering(path, klog)));
+    return alive.every(Boolean);
   },
   signDrive: (drive, authorization, signal) =>
     signRunDrive(
@@ -2248,6 +2254,11 @@ if (isEntrypoint(import.meta.url)) {
   // ChatGPT logins no run used for a week leave the runner's state dir (the API keeps the login
   // of record); a login a session holds stays.
   startSubscriptionHomeSweeper(join(runnerStateDir(), "subscriptions"), (message) => process.stderr.write(`${message}\n`));
+
+  if (runnerConfig.providers.enabled.includes("local")) {
+    const problem = rootRunnerProblem();
+    if (problem) process.stderr.write(`[sandbox-agent] WARNING: ${problem}\n`);
+  }
 
   createAgentServer().listen(
     runnerConfig.server.port,

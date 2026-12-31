@@ -155,6 +155,7 @@ export interface EnvironmentView {
   readonly piPromptDir: string | undefined;
   readonly durableCwdSafeToDelete: boolean;
   readonly runtimeRemount: Promise<boolean> | undefined;
+  readonly daemonMountNamespaceIsolated: boolean;
 }
 
 /**

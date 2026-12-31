@@ -26,7 +26,11 @@ from oss.src.core.tools.platform_handlers import (
     RUNNER_ONLY_CALL_REFS,
     SessionCaller,
 )
-from oss.tests.pytest.utils.principals import make_envelope, make_request_access
+from oss.tests.pytest.utils.principals import (
+    make_envelope,
+    make_request_access,
+    make_run_deadline,
+)
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
 START = "tools.agenta.start_session"
@@ -112,6 +116,7 @@ class _World:
             envelope=make_envelope(project_id=PROJECT_ID, principal_id=USER_ID),
             run_session_id=CALLER_SESSION,
             run_agent_id=CALLER_AGENT_ID,
+            run_deadline=make_run_deadline(),
         )
 
     def child(self, session_id, agent_id, *, calling=CALLER_SESSION, runnable=True):
@@ -476,6 +481,7 @@ async def _tools_call(world, access, arguments):
             project_id=str(PROJECT_ID),
             user_id=str(USER_ID),
             run_envelope=access.envelope,
+            run_deadline=make_run_deadline(),
         ),
         headers={},
     )

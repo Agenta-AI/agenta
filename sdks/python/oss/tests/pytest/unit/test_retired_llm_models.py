@@ -1,10 +1,10 @@
-"""Models that their provider has shut down: no picker offers them, and saved work still finds
-the provider's key.
+"""Models that left the offered list: no picker offers them, and saved work still finds the
+provider's key.
 
 A prompt, an evaluator or an agent saved without a connection gets its key through the provider
 of its model. If a retired id had no provider, the user would read "No API key found" although
-the key is there. These cases run the real ``SecretsManager`` with one OpenAI key, and the fake
-provider refuses the model, as OpenAI does.
+the key is there. The OpenAI cases run the real ``SecretsManager`` with one OpenAI key, and the
+fake provider refuses the model, as OpenAI does for a model it has shut down.
 """
 
 from types import SimpleNamespace
@@ -16,6 +16,7 @@ from agenta.sdk.agents.connections import ModelRef
 from agenta.sdk.agents.platform import connections
 from agenta.sdk.engines.running import handlers
 from agenta.sdk.engines.running.errors import PromptCompletionV0Error
+from agenta.sdk.managers.secrets import SecretsManager
 from agenta.sdk.utils.assets import retired_llm_models, supported_llm_models
 from agenta.sdk.utils.types import CATALOG_TYPES
 
@@ -138,3 +139,35 @@ async def test_a_saved_judge_on_a_retired_model_shows_the_provider_error(
 @pytest.mark.parametrize("model", OPENAI_SHUT_DOWN)
 def test_a_saved_agent_on_a_retired_model_still_infers_openai(model):
     assert connections.infer_provider_from(ModelRef.coerce(model)) == "openai"
+
+
+@pytest.mark.parametrize(
+    "provider, model",
+    [
+        (provider, model)
+        for provider in retired_llm_models
+        for model in retired_llm_models[provider]
+    ],
+)
+def test_a_saved_prompt_on_a_retired_model_finds_the_key_of_its_provider(
+    provider, model
+):
+    key = {
+        "kind": "provider_key",
+        "slug": provider,
+        "data": {"kind": provider, "provider": {"key": "sk-saved"}},
+    }
+
+    settings = SecretsManager._resolve_provider_settings(
+        secrets=[key], model=model, connection=None
+    )
+
+    assert settings == {"model": model, "api_key": "sk-saved"}
+
+
+def test_a_retired_model_does_not_hide_the_provider_of_an_offered_one(monkeypatch):
+    with_retired = connections._build_catalog_provider_index()
+    monkeypatch.setattr("agenta.sdk.utils.assets.retired_llm_models", {})
+    offered = connections._build_catalog_provider_index()
+
+    assert {model: with_retired.get(model) for model in offered} == offered

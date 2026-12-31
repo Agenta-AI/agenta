@@ -18,6 +18,7 @@ from oss.src.core.secrets.types import (
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.utils.env import env
+from oss.tests.pytest.utils.data_keys import as_former_release
 from oss.tests.pytest.utils.membership_seed import (
     delete_seeded_organization,
     seed_organization,
@@ -114,8 +115,9 @@ async def test_load_effective_is_one_statement_and_one_for_old_values(org):
     assert empty.organization_id == seeded.organization_id
     assert empty.secrets == [] and empty.organization == []
 
-    own = await dao.create(owner=_project(project_id), create_secret_dto=_create())
-    shared = await dao.create(
+    former = as_former_release(SecretsDAO())
+    own = await former.create(owner=_project(project_id), create_secret_dto=_create())
+    shared = await former.create(
         owner=_organization(seeded.organization_id),
         create_secret_dto=_create(slug=f"org-{uuid4().hex[:8]}"),
         availability=SecretAvailability.ALL_PROJECTS,
@@ -124,7 +126,7 @@ async def test_load_effective_is_one_statement_and_one_for_old_values(org):
     )
     with count_statements(get_transactions_engine()) as statements:
         entry = await dao.load_effective(project_id=project_id)
-    # The organization has no data key, so Postgres decrypts the values in a second one.
+    # Postgres decrypts the values in the old format in a second one.
     assert len(statements) == 2
     assert [s.id for s in entry.secrets] == [own.id]
     assert [s.id for s in entry.organization] == [shared.id]

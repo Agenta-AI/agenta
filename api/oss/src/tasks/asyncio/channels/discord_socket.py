@@ -33,8 +33,6 @@ from uuid import UUID
 
 import discord
 import httpx
-from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
-from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 import oss.src.utils.locking as locking
 from oss.src.core.channels.commands import parse_command
@@ -46,6 +44,7 @@ from oss.src.core.channels.dtos import (
 )
 from oss.src.core.channels.types import ChannelInboxEnqueueFailed, ChannelNotSupported
 from oss.src.core.shared.dtos import Windowing
+from oss.src.utils.database_errors import is_transient_database_error
 from oss.src.utils.logging import get_module_logger
 
 if TYPE_CHECKING:
@@ -127,39 +126,13 @@ async def _wait(shutdown: asyncio.Event, seconds: float) -> bool:
         return False
 
 
-# Postgres SQLSTATEs a retry can outlast: connection exceptions (08),
-# insufficient resources (53), operator intervention such as a shutdown or a
-# failover (57), a serialization failure or deadlock, and a write that reached
-# a primary demoted to read-only during a failover. asyncpg raises these as a
-# plain `DBAPIError`, often with the connection still open.
-_TRANSIENT_SQLSTATE_CLASSES = ("08", "53", "57")
-_TRANSIENT_SQLSTATES = ("40001", "40P01", "25006")
-
-
 def _is_transient(error: BaseException) -> bool:
     """True for an error a retry of the same event can heal."""
 
-    if isinstance(
-        error,
-        (
-            ChannelInboxEnqueueFailed,
-            # TimeoutError and ConnectionError are OSError subclasses.
-            OSError,
-            httpx.TransportError,
-            OperationalError,
-            InterfaceError,
-            # No connection free in the pool before the checkout timeout.
-            PoolTimeoutError,
-        ),
-    ):
+    if isinstance(error, (ChannelInboxEnqueueFailed, httpx.TransportError)):
         return True
-    if isinstance(error, DBAPIError):
-        sqlstate = str(getattr(error.orig, "sqlstate", None) or "")
-        return (
-            bool(error.connection_invalidated)
-            or sqlstate[:2] in _TRANSIENT_SQLSTATE_CLASSES
-            or sqlstate in _TRANSIENT_SQLSTATES
-        )
+    if is_transient_database_error(error):
+        return True
     # The Discord adapter's refusals carry the HTTP status.
     status_code = getattr(error, "status_code", None)
     return isinstance(status_code, int) and (status_code >= 500 or status_code == 429)

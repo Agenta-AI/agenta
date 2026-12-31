@@ -32,5 +32,11 @@
     "updated": "更新: {{ago}}",
     "whoCanMessage": "メッセージを送信できるユーザー",
     "wroteTo": "{{handle}} にメッセージを送信済み",
-    "wroteToBot": "ボットにメッセージを送信したユーザー"
+    "wroteToBot": "ボットにメッセージを送信したユーザー",
+    "anyLinearMember": "Linear ワークスペースのメンバーなら誰でもエージェントを使用できます。",
+    "leftLinear": "Linear から退出済み",
+    "loadFailedLinear": "{{workspace}} からユーザーを読み込めませんでした。",
+    "loadingFromLinear": "Linear からユーザーを読み込み中…",
+    "searchHelpLinear": "{{workspace}} のユーザーを検索します。",
+    "searchPlaceholderLinear": "Linear の名前またはメールアドレス"
 }

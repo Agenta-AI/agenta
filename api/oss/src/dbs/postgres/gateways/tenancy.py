@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from oss.src.core.gateways.policy.types import SecretInvalidError
 from oss.src.dbs.postgres.secrets.dbes import SecretsDBE
+from oss.src.dbs.postgres.secrets.filters import NOT_PLATFORM_KIND
 
 
 async def check_secret_is_owned_by_project(
@@ -48,6 +49,7 @@ async def check_secret_is_owned_by_project(
         select(SecretsDBE.id)
         .where(SecretsDBE.id == bound_secret)
         .where(SecretsDBE.project_id == project_id)
+        .where(NOT_PLATFORM_KIND)
         .limit(1)
     )
 

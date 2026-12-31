@@ -9,13 +9,13 @@ import httpcore
 import pytest
 
 from agenta.sdk.utils import net
-from oss.src.core.webhooks.types import WEBHOOK_MAX_RETRIES
+from oss.src.core.webhooks.types import WEBHOOK_LOOKUP_RETRIES
 from oss.src.tasks.taskiq.webhooks.tasks import deliver_webhook
 from oss.src.utils import crypting
 from oss.src.utils.crypting import encrypt
 from oss.src.utils.env import env
 
-TRIES = WEBHOOK_MAX_RETRIES + 1
+TRIES = WEBHOOK_LOOKUP_RETRIES + 1
 PUBLIC = "93.184.216.34"
 SLOW = object()
 OK = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
@@ -52,8 +52,10 @@ def network(monkeypatch):
 
 
 async def _deliver():
-    """One run of the task, on its first attempt. Returns the one record it writes."""
+    """One run of the task, on its first attempt. Returns the one record it writes. No
+    outcome of a lookup plans a new try of the delivery."""
     dao = MagicMock(create_delivery=AsyncMock())
+    schedule_retry = AsyncMock()
     await deliver_webhook(
         project_id=uuid4(),
         delivery_id=uuid4(),
@@ -67,10 +69,11 @@ async def _deliver():
         event={},
         subscription={},
         encrypted_secret=encrypt("value"),
-        retry_count=0,
+        schedule_retry=schedule_retry,
         dao=dao,
     )
     dao.create_delivery.assert_awaited_once()
+    schedule_retry.assert_not_awaited()
     return dao.create_delivery.await_args.kwargs["delivery"]
 
 

@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import List, Optional
 
+from oss.src.core.gateway.scope import ProviderScope
 from oss.src.core.tools.dtos import (
     ToolCatalogAction,
     ToolCatalogActionDetails,
@@ -102,8 +103,9 @@ class ToolsGatewayInterface(ABC):
         self,
         *,
         request: ToolExecutionRequest,
+        scope: ProviderScope,
     ) -> ToolExecutionResponse:
-        """Execute a tool action."""
+        """Execute a tool action for the organization `scope` names."""
         ...
 
     @abstractmethod
@@ -112,6 +114,7 @@ class ToolsGatewayInterface(ABC):
         *,
         use_cases: List[str],
         user_id: str,
+        scope: ProviderScope,
         toolkits: Optional[List[str]] = None,
     ) -> ComposioSearchResult:
         """Search the provider's catalog semantically.

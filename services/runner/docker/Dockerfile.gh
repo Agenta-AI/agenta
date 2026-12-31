@@ -42,12 +42,24 @@ RUN sh /tmp/install-agent-tools.sh && rm /tmp/install-agent-tools.sh
 # tini: the init process the ENTRYPOINT below runs, see there.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates fuse libnss-unknown tini \
+        ca-certificates fuse libcap2-bin libnss-unknown tini \
     && rm -rf /var/lib/apt/lists/* \
     && echo "user_allow_other" >> /etc/fuse.conf \
     && sed -i -E "s/^(passwd|group):(.*)/\1:\2 unknown/" /etc/nsswitch.conf \
     && grep -E "^(passwd|group):.* unknown$" /etc/nsswitch.conf \
     && ln -sf /proc/mounts /etc/mtab
+
+# Take the setuid bit off mount/umount. scripts/session-mount-namespace.sh runs them as the runner's
+# own user with an AMBIENT CAP_SYS_ADMIN, and to exec a setuid binary CLEARS the ambient set, so
+# `mount` would fail with "must be superuser". This removes privilege rather than adding it.
+# fusermount keeps its bit: geesefs needs it to mount every durable session drive.
+RUN chmod u-s /usr/bin/mount /usr/bin/umount
+
+# How session-mount-namespace.sh takes CAP_SYS_ADMIN while it builds a session's view, without a root
+# start and without giving it to the runner. Only `+p`, not `+ep`: with the effective bit the kernel
+# refuses to run the file at all in a container that lacks the capability.
+RUN cp /usr/bin/setpriv /usr/local/bin/setpriv-sys-admin \
+    && setcap cap_sys_admin+p /usr/local/bin/setpriv-sys-admin
 
 # geesefs static binary (FUSE-over-S3) for the durable cwd. Pinned release; arch-matched.
 ARG GEESEFS_VERSION=v0.43.0

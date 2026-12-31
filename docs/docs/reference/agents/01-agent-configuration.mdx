@@ -390,9 +390,9 @@ Applied by harnesses that gate tool use. Claude Code renders it into `.claude/se
 
 ### runner.permissions
 
-| Field     | Type                                                | Required | Default         | Description                                                                                                                                                                   |
-| --------- | --------------------------------------------------- | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default` | `"allow"` \| `"ask"` \| `"deny"` \| `"allow_reads"` | No       | `"allow_reads"` | `allow` runs every tool without asking. `ask` requires approval for every tool. `deny` refuses every tool. `allow_reads` runs read-hinted tools and asks for everything else. |
+| Field     | Type                                                | Required | Default         | Description                                                                                                                                                                                                                                                          |
+| --------- | --------------------------------------------------- | -------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default` | `"allow"` \| `"ask"` \| `"deny"` \| `"allow_reads"` | No       | `"allow_reads"` | Applies to a tool call when nothing more specific decides it, such as a permission set on the tool or its MCP server. `allow` runs it without asking. `ask` requires approval. `deny` refuses it. `allow_reads` runs read-hinted tools and asks for everything else. |
 
 A value outside that set is rejected. A `permission` set on a single tool entry overrides this default for that tool.
 

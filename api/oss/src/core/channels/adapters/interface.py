@@ -65,6 +65,9 @@ class ChannelAdapterInterface(ABC):
         hand them back. Defaults to trivial success: a channel with nothing
         to verify verifies by declaring nothing.
 
+        `connection.external_key` is set only for a stored connection that gets
+        new credentials; `credentials` then holds only the ones that change.
+
         Called before any row is written; a raised exception here means
         nothing is stored. Where the platform's own setup call WRITES
         (Telegram's `setWebhook`, not built yet) the order has to invert —
@@ -248,6 +251,32 @@ class ChannelAdapterInterface(ABC):
         status: Literal["received", "completed", "failed"],
     ) -> None:
         """Optional, best-effort status on the original request, not the reply."""
+        return None
+
+    async def post_received(
+        self,
+        *,
+        connection: ChannelConnection,
+        locator: Dict[str, Any],
+    ) -> None:
+        """Say that the message arrived, right before its run starts, for a
+        platform that wants an answer sooner than the run's first event.
+        Called at most once per message, and never for one that waits in the
+        queue. Best-effort and optional."""
+
+        return None
+
+    async def post_step(
+        self,
+        *,
+        connection: ChannelConnection,
+        locator: Dict[str, Any],
+        label: str,
+    ) -> None:
+        """Show one tool the running turn uses, where the declaration says
+        `rendering.controls.steps`. `label` names the tool in words and never
+        holds its input or output. Best-effort and optional."""
+
         return None
 
     async def signal_activity(

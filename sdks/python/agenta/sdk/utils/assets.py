@@ -131,20 +131,20 @@ supported_llm_models = {
         "gpt-4o",
         "gpt-6.3-astra",
     ],
-    # Set by audit_provider_models.py on 2026-12-25: the 10 most used OpenRouter models with
+    # Set by audit_provider_models.py on 2026-12-31: the 10 most used OpenRouter models with
     # tools that the Pi catalog lists, from GET
     # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
         "openrouter/deepseek/deepseek-v4.1-flash-1017",
         "openrouter/deepseek/deepseek-v4.1-flash-1214",
+        "openrouter/tencent/hy4.1-flash",
         "openrouter/deepseek/deepseek-v4.1-flash",
         "openrouter/openai/gpt-6-luna",
         "openrouter/z-ai/glm-5.3-flash",
-        "openrouter/anthropic/claude-opus-5.5",
-        "openrouter/meta/muse-ember-1.1",
-        "openrouter/tencent/hy4-flash",
-        "openrouter/moonshotai/kimi-k3.1-pro",
         "openrouter/upstage/solar-mini-4-5",
+        "openrouter/moonshotai/kimi-k3.1-pro",
+        "openrouter/meta/muse-ember-1.1",
+        "openrouter/minimax/minimax-m4",
     ],
     # NOTE: provider kind must match Secrets API enums ("perplexityai").
     # Models remain "perplexity/..." but the provider key is used to match secrets.
@@ -196,9 +196,12 @@ supported_llm_models = {
     ],
 }
 
-# Ids that no picker offers, because their provider has shut them down. Saved prompts, evaluators
-# and agents can still name one without a connection. This list gives them the provider, so the
-# call uses the right key and the user sees the provider's own error, not a missing-key error.
+# Ids that left the list above, because their provider has shut them down or because they fell out
+# of the most used OpenRouter models. Saved prompts, evaluators and agents can still name one
+# without a connection. This list gives them the provider, so the call uses the right key and the
+# user sees the provider's own answer or error, not a missing-key error. An id stays out when a
+# provider above serves the same model name, because `infer_provider_from` could then no longer
+# tell the two providers apart.
 retired_llm_models = {
     "openai": [
         # Shut down on 2026-12-11.
@@ -220,6 +223,55 @@ retired_llm_models = {
         "gpt-3.5-turbo",
         # Shut down on 2026-09-28.
         "gpt-3.5-turbo-1106",
+    ],
+    "openrouter": [
+        # Left the list and still served by OpenRouter on 2026-12-31.
+        "openrouter/anthropic/claude-opus-5.5",
+        "openrouter/tencent/hy4-flash",
+        "openrouter/z-ai/glm-5.3",
+        "openrouter/minimax/minimax-m3.1-flash",
+        "openrouter/google/gemini-4-neon",
+        "openrouter/tencent/hy4",
+        "openrouter/xiaomi/mimo-v2.6-flash",
+        "openrouter/deepseek/deepseek-v4-flash",
+        "openrouter/openai/gpt-5.6-luna",
+        "openrouter/deepseek/deepseek-v4-flash-0731",
+        "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+        "openrouter/google/gemini-3.8-flash",
+        "openrouter/openai/gpt-6-sol",
+        "openrouter/anthropic/claude-sonnet-4.5",
+        "openrouter/deepseek/deepseek-v3.2",
+        "openrouter/anthropic/claude-opus-4.8",
+        "openrouter/anthropic/claude-opus-4.7",
+        "openrouter/anthropic/claude-sonnet-4.6",
+        "openrouter/deepseek/deepseek-v4-pro",
+        "openrouter/google/gemini-3.5-flash",
+        "openrouter/google/gemini-3-flash-preview",
+        "openrouter/google/gemini-3.1-pro-preview",
+        "openrouter/moonshotai/kimi-k2.6",
+        "openrouter/nvidia/nemotron-3-super-120b-a12b",
+        "openrouter/openai/gpt-5.5",
+        "openrouter/openai/gpt-5.4",
+        "openrouter/qwen/qwen3.7-max",
+        "openrouter/x-ai/grok-4.3",
+        "openrouter/z-ai/glm-5",
+        "openrouter/z-ai/glm-5.2",
+        "openrouter/deepseek/deepseek-chat",
+        "openrouter/qwen/qwen-2.5-coder-32b-instruct",
+        "openrouter/anthropic/claude-opus-4.5",
+        "openrouter/anthropic/claude-opus-4.1",
+        "openrouter/anthropic/claude-haiku-4.5",
+        "openrouter/deepseek/deepseek-r1-0528",
+        "openrouter/mistralai/mistral-small-3.2-24b-instruct",
+        "openrouter/openai/gpt-4o",
+        "openrouter/openai/gpt-4.1",
+        "openrouter/openai/gpt-5",
+        "openrouter/qwen/qwen3-235b-a22b-2507",
+        "openrouter/qwen/qwen-plus",
+        "openrouter/qwen/qwen-2.5-72b-instruct",
+        "openrouter/qwen/qwen3-30b-a3b",
+        "openrouter/meta-llama/llama-4-maverick",
+        "openrouter/meta-llama/llama-4-scout",
     ],
 }
 

@@ -75,6 +75,21 @@ async def test_slack_lists_member_channels_only():
         assert "C1" not in destination.destination_id
 
 
+async def test_a_platform_this_deployment_no_longer_has_hides_no_other_channel():
+    """A connection can outlive its platform, for example after a revert."""
+    service, dao, artifact_id, _ = _slack_setup()
+    gone = dao.seed_connection(channel="linear", data={})
+    dao.seed_agent(
+        connection_id=gone.id, references={"application": {"id": str(artifact_id)}}
+    )
+
+    page = await service.list_destinations(
+        project_id=PROJECT_ID, artifact_id=artifact_id
+    )
+
+    assert [d.name for d in page.destinations] == ["releases", "support"]
+
+
 async def test_listing_reuses_the_space_the_ingress_created():
     service, dao, artifact_id, _ = _slack_setup()
     connection_id = next(iter(dao.connections))

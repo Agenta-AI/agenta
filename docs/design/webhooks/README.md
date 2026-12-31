@@ -5,9 +5,9 @@ Webhooks are project-scoped subscriptions stored in core Postgres. Delivery reco
 
 Current flow:
 1. Internal events land in `streams:events` (Redis durable stream).
-2. `worker_events` ingests events into Postgres and, in the same batch loop, fans out TaskIQ tasks to `streams:webhooks` — one task per matching `(event, subscription)` pair.
-3. `worker_webhooks` (TaskIQ) picks up each task and attempts HTTP delivery with automatic retries.
-4. Exactly one `webhook_deliveries` row is written per `(subscription_id, event_id)` — on the **final outcome** (success or failure after retries). No intermediate records are created.
+2. `worker_events` ingests events into Postgres and, in the same batch loop, fans out TaskIQ tasks to `queues:webhooks` — one task per matching `(event, subscription)` pair.
+3. `worker_webhooks` (TaskIQ) picks up each task and attempts HTTP delivery. It plans a new try when the request fails.
+4. One `webhook_deliveries` row exists per `(subscription_id, event_id)`. Each try updates it.
 
 ## Data Model
 
@@ -31,8 +31,8 @@ Current flow:
 
 ## Signing
 - Subscription creation generates a vault secret and stores its `secret_id`.
-- The resolved secret is encrypted (`HMAC-SHA256 keystream XOR`, stdlib-only) and cached in Redis alongside the subscription.
-- The TaskIQ delivery task `webhooks.deliver` carries `encrypted_secret` inline. The worker also accepts `webhooks.deliver_event`, which carries the subscription id and the event and no secret (see [DESIGN.md](DESIGN.md#security)).
+- The secret is not cached and is not in the queue.
+- The TaskIQ delivery task `webhooks.deliver_event` carries the subscription id and the event. The worker also accepts `webhooks.deliver` of the former release, which carries `encrypted_secret` inline (see [DESIGN.md](DESIGN.md#security)).
 - The worker opens the secret and signs the body with HMAC SHA-256:
   - `X-Agenta-Signature: t=<timestamp>,v1=<hex_digest>`
   - `X-Agenta-Event-Type`
@@ -40,24 +40,27 @@ Current flow:
 No secret identifiers or secret values are sent to webhook receivers.
 
 ## Retry Semantics
-- Retries are handled by TaskIQ (`worker_webhooks`).
-- Retry count is read from `_taskiq_retry_count` in TaskIQ's internal task labels.
-- **2xx** — success delivery record written, task completes.
-- **1xx / 3xx / 4xx** — failure delivery record written, no retry (permanent error).
-- **5xx / timeout / error** — exception raised so TaskIQ retries; on the last attempt, failure record written before re-raising.
+- TaskIQ does not retry these tasks. The worker plans each new try itself (`tasks/taskiq/shared/retries.py`).
+- A new try waits in the Redis sorted set `queues:webhooks:retries` until it is due. A webhook worker then moves it to the queue as a `webhooks.deliver_event` message.
+- The waits are `WEBHOOK_RETRY_DELAYS`: 10 seconds, 1 minute, 5 minutes, 30 minutes, 2 hours.
+- The label `_taskiq_retry_count` counts the tries after the first request.
+- **2xx**: the record says `success`.
+- **1xx / 3xx / 4xx** and a refused address: the record says `failed`, no new try.
+- A host name that does not resolve: the record says `failed`, no new try. A lookup that times out, or that fails while the request connects, is first repeated up to five times inside the task.
+- **5xx / timeout / error**: the record says `retrying`, or `failed` on the last try.
 
 ## Workers
 
 ### `worker_events` (asyncio)
 - Consumes `streams:events` (Redis durable stream, consumer group `worker-events`).
 - Ingests events into Postgres.
-- Runs a **dispatch parenthesis** per batch: fetches/caches subscriptions per project, enqueues one TaskIQ task per `(event, subscription)` match onto `streams:webhooks` (consumer group `worker-events-webhooks-dispatcher`).
+- Runs a **dispatch parenthesis** per batch: fetches/caches subscriptions per project, enqueues one TaskIQ task per `(event, subscription)` match onto `queues:webhooks` (consumer group `worker-events-webhooks-dispatcher`).
 - Acks messages after both ingestion and dispatch complete.
 
 ### `worker_webhooks` (TaskIQ)
-- Consumes `streams:webhooks` (TaskIQ Redis Stream broker).
-- Executes HTTP delivery with automatic retries (`max_retries` from config).
-- Writes exactly one `webhook_deliveries` record per task on its final outcome.
+- Consumes `queues:webhooks` (TaskIQ Redis Stream broker).
+- Executes HTTP delivery and plans new tries.
+- Writes the `webhook_deliveries` record after each try.
 
 ## Worker Topology Options
 
@@ -71,7 +74,7 @@ The asyncio events worker and TaskIQ delivery worker share the same process/even
 - Mixing asyncio and TaskIQ lifecycles is fragile.
 
 ### Option B — Two separate containers
-A standalone asyncio dispatcher process reads `streams:events` and fans out to `streams:webhooks`. A separate TaskIQ worker handles HTTP delivery.
+A standalone asyncio dispatcher process reads `streams:events` and fans out to `queues:webhooks`. A separate TaskIQ worker handles HTTP delivery.
 
 - Clean separation; each scales independently.
 - More operational surface area for early-stage feature.

@@ -176,6 +176,32 @@ export const TEAMS_SETUP: ChannelSetupInfo = {
     ],
 }
 
+const LINEAR_FIELDS = [
+    {name: "client_id", label: "Client ID", secret: false, required: true},
+    {name: "client_secret", label: "Client secret", secret: true, required: true},
+    {name: "signing_secret", label: "Webhook signing secret", secret: true, required: true},
+]
+
+/** The Linear setup as the backend builds it: no link when Linear cannot reach the address. */
+export const linearSetup = ({
+    appName = "Support agent",
+    address = "https://agenta.example.com",
+}: {appName?: string; address?: string} = {}): ChannelSetupInfo => {
+    const manifest = {
+        oauth: {client_name: appName},
+        webhook: {url: `${address}/api/channels/linear/events/`},
+    }
+    const query = encodeURIComponent(JSON.stringify(manifest))
+    return {
+        manifest: JSON.stringify(manifest, null, 2),
+        link: address.startsWith("https://")
+            ? `https://linear.app/settings/api/applications/new?manifest=${query}`
+            : null,
+        hostedAvailable: false,
+        fields: LINEAR_FIELDS,
+    }
+}
+
 /** An empty zip archive, base64: enough for the download button to save a file. */
 export const TEAMS_APP_PACKAGE = {
     format: "zip",
@@ -245,6 +271,31 @@ export const teamsHere: ChannelConnection = {
     connectedAt: "2026-08-21T10:12:00.000Z",
     webhookUrl: "https://agenta.example.com/api/channels/teams/events/",
 }
+
+/** A Linear app that nobody wrote to yet. */
+export const linearNoMessage: ChannelConnection = {
+    connectionId: "cx-linear",
+    platform: "linear",
+    kind: "custom",
+    status: "connected",
+    dm: "allow",
+    group: "allow",
+    chats: [],
+    agent: {id: AGENT_ID, name: AGENT_NAME},
+    connectedAt: "2026-12-27T10:12:00.000Z",
+    handle: AGENT_NAME,
+    workspaceName: WORKSPACE_NAME,
+    clientId: "7f3a91c04be24d6c9a15",
+    linearUrlKey: "acme",
+}
+
+export const linearHere: ChannelConnection = {
+    ...linearNoMessage,
+    chats: [DIRECT_MESSAGES_CHAT],
+}
+
+/** Linear refused the client secret, or the app is gone. */
+export const linearRefused: ChannelConnection = {...linearHere, status: "revoked"}
 
 export const telegramElsewhere: ChannelConnection = {
     ...telegramHere,
@@ -521,6 +572,7 @@ export const createChannelStoryActions = (
                     whatsapp: whatsappHere,
                     discord: discordHere,
                     teams: teamsHere,
+                    linear: linearNoMessage,
                 }[platform],
                 kind: "custom",
                 agent: {id: AGENT_ID, name: AGENT_NAME},
@@ -539,6 +591,7 @@ export const createChannelStoryActions = (
             await delay(latencyMs)
             if (disconnectError) throw new Error(disconnectError)
             write({...store, [platform]: null})
+            return null
         },
         turnOn: async (platform, connectionId) => {
             await delay(latencyMs)
@@ -622,9 +675,10 @@ export const createChannelStoryActions = (
             await delay(latencyMs)
             return {state: "ready", updatedAt: new Date().toISOString()}
         },
-        updateCredentials: async (connectionId) => {
+        updateCredentials: async (connectionId, _credentials, {reactivate}) => {
             await delay(latencyMs)
             if (credentialsError) throw new Error(credentialsError)
+            if (!reactivate) return
             // A good token brings the connection back: the panel re-reads it as active.
             for (const platform of CHANNEL_PLATFORMS) {
                 const current = store[platform]

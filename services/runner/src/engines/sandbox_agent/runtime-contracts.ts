@@ -497,6 +497,13 @@ export interface SessionEnvironment {
    * `refreshDriveViewsAtTurnStart`.
    */
   driveViewsFresh?: boolean;
+  /**
+   * This environment's daemon was started inside a PRIVATE mount namespace holding a bind of its
+   * own drive only (see `session-mount-namespace.ts`). The runner's namespace and the daemon's
+   * therefore disagree about what is mounted, which is what makes an in-place repair of a dead
+   * geesefs mount invisible to the harness.
+   */
+  daemonMountNamespaceIsolated: boolean;
   durableCwdSafeToDelete: boolean;
   workspace: { cleanup: () => Promise<void> } | undefined;
   runtimeRemount: Promise<boolean> | undefined;

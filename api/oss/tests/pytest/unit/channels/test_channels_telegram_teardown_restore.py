@@ -63,6 +63,14 @@ def _service(*, adapter=None) -> ChannelsService:
     return ChannelsService(channels_dao=MagicMock(), adapter_registry=registry)
 
 
+async def test_a_disconnect_works_for_a_platform_this_deployment_no_longer_has():
+    notice = await _service().describe_connection_teardown(
+        project_id=uuid4(), connection=_connection(channel="linear", data={})
+    )
+
+    assert notice
+
+
 async def test_restore_notice_is_generic_for_a_non_telegram_channel():
     connection = _connection(channel="slack", data={"team_id": "T1"})
     adapter = MagicMock()

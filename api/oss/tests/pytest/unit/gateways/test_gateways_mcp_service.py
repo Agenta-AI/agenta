@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
+from oss.tests.pytest.utils.composio import projects_for
 from oss.src.core.gateway.connections.dtos import Connection, ConnectionProviderKind
 from oss.src.core.gateways.mcps.dtos import (
     MCPBrokeredAuth,
@@ -1069,8 +1070,9 @@ async def test_relay_builtin_never_touches_resolver_only_connections_service():
 @pytest.mark.asyncio
 async def test_relay_builtin_composio_uses_jsonrpc_body_and_brokered_connection():
     connection = _connection(slug="my-notion", integration_key="notion")
+    scope = _scope()
     connection.data = {
-        "project_id": "project-composio-user",
+        "project_id": str(scope.project_id),
         "connected_account_id": "ca_notion_123",
     }
     requests: list[httpx.Request] = []
@@ -1095,7 +1097,10 @@ async def test_relay_builtin_composio_uses_jsonrpc_body_and_brokered_connection(
         policy=policy,
         adapters={
             "composio": ComposioMCPAdapter(
-                api_key="platform-key",
+                projects=projects_for(
+                    shared_api_key="platform-key",
+                    organization_id=scope.organization_id,
+                ),
                 api_url="https://backend.composio.test/api/v3.1",
                 transport=httpx.MockTransport(handler),
             )
@@ -1104,7 +1109,7 @@ async def test_relay_builtin_composio_uses_jsonrpc_body_and_brokered_connection(
     body = b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
     result = await service.relay(
-        scope=_scope(),
+        scope=scope,
         namespace="builtin",
         name="my-notion",
         provider="composio",

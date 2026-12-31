@@ -16,12 +16,13 @@ from oss.src.utils.env import env
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
 
-def _fake_connection():
+def _fake_connection(*, needs_reconnect=False):
     return SimpleNamespace(
         id=uuid4(),
         provider_key=ToolProviderKind.COMPOSIO,
         integration_key="github",
         slug="github-main",
+        needs_reconnect=needs_reconnect,
     )
 
 
@@ -85,3 +86,25 @@ async def test_oauth_callback_reuses_cached_integration_across_calls(monkeypatch
     assert second.status_code == 200
     # Only the first callback re-fetches Composio; the second is served from cache.
     assert fetch_calls["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_oauth_callback_reports_an_account_that_must_be_connected_again():
+    tools_service = MagicMock()
+    tools_service.activate_connection_by_provider_connection_id = AsyncMock(
+        return_value=_fake_connection(needs_reconnect=True)
+    )
+    router = ToolsRouter(run_admission=NoopRunAdmission(), tools_service=tools_service)
+
+    response = await router.callback_connection(
+        MagicMock(),
+        connected_account_id="ca_1",
+        status=None,
+        error_message=None,
+        state=make_oauth_state(
+            project_id=uuid4(), user_id=uuid4(), secret_key=env.agenta.crypt_key
+        ),
+    )
+
+    assert response.status_code == 400
+    assert b"This app must be connected again." in response.body

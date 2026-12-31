@@ -407,6 +407,7 @@ async def test_the_session_whose_message_this_turn_answers_is_accepted(wake):
         ),
         run_session_id=caller.run_session_id,
         run_agent_id=caller.run_agent_id,
+        run_deadline=caller.run_deadline,
     )
 
     result = await _set(wake, caller, run_in="1h", session_id="s-earlier")

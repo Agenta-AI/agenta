@@ -3,7 +3,7 @@ import channelsActionsCatalog from "@agenta/i18n/catalogs/channels.actions"
 import channelsLabelsCatalog from "@agenta/i18n/catalogs/channels.labels"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 
-import {hasChannels, platformLabel} from "./helpers"
+import {CHANNEL_PLATFORMS, hasChannels, platformLabel, showsDisconnectNotice} from "./helpers"
 import type {
     ChannelAudiencePerson,
     ChannelBehaviorState,
@@ -100,10 +100,9 @@ export const asString = (value: unknown): string | null =>
 export const channelKey = (platform: ChannelPlatform, hosted: boolean): string =>
     platform === "telegram" ? (hosted ? "telegram_hosted" : "telegram") : platform
 
+/** Null for a platform the product does not show, so its connections stay out of every list. */
 const platformOf = (channel: string): ChannelPlatform | null =>
-    (["telegram", "slack", "whatsapp", "discord", "teams"] as const).find((platform) =>
-        channel.startsWith(platform),
-    ) ?? null
+    CHANNEL_PLATFORMS.find((platform) => channel.startsWith(platform)) ?? null
 
 /** The first reference id in a channel agent's `data.references` (the app it answers as). */
 export const referencedAppId = (agent: Row): string | null => {
@@ -250,14 +249,19 @@ export const mapConnectionRow = (row: Row): ChannelConnection | null => {
         handle: (() => {
             // A WhatsApp connection is known by its business phone number.
             if (platform === "whatsapp") return asString(data.display_phone_number)
+            if (platform === "linear") return asString(data.application_name)
             const name = asString(data.bot_username)
             return name ? `@${name.replace(/^@/, "")}` : null
         })(),
-        workspaceName: asString(data.team_name),
+        workspaceName: asString(
+            platform === "linear" ? data.linear_organization_name : data.team_name,
+        ),
         // New installs keep it flat on `data`; every install has it in the routing locator.
         appId: asString(data.api_app_id) ?? asString(asRecord(data.connection_locator).api_app_id),
         webhookUrl: asString(data.webhook_url),
         webhookVerifyToken: asString(data.webhook_verify_token),
+        clientId: asString(data.client_id),
+        linearUrlKey: asString(data.linear_url_key),
     }
 }
 
@@ -313,6 +317,7 @@ export const connectionsForAgent = (
         whatsapp: null,
         discord: null,
         teams: null,
+        linear: null,
     }
     const mine: Record<ChannelPlatform, ChannelConnection[]> = {
         slack: [],
@@ -320,6 +325,7 @@ export const connectionsForAgent = (
         whatsapp: [],
         discord: [],
         teams: [],
+        linear: [],
     }
     for (const connection of rows) {
         const current = out[connection.platform]
@@ -340,6 +346,7 @@ export const connectionsForAgent = (
         whatsapp: lead("whatsapp"),
         discord: lead("discord"),
         teams: lead("teams"),
+        linear: lead("linear"),
     }
     out.allConnections = rows
     return out
@@ -738,10 +745,18 @@ export const buildAgentChannelsActions = ({
     const updateCredentials = async (
         connectionId: string,
         credentials: Record<string, string>,
+        {reactivate}: {reactivate: boolean},
     ): Promise<void> => {
         await client
             .editChannelConnection(
-                {connection_id: connectionId, connection: {id: connectionId, credentials}},
+                {
+                    connection_id: connectionId,
+                    connection: {
+                        id: connectionId,
+                        credentials,
+                        ...(reactivate ? {flags: {is_active: true}} : {}),
+                    },
+                },
                 scope(),
             )
             .catch(rethrow(t("channels.actions.credentialsRejected")))
@@ -878,10 +893,14 @@ export const buildAgentChannelsActions = ({
     ): Promise<ChannelSetupInfo> => {
         const res = await client
             .fetchChannelSetup({channel: channelKey(platform, false), ...identity}, scope())
-            .catch(rethrow(t("channels.actions.loadSetupFailed", {platform})))
+            .catch(
+                rethrow(t("channels.actions.loadSetupFailed", {platform: platformLabel(platform)})),
+            )
         const setup = asRecord(asRecord(res).setup)
+        const document = setupDocumentOf(setup)
         return {
-            manifest: setupDocumentOf(setup)?.content ?? null,
+            manifest: document?.content ?? null,
+            link: document?.link ?? null,
             fields: asArray(setup.fields).map((field) => ({
                 name: asString(field.name) ?? "",
                 label: asString(field.label) ?? asString(field.name) ?? "",
@@ -996,10 +1015,11 @@ export const buildAgentChannelsActions = ({
             )
     }
 
-    const disconnect = async (_platform: ChannelPlatform, connectionId: string) => {
-        await client
+    const disconnect = async (platform: ChannelPlatform, connectionId: string) => {
+        const res = await client
             .archiveChannelConnection({connection_id: connectionId}, scope())
             .catch(rethrow(t("channels.actions.disconnectFailed")))
+        return showsDisconnectNotice(platform) ? asString(asRecord(res).platform_notice) : null
     }
 
     return {

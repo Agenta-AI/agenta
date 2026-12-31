@@ -3,7 +3,7 @@ import {createT} from "@agenta/i18n"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
 
 import {deliveryOutcome} from "./automationModel"
-import {runDayGroups, runOutcomeLabel, sortRuns, type RunDayGroup} from "./runModel"
+import {isUnconfirmed, runDayGroups, runOutcomeLabel, sortRuns, type RunDayGroup} from "./runModel"
 
 /**
  * Narrow and group the run history — pure, like `runModel`, so the list renders what this
@@ -65,11 +65,17 @@ export const runTypeLabel = (type: Exclude<RunTypeFilter, "all">): string => {
     }
 }
 
+/** A run that waits for its next try has not ended, so it filters with the running ones. */
+function statusFilterOf(delivery: TriggerDelivery) {
+    const outcome = deliveryOutcome(delivery)
+    return outcome === "retrying" ? "pending" : outcome
+}
+
 /** The rows the view asks for, still newest-first. */
 export function deriveRunList(runs: TriggerDelivery[], view: RunListView): TriggerDelivery[] {
     return sortRuns(
         runs.filter((delivery) => {
-            if (view.status !== "all" && deliveryOutcome(delivery) !== view.status) return false
+            if (view.status !== "all" && statusFilterOf(delivery) !== view.status) return false
             if (view.type !== "all" && runType(delivery) !== view.type) return false
             return true
         }),
@@ -90,7 +96,11 @@ export function runGroups(runs: TriggerDelivery[], grouping: RunGrouping): RunDa
     const buckets = new Map<string, RunDayGroup>()
     for (const delivery of runs) {
         const key =
-            grouping === "status" ? deliveryOutcome(delivery) : (runType(delivery) as string)
+            grouping !== "status"
+                ? (runType(delivery) as string)
+                : isUnconfirmed(delivery)
+                  ? "unconfirmed"
+                  : deliveryOutcome(delivery)
         const label =
             grouping === "status" ? runOutcomeLabel(delivery) : runTypeLabel(runType(delivery))
         const bucket = buckets.get(key)

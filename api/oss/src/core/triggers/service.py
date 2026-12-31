@@ -2,8 +2,10 @@ import asyncio
 import base64
 import hashlib
 import hmac
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 from uuid import UUID
 
@@ -17,6 +19,18 @@ from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.principals import stored_work_envelope
 from oss.src.core.access.service import get_access_service
 from oss.src.core.access.types import AccessDenied, MissingPrincipal
+from oss.src.core.gateway.providers.composio.client import (
+    ComposioIdentifierError,
+    path_segment,
+)
+from oss.src.core.gateway.providers.composio.errors import composio_log_reason
+from oss.src.core.gateway.providers.composio.projects import ComposioProjects
+from oss.src.core.gateway.scope import (
+    PROVIDER_PROJECT_ID_KEY,
+    ProviderScope,
+    organization_of,
+)
+from oss.src.utils.locking import acquire_lock, release_lock
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.env import env
 from oss.src.utils.caching import get_cache, set_cache
@@ -29,6 +43,7 @@ from oss.src.core.sessions.executions.interfaces import SessionExecutionsDAOInte
 from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.git.types import RetrieveRefsInconsistent, RetrieveRefsInsufficient
 from oss.src.core.triggers.dtos import (
+    ProviderTrigger,
     DiscoveredTriggerAlternative,
     DiscoveredTriggerEvent,
     TriggerCapabilitiesResult,
@@ -69,9 +84,11 @@ from oss.src.core.triggers.exceptions import (
     ConnectionNotFoundError,
     OwnerConfirmationRequired,
     ScheduleNotFoundError,
+    SubscriptionBusyError,
     SubscriptionNotFoundError,
     TriggerReferenceInvalid,
     TriggerScheduleInvalid,
+    WebhookAddressError,
 )
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
@@ -91,6 +108,32 @@ from oss.src.core.workflows.service import WorkflowsService
 
 
 log = get_module_logger(__name__)
+
+_RESTORE_ATTEMPTS = 3
+# A change of one subscription makes a few provider calls and one write.
+_TURN_LOCK_SECONDS = 300
+_TURN_WAIT_SECONDS = 30.0
+_TURN_POLL_SECONDS = 0.2
+
+
+def _takes_turns(method):
+    """Run changes of one subscription one after the other, provider calls included, so a
+    restore after a reconnect and a person's edit never mix their settings. A stop goes on
+    when another change does not end: it must always be possible."""
+
+    @wraps(method)
+    async def wrapper(self, *, project_id: UUID, **kwargs):
+        subscription = kwargs.get("subscription")
+        subscription_id = kwargs.get("subscription_id") or subscription.id
+        async with self._subscription_turn(
+            project_id=project_id,
+            subscription_id=subscription_id,
+            always=kwargs.get("is_active") is False,
+        ):
+            return await method(self, project_id=project_id, **kwargs)
+
+    return wrapper
+
 
 _ENQUEUE_TIMEOUT_SECONDS = 5.0
 
@@ -385,6 +428,15 @@ async def recheck_trigger_principal(
     return envelope
 
 
+def _project_account_id(connection: Any) -> Optional[str]:
+    """The connection's account when it lives in the organization's own provider
+    project; None in the shared one."""
+    data = connection.data if isinstance(connection.data, dict) else {}
+    if not data.get(PROVIDER_PROJECT_ID_KEY):
+        return None
+    return connection.provider_connection_id
+
+
 def _resumed_meta(meta):
     """The trigger's meta without the reason of its last automatic pause."""
 
@@ -462,6 +514,9 @@ class TriggersService:
         executions_dao: Optional[SessionExecutionsDAOInterface] = None,
         # Assigned post-construction in the composition root (worker wiring); guarded at use.
         schedule_dispatch_task: Optional[Any] = None,
+        # Each organization's own Composio project, for its webhook. None: one shared
+        # project only.
+        composio_projects: Optional[ComposioProjects] = None,
     ):
         self.adapter_registry = adapter_registry
         self.executions_dao = executions_dao
@@ -474,7 +529,51 @@ class TriggersService:
         self.needs_setup_guard: Optional[Any] = None
         self.webhook_secret_resolver = WebhookSecretResolver(
             adapter_registry=adapter_registry,
+            projects=composio_projects,
         )
+        self._composio_projects = composio_projects
+        # Only such a deployment restores subscriptions after a reconnect.
+        self._changes_take_turns = bool(
+            composio_projects is not None and composio_projects.project_per_organization
+        )
+
+    @asynccontextmanager
+    async def _subscription_turn(
+        self, *, project_id: UUID, subscription_id: UUID, always: bool = False
+    ):
+        """Goes on without the lock when the lock store is down, so that it never stops a
+        person from changing an automation. `SubscriptionBusyError` when another change
+        holds the lock for too long, unless `always`."""
+        if not self._changes_take_turns:
+            yield
+            return
+        lock = {
+            "namespace": "trigger-subscription",
+            "key": str(subscription_id),
+            "project_id": str(project_id),
+        }
+        owner = None
+        busy = False
+        deadline = asyncio.get_running_loop().time() + _TURN_WAIT_SECONDS
+        try:
+            while owner is None:
+                owner = await acquire_lock(**lock, ttl=_TURN_LOCK_SECONDS, strict=True)
+                if owner is None:
+                    if asyncio.get_running_loop().time() >= deadline:
+                        busy = True
+                        break
+                    await asyncio.sleep(_TURN_POLL_SECONDS)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Subscription lock failed: %s", type(e).__name__)
+        if owner is None:
+            if busy and not always:
+                raise SubscriptionBusyError()
+            log.warning("Subscription %s is changed without its lock", subscription_id)
+        try:
+            yield
+        finally:
+            if owner is not None:
+                await release_lock(**lock, owner=owner)
 
     # -----------------------------------------------------------------------
     # Catalog browse — providers + integrations come from the SHARED gateway
@@ -1194,6 +1293,11 @@ class TriggersService:
             event_key=subscription.data.event_key,
             connected_account_id=connection.provider_connection_id,
             trigger_config=subscription.data.trigger_config or {},
+            scope=await self._trigger_scope(
+                project_id=project_id,
+                connection=connection,
+                event_key=subscription.data.event_key,
+            ),
         )
 
         return await self.dao.create_subscription(
@@ -1205,6 +1309,7 @@ class TriggersService:
             trigger_id=trigger_id,
             principal=principal,
             artifact_id=artifact_id,
+            provider_account_id=_project_account_id(connection),
         )
 
     async def fetch_subscription(
@@ -1272,6 +1377,10 @@ class TriggersService:
         await adapter.set_subscription_status(
             trigger_id=trigger_id,
             enabled=is_active and is_valid,
+            scope=ProviderScope.for_connection(
+                organization_id=await organization_of(project_id=project_id),
+                data=connection.data,
+            ),
         )
 
     async def _upsert_provider_trigger(
@@ -1279,8 +1388,9 @@ class TriggersService:
         *,
         project_id: UUID,
         subscription: TriggerSubscriptionEdit,
-    ) -> str:
-        """Upsert the edited connection, event and filters; return the ``ti_*`` id.
+    ) -> ProviderTrigger:
+        """Upsert the edited connection, event and filters; return the ``ti_*`` id and
+        the account it is on.
 
         Composio's upsert may update the stored instance or mint a new one.
         """
@@ -1294,8 +1404,143 @@ class TriggersService:
             event_key=subscription.data.event_key,
             connected_account_id=connection.provider_connection_id,
             trigger_config=subscription.data.trigger_config or {},
+            scope=await self._trigger_scope(
+                project_id=project_id,
+                connection=connection,
+                event_key=subscription.data.event_key,
+            ),
         )
-        return trigger_id
+        return ProviderTrigger(trigger_id, _project_account_id(connection))
+
+    async def _needs_provider_setup(
+        self, *, project_id: UUID, subscription: TriggerSubscription
+    ) -> bool:
+        """True when the connection has an account in the organization's own project and
+        the stored trigger was made on another one: a restore that failed or did not run.
+        The next save, start or refresh then sets the trigger up."""
+        if self._composio_projects is None or not subscription.trigger_id:
+            return False
+        connection = await self.connections_service.get_connection(
+            project_id=project_id, connection_id=subscription.connection_id
+        )
+        if connection is None or not (connection.is_active and connection.is_valid):
+            return False
+        account_id = _project_account_id(connection)
+        return account_id is not None and account_id != subscription.provider_account_id
+
+    async def _disable_stopped_trigger(
+        self, *, project_id: UUID, subscription: TriggerSubscription
+    ) -> None:
+        """A change enabled the trigger after a person stopped the subscription. Best
+        effort: the dispatcher drops the events of a stopped subscription."""
+        try:
+            await self._sync_provider_enabled(
+                project_id=project_id,
+                subscription=subscription,
+                is_active=False,
+                is_valid=subscription.flags.is_valid,
+            )
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning(
+                "Failed to disable the trigger of stopped subscription %s: %s",
+                subscription.id,
+                composio_log_reason(e),
+            )
+
+    async def _sync_and_store(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        existing: TriggerSubscription,
+        edit: TriggerSubscriptionEdit,
+    ) -> Optional[TriggerSubscription]:
+        """Bring the flags of `edit` to the provider, then store it. The trigger is set
+        up first when it is not on the connection's account."""
+        trigger = None
+        target = existing
+        if edit.flags.is_valid and await self._needs_provider_setup(
+            project_id=project_id, subscription=existing
+        ):
+            trigger = await self._upsert_provider_trigger(
+                project_id=project_id, subscription=edit
+            )
+            target = existing.model_copy(update={"trigger_id": trigger.trigger_id})
+        await self._sync_provider_enabled(
+            project_id=project_id,
+            subscription=target,
+            is_active=edit.flags.is_active,
+            is_valid=edit.flags.is_valid,
+        )
+        stored = {}
+        if trigger is not None:
+            stored["trigger_id"] = trigger.trigger_id
+            stored["provider_account_id"] = trigger.account_id
+        try:
+            updated = await self.dao.edit_subscription(
+                project_id=project_id,
+                user_id=user_id,
+                subscription=edit,
+                unless_stopped_since=existing,
+                **stored,
+            )
+        except SubscriptionBusyError:
+            if target.trigger_id != existing.trigger_id:
+                await self._discard_provider_trigger(
+                    project_id=project_id, subscription=target
+                )
+            else:
+                await self._disable_stopped_trigger(
+                    project_id=project_id, subscription=existing
+                )
+            raise
+        if trigger is not None and trigger.trigger_id != existing.trigger_id:
+            await self._discard_provider_trigger(
+                project_id=project_id,
+                subscription=existing if updated is not None else target,
+            )
+        return updated
+
+    async def _trigger_scope(
+        self, *, project_id: UUID, connection, event_key: str
+    ) -> ProviderScope:
+        """The scope of a trigger instance on `connection`. An instance in the
+        organization's own provider project only fires if that project has its webhook,
+        so the webhook is made here when it is missing, after the event key is checked."""
+        try:
+            path_segment(event_key)
+        except ComposioIdentifierError as e:
+            raise AdapterError(
+                provider_key=connection.provider_key.value,
+                operation="create_subscription",
+                detail=str(e),
+            ) from e
+        scope = ProviderScope.for_connection(
+            organization_id=await organization_of(project_id=project_id),
+            data=connection.data,
+        )
+        if scope.provider_project_id is not None:
+            try:
+                secret = await self.webhook_secret_resolver.resolve(
+                    organization_id=scope.organization_id, for_setup=True
+                )
+            except WebhookAddressError as e:
+                raise AdapterError(
+                    provider_key=connection.provider_key.value,
+                    operation="ensure_webhook_subscription",
+                    detail=str(e),
+                ) from e
+            if secret is None:
+                raise AdapterError(
+                    provider_key=connection.provider_key.value,
+                    operation="ensure_webhook_subscription",
+                    detail=(
+                        "The event address of the organization could not be set up."
+                        if self.webhook_secret_resolver.has_public_address()
+                        else "App events need a public HTTPS address of the API."
+                    ),
+                )
+        return scope
 
     async def _discard_provider_trigger(
         self,
@@ -1303,7 +1548,13 @@ class TriggersService:
         project_id: UUID,
         subscription: TriggerSubscription,
     ) -> None:
+        """Best effort: delete a trigger that no stored subscription has. Another one can
+        have it, because the provider returns one trigger for each connection and event."""
         try:
+            if await self.dao.fetch_subscription_by_trigger_id(
+                project_id=project_id, trigger_id=subscription.trigger_id
+            ):
+                return
             await self._delete_provider_subscription(
                 project_id=project_id,
                 subscription=subscription,
@@ -1313,9 +1564,102 @@ class TriggersService:
                 "Failed to delete provider trigger %s for subscription %s: %s",
                 subscription.trigger_id,
                 subscription.id,
-                e,
+                composio_log_reason(e),
             )
 
+    async def restore_subscriptions(
+        self,
+        *,
+        project_id: UUID,
+        connection: Any,
+    ) -> None:
+        """Re-create each subscription's provider trigger on a reconnected account.
+
+        Best effort per subscription: one failure is logged and does not stop the others.
+        Personal connections have no subscriptions.
+        """
+        if getattr(connection, "user_id", None) is not None:
+            return
+        subscriptions = await self.dao.query_subscriptions(
+            project_id=project_id,
+            subscription=TriggerSubscriptionQuery(connection_id=connection.id),
+        )
+        for existing in subscriptions:
+            try:
+                await self._restore_subscription(
+                    project_id=project_id,
+                    subscription_id=existing.id,
+                    connection_id=connection.id,
+                )
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                log.warning(
+                    "Failed to restore provider trigger for subscription %s on "
+                    "reconnected connection %s: %s",
+                    existing.id,
+                    connection.id,
+                    composio_log_reason(e),
+                )
+
+    @_takes_turns
+    async def _restore_subscription(
+        self, *, project_id: UUID, subscription_id: UUID, connection_id: UUID
+    ) -> None:
+        """Only the trigger id is stored, and only when the row did not change since it
+        was read. A row edited meanwhile is read and set up again."""
+        for _ in range(_RESTORE_ATTEMPTS):
+            current = await self.dao.fetch_subscription(
+                project_id=project_id, subscription_id=subscription_id
+            )
+            if (
+                current is None
+                or not current.trigger_id
+                or current.connection_id != connection_id
+                or not await self._needs_provider_setup(
+                    project_id=project_id, subscription=current
+                )
+            ):
+                return
+            trigger = await self._upsert_provider_trigger(
+                project_id=project_id,
+                subscription=TriggerSubscriptionEdit(
+                    id=current.id,
+                    connection_id=current.connection_id,
+                    data=current.data,
+                    flags=current.flags,
+                ),
+            )
+            await self._sync_provider_enabled(
+                project_id=project_id,
+                subscription=current.model_copy(
+                    update={"trigger_id": trigger.trigger_id}
+                ),
+                is_active=current.flags.is_active,
+                is_valid=current.flags.is_valid,
+            )
+            if await self.dao.replace_trigger_id(
+                project_id=project_id,
+                expected=current,
+                trigger_id=trigger.trigger_id,
+                provider_account_id=trigger.account_id,
+            ):
+                if trigger.trigger_id != current.trigger_id:
+                    await self._discard_provider_trigger(
+                        project_id=project_id, subscription=current
+                    )
+                return
+            # The row was deleted or changed, so the new trigger may be unused.
+            await self._discard_provider_trigger(
+                project_id=project_id,
+                subscription=current.model_copy(
+                    update={"trigger_id": trigger.trigger_id}
+                ),
+            )
+        log.warning(
+            "Subscription %s kept changing while its provider trigger was restored",
+            subscription_id,
+        )
+
+    @_takes_turns
     async def edit_subscription(
         self,
         *,
@@ -1358,7 +1702,13 @@ class TriggersService:
             existing.data.trigger_config or {}
         )
 
-        if existing.trigger_id is None or not (target_changed or config_changed):
+        if existing.trigger_id is None or not (
+            target_changed
+            or config_changed
+            or await self._needs_provider_setup(
+                project_id=project_id, subscription=existing
+            )
+        ):
             if subscription.flags.is_active != existing.flags.is_active:
                 await self._sync_provider_enabled(
                     project_id=project_id,
@@ -1368,13 +1718,20 @@ class TriggersService:
                 )
 
             # The target agent follows the edited references.
-            return await self.dao.edit_subscription(
-                project_id=project_id,
-                user_id=user_id,
-                subscription=subscription,
-                artifact_id=artifact_id,
-                principal=principal,
-            )
+            try:
+                return await self.dao.edit_subscription(
+                    project_id=project_id,
+                    user_id=user_id,
+                    subscription=subscription,
+                    artifact_id=artifact_id,
+                    principal=principal,
+                    unless_stopped_since=existing,
+                )
+            except SubscriptionBusyError:
+                await self._disable_stopped_trigger(
+                    project_id=project_id, subscription=existing
+                )
+                raise
 
         if target_changed:
             # The upsert would return another subscription's ti_* for its
@@ -1397,7 +1754,7 @@ class TriggersService:
                     },
                 )
 
-        trigger_id = await self._upsert_provider_trigger(
+        trigger_id, provider_account_id = await self._upsert_provider_trigger(
             project_id=project_id,
             subscription=subscription,
         )
@@ -1423,13 +1780,19 @@ class TriggersService:
                 subscription=subscription,
                 artifact_id=artifact_id,
                 trigger_id=trigger_id,
+                provider_account_id=provider_account_id,
                 principal=principal,
+                unless_stopped_since=existing,
             )
-        except Exception:
+        except Exception as e:
             if replacement is not None:
                 await self._discard_provider_trigger(
                     project_id=project_id,
                     subscription=replacement,
+                )
+            elif isinstance(e, SubscriptionBusyError):
+                await self._disable_stopped_trigger(
+                    project_id=project_id, subscription=existing
                 )
             raise
 
@@ -1484,7 +1847,7 @@ class TriggersService:
                 "Failed to delete provider trigger for subscription %s, "
                 "local delete already applied: %s",
                 subscription_id,
-                e,
+                composio_log_reason(e),
             )
             await self.dao.mark_subscription_needs_provider_cleanup(
                 project_id=project_id,
@@ -1517,7 +1880,17 @@ class TriggersService:
             else TriggerProviderKind.COMPOSIO.value
         )
         adapter = self.adapter_registry.get(provider_key)
-        await adapter.delete_subscription(trigger_id=trigger_id)
+        organization_id = await organization_of(project_id=project_id)
+        # With the connection gone, where its account lived is not known any more; the
+        # organization's own project is the best guess (a miss there is a 404, ignored).
+        scope = (
+            ProviderScope.for_connection(
+                organization_id=organization_id, data=connection.data
+            )
+            if connection is not None
+            else ProviderScope(organization_id=organization_id)
+        )
+        await adapter.delete_subscription(trigger_id=trigger_id, scope=scope)
 
     async def cleanup_test_subscription(
         self,
@@ -1613,6 +1986,7 @@ class TriggersService:
             run_person_id=run_person_id(envelope),
         )
 
+    @_takes_turns
     async def set_subscription_active(
         self,
         *,
@@ -1667,16 +2041,8 @@ class TriggersService:
         )
 
         if is_active:
-            await self._sync_provider_enabled(
-                project_id=project_id,
-                subscription=existing,
-                is_active=is_active,
-                is_valid=existing.flags.is_valid,
-            )
-            updated = await self.dao.edit_subscription(
-                project_id=project_id,
-                user_id=user_id,
-                subscription=edit,
+            updated = await self._sync_and_store(
+                project_id=project_id, user_id=user_id, existing=existing, edit=edit
             )
         else:
             updated = await self.dao.edit_subscription(
@@ -1696,7 +2062,7 @@ class TriggersService:
                     "Failed to sync provider disable for subscription %s, "
                     "local stop already applied: %s",
                     subscription_id,
-                    e,
+                    composio_log_reason(e),
                 )
                 await self.dao.mark_subscription_needs_provider_cleanup(
                     project_id=project_id,
@@ -1783,9 +2149,10 @@ class TriggersService:
                     log.warning(
                         "Failed to clean up test subscription %s: %s",
                         created.id,
-                        e,
+                        composio_log_reason(e),
                     )
 
+    @_takes_turns
     async def _set_valid(
         self,
         *,
@@ -1801,13 +2168,6 @@ class TriggersService:
         if existing is None:
             raise SubscriptionNotFoundError(subscription_id=str(subscription_id))
 
-        await self._sync_provider_enabled(
-            project_id=project_id,
-            subscription=existing,
-            is_active=existing.flags.is_active,
-            is_valid=is_valid,
-        )
-
         edit = TriggerSubscriptionEdit(
             id=existing.id,
             connection_id=existing.connection_id,
@@ -1819,10 +2179,8 @@ class TriggersService:
             flags=existing.flags.model_copy(update={"is_valid": is_valid}),
         )
 
-        updated = await self.dao.edit_subscription(
-            project_id=project_id,
-            user_id=user_id,
-            subscription=edit,
+        updated = await self._sync_and_store(
+            project_id=project_id, user_id=user_id, existing=existing, edit=edit
         )
         if updated is None:
             raise SubscriptionNotFoundError(subscription_id=str(subscription_id))
@@ -2717,17 +3075,30 @@ class TriggersService:
         age = abs(datetime.now(timezone.utc).timestamp() - sent_at)
         return age <= env.composio.webhook_replay_window_seconds
 
-    async def _claim_webhook_id(self, webhook_id: str) -> bool:
-        """Atomically claim ``webhook_id`` for the replay window; False if already seen."""
+    async def _claim_webhook_id(
+        self, webhook_id: str, *, organization_id: Optional[UUID] = None
+    ) -> bool:
+        """Atomically claim ``webhook_id`` for the replay window; False if already seen.
+
+        Each signing source has its own ids: the shared project, and each organization's
+        own project, so one source cannot claim another source's id."""
         engine = get_cache_engine()
-        key = f"triggers:composio:webhook-seen:{webhook_id}"
+        key = (
+            f"triggers:composio:org-webhook-seen:{organization_id}:{webhook_id}"
+            if organization_id
+            else f"triggers:composio:webhook-seen:{webhook_id}"
+        )
         claimed = await engine.set(
             key, b"1", nx=True, ex=env.composio.webhook_replay_window_seconds
         )
         return claimed is not None
 
     async def verify_signature(
-        self, *, body: bytes, headers: Mapping[str, str]
+        self,
+        *,
+        body: bytes,
+        headers: Mapping[str, str],
+        organization_id: Optional[UUID] = None,
     ) -> bool:
         """Verify Composio's HMAC over ``{webhook-id}.{webhook-timestamp}.{body}``.
 
@@ -2744,7 +3115,10 @@ class TriggersService:
         signature = headers.get("webhook-signature") or headers.get(
             "x-composio-signature"
         )
+        # Every refusal names the address it came to: the shared one, or an organization's.
+        source = str(organization_id) if organization_id else "shared"
         if not signature:
+            log.warning("[TRIGGER SIGNATURE] no signature source=%s", source)
             return False
 
         webhook_id = headers.get("webhook-id") or ""
@@ -2753,7 +3127,8 @@ class TriggersService:
         safe_webhook_id = webhook_id[:64]
         if not webhook_id or not self._is_fresh(timestamp):
             log.warning(
-                "[TRIGGER SIGNATURE] stale or missing timestamp webhook_id=%r",
+                "[TRIGGER SIGNATURE] stale or missing timestamp source=%s webhook_id=%r",
+                source,
                 safe_webhook_id,
             )
             return False
@@ -2765,16 +3140,25 @@ class TriggersService:
         ]
         if not provided:
             log.warning(
-                "[TRIGGER SIGNATURE] no v1 signature webhook_id=%r", safe_webhook_id
+                "[TRIGGER SIGNATURE] no v1 signature source=%s webhook_id=%r",
+                source,
+                safe_webhook_id,
             )
             return False
 
         verified = False
-        for force_refresh in (False, True):
+        # An organization's own webhook is never recreated, so its secret does not rotate
+        # and a mismatch needs no second read from Composio.
+        refreshes = (False,) if organization_id else (False, True)
+        for force_refresh in refreshes:
+            # With `organization_id` only that organization's own project's secret
+            # verifies, so a valid event names the project it came from.
             secret = await self.webhook_secret_resolver.resolve(
+                organization_id=organization_id,
                 force_refresh=force_refresh,
             )
             if not secret:
+                log.warning("[TRIGGER SIGNATURE] no secret source=%s", source)
                 return False
             expected = base64.b64encode(
                 hmac.new(secret.encode("utf-8"), signed_bytes, hashlib.sha256).digest()
@@ -2785,12 +3169,20 @@ class TriggersService:
                 break
 
         if not verified:
-            log.warning("[TRIGGER SIGNATURE] no match webhook_id=%r", safe_webhook_id)
+            log.warning(
+                "[TRIGGER SIGNATURE] no match source=%s webhook_id=%r",
+                source,
+                safe_webhook_id,
+            )
             return False
 
-        if not await self._claim_webhook_id(webhook_id):
+        if not await self._claim_webhook_id(
+            webhook_id, organization_id=organization_id
+        ):
             log.warning(
-                "[TRIGGER SIGNATURE] replay rejected webhook_id=%r", safe_webhook_id
+                "[TRIGGER SIGNATURE] replay rejected source=%s webhook_id=%r",
+                source,
+                safe_webhook_id,
             )
             return False
 

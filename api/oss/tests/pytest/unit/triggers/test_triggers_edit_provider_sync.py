@@ -54,6 +54,8 @@ def _service(existing, *, upserted_trigger_id=None):
 
     def _record(name, result=None):
         def _side_effect(**kwargs):
+            # The scope is checked by the provider tests; these compare the rest.
+            kwargs.pop("scope", None)
             calls.append((name, kwargs))
             return result
 
@@ -77,6 +79,7 @@ def _service(existing, *, upserted_trigger_id=None):
     dao = MagicMock()
     dao.fetch_subscription = AsyncMock(return_value=existing)
     dao.query_subscriptions = AsyncMock(return_value=[])
+    dao.fetch_subscription_by_trigger_id = AsyncMock(return_value=None)
 
     def _persist_edit(**kwargs):
         calls.append(("dao", kwargs))
@@ -155,6 +158,22 @@ async def test_edit_that_mints_a_new_provider_trigger_stores_it_and_deletes_the_
     assert calls[1][1] == {"trigger_id": "ti_new", "enabled": True}
     assert calls[2][1]["trigger_id"] == "ti_new"
     assert calls[3][1] == {"trigger_id": "ti_existing"}
+
+
+async def test_edit_keeps_a_provider_trigger_that_another_subscription_has():
+    existing = _existing()
+    service, calls = _service(existing, upserted_trigger_id="ti_new")
+    service.dao.edit_subscription = AsyncMock(return_value=None)
+    service.dao.fetch_subscription_by_trigger_id = AsyncMock(return_value=existing)
+
+    await service.edit_subscription(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        subscription=_edit(existing, trigger_config=_NEW_CONFIG),
+        principal=any_principal(),
+    )
+
+    assert _names(calls) == ["upsert", "status"]
 
 
 async def test_edit_that_fails_to_persist_deletes_the_new_provider_trigger():
