@@ -136,7 +136,9 @@ describe("the run history", () => {
         Object.assign(pages, {failed: true, isLoading: true, retrying: true})
         render(element())
         expect(screen.getByRole("alert")).toBeTruthy()
-        expect(screen.getByRole("button", {name: "Retry"}).getAttribute("aria-busy")).toBe("true")
+        expect(screen.getByRole("button", {name: "Retrying"}).getAttribute("aria-busy")).toBe(
+            "true",
+        )
     })
 
     it("keeps the focus in the view when Retry gives its place to the runs", () => {
