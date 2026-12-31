@@ -16,6 +16,7 @@ from agenta.sdk.agents.connections import ModelRef
 from agenta.sdk.agents.platform import connections
 from agenta.sdk.engines.running import handlers
 from agenta.sdk.engines.running.errors import PromptCompletionV0Error
+from agenta.sdk.managers.secrets import SecretsManager
 from agenta.sdk.utils.assets import retired_llm_models, supported_llm_models
 from agenta.sdk.utils.types import CATALOG_TYPES
 
@@ -138,3 +139,19 @@ async def test_a_saved_judge_on_a_retired_model_shows_the_provider_error(
 @pytest.mark.parametrize("model", OPENAI_SHUT_DOWN)
 def test_a_saved_agent_on_a_retired_model_still_infers_openai(model):
     assert connections.infer_provider_from(ModelRef.coerce(model)) == "openai"
+
+
+def test_a_model_that_left_the_openrouter_list_still_finds_the_key():
+    model = "openrouter/anthropic/claude-opus-5.5"
+    key = {
+        "kind": "provider_key",
+        "slug": "openrouter",
+        "data": {"kind": "openrouter", "provider": {"key": "sk-openrouter"}},
+    }
+
+    settings = SecretsManager._resolve_provider_settings(
+        secrets=[key], model=model, connection=None
+    )
+
+    assert model not in supported_llm_models["openrouter"]
+    assert settings == {"model": model, "api_key": "sk-openrouter"}

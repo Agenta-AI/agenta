@@ -131,7 +131,7 @@ supported_llm_models = {
         "gpt-4o",
         "gpt-6.3-astra",
     ],
-    # Set by audit_provider_models.py on 2026-12-29: the 10 most used OpenRouter models with
+    # Set by audit_provider_models.py on 2026-12-31: the 10 most used OpenRouter models with
     # tools that the Pi catalog lists, from GET
     # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
@@ -141,10 +141,10 @@ supported_llm_models = {
         "openrouter/deepseek/deepseek-v4.1-flash",
         "openrouter/openai/gpt-6-luna",
         "openrouter/z-ai/glm-5.3-flash",
-        "openrouter/meta/muse-ember-1.1",
-        "openrouter/moonshotai/kimi-k3.1-pro",
         "openrouter/upstage/solar-mini-4-5",
-        "openrouter/anthropic/claude-opus-5.5",
+        "openrouter/moonshotai/kimi-k3.1-pro",
+        "openrouter/meta/muse-ember-1.1",
+        "openrouter/minimax/minimax-m4",
     ],
     # NOTE: provider kind must match Secrets API enums ("perplexityai").
     # Models remain "perplexity/..." but the provider key is used to match secrets.
@@ -196,9 +196,10 @@ supported_llm_models = {
     ],
 }
 
-# Ids that no picker offers, because their provider has shut them down. Saved prompts, evaluators
-# and agents can still name one without a connection. This list gives them the provider, so the
-# call uses the right key and the user sees the provider's own error, not a missing-key error.
+# Ids that left the list above, because their provider has shut them down or because they fell out
+# of the most used OpenRouter models. Saved prompts, evaluators and agents can still name one
+# without a connection. This list gives them the provider, so the call uses the right key and the
+# user sees the provider's own answer or error, not a missing-key error.
 retired_llm_models = {
     "openai": [
         # Shut down on 2026-12-11.
@@ -220,6 +221,10 @@ retired_llm_models = {
         "gpt-3.5-turbo",
         # Shut down on 2026-09-28.
         "gpt-3.5-turbo-1106",
+    ],
+    "openrouter": [
+        # Left the 10 most used models on 2026-12-31. OpenRouter still serves it.
+        "openrouter/anthropic/claude-opus-5.5",
     ],
 }
 
