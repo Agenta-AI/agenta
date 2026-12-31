@@ -706,6 +706,14 @@ def _one_hour_cache_writes(meta: dict) -> bool:
     return isinstance(ttl, str) and ttl.strip().lower() == "1h"
 
 
+def _service_tier(meta: dict) -> Optional[str]:
+    """The service tier that served the call, for example OpenAI's `flex` or `priority`."""
+    response = meta.get("response")
+    tier = response.get("service_tier") if isinstance(response, dict) else None
+
+    return tier if isinstance(tier, str) else None
+
+
 def _served_by_custom_connection(meta: dict) -> bool:
     model_meta = meta.get("model") if isinstance(meta, dict) else None
     if not isinstance(model_meta, dict):
@@ -836,6 +844,7 @@ def calculate_costs(span_idx: Dict[str, OTelFlatSpan]):
                 cache_read_tokens=cache_read_tokens,
                 cache_write_tokens=cache_write_tokens,
                 one_hour_cache_writes=_one_hour_cache_writes(meta),
+                service_tier=_service_tier(meta),
             )
         except Exception:  # pylint: disable=broad-exception-caught
             log.warn(
