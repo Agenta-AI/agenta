@@ -18,6 +18,7 @@ import pytest
 
 from agenta.sdk.engines.running import handlers as critique_handlers
 from agenta.sdk.engines.running.errors import (
+    InvalidOutputsV0Error,
     InvalidSecretsV0Error,
     PromptFormattingV0Error,
 )
@@ -757,3 +758,503 @@ async def test_builtin_auto_ai_critique_defaults_to_the_current_judge_model():
     sig = inspect.signature(builtin.auto_ai_critique)
     default = sig.parameters["model"].default
     assert default == _CURRENT_DEFAULT_JUDGE_MODEL
+
+
+# =============================================================================
+# Judge reply validated against its json_schema (issue #9009)
+# =============================================================================
+
+_NUMERIC_SCORE_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {
+            "score": {"type": "number", "minimum": 0, "maximum": 1},
+            "comment": {"type": "string"},
+        },
+        "required": ["score", "comment"],
+        "additionalProperties": False,
+    },
+    "strict": True,
+}
+
+_BOOLEAN_SCORE_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": "boolean"}},
+        "required": ["score"],
+        "additionalProperties": False,
+    },
+    "strict": True,
+}
+
+
+async def _run_judge_with_reply(mocked_secrets, mocked_llm_call, reply, **overrides):
+    mocked_secrets.get_settings.return_value = {
+        "model": "gpt-4o-mini",
+        "api_key": "sk",
+    }
+    mocked_llm_call.captured["response_content"] = reply
+
+    return await _auto_ai_critique_v0(
+        parameters=_base_parameters(**overrides),
+        inputs={"question": "q", "expected": "e"},
+        outputs="o",
+    )
+
+
+async def test_json_schema_reply_in_range_is_returned_unchanged(
+    mocked_secrets, mocked_llm_call
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        '{"score": 0.7, "comment": "ok"}',
+        response_type="json_schema",
+        json_schema=_NUMERIC_SCORE_SCHEMA,
+    )
+
+    assert result == {"score": 0.7, "comment": "ok"}
+
+
+@pytest.mark.parametrize(
+    "reply,expected_message",
+    [
+        (
+            '{"score": 7, "comment": "x"}',
+            "Expected 'score <= 1 (maximum)'\nGot ('int') '7'",
+        ),
+        (
+            '{"score": -0.1, "comment": "x"}',
+            "Expected 'score >= 0 (minimum)'\nGot ('float') '-0.1'",
+        ),
+    ],
+)
+async def test_json_schema_reply_out_of_range_raises(
+    mocked_secrets, mocked_llm_call, reply, expected_message
+):
+    with pytest.raises(InvalidOutputsV0Error) as exc_info:
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            reply,
+            response_type="json_schema",
+            json_schema=_NUMERIC_SCORE_SCHEMA,
+        )
+
+    assert expected_message in str(exc_info.value.message)
+
+
+async def test_json_schema_reply_missing_required_key_raises(
+    mocked_secrets, mocked_llm_call
+):
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            '{"comment": "no score"}',
+            response_type="json_schema",
+            json_schema=_NUMERIC_SCORE_SCHEMA,
+        )
+
+
+async def test_json_schema_boolean_reply_on_numeric_score_raises(
+    mocked_secrets, mocked_llm_call
+):
+    # bool is a subclass of int, so True would otherwise pass `maximum: 1`.
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            '{"score": true, "comment": "x"}',
+            response_type="json_schema",
+            json_schema=_NUMERIC_SCORE_SCHEMA,
+        )
+
+
+async def test_json_schema_string_reply_on_numeric_score_raises(
+    mocked_secrets, mocked_llm_call
+):
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            '{"score": "0.7", "comment": "x"}',
+            response_type="json_schema",
+            json_schema=_NUMERIC_SCORE_SCHEMA,
+        )
+
+
+@pytest.mark.parametrize("value", [True, False])
+async def test_json_schema_boolean_score_accepts_booleans(
+    mocked_secrets, mocked_llm_call, value
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        '{"score": %s}' % ("true" if value else "false"),
+        response_type="json_schema",
+        json_schema=_BOOLEAN_SCORE_SCHEMA,
+    )
+
+    assert result == {"score": value}
+
+
+@pytest.mark.parametrize("reply", ['{"score": 0.4}', '{"score": 1}', '{"score": 0}'])
+async def test_json_schema_boolean_score_rejects_numbers(
+    mocked_secrets, mocked_llm_call, reply
+):
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            reply,
+            response_type="json_schema",
+            json_schema=_BOOLEAN_SCORE_SCHEMA,
+        )
+
+
+_TEMPLATED_KEY_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {
+            "{{question}}": {"type": "number", "minimum": 0, "maximum": 1},
+        },
+        "required": ["{{question}}"],
+    },
+}
+
+
+async def test_json_schema_templated_required_key_is_checked_after_rendering(
+    mocked_secrets, mocked_llm_call
+):
+    mocked_secrets.get_settings.return_value = {
+        "model": "gpt-4o-mini",
+        "api_key": "sk",
+    }
+    mocked_llm_call.captured["response_content"] = '{"score": 0.5}'
+
+    result = await _auto_ai_critique_v0(
+        parameters=_base_parameters(
+            response_type="json_schema",
+            json_schema=_TEMPLATED_KEY_SCHEMA,
+        ),
+        inputs={"question": "score", "expected": "e"},
+        outputs="o",
+    )
+
+    assert result == {"score": 0.5}
+
+
+async def test_json_schema_templated_required_key_missing_raises(
+    mocked_secrets, mocked_llm_call
+):
+    mocked_secrets.get_settings.return_value = {
+        "model": "gpt-4o-mini",
+        "api_key": "sk",
+    }
+    mocked_llm_call.captured["response_content"] = '{"other": 0.5}'
+
+    with pytest.raises(InvalidOutputsV0Error):
+        await _auto_ai_critique_v0(
+            parameters=_base_parameters(
+                response_type="json_schema",
+                json_schema=_TEMPLATED_KEY_SCHEMA,
+            ),
+            inputs={"question": "score", "expected": "e"},
+            outputs="o",
+        )
+
+
+@pytest.mark.parametrize("response_type", ["json_object", "text"])
+async def test_modes_without_schema_are_not_validated(
+    mocked_secrets, mocked_llm_call, response_type
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        '{"score": 7}',
+        response_type=response_type,
+        json_schema=_NUMERIC_SCORE_SCHEMA,
+    )
+
+    assert result == {"score": 7}
+
+
+_UNBOUNDED_NUMBER_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": "number"}},
+        "required": ["score"],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply",
+    [
+        (_NUMERIC_SCORE_SCHEMA, '{"score": NaN, "comment": "x"}'),
+        (_UNBOUNDED_NUMBER_SCHEMA, '{"score": NaN}'),
+        (_UNBOUNDED_NUMBER_SCHEMA, '{"score": Infinity}'),
+        (_UNBOUNDED_NUMBER_SCHEMA, '{"score": -Infinity}'),
+    ],
+)
+async def test_json_schema_non_finite_numeric_score_raises(
+    mocked_secrets, mocked_llm_call, json_schema, reply
+):
+    # json.loads accepts NaN/Infinity, and NaN fails every comparison, so it
+    # would slip past minimum/maximum.
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            reply,
+            response_type="json_schema",
+            json_schema=json_schema,
+        )
+
+
+_INTEGER_SCORE_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": "integer", "minimum": 0, "maximum": 5}},
+        "required": ["score"],
+    },
+}
+
+
+@pytest.mark.parametrize("reply", ['{"score": 1}', '{"score": 1.0}'])
+async def test_json_schema_integer_score_accepts_whole_numbers(
+    mocked_secrets, mocked_llm_call, reply
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        reply,
+        response_type="json_schema",
+        json_schema=_INTEGER_SCORE_SCHEMA,
+    )
+
+    assert result == {"score": 1}
+
+
+async def test_json_schema_integer_score_rejects_fractions(
+    mocked_secrets, mocked_llm_call
+):
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            '{"score": 0.5}',
+            response_type="json_schema",
+            json_schema=_INTEGER_SCORE_SCHEMA,
+        )
+
+
+_BARE_NUMERIC_SCORE_SCHEMA = {
+    "type": "object",
+    "properties": {"score": {"type": "number", "minimum": 0, "maximum": 1}},
+    "required": ["score"],
+}
+
+
+async def test_json_schema_bare_schema_out_of_range_raises(
+    mocked_secrets, mocked_llm_call
+):
+    # The advanced schema editor can store a schema without the
+    # {"name", "schema", "strict"} wrapper.
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            '{"score": 7}',
+            response_type="json_schema",
+            json_schema=_BARE_NUMERIC_SCORE_SCHEMA,
+        )
+
+
+async def test_json_schema_bare_schema_in_range_is_returned_unchanged(
+    mocked_secrets, mocked_llm_call
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        '{"score": 0.4}',
+        response_type="json_schema",
+        json_schema=_BARE_NUMERIC_SCORE_SCHEMA,
+    )
+
+    assert result == {"score": 0.4}
+
+
+_NULLABLE_NUMBER_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["number", "null"], "maximum": 1}},
+        "required": ["score"],
+    },
+}
+
+_NULLABLE_BOOLEAN_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["boolean", "null"]}},
+        "required": ["score"],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply",
+    [
+        (_NULLABLE_NUMBER_SCHEMA, '{"score": 7}'),
+        (_NULLABLE_BOOLEAN_SCHEMA, '{"score": 0.4}'),
+    ],
+)
+async def test_json_schema_array_form_type_rejects_invalid_value(
+    mocked_secrets, mocked_llm_call, json_schema, reply
+):
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            reply,
+            response_type="json_schema",
+            json_schema=json_schema,
+        )
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply,expected",
+    [
+        (_NULLABLE_NUMBER_SCHEMA, '{"score": null}', {"score": None}),
+        (_NULLABLE_NUMBER_SCHEMA, '{"score": 0.5}', {"score": 0.5}),
+        (_NULLABLE_BOOLEAN_SCHEMA, '{"score": null}', {"score": None}),
+    ],
+)
+async def test_json_schema_array_form_type_accepts_valid_value(
+    mocked_secrets, mocked_llm_call, json_schema, reply, expected
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        reply,
+        response_type="json_schema",
+        json_schema=json_schema,
+    )
+
+    assert result == expected
+
+
+_HUGE_INTEGER_REPLY = '{"score": 1' + "0" * 309 + ', "comment": "x"}'
+
+
+async def test_json_schema_huge_integer_on_bounded_score_raises(
+    mocked_secrets, mocked_llm_call
+):
+    # math.isfinite(10**309) raises OverflowError, so ints skip that check.
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            _HUGE_INTEGER_REPLY,
+            response_type="json_schema",
+            json_schema=_NUMERIC_SCORE_SCHEMA,
+        )
+
+
+async def test_json_schema_huge_integer_on_unbounded_score_passes(
+    mocked_secrets, mocked_llm_call
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        '{"score": 1' + "0" * 309 + "}",
+        response_type="json_schema",
+        json_schema=_UNBOUNDED_NUMBER_SCHEMA,
+    )
+
+    assert result == {"score": 10**309}
+
+
+_NUMBER_OR_STRING_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["number", "string"], "maximum": 1}},
+        "required": ["score"],
+    },
+}
+
+_BOOLEAN_OR_STRING_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["boolean", "string"]}},
+        "required": ["score"],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply,expected",
+    [
+        (_NUMBER_OR_STRING_SCHEMA, '{"score": "N/A"}', {"score": "N/A"}),
+        (_NUMBER_OR_STRING_SCHEMA, '{"score": 0.5}', {"score": 0.5}),
+        (_BOOLEAN_OR_STRING_SCHEMA, '{"score": "yes"}', {"score": "yes"}),
+        (_BOOLEAN_OR_STRING_SCHEMA, '{"score": true}', {"score": True}),
+    ],
+)
+async def test_json_schema_mixed_type_accepts_any_allowed_type(
+    mocked_secrets, mocked_llm_call, json_schema, reply, expected
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        reply,
+        response_type="json_schema",
+        json_schema=json_schema,
+    )
+
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply,expected_message",
+    [
+        (
+            _NUMBER_OR_STRING_SCHEMA,
+            '{"score": 7}',
+            "Expected 'score <= 1 (maximum)'",
+        ),
+        (
+            _NUMBER_OR_STRING_SCHEMA,
+            '{"score": true}',
+            "Expected 'score to be a finite number or a string'",
+        ),
+        (
+            _BOOLEAN_OR_STRING_SCHEMA,
+            '{"score": 0.4}',
+            "Expected 'score to be a boolean or a string'",
+        ),
+    ],
+)
+async def test_json_schema_mixed_type_rejects_other_values(
+    mocked_secrets, mocked_llm_call, json_schema, reply, expected_message
+):
+    with pytest.raises(InvalidOutputsV0Error) as exc_info:
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            reply,
+            response_type="json_schema",
+            json_schema=json_schema,
+        )
+
+    assert expected_message in str(exc_info.value.message)
