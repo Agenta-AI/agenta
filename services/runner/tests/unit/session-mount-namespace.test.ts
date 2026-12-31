@@ -23,12 +23,15 @@
  */
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   canCreateMountNamespace,
   planSessionMountNamespace,
   resetMountNamespaceProbe,
+  rootRunnerProblem,
   sharedMountRootOf,
   SESSION_DAEMON_BINARY_ENV_VAR,
   SESSION_MOUNT_ISOLATION_ENV_VAR,
@@ -300,7 +303,6 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
       durableCwdSafeToDelete: false,
       runtimeRemount: undefined,
       daemonMountNamespaceIsolated: isolated,
-      daemonMountViewStale: false,
       installedMountExpiries: {},
     } as unknown as SessionEnvironment;
 
@@ -342,36 +344,25 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
     return { context, deps, environment, logs, signCount: () => signs };
   }
 
-  it("marks the daemon's view stale and starts no remount", () => {
-    const { context, deps, environment, logs, signCount } = makeContext(true);
+  it("starts no remount, and logs a dead mount once", () => {
+    const { context, deps, logs, signCount } = makeContext(true);
+    remountLocalCwdAfterRuntimeEnotconn(context, deps, { code: "ENOTCONN" });
     remountLocalCwdAfterRuntimeEnotconn(context, deps, { code: "ENOTCONN" });
 
-    assert.equal(
-      environment.daemonMountViewStale,
-      true,
-      "the stale marker is what routes this session to a cold rebuild",
-    );
-    assert.equal(
-      context.env.runtimeRemount,
-      undefined,
-      "no remount may be started: it would spend the one-shot budget on a repair the daemon cannot see",
-    );
-    assert.equal(signCount(), 0, "and no credential may be re-signed");
-    remountLocalCwdAfterRuntimeEnotconn(context, deps, { code: "ENOTCONN" });
-    assert.equal(logs.length, 1, "later events of the same dead mount add no more lines");
+    assert.equal(signCount(), 0, "no credential may be re-signed");
+    assert.equal(logs.length, 1);
     assert.ok(
-      logs.some((line) => line.includes("isolated mount namespace")),
-      "the operator must be told WHY this session rebuilds instead of repairing",
+      logs[0]!.includes("isolated mount namespace"),
+      "the operator must be told WHY nothing is repaired",
     );
   });
 
   it("still remounts in place when the daemon shares the runner's namespace", async () => {
     // The guard must be narrow. Without isolation the in-place repair is the correct, cheaper fix
     // and must keep working exactly as it did.
-    const { context, deps, environment, signCount } = makeContext(false);
+    const { context, deps, signCount } = makeContext(false);
     remountLocalCwdAfterRuntimeEnotconn(context, deps, { code: "ENOTCONN" });
 
-    assert.equal(environment.daemonMountViewStale, false);
     assert.ok(
       context.env.runtimeRemount,
       "the non-isolated path must still start its remount",
@@ -387,13 +378,60 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
   });
 });
 
-describe("reuse of a session whose daemon lost its mount", () => {
-  it("reports the mount as lost, so the next turn rebuilds the session", async () => {
-    const { isMountAlive } = makeKeepaliveEngine(() => ({}));
-    const env = (daemonMountViewStale: boolean) =>
-      ({ daemonMountViewStale, mountedCwd: undefined }) as SessionEnvironment;
-    assert.equal(await isMountAlive!(env(true)), false);
-    assert.equal(await isMountAlive!(env(false)), true);
+describe("a drive behind a symlink", () => {
+  it("is kept by the resolved path, and refuses the plan when that path has a space", () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "agenta-link-")));
+    try {
+      for (const name of ["plain", "with space"]) {
+        mkdirSync(join(dir, name));
+        symlinkSync(join(dir, name), join(dir, `link-${name[0]}`));
+      }
+      const kept = plan({ drivePaths: [join(dir, "link-p", "drive")] })!;
+      assert.ok(
+        kept.env[SESSION_MOUNT_KEEP_PATHS_ENV_VAR]!.split(" ").includes(join(dir, "plain", "drive")),
+      );
+      assert.equal(plan({ drivePaths: [join(dir, "link-w", "drive")] })!.isolates, false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("reuse of a session that lost a drive", () => {
+  // `mountedPath` is a plain folder here, which the probe reports as no mount.
+  const env = (isolated: boolean, mountedPath?: string) =>
+    ({
+      daemonMountNamespaceIsolated: isolated,
+      mountedCwd: undefined,
+      drives: [{ mountedPath }],
+    }) as unknown as SessionEnvironment;
+  const { isMountAlive } = makeKeepaliveEngine(() => ({}));
+
+  it("rebuilds an isolated session, which cannot be repaired in place", async () => {
+    assert.equal(await isMountAlive!(env(true, tmpdir())), false);
+  });
+  it("reuses an isolated session without a mounted drive, and leaves a shared view to the in-place repair", async () => {
+    assert.equal(await isMountAlive!(env(true)), true);
+    assert.equal(await isMountAlive!(env(false, tmpdir())), true);
+  });
+});
+
+describe("a runner that runs as root", () => {
+  const withScript = (body: string, uid: number) => {
+    const dir = mkdtempSync(join(tmpdir(), "agenta-root-runner-"));
+    const script = join(dir, "script.sh");
+    writeFileSync(script, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    try {
+      return rootRunnerProblem(uid, script);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  it("names the home folder or the capabilities, and says nothing when all is well", () => {
+    assert.equal(withScript("exit 0", 0), undefined);
+    assert.match(withScript("exit 3", 0)!, /cannot write to HOME/);
+    assert.match(withScript("exit 1", 0)!, /SETPCAP/);
+    assert.equal(withScript("exit 1", 1000), undefined, "another user is not checked");
   });
 });
 

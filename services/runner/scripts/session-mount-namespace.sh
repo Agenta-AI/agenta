@@ -93,13 +93,9 @@ if [ "${AGENTA_SESSION_MOUNT_NAMESPACE_STAGE:-}" = "inside" ]; then
     # The keep list is split on spaces below. Its paths are names, not patterns: a storage namespace
     # such as `ns[ab]` must not match a sibling folder.
     set -f
-    # The mount table holds resolved paths. A keep path that goes through a symlink would not match
-    # its own mount there, and the session would lose its drive.
-    _mns_root="$(readlink -m "$AGENTA_SESSION_MOUNT_ROOT")"
-    _mns_keep=""
-    for _mns_path in ${AGENTA_SESSION_MOUNT_KEEP_PATHS:-}; do
-        _mns_keep="$_mns_keep $(readlink -m "$_mns_path")"
-    done
+    # The runner passes both without symlinks, as the mount table holds them.
+    _mns_root="$AGENTA_SESSION_MOUNT_ROOT"
+    _mns_keep="${AGENTA_SESSION_MOUNT_KEEP_PATHS:-}"
 
     is_kept() {
         for _mns_path in $_mns_keep; do
@@ -124,7 +120,8 @@ if [ "${AGENTA_SESSION_MOUNT_NAMESPACE_STAGE:-}" = "inside" ]; then
             continue
         fi
         # A namespace owned by a NEW user namespace may not detach the mounts it inherited, so hide
-        # the drive instead. The cover hides those under the root; a dead mount shows nothing.
+        # the drive instead (a runner that a developer starts directly on a Linux host).
+        # The cover hides those under the root; a dead mount shows nothing.
         case "$_mns_target" in
             "$_mns_root"/*) ;;
             *) if timeout -s KILL 2 test -e "$_mns_target"; then mount -t tmpfs -o mode=0700,size=1M tmpfs "$_mns_target"; fi ;;

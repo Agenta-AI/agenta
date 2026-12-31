@@ -504,12 +504,6 @@ export interface SessionEnvironment {
    * geesefs mount invisible to the harness.
    */
   daemonMountNamespaceIsolated: boolean;
-  /**
-   * The daemon's view of its durable mount is dead and cannot be repaired from this process. The
-   * only fix is a cold rebuild, which spawns a new daemon with a fresh namespace, so this marks
-   * the environment for eviction rather than reuse.
-   */
-  daemonMountViewStale: boolean;
   durableCwdSafeToDelete: boolean;
   workspace: { cleanup: () => Promise<void> } | undefined;
   runtimeRemount: Promise<boolean> | undefined;

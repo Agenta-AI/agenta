@@ -93,9 +93,6 @@ export function createAcquireContext(
     get daemonMountNamespaceIsolated() {
       return environment.daemonMountNamespaceIsolated;
     },
-    get daemonMountViewStale() {
-      return environment.daemonMountViewStale;
-    },
   };
 
   const context: AcquireContext = {
@@ -192,9 +189,6 @@ export function createAcquireContext(
     // --- runtime-owned handles -------------------------------------------------------- //
     setRuntimeRemount(remount) {
       environment.runtimeRemount = remount;
-    },
-    markDaemonMountViewStale() {
-      environment.daemonMountViewStale = true;
     },
     setRunAgentDir(dir) {
       environment.runAgentDir = dir;

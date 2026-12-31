@@ -726,6 +726,8 @@ async function acquireEnvironmentOnce(
   // Declared out here so the catch below can read the Secrets a stuck sandbox kept. The provider
   // is opaque on purpose (local or Daytona), and the two Secret helpers duck-type it.
   let sandboxProvider: unknown;
+  // Set when the workspace write met a dead mount that an isolated daemon cannot get back.
+  let staleMountView = false;
 
   try {
     // Fail loud before any sandbox/mount infra spins up: an applicable-but-incomplete
@@ -1560,7 +1562,7 @@ async function acquireEnvironmentOnce(
         environment.daemonMountNamespaceIsolated &&
         isTransportEndpointDisconnected(err)
       ) {
-        environment.daemonMountViewStale = true;
+        staleMountView = true;
         throw err;
       }
       if (
@@ -2011,7 +2013,7 @@ async function acquireEnvironmentOnce(
       ok: false,
       error,
       errorCode: classified.code,
-      staleMountView: environment.daemonMountViewStale,
+      staleMountView,
     };
   }
 }

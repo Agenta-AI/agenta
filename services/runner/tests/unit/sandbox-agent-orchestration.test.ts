@@ -1702,9 +1702,6 @@ describe("runSandboxAgent orchestration", () => {
   });
 
   it("re-materializes the codex subscription auth link on a mid-session durable cwd remount (#5692)", async () => {
-    // The in-place repair belongs to a daemon that shares the runner's mount view.
-    resetMountNamespaceProbe();
-    canCreateMountNamespace(() => false);
     // The durable cwd is object storage: it has no symlinks, so every remount can hand the link
     // back as a 0-byte file. The link must therefore belong to the mount lifecycle, not only to
     // first acquire — otherwise the rest of the session authenticates from an empty token file.
@@ -1848,9 +1845,6 @@ describe("runSandboxAgent orchestration", () => {
   });
 
   it("re-signs and remounts the agent mount when an ACP event reports ENOTCONN", async () => {
-    // The in-place repair belongs to a daemon that shares the runner's mount view.
-    resetMountNamespaceProbe();
-    canCreateMountNamespace(() => false);
     // Sessionless: exercises the agent-mount-only recovery gate.
     const cwd = join(
       tmpdir(),

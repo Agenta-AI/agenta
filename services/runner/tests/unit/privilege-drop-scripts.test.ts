@@ -19,7 +19,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -185,24 +184,6 @@ describe("session-mount-namespace.sh: the drives of other sessions", () => {
     );
   });
 
-  it("keeps a drive whose path goes through a symlink", () => {
-    // The mount table holds the resolved path, so the two spellings must still match.
-    const real = join(workDir, "real");
-    const own = join(real, "mounts", "p", "own");
-    mkdirSync(own, { recursive: true });
-    symlinkSync(real, join(workDir, "link"));
-    writeStub("cat", `echo '1 2 0:3 / ${own} rw - fuse.geesefs src rw'`);
-    writeStub("umount", `echo "$*" >> "${workDir}/umount.argv"`);
-    run(PRELUDE, [], {
-      AGENTA_SESSION_DAEMON_BINARY: join(binDir, "daemon"),
-      AGENTA_SESSION_MOUNT_NAMESPACE_STAGE: "inside",
-      AGENTA_SESSION_MOUNT_ROOT: join(workDir, "link", "mounts"),
-      AGENTA_SESSION_MOUNT_KEEP_PATHS: join(workDir, "link", "mounts", "p", "own"),
-    });
-    assert.deepEqual(argvOf("umount").filter((l) => l.startsWith("-l ")), []);
-    assert.equal(argvOf("mount").at(-2), own);
-  });
-
   it("brings each kept drive back from its own parking place", () => {
     writeStub("cat", "");
     const root = join(workDir, "mounts");
@@ -281,6 +262,7 @@ exec "$@"`,
       AGENTA_SESSION_MOUNT_KEEP_PATHS: join(workDir, "mounts/p/m"),
     });
     assert.ok(argvOf("unshare").includes("--keep-caps"));
+    assert.ok(argvOf("unshare").includes("--map-user=1000"), "never mapped to root");
     assert.ok(argvOf("setpriv").includes("--ambient-caps=-all"));
     assert.deepEqual(argvOf("daemon"), ["serve"]);
   });

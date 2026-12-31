@@ -19,9 +19,9 @@
  * is asked to isolate it either does or refuses to start, so "isolated" in the log is always true.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import type { MountIsolationPolicy } from "../../config/runner-config.ts";
 import { PKG_ROOT } from "./daemon.ts";
@@ -90,6 +90,15 @@ export interface SessionMountNamespacePlan {
 
 /** A path the script would mis-parse, because it splits the keep list on whitespace. */
 const hasWhitespace = (path: string): boolean => /\s/.test(path);
+
+/** The path without symlinks, or the path itself when it does not exist. */
+const resolved = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
 
 /**
  * Can this host isolate a session?
@@ -165,7 +174,11 @@ function planIsolation(
   const keepPaths = [...(durable ? [input.cwd] : []), ...input.drivePaths];
   // The script separates the keep list on whitespace, so a path containing a space would be read
   // as two paths and bind something the session does not own.
-  if ([root, ...keepPaths].some(hasWhitespace)) {
+  // The mount table holds resolved paths, so the script needs them too: a path that goes through a
+  // symlink would not match its own mount, and the session would lose its drive. Only the parent of a
+  // drive is resolved, because this call blocks the runner and must not touch a mounted drive.
+  const real = { root: resolved(root), keepPaths: keepPaths.map((path) => join(resolved(dirname(path)), basename(path))) };
+  if ([real.root, ...real.keepPaths].some(hasWhitespace)) {
     return "a mounted path contains whitespace, which the script would read as two paths";
   }
   // The durable root also holds the runner's own state, which is not this module's to cover.
@@ -177,11 +190,11 @@ function planIsolation(
       `this runner cannot create a mount namespace on this host, so the drives of every session ` +
       `under ${root} stay visible to this session. The container does not have the SYS_ADMIN ` +
       `capability, or sets no-new-privileges, and unprivileged user namespaces are refused here ` +
-      `(on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns). An AppArmor profile that ` +
-      `refuses mounts has the same effect`
+      `(on Ubuntu 23.10+ see kernel.apparmor_restrict_unprivileged_userns). An AppArmor or ` +
+      `seccomp profile that refuses these calls has the same effect`
     );
   }
-  return { root, keepPaths };
+  return real;
 }
 
 /**
@@ -230,4 +243,38 @@ export function planSessionMountNamespace(
       [SESSION_MOUNT_KEEP_PATHS_ENV_VAR]: isolation.keepPaths.join(" "),
     },
   };
+}
+
+/**
+ * What stops the local agents of a runner that runs as root, ready to log at start, or undefined.
+ *
+ * Agents have no capability, so root may not write a home folder of another user, and the script
+ * refuses to start when the container does not let it remove the capabilities. The sandbox-agent
+ * library does not surface that refusal, so without this line an operator sees only a failed start.
+ */
+export function rootRunnerProblem(
+  uid = process.getuid?.(),
+  scriptPath = SESSION_MOUNT_NAMESPACE_SCRIPT,
+): string | undefined {
+  if (uid !== 0) return undefined;
+  const { status } = spawnSync(
+    scriptPath,
+    ["-c", '[ -w "$HOME" ] || exit 3'],
+    {
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        [SESSION_DAEMON_BINARY_ENV_VAR]: "/bin/sh",
+        [SESSION_MOUNT_ISOLATION_ENV_VAR]: "0",
+      },
+      stdio: "ignore",
+      timeout: PROBE_TIMEOUT_MS,
+    },
+  );
+  if (status === 0) return undefined;
+  return status === 3
+    ? `the runner runs as root, and local agents have no Linux capabilities, so they cannot write ` +
+        `to HOME (${process.env.HOME}). Set HOME to a folder that root owns`
+    : `the runner runs as root, and the capabilities of a local agent could not be removed, so ` +
+        `local runs will fail. Give the container the SETPCAP capability, or do not run it as root`;
 }
