@@ -88,7 +88,7 @@ class TaskRetries:
         """Returns when the try is stored. The queue drops a message when its task ends,
         with an error too, so an error here would lose the try.
 
-        The same `task_id` and `kwargs` give the same entry while it waits."""
+        The same `task_id`, `kwargs` and `labels` give the same entry while it waits."""
         message = self.broker.formatter.dumps(
             TaskiqMessage(
                 task_id=task_id,

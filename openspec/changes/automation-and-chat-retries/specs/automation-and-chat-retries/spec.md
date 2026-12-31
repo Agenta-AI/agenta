@@ -21,7 +21,7 @@ The system SHALL try a run or a message again when the agent provably did not st
 
 ### Requirement: An agent that may have started is not started again
 
-The system SHALL NOT start an agent for an event when an earlier start for it may have reached the agent service.
+The system SHALL NOT start an agent for an event when an earlier start for it may have reached the agent service of this deployment. It SHALL NOT store a new try after a bare `404` or `503` from any other service.
 
 #### Scenario: The answer is lost
 

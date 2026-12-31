@@ -1351,9 +1351,9 @@ class InboxDispatcher:
                 )
                 return
             try:
-                # Inside the try: a transient failure of the recheck (not a denial)
-                # settles the trigger FAILED below, as an invoke failure does, instead
-                # of escaping after the trigger was claimed.
+                # Inside the try: a transient failure of the recheck (not a denial) is
+                # handled below as an invoke failure is, instead of escaping after the
+                # trigger was claimed.
                 with before_start_is_sent():
                     if envelope is not None and not await self._may_run(
                         project_id=project_id,

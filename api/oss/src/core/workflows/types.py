@@ -560,8 +560,10 @@ class WorkflowDetachedStartNeverSent(WorkflowDetachedStartFailed):
 
 class WorkflowDetachedStartUnavailable(WorkflowDetachedStartNeverSent):
     """A service outside this deployment answered with a 404 or a 503 that has no stamp. The
-    proxy in front of it, or the service, can answer so after the work began. A caller may
-    release its claim as before, but nothing starts the run again by itself."""
+    proxy in front of it, or the service, can answer so after the work began, so a task does
+    not store a next try. The older rules still read it as never sent: the claim is
+    released, the minute tick fires a one-time schedule again, and the next chat message
+    carries this one."""
 
 
 class WorkflowSandboxRefused(WorkflowDetachedStartNeverSent):

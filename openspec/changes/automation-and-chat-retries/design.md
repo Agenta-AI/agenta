@@ -8,7 +8,7 @@ Both flows claim an event with one atomic write before they start the agent. The
 
 ### D1. Only a start that never left is repeated
 
-`start_can_be_retried` accepts `WorkflowDetachedStartNeverSent` and no other error. A database that cannot answer before the start request becomes this error (`before_start_is_sent`). A service outside this deployment can answer `503` after it began to work, so its bare `404` or `503` is not repeated. A refusal by policy is final, because a later try gives the same answer. An answer of the agent service itself is a failed start. Every other failure counts as "may have run".
+`start_can_be_retried` accepts `WorkflowDetachedStartNeverSent` and no other error. A database that cannot answer before the start request becomes this error (`before_start_is_sent`). A service outside this deployment can answer `503` after it began to work, so its bare `404` or `503` is not repeated. A refusal by policy is final, because a later try gives the same answer. An answer of the agent service itself is a failed start. A lost connection, a timeout or a gateway error after the request was sent counts as "may have run".
 
 An idempotency key on the agent service would also make a lost answer safe to repeat. The service has no store for it, so this change does not depend on one.
 
@@ -40,6 +40,7 @@ A late `!stop` can stop a newer turn, and a late "approve" can approve a newer c
 - When the database is still down on the last try, the row stays at `retrying`, and the chat gets no message.
 - When the chat connection is deleted or the conversation restarts during the wait, the message ends without a notice.
 - When a typed "approve" fails before it is recorded, and someone answers the card by a click during the wait, the text reaches the agent as an ordinary message.
+- A bare `404` or `503` from a service outside this deployment still counts as "never sent" in the older rules. The minute tick fires a one-time schedule again, a repeated provider event can start the run again, and the next chat message carries the failed one. This is the behavior from before this change.
 - A failure during the work of the agent is not repeated.
 - A chat can answer a newer message before one that waits.
 - While workers of two releases run, an older worker can take a new try. It does not know the rules for a new try, so it can run a late command, or give the agent a message that a newer one already took along. It also stores no further try, and it does not know the waiting state of a chat trigger. The run or the message can then stay at `retrying`.
