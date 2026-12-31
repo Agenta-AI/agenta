@@ -13,6 +13,18 @@ import pytest
 from oss.src.utils import env
 
 
+@pytest.fixture(autouse=True)
+def restore_env_module():
+    """Undo `importlib.reload(env)`.
+
+    A reload replaces the `env` settings object, while modules imported earlier keep the
+    old one. Later tests in the same worker would then patch an object nobody reads.
+    """
+    original = dict(vars(env))
+    yield
+    vars(env).update(original)
+
+
 # --- Parser rules (pure functions, no env) -------------------------------------- #
 
 
