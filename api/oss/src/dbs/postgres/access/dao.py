@@ -238,7 +238,7 @@ class PrincipalsDAO(PrincipalsDAOInterface):
         cached = await get_cache(
             namespace="project_organization",
             project_id=str(project_id),
-            key="organization",
+            key={"project_id": str(project_id)},
         )
         if cached:
             return UUID(str(cached))
@@ -253,7 +253,7 @@ class PrincipalsDAO(PrincipalsDAOInterface):
             await set_cache(
                 namespace="project_organization",
                 project_id=str(project_id),
-                key="organization",
+                key={"project_id": str(project_id)},
                 value=str(organization_id),
             )
         return organization_id

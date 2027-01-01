@@ -5,7 +5,7 @@
 """
 
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import orjson
 import pytest
@@ -290,15 +290,30 @@ async def test_cache_errors_read_the_dao_and_still_deny(fake_cache, monkeypatch)
             stream_id=uuid4(), policy=OWNERLESS_PROJECT_POLICY, grants=[]
         ),
         CachedUserGrants(
+            project_id=uuid4(),
+            user_id=BOB,
             grants=[
                 UserSessionGrant(stream_id=uuid4(), owner_user_id=None),
                 UserSessionGrant(stream_id=uuid4(), owner_user_id=ALICE),
-            ]
+            ],
         ),
-        CachedUserGrants(grants=[]),
+        CachedUserGrants(project_id=uuid4(), user_id=BOB, grants=[]),
     ],
 )
 def test_cache_entries_round_trip_the_real_serializer(entry):
     raw = caching._serialize(entry)
     assert type(entry).model_validate(orjson.loads(raw)) == entry
     assert caching._deserialize(raw, model=type(entry)) == entry
+
+
+@pytest.mark.parametrize("field", ["user_id", "project_id"])
+async def test_session_grants_check_complete_ids(fake_cache, field):
+    world = _world()
+    state = world.add_session(policy=_private(ALICE))
+    world.add_grant(state=state, user_id=BOB, role=SessionRole.VIEWER)
+    scope = dict(project_id=world.project_id, user_id=BOB)
+    assert await world.service._user_grants(**scope)
+    other = {**scope, field: UUID(int=scope[field].int ^ (1 << 120))}
+    assert not await world.service._user_grants(**other)
+    assert await world.service._user_grants(**scope)
+    assert world.dao.reads == ["list_user_grants"] * 3

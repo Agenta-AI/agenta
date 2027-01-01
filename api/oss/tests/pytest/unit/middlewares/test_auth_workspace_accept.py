@@ -7,6 +7,7 @@ organization membership. No branch reads a workspace.
 """
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -297,7 +298,7 @@ async def test_bearer_ignores_a_workspace_only_state_cached_by_old_code(world):
     assert error.value.status_code == 401
 
 
-async def test_old_project_state_cannot_grant_access_without_membership(world):
+async def test_previous_project_state_is_rebuilt(world):
     old_key = {
         "u_id": str(world.user)[-12:],
         "p_id": str(world.project.project_id)[-12:],
@@ -636,7 +637,7 @@ def test_invitation_policy_skip_matches_whole_routes_only():
         assert not auth._INVITATION_POLICY_ROUTE_RE.match(path), path
 
 
-async def test_workspace_denial_cannot_shadow_another_organization(world):
+async def test_scope_entries_use_complete_organization_id(world):
     world.member()
     project = world.project.project_id
     organization = str(world.organization_id)
@@ -699,3 +700,43 @@ async def test_invalid_scope_never_reaches_cache(world, field):
     with pytest.raises(UnauthorizedException):
         await _bearer(world, **{field: "a" * 8192})
     assert world.cache.calls == []
+
+
+@pytest.mark.parametrize("field", ["query_project_id", "query_workspace_id"])
+async def test_empty_scope_uses_default_project(world, field):
+    world.member()
+    request = _request("/profile")
+    await auth.verify_bearer_token(request=request, bearer_token="token", **{field: ""})
+    assert request.state.project_id == str(world.project.project_id)
+
+
+async def test_refusal_log_keeps_only_identity_suffixes(world, monkeypatch):
+    events = []
+    monkeypatch.setattr(
+        auth.log, "debug", lambda message, **fields: events.append(fields)
+    )
+    with pytest.raises(HTTPException):
+        await _bearer(world, project_id=world.project.project_id)
+    assert any(event.get("user_id_tail") == str(world.user)[-12:] for event in events)
+    assert str(world.user) not in str(events)
+    assert "supertokens-user" not in str(events)
+
+
+async def test_organization_name_cache_uses_complete_project_id(world, monkeypatch):
+    world.member()
+    first = world.project.project_id
+    second = UUID(int=first.int ^ (1 << 120))
+    names = {first: "First", second: "Second"}
+
+    async def project(project_id):
+        return SimpleNamespace(
+            id=UUID(str(project_id)),
+            organization_id=world.organization_id,
+            organization=SimpleNamespace(name=names[UUID(str(project_id))]),
+        )
+
+    monkeypatch.setattr(auth.db_manager, "get_project_by_id", project)
+    monkeypatch.setattr(world.service, "is_member", AsyncMock(return_value=True))
+    for project_id, name in names.items():
+        await _bearer(world, project_id=project_id)
+        assert world.signed[-1]["organization_name"] == name

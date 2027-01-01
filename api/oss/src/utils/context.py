@@ -61,7 +61,7 @@ class ApiKeyCredentials(BaseModel):
 class SecretCredentials(BaseModel):
     """JWT credentials minted upstream by the auth middleware (on
     cookie-authenticated bearer flows) and threaded through as a string.
-    The bearer middleware signs a credential for each authenticated request,
+    The bearer middleware signs a credential for each request with project authority,
     including requests whose project scope came from the cache."""
 
     model_config = ConfigDict(frozen=True)

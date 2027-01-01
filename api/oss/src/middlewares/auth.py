@@ -441,7 +441,6 @@ def _log_bearer_auth_denied(
     query_workspace_id: Optional[str],
     session_user_id: Optional[str],
     user_id: Optional[str],
-    cache_key: dict,
     stage: str,
     reason: str,
     is_invite_accept_route: bool,
@@ -457,7 +456,6 @@ def _log_bearer_auth_denied(
         user_id_tail=_auth_id_tail(user_id),
         stage=stage,
         reason=reason,
-        cache_key=cache_key,
         is_invite_accept_route=is_invite_accept_route,
         exception_type=type(exc).__name__ if exc else None,
     )
@@ -1198,7 +1196,6 @@ async def verify_bearer_token(
             query_workspace_id=query_workspace_id,
             session_user_id=session_user_id,
             user_id=user_id,
-            cache_key=cache_key,
             stage=stage,
             reason=reason,
             is_invite_accept_route=is_invite_accept_route,
@@ -1207,9 +1204,9 @@ async def verify_bearer_token(
 
     # Bound and canonicalize caller-supplied cache fields before any denial write.
     try:
-        if query_project_id is not None:
+        if query_project_id:
             query_project_id = str(UUID(query_project_id))
-        if query_workspace_id is not None:
+        if query_workspace_id:
             query_workspace_id = str(UUID(query_workspace_id))
     except ValueError as exc:
         raise UnauthorizedException() from exc
@@ -1559,7 +1556,7 @@ async def verify_bearer_token(
 
         # ----------------------------------------------------------------------
         try:
-            _cache_key = {}
+            _cache_key = {"project_id": str(project_id)}
 
             organization_name = await get_cache(
                 project_id=project_id,

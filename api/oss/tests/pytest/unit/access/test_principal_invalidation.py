@@ -606,3 +606,29 @@ async def test_principal_deletes_use_batches(monkeypatch):
         for namespace in ("principal_record", "fetch_principal")
         if ref != account or namespace == "principal_record"
     ]
+
+
+async def test_project_organization_uses_complete_project_id(monkeypatch):
+    FakeCache().install(monkeypatch, principals_dao_module)
+    engine = MagicMock()
+    session = engine.session.return_value.__aenter__.return_value
+    organizations = [uuid4(), uuid4()]
+    session.execute = AsyncMock(
+        side_effect=[
+            MagicMock(scalar_one_or_none=MagicMock(return_value=org))
+            for org in organizations
+        ]
+    )
+    dao = PrincipalsDAO(engine=engine)
+    first = uuid4()
+    second = type(first)(int=first.int ^ (1 << 120))
+    for _ in range(2):
+        assert (
+            await dao.fetch_project_organization_id(project_id=first)
+            == organizations[0]
+        )
+        assert (
+            await dao.fetch_project_organization_id(project_id=second)
+            == organizations[1]
+        )
+    assert session.execute.await_count == 2

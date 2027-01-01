@@ -718,3 +718,23 @@ async def test_session_identity_with_same_suffix_is_a_miss(bearer_world, monkeyp
     with pytest.raises(auth.UnauthorizedException):
         await auth.verify_bearer_token(request=_request(), bearer_token="t")
     lookup.assert_awaited_once_with(user_id=other)
+
+
+async def test_wrong_identity_under_session_key_is_rechecked(
+    bearer_world, cache, monkeypatch
+):
+    cache.store[_supertokens_name()] = auth_serialize(
+        {
+            "session_user_id": "different-user",
+            "user_id": str(bearer_world.user),
+            "user_email": "m@test.agenta.ai",
+        }
+    )
+    lookup = AsyncMock(return_value=None)
+    sign = AsyncMock()
+    monkeypatch.setattr(auth, "get_supertokens_user_by_id", lookup)
+    monkeypatch.setattr(auth, "sign_secret_token", sign)
+    with pytest.raises(auth.UnauthorizedException):
+        await auth.verify_bearer_token(request=_request(), bearer_token="t")
+    lookup.assert_awaited_once_with(user_id="supertokens-user")
+    sign.assert_not_awaited()

@@ -263,4 +263,6 @@ class CachedUserGrants(BaseModel):
     """Namespace `sharing_user_grants`, key (project_id, user_id). Written also when
     empty."""
 
+    project_id: UUID
+    user_id: UUID
     grants: List[UserSessionGrant]

@@ -192,6 +192,7 @@ async def test_failure_does_not_leave_partial_ownership(
 
 @pytest.fixture
 def access_cache(monkeypatch):
+    monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
     engine = commoners.get_transactions_engine()
     service = access.AccessService(
         memberships=memberships.MembershipsService(

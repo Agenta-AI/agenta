@@ -568,7 +568,9 @@ class SharingService(ResourcePolicyInterface):
                 ]
             )
         for owner, value in zip(unread, values):
-            if value is not None:
+            if value is not None and value.matches(
+                user_id=owner, project_id=project_id
+            ):
                 membership = value.membership
             else:
                 membership = await self._memberships.resolve(
@@ -838,7 +840,13 @@ class SharingService(ResourcePolicyInterface):
             key=_USER_GRANTS_KEY,
             model=CachedUserGrants,
         )
-        if cached is not None:
+        # Keep the exact key that older writers invalidate. Its Redis prefix
+        # shortens UUIDs, so verify both complete IDs even for prefetched grants.
+        if (
+            cached is not None
+            and cached.project_id == project_id
+            and cached.user_id == user_id
+        ):
             return cached.grants
 
         grants = await self._dao.list_user_grants(
@@ -849,7 +857,9 @@ class SharingService(ResourcePolicyInterface):
             project_id=project_id,
             user_id=user_id,
             key=_USER_GRANTS_KEY,
-            value=CachedUserGrants(grants=grants),
+            value=CachedUserGrants(
+                project_id=project_id, user_id=user_id, grants=grants
+            ),
         )
         return grants
 

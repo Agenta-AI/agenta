@@ -199,7 +199,7 @@ async def test_resolve_with_cache_errors_reads_the_dao(monkeypatch):
 
 
 @pytest.mark.parametrize("field", ["user_id", "project_id"])
-async def test_matching_suffix_does_not_grant_another_membership(fake_cache, field):
+async def test_membership_entries_use_complete_ids(fake_cache, field):
     world = _World()
     user = uuid4()
     world.add(user)
