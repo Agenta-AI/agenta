@@ -1,11 +1,14 @@
+import asyncio
+import json
 import uuid
-from datetime import datetime, timedelta, timezone
-
-import pytest
-import pytest_asyncio
-from sqlalchemy import delete
+from contextlib import aclosing
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import oss.src.dbs.postgres.shared.engine as engine_module
+import pytest
+import pytest_asyncio
+from oss.src.apis.fastapi.sessions.live_events import live_event_stream
 from oss.src.core.sessions.records.dtos import SessionRecordEvent
 from oss.src.core.sessions.records.service import RecordsService
 from oss.src.dbs.postgres.sessions.records.dao import RecordsDAO
@@ -15,7 +18,8 @@ from oss.src.dbs.postgres.sessions.records.dbes import (
 )
 from oss.src.dbs.postgres.shared.engine import get_analytics_engine
 from oss.src.utils.env import env
-
+from redis.asyncio import Redis
+from sqlalchemy import delete
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -89,7 +93,7 @@ async def test_snapshot_n_followed_by_events_after_n_loses_no_commit():
                     session_id,
                     record_type="execution.stopped",
                     attributes={
-                        "stopped_at": datetime.now(timezone.utc).isoformat(),
+                        "stopped_at": datetime.now(UTC).isoformat(),
                         "reason": "completed",
                     },
                 ),
@@ -141,7 +145,7 @@ async def test_quarantined_records_are_absent_from_snapshot_pages_and_replay():
         await dao.append(event=_event(project_id, session_id, "visible-before"))
         await dao.append(
             event=_event(project_id, session_id, "refused-tail").model_copy(
-                update={"quarantined_at": datetime.now(timezone.utc)}
+                update={"quarantined_at": datetime.now(UTC)}
             )
         )
         await dao.append(event=_event(project_id, session_id, "visible-after"))
@@ -186,7 +190,7 @@ async def test_legacy_session_replays_ordered_history_and_is_incomplete():
     session_id = f"legacy-{uuid.uuid4()}"
     dao = RecordsDAO(engine=get_analytics_engine())
     service = RecordsService(records_dao=dao)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     try:
         async with get_analytics_engine().session() as session:
@@ -233,7 +237,7 @@ async def test_replay_stays_in_sequence_order_when_commit_order_differs_from_sen
     project_id = uuid.uuid4()
     session_id = f"replay-{uuid.uuid4()}"
     dao = RecordsDAO(engine=get_analytics_engine())
-    sent_at = datetime.now(timezone.utc)
+    sent_at = datetime.now(UTC)
 
     def tool_event(record_type, record_index, timestamp, attributes):
         return SessionRecordEvent(
@@ -285,5 +289,65 @@ async def test_replay_stays_in_sequence_order_when_commit_order_differs_from_sen
                 delete(SessionSequenceCursorDBE).where(
                     SessionSequenceCursorDBE.project_id == project_id,
                     SessionSequenceCursorDBE.session_id == session_id,
+                )
+            )
+
+
+async def test_live_notifications_only_trigger_committed_replay():
+    if not env.redis.uri_volatile:
+        pytest.skip("Redis is not configured")
+    project_id = uuid.uuid4()
+    session_id = f"replay-{uuid.uuid4()}"
+    dao = RecordsDAO(engine=get_analytics_engine())
+    service = RecordsService(records_dao=dao)
+
+    async def replay(after):
+        return await service.get_events_after(
+            project_id=project_id, session_id=session_id, after=after
+        )
+
+    try:
+        await dao.append(event=_event(project_id, session_id, "before reconnect"))
+        async with Redis.from_url(env.redis.uri_volatile) as redis:
+            stream = live_event_stream(
+                channel=session_id,
+                pubsub_factory=redis.pubsub,
+                authorization_check=AsyncMock(return_value=True),
+                authorization_recheck_seconds=60,
+                heartbeat_seconds=60,
+                retry_milliseconds=1000,
+                buffer_limit=10,
+                replay_query=replay,
+            )
+            async with aclosing(stream), asyncio.timeout(10):
+                assert (await anext(stream)).startswith("retry:")
+                assert (
+                    json.loads((await anext(stream)).removeprefix("data: "))["sequence"]
+                    == 1
+                )
+                assert (await anext(stream)).startswith("event: ready")
+                await dao.append(
+                    event=_event(project_id, session_id, "after reconnect")
+                )
+                for _ in range(2):
+                    await redis.publish(session_id, '{"kind":"event","sequence":99}')
+                # Pub/Sub preserves order, so the frame follows both replay requests.
+                await redis.publish(session_id, '{"kind":"frame"}')
+                assert (
+                    json.loads((await anext(stream)).removeprefix("data: "))["sequence"]
+                    == 2
+                )
+                assert json.loads((await anext(stream)).removeprefix("data: ")) == {
+                    "kind": "frame"
+                }
+        assert (await replay(2)).events == []
+    finally:
+        async with get_analytics_engine().session() as session:
+            await session.execute(
+                delete(RecordDBE).where(RecordDBE.project_id == project_id)
+            )
+            await session.execute(
+                delete(SessionSequenceCursorDBE).where(
+                    SessionSequenceCursorDBE.project_id == project_id
                 )
             )
