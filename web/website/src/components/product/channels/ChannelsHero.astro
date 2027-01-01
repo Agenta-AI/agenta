@@ -15,7 +15,7 @@ const check = icon("check", 12);
 <ProductHero
   badge="Channels"
   title="Put your agents where your team and customers talk"
-  subtitle="Build an agent once and run it in Slack, Microsoft Teams, Telegram, WhatsApp, Discord, your website, or your app. People work with it in the tools they use every day, and one update reaches every channel."
+  subtitle="Build an agent once and run it in Slack, Microsoft Teams, Telegram, WhatsApp, Discord, Linear, your website, or your app. People work with it in the tools they use every day, and one update reaches every channel."
 >
   <Fragment slot="actions">
     <Button variant="primary" href={START_FREE}>Start free</Button>
@@ -92,6 +92,10 @@ const check = icon("check", 12);
               <span class="fg-ic sq"><Mark name="discord" size={15} /></span>
               <div><b>Discord</b><span>#help-desk</span></div>
             </div>
+            <div class="fg-row">
+              <span class="fg-ic sq"><Mark name="linear" size={15} /></span>
+              <div><b>Linear</b><span>Engineering workspace</span></div>
+            </div>
           </div>
           <div class="fg-act pc-act2">
             <div class="pc-doc-links">
@@ -100,6 +104,9 @@ const check = icon("check", 12);
               </a>
               <a class="pc-doc-link" href={DOCS.discord} target="_blank" rel="noopener">
                 Discord docs <Fragment set:html={arrow} />
+              </a>
+              <a class="pc-doc-link" href={DOCS.linear} target="_blank" rel="noopener">
+                Linear docs <Fragment set:html={arrow} />
               </a>
             </div>
           </div>

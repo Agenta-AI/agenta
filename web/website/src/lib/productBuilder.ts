@@ -259,7 +259,7 @@ export const BUILDER_FAQS: { question: string; answer: string }[] = [
     question:
       "Can my whole team or my clients use the agents without per-seat fees?",
     answer:
-      'Yes. Agenta has no per-seat pricing on any plan. Share an agent in the Agenta workspace or deploy it to <a href="/product/channels">Slack, Microsoft Teams, Discord, WhatsApp, Telegram or your website</a>. For connected tools, you choose per app whether everyone shares one account or uses their own login.',
+      'Yes. Agenta has no per-seat pricing on any plan. Share an agent in the Agenta workspace or deploy it to <a href="/product/channels">Slack, Microsoft Teams, Discord, WhatsApp, Telegram, Linear or your website</a>. For connected tools, you choose per app whether everyone shares one account or uses their own login.',
   },
   {
     question: "Is it open source? Can we run it on our own servers?",

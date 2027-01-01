@@ -425,6 +425,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  max-width: 300px;
+  margin-inline: auto;
   gap: 16px 14px;
 }
 .ptw .tw-ch {

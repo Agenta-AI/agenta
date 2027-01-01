@@ -296,7 +296,7 @@ export const EDITIONS = {
     sub: "The complete Agenta platform running on your own servers, with no seat fees and no credit metering.",
     features: [
       "Every product feature: AI Builder, agents, automations, schedules, and event triggers",
-      "Shared team workspace, volumes, and channels (Slack, Teams, WhatsApp, Telegram, Discord, web widget)",
+      "Shared team workspace, volumes, and channels (Slack, Teams, WhatsApp, Telegram, Discord, Linear, web widget)",
       "1,000+ integrations, MCP gateway, and encrypted secret vault",
       "Self-hosted models (Ollama, OpenAI-compatible), API keys, and AI subscriptions",
       "Full OpenTelemetry tracing, evaluations, and versioned configurations",

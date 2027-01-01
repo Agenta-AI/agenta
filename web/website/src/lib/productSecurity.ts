@@ -79,7 +79,7 @@ export const SECURITY_FAQS = [
   {
     question: "How do approvals work in Slack, Teams, and scheduled runs?",
     answer:
-      "When an agent hits an action set to Ask, the run pauses and posts an approval card with the exact details before anything runs. Teammates approve or deny in Agenta, Slack, Microsoft Teams, WhatsApp, Telegram, Discord, or your website embed, and the run picks up right where it paused.",
+      "When an agent hits an action set to Ask, the run pauses and posts an approval card with the exact details before anything runs. Teammates approve or deny in Agenta, Slack, Microsoft Teams, WhatsApp, Telegram, Discord, Linear, or your website embed, and the run picks up right where it paused.",
   },
   {
     question: "Does Agenta or the AI model train on our company data?",

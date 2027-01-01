@@ -1,6 +1,6 @@
 ---
 // S4 "Approvals and control": the dark governance band (.ctlx), two by two, reusing the
-// approved Dec 8 figure-kit patterns (.fg-band, 7-tile approval card, behind-card trigger menu).
+// approved Dec 8 figure-kit patterns (.fg-band, 8-tile approval card, behind-card trigger menu).
 import Badge from "../../Badge.astro";
 import Mark from "../Mark.astro";
 import { agentaMark, icon } from "./icons";
@@ -15,6 +15,7 @@ const tiles = [
   ["whatsapp", "WhatsApp"],
   ["teams", "Microsoft Teams"],
   ["discord", "Discord"],
+  ["linear", "Linear"],
 ] as const;
 ---
 
@@ -35,8 +36,8 @@ const tiles = [
           <b>Approve or deny actions right in the chat</b>
           <p>
             Mark any sensitive action as "Ask first" and the agent stops before acting. Teammates
-            or clients approve with one click inside Slack, Teams, Telegram, WhatsApp, Discord, or
-            your website.
+            or clients approve with one click inside Slack, Teams, Telegram, WhatsApp, Discord,
+            Linear, or your website.
           </p>
           <a class="pp-more" href="/product/security">
             Explore Security and governance <Fragment set:html={arrow} />
@@ -46,7 +47,7 @@ const tiles = [
           <div class="fg fg-stage fg-band pc-stack">
             <div
               class="pc-tiles"
-              aria-label="Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, website widget"
+              aria-label="Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, Linear, website widget"
             >
               {
                 tiles.map(([mark, name]) => (
@@ -148,9 +149,9 @@ const tiles = [
         <div class="ntx">
           <b>Every conversation lands in Agenta</b>
           <p>
-            Every thread from Slack, Teams, Telegram, WhatsApp, Discord, and your website appears
-            in your Agenta workspace with full traces and cost. Inspect any run or step into a
-            thread from one place.
+            Every thread from Slack, Teams, Telegram, WhatsApp, Discord, Linear, and your website
+            appears in your Agenta workspace with full traces and cost. Inspect any run or step
+            into a thread from one place.
           </p>
         </div>
         <div class="pp-vis">

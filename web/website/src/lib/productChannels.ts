@@ -8,6 +8,7 @@ export const DOCS = {
   teams: "https://agenta.ai/docs/guides/connect-microsoft-teams",
   whatsapp: "https://agenta.ai/docs/guides/connect-whatsapp",
   discord: "https://agenta.ai/docs/guides/connect-discord",
+  linear: "https://agenta.ai/docs/guides/connect-linear",
   embed: "https://agenta.ai/docs/guides/embed-an-agent",
   workspace: "https://agenta.ai/docs/guides/share-agents-and-chats",
   apiOverview: "https://agenta.ai/docs/reference/agents/overview",
@@ -22,7 +23,11 @@ export interface HeroStage {
 }
 
 export const HERO_STAGES: HeroStage[] = [
-  { id: "team", title: "Team chat", sub: "Slack, Teams, and Discord" },
+  {
+    id: "team",
+    title: "Team chat and issues",
+    sub: "Slack, Teams, Discord, and Linear",
+  },
   {
     id: "direct",
     title: "Phone and customer chat",
@@ -37,6 +42,7 @@ export type ChannelKey =
   | "teams"
   | "whatsapp"
   | "discord"
+  | "linear"
   | "widget"
   | "workspace"
   | "api";
@@ -47,6 +53,7 @@ export type ChannelMark =
   | "teams"
   | "whatsapp"
   | "discord"
+  | "linear"
   | "agenta"
   | "widget"
   | "api";
@@ -149,6 +156,22 @@ export const CHANNEL_EXAMPLES: ChannelExample[] = [
       "Agenta retries with exponential backoff and logs every attempt in your delivery history.",
   },
   {
+    id: "linear",
+    tab: "Linear",
+    mark: "linear",
+    kicker: "Example · Linear",
+    title: "Bug triage inside Linear issues",
+    body: "Mention the agent in an issue, or delegate the issue to it. The agent reads the issue and its comments, works with the tools you connect, and answers in Linear. Sensitive actions pause for approval there.",
+    docsLabel: "Read Linear docs",
+    docsHref: DOCS.linear,
+    cardTitle: "ENG-482 Export fails on large files",
+    kind: "chat",
+    say: "@Triage agent find the cause and draft a fix.",
+    reply:
+      "The export stops after 30 seconds. I drafted a fix that splits large files.",
+    approval: "Open pull request in GitHub",
+  },
+  {
     id: "widget",
     tab: "Website widget",
     mark: "widget",
@@ -170,7 +193,7 @@ export const CHANNEL_EXAMPLES: ChannelExample[] = [
     mark: "agenta",
     kicker: "Example · Agenta workspace",
     title: "One shared home for your whole team",
-    body: "Build, test, and chat with agents directly in Agenta on desktop or phone. Every conversation from Slack, Teams, Telegram, WhatsApp, Discord, and your website also shows up here with full traces.",
+    body: "Build, test, and chat with agents directly in Agenta on desktop or phone. Every conversation from Slack, Teams, Telegram, WhatsApp, Discord, Linear, and your website also shows up here with full traces.",
     docsLabel: "Read workspace docs",
     docsHref: DOCS.workspace,
     cardTitle: "Team sessions",
@@ -228,13 +251,13 @@ export const CHANNEL_FAQS = [
     question:
       "Do my teammates or customers need an Agenta account to talk to an agent?",
     answer:
-      "No. Anyone in Slack, Microsoft Teams, Discord, WhatsApp, Telegram, or on your website widget can message the agent without an Agenta login. Only people building agents or reviewing runs in Agenta need an account, and Agenta has no per-seat pricing on any plan.",
+      "No. Anyone in Slack, Microsoft Teams, Discord, WhatsApp, Telegram, Linear, or on your website widget can message the agent without an Agenta login. Only people building agents or reviewing runs in Agenta need an account, and Agenta has no per-seat pricing on any plan.",
   },
   {
     question:
       "How do approvals work inside Slack, Teams, WhatsApp, or the website widget?",
     answer:
-      'When an agent tries to run an action you marked as "Ask first", it pauses and shows a plain-word Approve and Deny card right in the chat. Approving runs that action and continues; denying blocks it. This works across Slack, Microsoft Teams, Telegram, WhatsApp, Discord, the website widget, and the Agenta workspace.',
+      'When an agent tries to run an action you marked as "Ask first", it pauses and shows a plain-word Approve and Deny card right in the chat. Approving runs that action and continues; denying blocks it. This works across Slack, Microsoft Teams, Telegram, WhatsApp, Discord, Linear, the website widget, and the Agenta workspace.',
   },
   {
     question: "Does an agent share context across channels?",
@@ -245,16 +268,16 @@ export const CHANNEL_FAQS = [
     question:
       "Can an agent post updates on its own, or does someone have to message it first?",
     answer:
-      "Yes. Turn on proactive posting and scheduled or event-triggered automations can post summaries and alerts straight into channels like #ops-orders without waiting for a mention. On WhatsApp, replies follow Meta's standard 24-hour customer reply window.",
+      "Yes. Turn on proactive posting and scheduled or event-triggered automations can post summaries and alerts straight into channels like #ops-orders without waiting for a mention. On WhatsApp, replies follow Meta's standard 24-hour customer reply window. In Linear, the agent answers mentions, replies, and delegated issues, and does not post on its own.",
   },
   {
     question: "Can agencies use their own bot name and logo for clients?",
     answer:
-      "Yes. You can connect a custom Slack app, Telegram bot, Microsoft Teams bot, Discord bot, or WhatsApp Business number under your own or your client's brand. On the website widget, you customize the display name, avatar, greeting, starter prompts, colors, and allowed domains.",
+      "Yes. You can connect a custom Slack app, Telegram bot, Microsoft Teams bot, Discord bot, Linear app, or WhatsApp Business number under your own or your client's brand. On the website widget, you customize the display name, avatar, greeting, starter prompts, colors, and allowed domains.",
   },
   {
     question: "Do you support email as a channel?",
     answer:
-      "Not yet as a native channel. Today Agenta supports the Agenta workspace, Slack, Microsoft Teams, Telegram, WhatsApp Business, Discord, the website widget, and the HTTP API. You can still connect Gmail through Integrations so an agent reads, drafts, or sends emails as part of a workflow.",
+      "Not yet as a native channel. Today Agenta supports the Agenta workspace, Slack, Microsoft Teams, Telegram, WhatsApp Business, Discord, Linear, the website widget, and the HTTP API. You can still connect Gmail through Integrations so an agent reads, drafts, or sends emails as part of a workflow.",
   },
 ] as const;
