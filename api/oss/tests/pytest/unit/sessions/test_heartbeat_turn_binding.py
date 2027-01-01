@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams import service as streams_service_module
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
@@ -31,6 +32,7 @@ from oss.src.dbs.redis.sessions.locks import (
     get_alive_owner,
     get_running_owner,
     get_turn_binding,
+    mark_turn_superseded,
 )
 
 from unit.sessions.test_project_scoped_locks import _FakeRedis
@@ -109,7 +111,10 @@ async def lock_engine(redis):
 
 
 def _service(lock_engine, dao=None):
-    return SessionStreamsService(streams_dao=dao or _FakeDAO(), lock_engine=lock_engine)
+    return SessionStreamsService(
+        streams_dao=dao or _FakeDAO(),
+        coordination=RedisSessionCoordination(lock_engine),
+    )
 
 
 def _beat(
@@ -387,3 +392,79 @@ async def test_an_api_minted_turn_is_current_on_the_pod_that_first_beats_it(
     binding = await _binding(lock_engine, "turn-api")
     assert binding is not None
     assert binding.replica_id == _POD_B
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "superseded_turn",
+        "replica_mismatch",
+        "unverified_address",
+        "session_in_use",
+        "turn_not_running",
+    ],
+)
+async def test_heartbeat_warning_identifies_the_caller_without_the_address(
+    lock_engine, reason
+):
+    service = _service(lock_engine)
+    if reason != "unverified_address":
+        await _beat_as_runner(service, _beat(_POD_A, "first"))
+    if reason == "superseded_turn":
+        await mark_turn_superseded(
+            lock_engine, project_id=_PID, session_id=_SESSION, turn_id="first"
+        )
+    verified = reason != "unverified_address"
+    turn = "first" if reason in {"superseded_turn", "replica_mismatch"} else "next"
+    caller = make_envelope()
+    with patch.object(streams_service_module, "log") as logger:
+        await service.heartbeat(
+            project_id=_PROJECT,
+            request=_beat(
+                _POD_B, turn, running=reason != "turn_not_running", address=_ADDRESS_B
+            ),
+            runner_verified=verified,
+            envelope=make_envelope(),
+            access=OWNERLESS_PROJECT_POLICY,
+            run_admission=NoopRunAdmission(),
+            admission_envelope=caller,
+        )
+    fields = logger.warning.call_args.kwargs
+    assert fields["reason"] == reason
+    assert fields["project_id"] == _PID
+    assert fields["principal_id"] == str(caller.authority.principal.id)
+    assert fields["session_id"] == _SESSION
+    assert fields["turn_id"] == turn
+    assert _ADDRESS_B not in str(logger.warning.call_args)
+
+
+@pytest.mark.asyncio
+async def test_established_turn_losing_the_guarded_row_update_logs_refusal(lock_engine):
+    dao = _FakeDAO()
+    service = _service(lock_engine, dao)
+    beat = _beat(_POD_A, "first", address=_ADDRESS_A)
+    assert (await _beat_as_runner(service, beat)).is_current_turn
+    caller = make_envelope()
+    with (
+        patch.object(dao, "update", return_value=None) as update,
+        patch.object(streams_service_module, "log") as logger,
+    ):
+        result = await service.heartbeat(
+            project_id=_PROJECT,
+            request=beat,
+            runner_verified=True,
+            envelope=caller,
+            access=OWNERLESS_PROJECT_POLICY,
+            run_admission=NoopRunAdmission(),
+            admission_envelope=caller,
+        )
+    assert update.await_args.kwargs["stream"].expected_turn_id == "first"
+    assert not result.is_current_turn
+    logger.warning.assert_called_once()
+    fields = logger.warning.call_args.kwargs
+    assert fields["reason"] == "ownership_lost"
+    assert fields["principal_id"] == str(caller.authority.principal.id)
+    assert fields["project_id"] == _PID
+    assert fields["turn_id"] == "first"
+    assert _ADDRESS_A not in str(logger.warning.call_args)

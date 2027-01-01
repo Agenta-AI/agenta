@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import SessionStream
 from oss.src.core.sessions.streams.service import SessionStreamsService
 
@@ -74,7 +75,9 @@ async def lock_engine():
 @pytest.mark.asyncio
 async def test_kill_calls_runner_client_scoped_to_project_and_session(lock_engine):
     dao = _FakeStreamsDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     with patch(
         "oss.src.core.sessions.streams.service.kill_runner_sandbox"
@@ -91,7 +94,9 @@ async def test_kill_calls_runner_client_scoped_to_project_and_session(lock_engin
 async def test_kill_still_succeeds_when_runner_call_fails(lock_engine):
     """Best-effort: the runner being unreachable must not block the Redis/row edit."""
     dao = _FakeStreamsDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     with patch(
         "oss.src.core.sessions.streams.service.kill_runner_sandbox"
@@ -108,7 +113,9 @@ async def test_kill_still_succeeds_when_runner_call_fails(lock_engine):
 @pytest.mark.asyncio
 async def test_kill_is_idempotent_across_repeated_calls(lock_engine):
     dao = _FakeStreamsDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     with patch(
         "oss.src.core.sessions.streams.service.kill_runner_sandbox"

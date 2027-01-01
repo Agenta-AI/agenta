@@ -286,7 +286,7 @@ async def test_set_header_publishes_session_change_with_explicit_project_id():
     publisher = _RecordingPublisher()
     service = SessionStreamsService(
         streams_dao=streams_dao,
-        lock_engine=None,
+        coordination=None,
         watch_publisher=publisher,
     )
 
@@ -348,7 +348,7 @@ async def test_change_publisher_failure_does_not_fail_either_write(monkeypatch):
     streams_dao.update_header.return_value = object()
     streams_service = SessionStreamsService(
         streams_dao=streams_dao,
-        lock_engine=None,
+        coordination=None,
         watch_publisher=publisher,
     )
     session_result = await streams_service.set_header(

@@ -22,6 +22,7 @@ import pytest
 import pytest_asyncio
 import uuid_utils.compat as uuid
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.commands.dtos import (
     SessionCommand,
     SessionCommandCreate,
@@ -32,7 +33,7 @@ from oss.src.core.sessions.commands.interfaces import (
     CommandCreateResult,
     DeliveryReceipt,
 )
-from oss.src.core.sessions.commands import service as commands_service_module
+from oss.src.dbs.redis.sessions import locks
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.sessions.commands.types import (
     ExecutionExpectationFailed,
@@ -458,7 +459,7 @@ def _service(
         commands_dao=commands,
         streams_service=streams,
         interactions_service=interactions,
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
         delivery=delivery or _RecordingDelivery(),
         executions_dao=executions,
     )
@@ -1403,7 +1404,7 @@ async def test_next_sweep_repairs_a_post_commit_redis_failure(lock_engine, monke
         project_id=_PROJECT, user_id=_USER, session_id=_SESSION
     )
     reconcile = AsyncMock(side_effect=RuntimeError("injected after commit"))
-    monkeypatch.setattr(commands_service_module, "reconcile_stopped_turn", reconcile)
+    monkeypatch.setattr(locks, "reconcile_stopped_turn", reconcile)
 
     with pytest.raises(RuntimeError, match="injected after commit"):
         await svc.report_outcome(

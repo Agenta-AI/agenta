@@ -22,6 +22,7 @@ import pytest_asyncio
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions.router import SessionStreamsRouter
 from oss.src.core.sessions.streams.dtos import (
     SessionNameSource,
@@ -514,7 +515,9 @@ async def lock_engine():
 
 def _service(lock_engine, dao) -> SessionStreamsService:
     # No watch publisher: `_publish_changed` no-ops without one.
-    return SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    return SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
 
 async def _rename(service, *, name, source, replacing=None, revision=None):

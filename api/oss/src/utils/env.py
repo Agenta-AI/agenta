@@ -2539,7 +2539,7 @@ class ReleasesConfig(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# sessions — coordination-plane Redis contract (api/oss/src/dbs/redis/sessions/contract.py)
+# Session settings used by core/sessions/coordination/types.py and dbs/redis/sessions/contract.py
 # ---------------------------------------------------------------------------
 
 

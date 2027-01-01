@@ -22,6 +22,7 @@ import pytest_asyncio
 
 from agenta.sdk.models.workflows import WorkflowServiceRequestData
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
     SessionStream,
@@ -106,7 +107,7 @@ def _service(lock_engine, *, dao=None, fail=False):
     publisher = _RecordingPublisher(fail=fail)
     service = SessionStreamsService(
         streams_dao=dao if dao is not None else _FakeStreamsDAO(),
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
         watch_publisher=publisher,
     )
     return service, publisher

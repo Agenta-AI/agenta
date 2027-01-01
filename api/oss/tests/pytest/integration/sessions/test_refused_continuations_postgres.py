@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
+from redis.asyncio import Redis
 
 from oss.src.core.access.dtos import Decision, DecisionReason
 from oss.src.core.access.types import AccessDenied, MissingEnvelope
@@ -29,6 +30,9 @@ from oss.src.dbs.postgres.sessions.executions.dao import SessionExecutionsDAO
 from oss.src.dbs.postgres.sessions.inputs.dao import SessionInputsDAO
 from oss.src.dbs.postgres.sessions.interactions.dao import SessionInteractionsDAO
 import oss.src.dbs.postgres.shared.engine as engine_module
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
+from oss.src.dbs.redis.sessions import locks
+from oss.src.utils.env import env
 from oss.tests.pytest.utils.principals import make_envelope
 from unit.sessions.test_session_commands_dao import command_scope  # noqa: F401
 
@@ -114,7 +118,7 @@ def _service(scope, *, continue_input):
         interactions_service=SessionInteractionsService(
             interactions_dao=SessionInteractionsDAO(engine=engine)
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=DirectControlDelivery(continue_input=continue_input),
         executions_dao=SessionExecutionsDAO(engine=engine),
         inputs_dao=SessionInputsDAO(engine=engine),
@@ -216,7 +220,9 @@ async def _pending_input(scope, *, envelope, message, key):
     )
 
 
-def _service_with(scope, *, continue_input, continue_interaction=None):
+def _service_with(
+    scope, *, continue_input, continue_interaction=None, coordination=None
+):
     engine = scope["engine"]
     return SessionCommandsService(
         commands_dao=SessionCommandsDAO(engine=engine),
@@ -224,7 +230,7 @@ def _service_with(scope, *, continue_input, continue_interaction=None):
         interactions_service=SessionInteractionsService(
             interactions_dao=SessionInteractionsDAO(engine=engine)
         ),
-        lock_engine=None,
+        coordination=coordination,
         delivery=DirectControlDelivery(
             continue_input=continue_input,
             continue_interaction=continue_interaction,
@@ -356,7 +362,7 @@ def _respond_service(scope):
         interactions_service=SessionInteractionsService(
             interactions_dao=SessionInteractionsDAO(engine=engine)
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=SessionExecutionsDAO(engine=engine),
     )
@@ -481,9 +487,23 @@ async def test_refused_approval_resume_promotes_the_queued_input(command_scope):
     assert delivered[0].run_envelope == alice
 
 
+@pytest.fixture
+async def coordination_redis(command_scope):  # noqa: F811
+    async with Redis.from_url(env.redis.uri_volatile) as client:
+        try:
+            yield client
+        finally:
+            project_id = command_scope["project_id"]
+            session_id = command_scope["session_id"]
+            async for key in client.scan_iter(
+                match=f"*:{project_id}:session:{session_id}*"
+            ):
+                await client.delete(key)
+
+
 async def test_a_message_queued_after_a_half_approved_turn_runs_after_the_approved_action(
     command_scope,  # noqa: F811
-    monkeypatch,
+    coordination_redis,
 ):
     """Approve one step, deny the other, then queue: the approved run is not cancelled
     and its end releases the message."""
@@ -491,12 +511,9 @@ async def test_a_message_queued_after_a_half_approved_turn_runs_after_the_approv
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
-    from oss.src.core.sessions.commands import service as commands_module
     from oss.src.core.sessions.inputs.service import SessionInputsService
     from oss.tests.pytest.utils.principals import any_approval
 
-    monkeypatch.setattr(commands_module, "reconcile_stopped_turn", AsyncMock())
-    monkeypatch.setattr(commands_module, "forget_turn_admissions", AsyncMock())
     scope = {
         "project_id": command_scope["project_id"],
         "session_id": command_scope["session_id"],
@@ -510,7 +527,10 @@ async def test_a_message_queued_after_a_half_approved_turn_runs_after_the_approv
         released.append(command)
 
     commands = _service_with(
-        command_scope, continue_input=_release, continue_interaction=_resume
+        command_scope,
+        continue_input=_release,
+        continue_interaction=_resume,
+        coordination=RedisSessionCoordination(coordination_redis),
     )
     approve_id = await _interaction(
         command_scope, envelope=make_envelope(run_id="turn-A"), token="half-a"
@@ -553,6 +573,10 @@ async def test_a_message_queued_after_a_half_approved_turn_runs_after_the_approv
     assert admitted.execution_id == continuation_id
     assert released == []
 
+    owner = {"project_id": str(scope["project_id"]), "session_id": scope["session_id"]}
+    await locks.acquire_running(coordination_redis, **owner, turn_id=continuation_id)
+    assert await locks.get_running_owner(coordination_redis, **owner) == continuation_id
     await commands.settle_execution_ended(**scope, execution_id=continuation_id)
+    assert await locks.get_running_owner(coordination_redis, **owner) is None
 
     assert [c.data["input_id"] for c in released] == [str(admitted.input.id)]

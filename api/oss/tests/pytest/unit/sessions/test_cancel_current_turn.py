@@ -13,6 +13,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import text
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.principals import envelope_to_json
 from oss.src.core.sessions.commands import service as commands_service
 from oss.src.core.sessions.commands.service import SessionCommandsService
@@ -62,7 +63,8 @@ class _Session:
         self.interactions = SessionInteractionsDAO(engine=engine)
         self.executions = SessionExecutionsDAO(engine=engine)
         streams = SessionStreamsService(
-            streams_dao=SessionStreamsDAO(engine=engine), lock_engine=lock
+            streams_dao=SessionStreamsDAO(engine=engine),
+            coordination=RedisSessionCoordination(lock),
         )
         self.commands = SessionCommandsService(
             commands_dao=SessionCommandsDAO(engine=engine),
@@ -70,7 +72,7 @@ class _Session:
             interactions_service=SessionInteractionsService(
                 interactions_dao=self.interactions
             ),
-            lock_engine=lock,
+            coordination=RedisSessionCoordination(lock),
             delivery=_UnreachableDelivery(),
             executions_dao=self.executions,
         )

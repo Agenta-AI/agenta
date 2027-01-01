@@ -141,7 +141,7 @@ def _commands(executions=None, command=None) -> SessionCommandsService:
         commands_dao=_CommandsDAO(command),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=None,
         executions_dao=executions,
         inputs_dao=AsyncMock(),

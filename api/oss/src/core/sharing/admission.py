@@ -31,7 +31,7 @@ from oss.src.core.sessions.types import SessionReference
 from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.core.workflows.dtos import AGENT_REFERENCE_KEYS
 from oss.src.core.workflows.types import AgentReferenceUnresolved
-from oss.src.dbs.redis.sessions.contract import validate_session_id
+from oss.src.core.sessions.coordination.types import validate_session_id
 from oss.src.utils.logging import get_module_logger
 
 if TYPE_CHECKING:  # pragma: no cover - types only, no import cycle at runtime

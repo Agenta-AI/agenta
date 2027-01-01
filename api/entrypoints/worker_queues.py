@@ -40,6 +40,7 @@ from taskiq.receiver import Receiver
 from contextlib import suppress
 
 from entrypoints.access import bootstrap_access
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.service import get_access_service
 from oss.src.core.sharing.admission import RunAdmission
 from oss.src.core.sessions.commands.delivery import (
@@ -221,7 +222,7 @@ def _install_session_context_resolver(
         make_session_context_resolver(
             streams_service=SessionStreamsService(
                 streams_dao=SessionStreamsDAO(engine=transactions_engine),
-                lock_engine=get_lock_engine(),
+                coordination=RedisSessionCoordination(get_lock_engine()),
             ),
             turns_service=SessionTurnsService(
                 turns_dao=SessionTurnsDAO(engine=transactions_engine),
@@ -255,7 +256,7 @@ def _build_session_starts_service(
     streams_dao = SessionStreamsDAO(engine=transactions_engine)
     streams_service = SessionStreamsService(
         streams_dao=streams_dao,
-        lock_engine=get_lock_engine(),
+        coordination=RedisSessionCoordination(get_lock_engine()),
     )
     executions_dao = SessionExecutionsDAO(engine=transactions_engine)
     inputs_dao = SessionInputsDAO(engine=transactions_engine)
@@ -280,7 +281,7 @@ def _build_session_starts_service(
         commands_dao=SessionCommandsDAO(engine=transactions_engine),
         streams_service=streams_service,
         interactions_service=interactions_dispatcher.interactions_service,
-        lock_engine=get_lock_engine(),
+        coordination=RedisSessionCoordination(get_lock_engine()),
         delivery=DirectControlDelivery(
             continue_interaction=lambda command: deliver_continue_interaction(
                 command=command,
@@ -312,7 +313,7 @@ def _build_session_starts_service(
         turns_dao=turns_dao,
         cancelled_by_steer=commands_service.cancelled_by_steer,
         workflows_service=workflows_service,
-        lock_engine=get_lock_engine(),
+        coordination=RedisSessionCoordination(get_lock_engine()),
     )
 
 
@@ -520,7 +521,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
         ),
         streams_service=SessionStreamsService(
             streams_dao=SessionStreamsDAO(engine=transactions_engine),
-            lock_engine=get_lock_engine(),
+            coordination=RedisSessionCoordination(get_lock_engine()),
         ),
         dispatch_fn=_dispatch_detached_run,
     )
@@ -529,7 +530,7 @@ def _build_channels_inbox_broker() -> tuple[AsyncBroker, int]:
         commands_dao=SessionCommandsDAO(engine=transactions_engine),
         streams_service=interactions_dispatcher.streams_service,
         interactions_service=interactions_dispatcher.interactions_service,
-        lock_engine=get_lock_engine(),
+        coordination=RedisSessionCoordination(get_lock_engine()),
         executions_dao=SessionExecutionsDAO(engine=transactions_engine),
         delivery=DirectControlDelivery(
             continue_interaction=lambda command: deliver_continue_interaction(

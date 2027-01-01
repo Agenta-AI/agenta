@@ -13,6 +13,7 @@ from supertokens_python.framework.fastapi import (
     get_middleware as get_supertokens_middleware,
 )
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.commands.delivery import (
     deliver_continue_input,
     deliver_continue_interaction,
@@ -984,7 +985,7 @@ _sessions_watch_publisher = SessionsWatchPublisher()
 
 session_streams_service = SessionStreamsService(
     streams_dao=session_streams_dao,
-    lock_engine=_lock_engine,
+    coordination=RedisSessionCoordination(_lock_engine),
     watch_publisher=_sessions_watch_publisher,
 )
 
@@ -1549,7 +1550,7 @@ session_commands_service = SessionCommandsService(
     commands_dao=session_commands_dao,
     streams_service=session_streams_service,
     interactions_service=interactions_service,
-    lock_engine=_lock_engine,
+    coordination=RedisSessionCoordination(_lock_engine),
     delivery=DirectControlDelivery(
         continue_interaction=lambda command: deliver_continue_interaction(
             command=command,
@@ -1838,7 +1839,7 @@ session_starts_service = SessionStartsService(
     turns_dao=session_turns_dao,
     cancelled_by_steer=session_commands_service.cancelled_by_steer,
     workflows_service=workflows_service,
-    lock_engine=_lock_engine,
+    coordination=RedisSessionCoordination(_lock_engine),
 )
 # A schedule's fire into an existing session puts its input on the session queue.
 _triggers_dispatcher.session_starts_service = session_starts_service

@@ -55,7 +55,7 @@ def _service(command: Optional[SessionCommand]) -> SessionCommandsService:
         commands_dao=_OneCancelDAO(command),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=None,
     )
 

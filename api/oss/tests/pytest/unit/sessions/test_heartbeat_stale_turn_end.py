@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import SessionHeartbeatRequest, SessionStream
 from oss.src.core.sessions.streams.service import SessionStreamsService
 from oss.src.dbs.redis.sessions.locks import acquire_running, get_running_owner
@@ -91,7 +92,7 @@ class _RecordingWatch:
 def _service(lock_engine, watch=None):
     return SessionStreamsService(
         streams_dao=_FakeStreamsDAO(),
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
         watch_publisher=watch,
     )
 

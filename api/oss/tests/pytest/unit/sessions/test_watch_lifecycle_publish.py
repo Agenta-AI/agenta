@@ -16,6 +16,7 @@ import pytest_asyncio
 
 from agenta.sdk.models.workflows import WorkflowServiceRequestData
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
     SessionStream,
@@ -91,7 +92,7 @@ def _service(lock_engine):
     publisher = _RecordingPublisher()
     service = SessionStreamsService(
         streams_dao=_FakeStreamsDAO(),
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
         watch_publisher=publisher,  # duck-typed fake; only .lifecycle is used
     )
     return service, publisher
@@ -325,7 +326,9 @@ async def test_beat_on_a_killed_tombstone_publishes_nothing(lock_engine):
     publisher = _RecordingPublisher()
     dao = _TombstoneDAO()
     svc = SessionStreamsService(
-        streams_dao=dao, lock_engine=lock_engine, watch_publisher=publisher
+        streams_dao=dao,
+        coordination=RedisSessionCoordination(lock_engine),
+        watch_publisher=publisher,
     )
     session_id = _session_id()
 
@@ -406,7 +409,7 @@ async def test_a_send_refused_on_a_reserved_id_hands_back_its_locks(lock_engine)
     publisher = _RecordingPublisher()
     svc = SessionStreamsService(
         streams_dao=_ReservedIdDAO(),
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
         watch_publisher=publisher,
     )
     session_id = _session_id()

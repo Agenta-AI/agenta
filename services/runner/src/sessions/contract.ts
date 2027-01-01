@@ -1,7 +1,8 @@
 /**
  * Redis coordination plane contract — TypeScript implementation.
  *
- * Mirrors api/oss/src/dbs/redis/sessions/contract.py exactly.
+ * Keys, expiry times and scripts mirror api/oss/src/dbs/redis/sessions/contract.py.
+ * Session IDs, heartbeat interval and limits mirror api/oss/src/core/sessions/coordination/types.py.
  * The Python side is the canonical source of truth; keep these in sync.
  * The golden-fixture contract test (tests/unit/session-redis-contract.test.ts)
  * asserts both sides agree on key names, TTLs, and payload shapes.

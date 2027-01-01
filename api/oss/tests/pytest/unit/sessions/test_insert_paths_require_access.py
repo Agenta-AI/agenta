@@ -13,6 +13,7 @@ import pytest
 import pytest_asyncio
 from pydantic import ValidationError
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.dtos import RequestCredentialKind
 from oss.src.core.sessions.streams.dtos import (
     CommandMode,
@@ -110,7 +111,9 @@ def _existing(session_id: str) -> SessionStream:
 
 
 def _service(dao, lock_engine) -> SessionStreamsService:
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     service._publish_changed = AsyncMock()
     return service
 
@@ -222,7 +225,7 @@ async def test_send_create_arm_writes_access(lock_engine):
     service = _service(dao, lock_engine)
     service._publish_list_changed = AsyncMock()
     with patch(
-        "oss.src.core.sessions.streams.service.get_session_liveness",
+        "oss.src.dbs.redis.sessions.locks.get_session_liveness",
         AsyncMock(return_value={"alive": False, "running": False, "attached": False}),
     ):
         await service.command(

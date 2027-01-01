@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 import oss.src.models.db_models  # noqa: F401  (register auth/org tables on Base)
 
 # Register the session tables on the shared Base so create_all builds them.
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.dbs.postgres.sessions.streams.dbes import SessionStreamDBE  # noqa: F401
 from oss.src.dbs.postgres.sessions.executions.dbes import SessionExecutionDBE  # noqa: F401
 from oss.src.dbs.postgres.sessions.commands.dbes import SessionCommandDBE  # noqa: F401
@@ -297,7 +298,8 @@ async def _seed_lost_execution_scenario(engine, *, session_id, turn_id):
 def _build_services(engine):
     lock = _FakeLock()
     streams_service = SessionStreamsService(
-        streams_dao=SessionStreamsDAO(engine), lock_engine=lock
+        streams_dao=SessionStreamsDAO(engine),
+        coordination=RedisSessionCoordination(lock),
     )
     interactions_service = SessionInteractionsService(
         interactions_dao=SessionInteractionsDAO(engine)
@@ -307,7 +309,7 @@ def _build_services(engine):
         commands_dao=SessionCommandsDAO(engine),
         streams_service=streams_service,
         interactions_service=interactions_service,
-        lock_engine=lock,
+        coordination=RedisSessionCoordination(lock),
         delivery=DirectControlDelivery(),
         executions_dao=executions_dao,
     )
