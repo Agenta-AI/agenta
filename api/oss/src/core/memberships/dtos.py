@@ -73,6 +73,12 @@ class CachedMembership(BaseModel):
 
     membership: Optional[ProjectMembership] = None
 
+    def matches(self, *, user_id: UUID, project_id: UUID) -> bool:
+        return self.membership is None or (
+            self.membership.user_id == user_id
+            and self.membership.project_id == project_id
+        )
+
 
 class MembershipRow(BaseModel):
     """DAO output for one (user, project). Never returned by the service."""

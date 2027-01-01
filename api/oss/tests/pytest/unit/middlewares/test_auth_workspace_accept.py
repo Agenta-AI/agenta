@@ -52,7 +52,11 @@ class _Cache:
     ):
         self.calls.append(("get", namespace))
         if namespace == "get_supertokens_user_by_id":
-            return {"user_id": str(self.user), "user_email": "member@test.agenta.ai"}
+            return {
+                "user_id": str(self.user),
+                "session_user_id": "supertokens-user",
+                "user_email": "member@test.agenta.ai",
+            }
         return self.store.get(
             _pack(namespace=namespace, project_id=project_id, user_id=user_id, key=key)
         )
@@ -688,3 +692,10 @@ async def test_inconsistent_cached_scope_is_rechecked(
         assert error.value.status_code == 401
         assert not world.signed
     assert world.dao.reads == ["fetch_membership_row"]
+
+
+@pytest.mark.parametrize("field", ["project_id", "workspace_id"])
+async def test_invalid_scope_never_reaches_cache(world, field):
+    with pytest.raises(UnauthorizedException):
+        await _bearer(world, **{field: "a" * 8192})
+    assert world.cache.calls == []

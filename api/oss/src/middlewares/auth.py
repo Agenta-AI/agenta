@@ -1205,6 +1205,15 @@ async def verify_bearer_token(
             exc=exc,
         )
 
+    # Bound and canonicalize caller-supplied cache fields before any denial write.
+    try:
+        if query_project_id is not None:
+            query_project_id = str(UUID(query_project_id))
+        if query_workspace_id is not None:
+            query_workspace_id = str(UUID(query_workspace_id))
+    except ValueError as exc:
+        raise UnauthorizedException() from exc
+
     try:
         session = await get_session(request)  # type: ignore
 
@@ -1212,19 +1221,23 @@ async def verify_bearer_token(
         # An identifier, not a credential: the access log names the session with it.
         request.state.session_handle = session.get_handle()  # type: ignore
 
-        cache_key = {}
-
         if not session_user_id:
             _deny("session", "no session_user_id")
             raise UnauthorizedException()
 
+        cache_key = {"session_user_id": session_user_id}
         user: dict = await get_cache(
             project_id=query_project_id,
             user_id=session_user_id,
             namespace="get_supertokens_user_by_id",
             key=cache_key,
         )
-        # user = None
+        if (
+            user
+            and not user.get("deny")
+            and user.get("session_user_id") != session_user_id
+        ):
+            user = None
 
         user_id = user.get("user_id") if user else None
         user_email = user.get("user_email") if user else None
@@ -1297,6 +1310,7 @@ async def verify_bearer_token(
                 namespace="get_supertokens_user_by_id",
                 key=cache_key,
                 value={
+                    "session_user_id": session_user_id,
                     "user_id": user_id,
                     "user_email": user_email,
                 },

@@ -66,7 +66,9 @@ async def installation(monkeypatch, access_cache):
         organization, project = await insert(session, **kwargs)
         await access_cache.set_cache(
             namespace=memberships.RESOLVE_MEMBERSHIP_NAMESPACE,
-            key=memberships.RESOLVE_MEMBERSHIP_KEY,
+            key=memberships.MembershipsService.cache_entry(
+                user_id=organization.owner_id, project_id=project.id
+            )["key"],
             user_id=str(organization.owner_id),
             project_id=str(project.id),
             value=memberships.CachedMembership(membership=None),

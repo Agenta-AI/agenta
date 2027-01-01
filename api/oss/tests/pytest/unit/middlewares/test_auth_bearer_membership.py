@@ -49,7 +49,11 @@ def world(monkeypatch):
 
     async def _get_cache(*, namespace, **kwargs):
         if namespace == "get_supertokens_user_by_id":
-            return {"user_id": str(user), "user_email": "member@test.agenta.ai"}
+            return {
+                "user_id": str(user),
+                "session_user_id": "supertokens-user",
+                "user_email": "member@test.agenta.ai",
+            }
         return None
 
     async def _set_cache(**kwargs):

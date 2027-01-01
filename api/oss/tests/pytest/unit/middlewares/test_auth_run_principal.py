@@ -117,7 +117,11 @@ def bearer_world(monkeypatch, cache):
     )
     # The SuperTokens user lookup is cached; prefill it.
     cache.store[_supertokens_name()] = auth_serialize(
-        {"user_id": str(user), "user_email": "m@test.agenta.ai"}
+        {
+            "user_id": str(user),
+            "session_user_id": "supertokens-user",
+            "user_email": "m@test.agenta.ai",
+        }
     )
     return SimpleNamespace(user=user, project=project)
 
@@ -126,7 +130,9 @@ def _supertokens_name():
     from oss.src.utils import caching
 
     return caching._pack(
-        namespace="get_supertokens_user_by_id", user_id="supertokens-user", key={}
+        namespace="get_supertokens_user_by_id",
+        user_id="supertokens-user",
+        key={"session_user_id": "supertokens-user"},
     )
 
 
@@ -701,3 +707,14 @@ async def test_a_renewed_run_credential_is_named_by_its_envelope_run(cache):
 
     assert fields["credential_kind"] == "run_credential"
     assert fields["credential_id"] == "turn-7"
+
+
+async def test_session_identity_with_same_suffix_is_a_miss(bearer_world, monkeypatch):
+    other = "other-" + "supertokens-user"[-12:]
+    session = SimpleNamespace(get_user_id=lambda: other, get_handle=lambda: "handle")
+    monkeypatch.setattr(auth, "get_session", AsyncMock(return_value=session))
+    lookup = AsyncMock(return_value=None)
+    monkeypatch.setattr(auth, "get_supertokens_user_by_id", lookup)
+    with pytest.raises(auth.UnauthorizedException):
+        await auth.verify_bearer_token(request=_request(), bearer_token="t")
+    lookup.assert_awaited_once_with(user_id=other)

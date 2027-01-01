@@ -51,10 +51,7 @@ ACCESS_CACHE_NAMESPACES = (
     "resolve_membership",
 )
 
-# The membership cache: one entry per (user, project), with a fixed key, so one entry
-# can be deleted directly by its name.
 RESOLVE_MEMBERSHIP_NAMESPACE = "resolve_membership"
-RESOLVE_MEMBERSHIP_KEY = "membership"
 
 
 async def _invalidate(
@@ -225,7 +222,8 @@ class MembershipsService:
             "namespace": RESOLVE_MEMBERSHIP_NAMESPACE,
             "project_id": str(project_id),
             "user_id": str(user_id),
-            "key": RESOLVE_MEMBERSHIP_KEY,
+            # Redis prefixes shorten UUIDs for invalidation. Keep both full IDs here.
+            "key": {"user_id": str(user_id), "project_id": str(project_id)},
             "model": CachedMembership,
         }
 
@@ -243,14 +241,11 @@ class MembershipsService:
         entry through `invalidate_access_caches`.
         """
 
-        cached = await get_cache(
-            namespace=RESOLVE_MEMBERSHIP_NAMESPACE,
-            project_id=str(project_id),
-            user_id=str(user_id),
-            key=RESOLVE_MEMBERSHIP_KEY,
-            model=CachedMembership,
-        )
-        if cached is not None:  # a hit, present or absent
+        entry = self.cache_entry(user_id=user_id, project_id=project_id)
+        cached = await get_cache(**entry)
+        if cached is not None and cached.matches(
+            user_id=user_id, project_id=project_id
+        ):
             return cached.membership
 
         membership = await self._read_membership(user_id=user_id, project_id=project_id)
@@ -259,7 +254,7 @@ class MembershipsService:
             namespace=RESOLVE_MEMBERSHIP_NAMESPACE,
             project_id=str(project_id),
             user_id=str(user_id),
-            key=RESOLVE_MEMBERSHIP_KEY,
+            key=entry["key"],
             value=CachedMembership(membership=membership),
         )
         return membership
