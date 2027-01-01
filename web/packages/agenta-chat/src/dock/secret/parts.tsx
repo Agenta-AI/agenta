@@ -4,8 +4,8 @@ import {useT} from "@agenta/i18n"
 import secretDockCatalog from "@agenta/i18n/catalogs/chat.secretDock"
 import {IconTile} from "@agenta/ui/composed"
 import {useDockPhone} from "@agenta/ui/dock"
+import {VaultIcon} from "@agenta/ui/icons"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {Vault} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
@@ -14,7 +14,7 @@ import {useSelfClose, useSettleAnswer} from "../slot"
 
 export const SecretMark = () => (
     <IconTile aria-hidden>
-        <Vault />
+        <VaultIcon />
     </IconTile>
 )
 
@@ -93,7 +93,7 @@ export const SecretDockSkeleton = ({
             actions={actions}
         >
             <div aria-busy className="flex flex-col gap-2">
-                <LineSlot text="text-body" bar="w-3/4" />
+                <LineSlot text="text-body in-data-[phone-scale]:text-body-lg" bar="w-3/4" />
                 <div className="flex flex-col gap-1">
                     <LineSlot text="text-label" bar="w-12" />
                     <SkeletonBlock className="h-control w-full" shape="soft" />

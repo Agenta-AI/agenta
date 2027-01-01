@@ -3,9 +3,9 @@ import {useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject} 
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import type {ElicitationStep} from "@agenta/shared/utils"
-import {cn} from "@agenta/ui/styles"
+import {CheckIcon} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Checkbox, MenuGlide} from "@agenta/ui/ui"
-import {Check} from "@phosphor-icons/react"
 
 import {
     isMultiSelect,
@@ -127,7 +127,8 @@ export const OptionList = ({
             tabIndex={disabled ? -1 : 0}
             data-option-list
             onPointerLeave={() => setHover(null)}
-            className="-mx-2 flex flex-col gap-1 outline-none"
+            // The phone scale puts 4px between menu rows itself.
+            className="-mx-2 flex flex-col gap-1 outline-none in-data-[phone-scale]:gap-0"
         >
             <MenuGlide rest={false} />
             {rows.map((row, index) => {
@@ -158,7 +159,7 @@ export const OptionList = ({
                         onClick={() => press(index)}
                         className={cn(
                             "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-label text-foreground",
-                            twoLine ? "min-h-row-double py-1.5" : "min-h-row-single py-2",
+                            twoLine ? "min-h-row-double py-1.5" : "min-h-row-single py-2 in-data-[phone-scale]:min-h-10",
                             disabled ? "cursor-default opacity-60" : "cursor-pointer",
                             on && !multi && "bg-selected",
                         )}
@@ -193,10 +194,17 @@ export const OptionList = ({
                                 onFocus={() => onCursor(index)}
                                 onKeyDown={onOtherKeyDown}
                                 onChange={(event) => typeOther(event.target.value)}
-                                className="min-w-0 flex-1 border-none bg-transparent p-0 font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
+                                className="min-w-0 flex-1 border-none bg-transparent p-0 pb-[calc(2*var(--lift-label))] font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
                             />
                         ) : (
-                            <span className="flex min-w-0 flex-1 flex-col">
+                            <span
+                                className={cn(
+                                    "flex min-w-0 flex-1 flex-col",
+                                    sub
+                                        ? "[translate:0_-0.25px] in-data-[phone-scale]:translate-none"
+                                        : LIFT.label,
+                                )}
+                            >
                                 {/* A phone has no hover title to show cut text, so it wraps there. */}
                                 <span title={row.label} className={cn(!phone && "truncate")}>
                                     {row.label}
@@ -216,7 +224,7 @@ export const OptionList = ({
                             </span>
                         )}
                         {on && !multi && !isOther ? (
-                            <Check size={14} aria-hidden className="shrink-0 text-foreground" />
+                            <CheckIcon size={14} aria-hidden className="shrink-0 text-foreground" />
                         ) : null}
                     </div>
                 )

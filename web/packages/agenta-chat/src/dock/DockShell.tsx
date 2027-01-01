@@ -14,12 +14,13 @@ import {useScrollFadeEdges} from "@agenta/ui/hooks"
 import {DotsIcon} from "@agenta/ui/icons"
 import {AutoHeight, HeightCollapse} from "@agenta/ui/layout"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
-import {cn} from "@agenta/ui/styles"
-import {Badge, Button, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
-import {LockSimple} from "@phosphor-icons/react"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {Badge, Button, LiftSurface, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
+import {ArrowBendUpLeft, LockSimple} from "@phosphor-icons/react"
 
 import {useDockFeatures} from "./features"
 import {useDockSlot} from "./slot"
+import {REQUEST_TEXT} from "./text"
 
 export interface DockAction {
     label: string
@@ -78,7 +79,7 @@ const VARIANT = {
 /**
  * One shell for every dock: a 44px header, the body, a banner slot and a footer with the actions
  * on the right. It owns the keys (⌘↵ the primary, Esc the dismiss, front dock only, never from
- * the composer), the tooltips with keys, the phone layout below 640px, the height motion and the
+ * the composer), the tooltips with keys, the phone layout, the height motion and the
  * screen-reader regions. A renderer gives it content; the stack gives it its place.
  */
 export const DockShell = ({
@@ -118,6 +119,13 @@ export const DockShell = ({
         if (bodyRef.current) bodyRef.current.scrollTop = 0
     }, [bodyKey])
 
+    const locked = Boolean(lock)
+    const {setLocked} = slot
+    // Once per change: the slot is a new object on each render of the stack.
+    const reportLocked = useRef(setLocked)
+    reportLocked.current = setLocked
+    useLayoutEffect(() => reportLocked.current(locked), [locked])
+
     const live = !ended && !lock && slot.front
     const primary =
         keys?.primary ?? actions.find((a) => a.role === "primary" && !a.disabled)?.onPress
@@ -155,7 +163,25 @@ export const DockShell = ({
         return () => document.removeEventListener("keydown", onKeyDown)
     }, [live])
 
-    const sheetItems = phone && phoneSheet ? (sheet ?? []) : []
+    const canReply = slot.front && !ended && !lock ? slot.reply : null
+    // Reply stands in the footer where its left side is free, else it is the sheet's first row.
+    const footerReply = (!footerStart && actions.length > 0) || !phoneSheet ? canReply : null
+    const sheetItems: DockSheetItem[] =
+        phone && phoneSheet
+            ? [
+                  ...(canReply && !footerReply
+                      ? [
+                            {
+                                label: t("chat.dock.reply"),
+                                description: t("chat.dock.replyHint"),
+                                sheetIcon: <ArrowBendUpLeft />,
+                                onSelect: canReply,
+                            },
+                        ]
+                      : []),
+                  ...(sheet ?? []),
+              ]
+            : []
     const status = ended ? ended.tag : slot.status
     const swap = slot.arrival === "swap" ? "ag-dock-swap" : undefined
     const failureBanner =
@@ -196,149 +222,184 @@ export const DockShell = ({
     }
 
     return (
-        <section
-            ref={rootRef}
-            data-dock
-            data-dock-surface
-            aria-label={t("chat.dock.region", {status, name: slot.name})}
-            className={cn(
-                // The content rests on the bottom edge while a swap eases the height.
-                "group/dock box-border flex w-full flex-col justify-end overflow-hidden rounded-lg border border-solid border-border bg-background",
-                className,
-            )}
-        >
-            <AutoHeight easing="out" anchor="bottom">
-                <header className={cn("flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5", swap)}>
-                    <span className="flex shrink-0 items-center">{mark}</span>
-                    <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <h3
-                            data-dock-heading
-                            tabIndex={-1}
-                            className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
-                        >
-                            {title}
-                            {slot.front && slot.place ? (
-                                <span className="sr-only">
-                                    {`, ${t("chat.dock.place", slot.place)}`}
-                                </span>
-                            ) : null}
-                        </h3>
-                        {meta && !(phone && sheetItems.length > 0) ? (
-                            <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
-                                {meta}
-                            </span>
-                        ) : null}
-                    </span>
-                    <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                        {badge ? (
-                            <Badge aria-live="polite" className="max-w-40 truncate">
-                                {badge}
-                            </Badge>
-                        ) : null}
-                        {phone || ended ? null : headerEnd}
-                        {sheetItems.length > 0 && !ended ? (
-                            <DockMoreMenu
-                                open={sheetOpen}
-                                onOpenChange={setSheetOpen}
-                                sheet={touch}
-                                title={sheetTitle ?? slot.name}
-                                mark={mark}
-                                name={title}
-                                meta={meta}
-                                items={sheetItems}
-                                trigger={
-                                    <Button
-                                        size="icon-xs"
-                                        variant="ghost"
-                                        aria-label={t("chat.dock.more")}
-                                    >
-                                        <DotsIcon />
-                                    </Button>
-                                }
-                            />
-                        ) : null}
-                    </span>
-                </header>
-                {children ? (
-                    <div
-                        ref={bodyRef}
-                        data-dock-body
+        <LiftSurface phone={touch}>
+            <section
+                ref={rootRef}
+                data-dock
+                data-dock-surface
+                aria-label={t("chat.dock.region", {status, name: slot.name})}
+                className={cn(
+                    // The content rests on the bottom edge while a swap eases the height.
+                    "group/dock box-border flex w-full flex-col justify-end overflow-hidden rounded-lg border border-solid border-border bg-background",
+                    className,
+                )}
+            >
+                <AutoHeight easing="out" anchor="bottom">
+                    <header
                         className={cn(
-                            "ag-scroll-fade box-border overflow-y-auto overflow-x-hidden px-3 pb-3 text-body text-foreground",
-                            phone ? "max-h-80" : "max-h-dock-body",
-                            ended && "opacity-60",
-                        )}
-                    >
-                        <div
-                            key={bodyKey}
-                            className={cn(
-                                "flex flex-col gap-2",
-                                bodyMotion === "next" && "ag-dock-next",
-                                bodyMotion === "back" && "ag-dock-back",
-                                !bodyMotion && swap,
-                            )}
-                        >
-                            {children}
-                        </div>
-                    </div>
-                ) : null}
-                <HeightCollapse dock open={Boolean(failureBanner) && !ended}>
-                    <div className="px-3 pb-2">{failureBanner}</div>
-                </HeightCollapse>
-                {/* A footer with nothing left in it is removed (Spec, phone). */}
-                {ended || lock || footerStart || alert || actions.length > 0 ? (
-                    <footer
-                        className={cn(
-                            "flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-3 pt-1",
-                            // A body that scrolls keeps 8px above the footer.
-                            "group-has-[[data-dock-body][data-fade-top=true]]/dock:pt-2 group-has-[[data-dock-body][data-fade-bottom=true]]/dock:pt-2",
+                            "flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5",
+                            touch && "pb-1 pr-1.5 pt-2",
                             swap,
                         )}
                     >
-                        {ended ? (
-                            <p
-                                aria-live="polite"
-                                className="m-0 min-w-0 flex-1 text-meta text-muted-foreground"
+                        <span className="flex shrink-0 items-center">{mark}</span>
+                        <span
+                            className={cn("flex min-w-0 flex-1 items-baseline gap-2", LIFT.label)}
+                        >
+                            <h3
+                                data-dock-heading
+                                tabIndex={-1}
+                                className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
                             >
-                                {ended.line}
-                            </p>
-                        ) : lock ? (
-                            <>
+                                {title}
+                                {slot.front && slot.place ? (
+                                    <span className="sr-only">
+                                        {`, ${t("chat.dock.place", slot.place)}`}
+                                    </span>
+                                ) : null}
+                            </h3>
+                            {meta && !(phone && sheetItems.length > 0) ? (
+                                <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
+                                    {meta}
+                                </span>
+                            ) : null}
+                        </span>
+                        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                            {badge ? (
+                                <Badge aria-live="polite" className="max-w-40 truncate">
+                                    {badge}
+                                </Badge>
+                            ) : null}
+                            {phone || ended ? null : headerEnd}
+                            {sheetItems.length > 0 && !ended ? (
+                                <DockMoreMenu
+                                    open={sheetOpen}
+                                    onOpenChange={setSheetOpen}
+                                    sheet={touch}
+                                    title={sheetTitle ?? slot.name}
+                                    mark={mark}
+                                    name={title}
+                                    meta={meta}
+                                    items={sheetItems}
+                                    trigger={
+                                        <Button
+                                            size="icon-xs"
+                                            variant="ghost"
+                                            aria-label={t("chat.dock.more")}
+                                            className={cn(
+                                                touch &&
+                                                    "relative size-8 after:absolute after:-inset-1.5 after:content-[''] [&_svg]:size-[18px]",
+                                            )}
+                                        >
+                                            <DotsIcon />
+                                        </Button>
+                                    }
+                                />
+                            ) : null}
+                        </span>
+                    </header>
+                    {children ? (
+                        <div
+                            ref={bodyRef}
+                            data-dock-body
+                            className={cn(
+                                "ag-scroll-fade box-border overflow-y-auto overflow-x-hidden px-3 pb-3",
+                                REQUEST_TEXT,
+                                phone ? "max-h-80" : "max-h-dock-body",
+                                ended && "opacity-60",
+                            )}
+                        >
+                            <div
+                                key={bodyKey}
+                                className={cn(
+                                    "flex flex-col gap-2",
+                                    bodyMotion === "next" && "ag-dock-next",
+                                    bodyMotion === "back" && "ag-dock-back",
+                                    !bodyMotion && swap,
+                                )}
+                            >
+                                {children}
+                            </div>
+                        </div>
+                    ) : null}
+                    <HeightCollapse dock open={Boolean(failureBanner) && !ended}>
+                        <div className="px-3 pb-2">{failureBanner}</div>
+                    </HeightCollapse>
+                    {/* A footer with nothing left in it is removed (Spec, phone). */}
+                    {ended || lock || footerStart || footerReply || alert || actions.length > 0 ? (
+                        <footer
+                            className={cn(
+                                "flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-3 pt-1",
+                                // A body that scrolls keeps 8px above the footer.
+                                "group-has-[[data-dock-body][data-fade-top=true]]/dock:pt-2 group-has-[[data-dock-body][data-fade-bottom=true]]/dock:pt-2",
+                                swap,
+                            )}
+                        >
+                            {ended ? (
                                 <p
                                     aria-live="polite"
-                                    className="m-0 flex min-w-0 flex-1 items-start gap-1.5 text-meta text-muted-foreground"
+                                    className={cn(
+                                        "m-0 min-w-0 flex-1 text-meta text-muted-foreground",
+                                        LIFT.meta,
+                                    )}
                                 >
-                                    <LockSimple className="mt-0.5 size-3.5 shrink-0" />
-                                    <span className="[text-wrap:pretty]">{lock.line}</span>
+                                    {ended.line}
                                 </p>
-                                {lock.action ? button(lock.action) : null}
-                            </>
-                        ) : (
-                            <>
-                                <div
-                                    aria-live="polite"
-                                    className="flex min-w-0 flex-1 items-center gap-2 text-meta text-muted-foreground"
-                                >
-                                    {footerStart}
-                                </div>
-                                {alert || actions.length > 0 ? (
-                                    <div className="ml-auto flex min-w-0 items-center gap-1">
-                                        {alert ? (
-                                            <span
-                                                role="alert"
-                                                className="ag-dock-enter mr-1 min-w-0 max-w-40 truncate text-meta text-destructive"
-                                            >
-                                                {alert}
-                                            </span>
-                                        ) : null}
-                                        {actions.map(button)}
+                            ) : lock ? (
+                                <>
+                                    <p
+                                        aria-live="polite"
+                                        className="m-0 flex min-w-0 flex-1 items-start gap-1.5 text-meta text-muted-foreground"
+                                    >
+                                        <LockSimple className="mt-px size-3.5 shrink-0 in-data-[phone-scale]:mt-0.5" />
+                                        <span className={cn("[text-wrap:pretty]", LIFT.meta)}>
+                                            {lock.line}
+                                        </span>
+                                    </p>
+                                    {lock.action ? button(lock.action) : null}
+                                </>
+                            ) : (
+                                <>
+                                    {footerReply ? (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={footerReply}
+                                            className="-ml-1.5 gap-1.5 text-muted-foreground"
+                                        >
+                                            <ArrowBendUpLeft />
+                                            {t("chat.dock.reply")}
+                                        </Button>
+                                    ) : null}
+                                    <div
+                                        aria-live="polite"
+                                        className="flex min-w-0 flex-1 items-center gap-2 text-meta text-muted-foreground"
+                                    >
+                                        {typeof footerStart === "string" ? (
+                                            <span className={LIFT.meta}>{footerStart}</span>
+                                        ) : (
+                                            footerStart
+                                        )}
                                     </div>
-                                ) : null}
-                            </>
-                        )}
-                    </footer>
-                ) : null}
-            </AutoHeight>
-        </section>
+                                    {alert || actions.length > 0 ? (
+                                        <div className="ml-auto flex min-w-0 items-center gap-1">
+                                            {alert ? (
+                                                <span
+                                                    role="alert"
+                                                    className="ag-dock-enter mr-1 min-w-0 max-w-40 truncate text-meta text-destructive"
+                                                >
+                                                    {alert}
+                                                </span>
+                                            ) : null}
+                                            {actions.map(button)}
+                                        </div>
+                                    ) : null}
+                                </>
+                            )}
+                        </footer>
+                    ) : null}
+                </AutoHeight>
+            </section>
+        </LiftSurface>
     )
 }

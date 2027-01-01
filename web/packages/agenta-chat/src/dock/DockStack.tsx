@@ -12,10 +12,12 @@ import {
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
-import {DockCompactProvider, DockEdge, useDockCompactWidth, useDockPhone} from "@agenta/ui/dock"
+import {DockCompactProvider, DockEdge, DockLine, useDockCompactWidth} from "@agenta/ui/dock"
+import {useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
-import {TooltipProvider} from "@agenta/ui/ui"
+import {LiftSurface, TooltipProvider} from "@agenta/ui/ui"
 
+import type {DockFoot} from "./foot"
 import {DockSlotContext, type DockAnswerOptions, type DockArrival, type DockSlot} from "./slot"
 import {DOCK_ORDER, type DockEntry} from "./types"
 
@@ -39,6 +41,8 @@ interface SlotState {
     failure: string | null
     working: boolean
     activity: string | null
+    /** The reader cannot answer it. */
+    locked: boolean
     /** The requests the last answer was for. */
     asked: readonly string[]
     /** Counts reopenings: a new request gets a new dock, not the values of the last one. */
@@ -50,6 +54,7 @@ const IDLE: SlotState = {
     failure: null,
     working: false,
     activity: null,
+    locked: false,
     asked: [],
     round: 0,
 }
@@ -71,6 +76,10 @@ export interface DockStackProps {
     ownsKeys?: (element: HTMLElement) => boolean
     /** Where focus goes when the last dock closes under it: the composer. */
     focusComposer?: () => void
+    /** Who has the foot of a phone chat (`useDockFoot`). Omitted, the stack always stands whole. */
+    foot?: DockFoot
+    /** How many requests of this chat a sent message skips; the folded line says so. */
+    skips?: number
 }
 
 const byOrder = (entries: DockEntry[]) =>
@@ -89,7 +98,7 @@ const byOrder = (entries: DockEntry[]) =>
  * themselves with `DockShell`.
  */
 export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function DockStack(
-    {entries, ownsKeys, focusComposer},
+    {entries, ownsKeys, focusComposer, foot, skips = 0},
     ref,
 ) {
     const t = useT(chatDockCatalog)
@@ -112,8 +121,11 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         observer.observe(stack)
         return () => observer.disconnect()
     }, [stack])
-    const compactWindow = useDockPhone()
-    const phone = measured ?? compactWindow
+    const phoneWindow = useIsPhone()
+    const phone = phoneWindow || measured === true
+    const folded = foot?.place === "reply"
+    const foldedRef = useRef(folded)
+    foldedRef.current = folded
     const [states, setStates] = useState<Record<string, SlotState>>({})
     const [frontKey, setFrontKey] = useState<string | null>(null)
     const [arrival, setArrival] = useState<DockArrival>("open")
@@ -151,7 +163,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         const arrived = keys.filter((key) => !seen.current.has(key) || reopened.includes(key))
         seen.current = new Set(keys)
         const last = shownBefore.current
-        if (last && !keys.includes(last.entry.key) && !reducedMotion()) setLeaving(last)
+        if (last && !keys.includes(last.entry.key) && !folded && !reducedMotion()) setLeaving(last)
         // Forget the state of requests that left.
         setStates((prev) => {
             const kept = Object.fromEntries(
@@ -203,6 +215,15 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
 
     const frontKeyNow = front?.key ?? null
 
+    // Queued messages ask nothing, so they stand above the composer.
+    const waitingKey =
+        front && front.kind !== "queue" && !stateOf(front.key).locked ? front.key : null
+    const raised = arrival === "swap"
+    const onWaiting = foot?.onWaiting
+    useLayoutEffect(() => {
+        onWaiting?.(waitingKey === null ? null : {key: waitingKey, raised})
+    }, [onWaiting, waitingKey, raised])
+
     // A swap keeps one shell: it eases from the old dock's height to the new one's.
     const swapFrom = useRef<number | null>(null)
     const swapHeight = useRef<Animation | null>(null)
@@ -220,8 +241,10 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         )
     }, [frontKeyNow])
 
+    const show = foot?.show
     const bringForward = useCallback(
         (key: string) => {
+            show?.()
             if (key === frontKeyNow) return
             setFresh((prev) => {
                 if (!prev.has(key)) return prev
@@ -235,7 +258,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
             setFrontKey(key)
             setArrival("swap")
         },
-        [frontKeyNow],
+        [frontKeyNow, show],
     )
     useImperativeHandle(ref, () => ({bringForward}), [bringForward])
 
@@ -264,6 +287,14 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         return () => document.removeEventListener("keydown", onKeyDown)
     }, [cycles])
 
+    // Nothing moves in a folded stack, so a dock on its way out is gone at once.
+    const foldingKey = folding?.key
+    useEffect(() => {
+        if (!folded) return
+        setLeaving(null)
+        if (foldingKey) patch(foldingKey, {phase: "folded"})
+    }, [folded, foldingKey, patch])
+
     const focusAfterAnswer = useRef(false)
     const answer = useCallback(
         (entry: DockEntry) =>
@@ -273,7 +304,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                     frontRef.current?.contains(document.activeElement),
                 )
                 patch(entry.key, {
-                    phase: reducedMotion() ? "folded" : "folding",
+                    phase: reducedMotion() || foldedRef.current ? "folded" : "folding",
                     failure: null,
                     asked: entry.asks ?? [],
                 })
@@ -310,6 +341,17 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         else focusComposer?.()
     })
 
+    // Show hides the composer and its focus with it: the dock's name takes the focus.
+    const focusOnShow = useRef(false)
+    useLayoutEffect(() => {
+        if (folded || !focusOnShow.current) return
+        focusOnShow.current = false
+        frontRef.current
+            ?.querySelector<HTMLElement>("[data-dock-heading]")
+            ?.focus({preventScroll: true})
+    }, [folded])
+
+    const reply = foot?.place === "dock" ? foot.reply : null
     const slots = useMemo(() => {
         const map = new Map<string, DockSlot>()
         const open = ordered.filter((entry) => stateOf(entry.key).phase !== "folded")
@@ -331,12 +373,16 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 setActivity: (activity) => {
                     if (stateOf(entry.key).activity !== activity) patch(entry.key, {activity})
                 },
+                setLocked: (locked) => {
+                    if (stateOf(entry.key).locked !== locked) patch(entry.key, {locked})
+                },
+                reply,
                 ownsKeys: ownsKeys ?? (() => true),
             })
         }
         return map
         // `stateOf` reads `states`, which is a dependency.
-    }, [ordered, states, front?.key, arrival, answer, patch, ownsKeys])
+    }, [ordered, states, front?.key, arrival, answer, patch, ownsKeys, reply])
 
     const shownNow =
         front && stateOf(front.key).phase === "open"
@@ -353,83 +399,110 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     const behind = at < 0 ? waiting : [...waiting.slice(at + 1), ...waiting.slice(0, at)]
     const edges = behind.slice(0, phone ? PHONE_EDGES : MAX_EDGES)
 
+    /** What a sent message does to the docks; a message that skips none leaves the front one named. */
+    const lineText = (entry: DockEntry) => {
+        if (skips === 0) return t("chat.dock.region", {status: entry.status, name: entry.name})
+        if (skips > 1 || entry.kind === "session-approval")
+            return t("chat.dock.skipsRequests", {count: skips})
+        if (entry.kind === "approval") return t("chat.dock.skipsApproval")
+        return t(entry.kind === "question" ? "chat.dock.skipsQuestion" : "chat.dock.skipsStep")
+    }
+
     return (
         // The docks' key hints and segments carry their own tooltips, in every host.
         <TooltipProvider>
             <DockCompactProvider value={measured}>
                 <div ref={stackRef} className="relative shrink-0" data-dock-stack>
-                    {/* Before the front dock: Tab reaches the edges first (Spec, s-focus). */}
-                    {leaving ? (
-                        <div
-                            inert
-                            className="ag-dock-fold"
-                            onAnimationEnd={(event) => {
-                                if (event.target !== event.currentTarget) return
-                                setLeaving(null)
-                                // The dock under it was hidden: it opens now.
-                                setArrival("open")
-                            }}
-                        >
-                            <DockSlotContext.Provider value={{...leaving.slot, front: false}}>
-                                {leaving.entry.render()}
-                            </DockSlotContext.Provider>
-                        </div>
+                    {folded && front ? (
+                        <LiftSurface phone={phoneWindow}>
+                            <div>
+                                <DockLine
+                                    mark={front.mark}
+                                    text={lineText(front)}
+                                    action={t("chat.dock.show")}
+                                    onAction={() => {
+                                        focusOnShow.current = true
+                                        foot?.show()
+                                    }}
+                                />
+                            </div>
+                        </LiftSurface>
                     ) : null}
-                    {front && edges.length > 0 && !leaving ? (
-                        <div
-                            className={cn(
-                                "pointer-events-none absolute inset-x-0 top-0 z-10 [--dock-edge-line:var(--border)]",
-                                EDGE_LINE,
-                            )}
-                        >
-                            {edges.map((entry, index) => {
-                                const depth = index + 1
-                                const top = fresh.has(entry.key) ? 0 : -EDGE_STEP * depth
-                                const activity = stateOf(entry.key).activity
-                                return (
-                                    <DockEdge
-                                        key={entry.key}
-                                        label={t("chat.dock.bringForward", {
-                                            name: entry.name,
-                                            status: activity ?? entry.status,
-                                        })}
-                                        top={top}
-                                        inset={Math.round(width * EDGE_INSET * depth)}
-                                        zIndex={edges.length - index}
-                                        onSelect={() => bringForward(entry.key)}
-                                    />
-                                )
-                            })}
-                        </div>
-                    ) : null}
-                    {ordered.map((entry) => {
-                        const state = stateOf(entry.key)
-                        const isFront = entry.key === front?.key
-                        return (
+                    {/* Hidden, not gone: what the user filled in is there again on Show. */}
+                    <div hidden={folded}>
+                        {/* Before the front dock: Tab reaches the edges first (Spec, s-focus). */}
+                        {leaving ? (
                             <div
-                                key={`${entry.key}:${state.round}`}
-                                ref={isFront ? frontRef : undefined}
-                                hidden={!isFront || leaving !== null}
-                                inert={!isFront || state.phase !== "open"}
-                                className={cn(
-                                    isFront && state.phase === "folding" && "ag-dock-fold",
-                                    isFront &&
-                                        state.phase === "open" &&
-                                        arrival === "open" &&
-                                        "ag-dock-open",
-                                )}
+                                inert
+                                className="ag-dock-fold"
                                 onAnimationEnd={(event) => {
                                     if (event.target !== event.currentTarget) return
-                                    if (state.phase === "folding")
-                                        patch(entry.key, {phase: "folded"})
+                                    setLeaving(null)
+                                    // The dock under it was hidden: it opens now.
+                                    setArrival("open")
                                 }}
                             >
-                                <DockSlotContext.Provider value={slots.get(entry.key) ?? null}>
-                                    {entry.render()}
+                                <DockSlotContext.Provider value={{...leaving.slot, front: false}}>
+                                    {leaving.entry.render()}
                                 </DockSlotContext.Provider>
                             </div>
-                        )
-                    })}
+                        ) : null}
+                        {front && edges.length > 0 && !leaving ? (
+                            <div
+                                className={cn(
+                                    "pointer-events-none absolute inset-x-0 top-0 z-10 [--dock-edge-line:var(--border)]",
+                                    EDGE_LINE,
+                                )}
+                            >
+                                {edges.map((entry, index) => {
+                                    const depth = index + 1
+                                    const top = fresh.has(entry.key) ? 0 : -EDGE_STEP * depth
+                                    const activity = stateOf(entry.key).activity
+                                    return (
+                                        <DockEdge
+                                            key={entry.key}
+                                            label={t("chat.dock.bringForward", {
+                                                name: entry.name,
+                                                status: activity ?? entry.status,
+                                            })}
+                                            top={top}
+                                            inset={Math.round(width * EDGE_INSET * depth)}
+                                            zIndex={edges.length - index}
+                                            onSelect={() => bringForward(entry.key)}
+                                        />
+                                    )
+                                })}
+                            </div>
+                        ) : null}
+                        {ordered.map((entry) => {
+                            const state = stateOf(entry.key)
+                            const isFront = entry.key === front?.key
+                            return (
+                                <div
+                                    key={`${entry.key}:${state.round}`}
+                                    ref={isFront ? frontRef : undefined}
+                                    hidden={!isFront || leaving !== null}
+                                    inert={!isFront || state.phase !== "open"}
+                                    className={cn(
+                                        isFront && state.phase === "folding" && "ag-dock-fold",
+                                        isFront &&
+                                            state.phase === "open" &&
+                                            arrival === "open" &&
+                                            "ag-dock-open",
+                                    )}
+                                    onAnimationEnd={(event) => {
+                                        if (event.target !== event.currentTarget) return
+                                        if (state.phase === "folding")
+                                            patch(entry.key, {phase: "folded"})
+                                    }}
+                                >
+                                    <DockSlotContext.Provider value={slots.get(entry.key) ?? null}>
+                                        {entry.render()}
+                                    </DockSlotContext.Provider>
+                                </div>
+                            )
+                        })}
+                    </div>
                     {/* The outcome of a closed dock ("Approved: Slack"); the dock itself is gone. */}
                     <p role="status" aria-live="polite" className="sr-only">
                         {announcement}

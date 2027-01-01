@@ -1,1 +1,60 @@
-/* The docks on the phone scale (`data-phone-scale`, below 768px). Comes after pane-phone.css. */
+/* The docks (`data-dock-surface`): what a utility cannot say about a kit control. Comes after
+   pane.css and pane-phone.css. */
+
+/* A button that reads as text: the lift of a control and its phone size are not for it. */
+[data-lift] [data-variant][data-size][data-dock-plain] {
+    padding-bottom: 0;
+    > * {
+        margin-top: 0;
+        translate: none;
+    }
+}
+/* A variable's name in a sentence. Capitals: they sit 0.38px high in the pill. */
+[data-lift] [data-variant][data-size][data-dock-plain="code"] {
+    padding: 1.38px 4px 0.62px;
+}
+[data-phone-scale] [data-variant][data-size][data-dock-plain] {
+    height: auto;
+    font-size: 13px;
+    line-height: 18px;
+    &::after {
+        content: none;
+    }
+}
+[data-phone-scale] [data-variant][data-size][data-dock-plain]:not([data-dock-plain="code"]) {
+    padding: 0;
+}
+
+/* Answers as chips: 28px at every width. */
+[data-dock-surface] [data-elicitation-chip] {
+    padding-bottom: calc(2 * var(--lift-label));
+    > svg {
+        margin-top: calc(2 * var(--lift-label));
+    }
+}
+
+[data-phone-scale][data-dock-surface] {
+    /* A banner keeps the small button. */
+    [data-dock-banner] [data-variant][data-size]:not([data-size^="icon"]) {
+        --lift: var(--lift-detail);
+        height: 24px;
+        padding: 0 8px calc(2 * var(--lift));
+        font-size: 13px;
+        line-height: 18px;
+    }
+    /* Who can use a secret, beside its label. */
+    [data-slot="badge"]:not(:has(svg)) {
+        height: 20px;
+        padding-bottom: 1px;
+        font-size: 11px;
+        line-height: 16px;
+    }
+    [data-slot="checkbox"] {
+        width: 18px;
+        height: 18px;
+        /* The tick in the middle of the larger box. */
+        [data-slot="checkbox-indicator"] > span:first-child {
+            left: 4px;
+        }
+    }
+}

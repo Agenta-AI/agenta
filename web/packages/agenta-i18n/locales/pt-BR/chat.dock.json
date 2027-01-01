@@ -15,5 +15,14 @@
     "statusSignIn": "Precisa de login",
     "tryAgain": "Tentar de novo",
     "untitledSession": "Sessão sem título",
-    "place": "{{at}} de {{count}}"
+    "place": "{{at}} de {{count}}",
+    "reply": "Responder",
+    "replyHint": "Enviar uma mensagem ao agente em vez disso",
+    "show": "Mostrar",
+    "skipsApproval": "Enviar pula esta aprovação",
+    "skipsQuestion": "Enviar pula esta pergunta",
+    "skipsStep": "Enviar pula esta etapa",
+    "skipsRequests_one": "Enviar pula 1 solicitação",
+    "skipsRequests_many": "Enviar pula {{count}} solicitações",
+    "skipsRequests_other": "Enviar pula {{count}} solicitações"
 }

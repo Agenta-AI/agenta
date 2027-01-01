@@ -4,8 +4,8 @@ import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {formatStepValue, type ElicitationStep} from "@agenta/shared/utils"
 import {DockRow} from "@agenta/ui/dock"
+import {PencilSimpleIcon} from "@agenta/ui/icons"
 import {MenuGlide} from "@agenta/ui/ui"
-import {PencilSimple} from "@phosphor-icons/react"
 
 import {optionRowsFor} from "../../components/elicitation/options"
 
@@ -80,7 +80,7 @@ export const ReviewList = ({
                         label={
                             <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
                                 <span className="truncate">{step.label}</span>
-                                <PencilSimple
+                                <PencilSimpleIcon
                                     aria-hidden
                                     size={12}
                                     className="shrink-0 opacity-0 transition-opacity duration-base ease-out group-data-[glide-active]/row:opacity-100 motion-reduce:transition-none"

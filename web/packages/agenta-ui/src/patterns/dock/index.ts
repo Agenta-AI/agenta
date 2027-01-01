@@ -1,6 +1,7 @@
 export {DiffBox, type DiffLine} from "./DiffBox"
 export {DockBanner, type DockBannerTone} from "./DockBanner"
 export {DockEdge, type DockEdgeProps} from "./DockEdge"
+export {DockLine} from "./DockLine"
 export {DockMoreMenu, type DockMenuItem, type DockMoreMenuProps} from "./DockMoreMenu"
 export {DockRow, type DockRowProps, type DockRowState} from "./DockRow"
 export {PayBox, type PayBoxDetail, type PayBoxProps} from "./PayBox"

@@ -15,5 +15,13 @@
     "statusSignIn": "Anmeldung nötig",
     "tryAgain": "Erneut versuchen",
     "untitledSession": "Unbenannte Sitzung",
-    "place": "{{at}} von {{count}}"
+    "place": "{{at}} von {{count}}",
+    "reply": "Antworten",
+    "replyHint": "Dem Agent stattdessen eine Nachricht senden",
+    "show": "Anzeigen",
+    "skipsApproval": "Senden überspringt diese Genehmigung",
+    "skipsQuestion": "Senden überspringt diese Frage",
+    "skipsStep": "Senden überspringt diesen Schritt",
+    "skipsRequests_one": "Senden überspringt 1 Anfrage",
+    "skipsRequests_other": "Senden überspringt {{count}} Anfragen"
 }

@@ -3,6 +3,8 @@ import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import type {ElicitationStep} from "@agenta/shared/utils"
 import {cn} from "@agenta/ui/styles"
 
+import {REQUEST_TEXT} from "../text"
+
 /** The question, then its hint on its own line; a form numbers it and sets it in 500 weight. */
 export const QuestionLabel = ({
     id,
@@ -26,7 +28,8 @@ export const QuestionLabel = ({
         <div id={id} data-question-label className="flex flex-col gap-0.5">
             <p
                 className={cn(
-                    "m-0 text-body text-foreground [text-wrap:pretty]",
+                    "m-0 [text-wrap:pretty]",
+                    REQUEST_TEXT,
                     position ? "font-medium" : "font-normal",
                     clamp && "line-clamp-3",
                 )}

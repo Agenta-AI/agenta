@@ -34,11 +34,13 @@ import {
     defaultDockScope,
     scopeSheetItems,
     useDockPhone,
+    useDockPhoneWindow,
     type DockScope,
 } from "@agenta/ui/dock"
 import {hasCoarsePointer} from "@agenta/ui/hooks"
+import {PencilSimpleIcon, VaultIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
-import {Button, Input} from "@agenta/ui/ui"
+import {Badge, Button, Input} from "@agenta/ui/ui"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
@@ -47,6 +49,7 @@ import {useAccessFooter} from "../access"
 import {DockShell, type DockAction, type DockSheetItem} from "../DockShell"
 import {useDockFeatures} from "../features"
 import {useDockSlot} from "../slot"
+import {REQUEST_TEXT} from "../text"
 import type {DockAccess} from "../types"
 
 import {EndedSecretDock, SecretDockSkeleton, SecretMark, useSkipAction} from "./parts"
@@ -126,6 +129,7 @@ export const SecretDockBody = ({
     const t = useT(secretDockCatalog, dockCatalog)
     const slot = useDockSlot()
     const phone = useDockPhone()
+    const phoneWindow = useDockPhoneWindow()
     const features = useDockFeatures()
 
     const [targetId, setTargetId] = useState(revisionId)
@@ -617,8 +621,16 @@ export const SecretDockBody = ({
             : []),
         ...(!entry && hasSaved && canChange && !lockedOut && !(rejected && entryChoice !== false)
             ? [
-                  {label: t("chat.secretDock.changeValue"), onSelect: changeValueAction},
-                  {label: t("chat.secretDock.useAnother"), onSelect: () => setModalOpen(true)},
+                  {
+                      label: t("chat.secretDock.changeValue"),
+                      sheetIcon: <PencilSimpleIcon />,
+                      onSelect: changeValueAction,
+                  },
+                  {
+                      label: t("chat.secretDock.useAnother"),
+                      sheetIcon: <VaultIcon />,
+                      onSelect: () => setModalOpen(true),
+                  },
               ]
             : []),
     ]
@@ -702,6 +714,7 @@ export const SecretDockBody = ({
                 canEditSecrets && entity && !retry && !readOnlyAccess ? (
                     <Button
                         variant="secondary"
+                        data-dock-plain="code"
                         aria-label={t("chat.secretDock.renameVariable", {envVar: text})}
                         onClick={() => setEditingEnv(true)}
                         className="h-auto whitespace-normal break-words rounded-sm px-1 align-baseline font-mono text-code-sm font-medium text-foreground"
@@ -709,7 +722,7 @@ export const SecretDockBody = ({
                         {text}
                     </Button>
                 ) : (
-                    <code className="break-words rounded-sm bg-secondary px-1 font-mono text-code-sm font-medium">
+                    <code className="break-words rounded-sm bg-secondary px-1 pb-[0.62px] pt-[1.38px] font-mono text-code-sm font-medium in-data-[phone-scale]:text-[13px]/[18px]">
                         {text}
                     </code>
                 ),
@@ -719,11 +732,9 @@ export const SecretDockBody = ({
 
     // A member's own value needs no scope word: the sentence above already says it is theirs.
     const scopeWord =
-        phone && choosesScope && !memberSlot ? (
-            <span className="text-meta text-muted-foreground">
-                {owner === "user" ? t("ui.dock.scopeUser") : t("ui.dock.scopeProject")}
-            </span>
-        ) : null
+        phone && choosesScope && !memberSlot
+            ? t(owner === "user" ? "ui.dock.scopeUser" : "ui.dock.scopeProject")
+            : null
 
     return (
         <>
@@ -749,7 +760,7 @@ export const SecretDockBody = ({
                           : undefined)
                 }
             >
-                <p className="m-0 text-body text-foreground [text-wrap:pretty]">{sentence}</p>
+                <p className={cn("m-0 [text-wrap:pretty]", REQUEST_TEXT)}>{sentence}</p>
                 {editingEnv ? (
                     <label className="flex flex-col gap-1">
                         <span className="text-label text-foreground">
@@ -785,9 +796,12 @@ export const SecretDockBody = ({
                 ) : null}
                 {entry ? (
                     <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between gap-2 text-label text-foreground">
+                        <div className="flex items-center justify-between gap-2 text-label text-foreground in-data-[phone-scale]:justify-start in-data-[phone-scale]:gap-1.5 in-data-[phone-scale]:font-medium">
                             <span>{t("chat.secretDock.value")}</span>
-                            {scopeWord}
+                            {scopeWord && phoneWindow ? <Badge>{scopeWord}</Badge> : null}
+                            {scopeWord && !phoneWindow ? (
+                                <span className="text-meta text-muted-foreground">{scopeWord}</span>
+                            ) : null}
                         </div>
                         <SecretField
                             aria-label={t("chat.secretDock.valueLabel")}

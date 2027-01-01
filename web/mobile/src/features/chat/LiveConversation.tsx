@@ -70,7 +70,7 @@ import {
     type TranscriptHost,
 } from "@agenta/chat/transcript"
 import type {PaletteSection} from "@agenta/editor/palette"
-import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
+import {QuoteSelectionLayer, useStagedQuotes} from "@agenta/editor/quote-selection"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {
@@ -97,6 +97,7 @@ import {modal} from "@agenta/ui/app-message"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
 import {usePaneFoot} from "@agenta/ui/pane"
+import {useIsPhone} from "@agenta/ui/phone"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {ChatsCircle} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
@@ -107,6 +108,7 @@ import dynamic from "next/dynamic"
 import {ContentRail} from "@/components/ContentRail"
 import {ContentRailCapContext} from "@/components/contentRailCap"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
+import {cn} from "@/lib/utils"
 
 import {useBuilderCommitChecks} from "../builder/useBuilderCommitChecks"
 import {useProjectPermission} from "../context/useProjectPermission"
@@ -145,6 +147,7 @@ import {refreshOnSetupFailure} from "./setupFailureRefresh"
 import {ChatLoading} from "./states/ChatStates"
 import {HistoryGap} from "./states/HistoryGap"
 import {TRANSCRIPT_PARTS} from "./transcriptParts"
+import {useChatFoot} from "./useChatFoot"
 import {useChildApprovals} from "./useChildApprovals"
 import {useManageModelProviders} from "./useManageModelProviders"
 import {useSessionWatch} from "./useSessionWatch"
@@ -507,15 +510,30 @@ export const LiveConversation = ({
     // Not in a side conversation (the builder chats, a pane session): its composer waits at rest,
     // and on a phone a focus there opens the keyboard over the page.
     const sideConversation = builderChat || role === "embedded"
+    // On a phone one thing stands at the foot: the waiting request, or the composer.
+    const phone = useIsPhone()
+    const stagedQuotes = useStagedQuotes(sessionId)
+    const {
+        foot: dockFoot,
+        box: composerBox,
+        onDraft,
+        rest: restComposer,
+        focusAtRest,
+    } = useChatFoot({
+        hasComposer: !hideComposer && !readOnly,
+        composerRef,
+        stagedCount: attachments.files.length + stagedQuotes.length,
+        editing: Boolean(conversation.editingId),
+    })
     useEffect(() => {
         // Messages that could not load keep the focus on their Try again.
         if (disabled || sideConversation || conversation.historyReadFailed) return
         const frame = requestAnimationFrame(() => {
             if (isTypingElsewhere(document.activeElement)) return
-            composerRef.current?.focus()
+            focusAtRest()
         })
         return () => cancelAnimationFrame(frame)
-    }, [disabled, sideConversation, conversation.historyReadFailed, sessionId, composerRef])
+    }, [disabled, sideConversation, conversation.historyReadFailed, sessionId, focusAtRest])
 
     // Keep Home tasks session-scoped until admission; failures require an explicit retry.
     const pendingTasks = useAtomValue(pendingTasksAtom)
@@ -1112,7 +1130,7 @@ export const LiveConversation = ({
                               }
                               entityId={entityId}
                               access={dockAccess}
-                              composerHasDraft={composerHasDraft}
+                              composerHasDraft={composerHasDraft && dockFoot.place !== "dock"}
                           />
                       ),
                   },
@@ -1185,7 +1203,7 @@ export const LiveConversation = ({
             key: `connection:${request.meta.toolCallId}`,
             kind: "connection" as const,
             name: connectRequestName(request),
-            mark: <ConnectRequestMark request={request} />,
+            mark: <ConnectRequestMark request={request} size={24} />,
             status:
                 request.kind === "app"
                     ? tDock("chat.dock.statusSignIn")
@@ -1267,14 +1285,27 @@ export const LiveConversation = ({
                         />
                         {/* One dock in front, every other waiting dock as an edge above it. */}
                         {/* Always mounted, so the last dock can fold out after its entry has left. */}
-                        <div className="shrink-0 px-4 has-[[data-dock-stack]]:pt-3">
+                        <div
+                            className={cn(
+                                "shrink-0 px-4 has-[[data-dock-stack]]:pt-3",
+                                // As the composer: its inset, and the safe area when it is gone.
+                                phone && (builderChat ? "px-3" : "px-2"),
+                                phone &&
+                                    (hideComposer || dockFoot.place === "dock") &&
+                                    "has-[[data-dock-stack]]:pb-[calc(0.5rem+env(safe-area-inset-bottom))]",
+                            )}
+                        >
                             <ContentRail>
                                 <DockFeaturesProvider features={dockFeatures}>
                                     <DockStack
                                         ref={stackRef}
                                         entries={stackEntries}
                                         ownsKeys={ownsShortcutAt}
-                                        focusComposer={() => composerRef.current?.focus()}
+                                        // A frame later: on a phone the composer is back by then.
+                                        focusComposer={() => requestAnimationFrame(focusAtRest)}
+                                        foot={dockFoot}
+                                        // An edit changes a queued message and skips nothing.
+                                        skips={conversation.editingId ? 0 : skipRequests}
                                     />
                                 </DockFeaturesProvider>
                             </ContentRail>
@@ -1317,8 +1348,13 @@ export const LiveConversation = ({
                             />
                         ) : (
                             <Composer
+                                place={dockFoot.place}
+                                box={composerBox}
                                 skipRequests={skipRequests}
-                                onDraftChange={setComposerHasDraft}
+                                onDraftChange={(text) => {
+                                    setComposerHasDraft(text.trim().length > 0)
+                                    onDraft(text)
+                                }}
                                 entityId={entityId}
                                 sessionId={sessionId}
                                 // The setup notices sit inside the composer's shell (setup states).
@@ -1338,6 +1374,7 @@ export const LiveConversation = ({
                                 onSend={async ({text, parts}) => {
                                     if (locked) return
                                     clearStop()
+                                    restComposer()
                                     // An open edit rewrites its held message instead of sending. The
                                     // input clears on submit, so the displaced draft goes back after.
                                     if (!conversation.editingId) {
@@ -1347,6 +1384,8 @@ export const LiveConversation = ({
                                             executionText: beforeSend?.(text.trim()),
                                         }
                                         if (await steerOverDocks(input)) return
+                                        // Only requests of other sessions wait: they stay.
+                                        dockFoot.show()
                                         await send(input)
                                         return
                                     }
@@ -1358,6 +1397,7 @@ export const LiveConversation = ({
                                         requestAnimationFrame(() =>
                                             composerRef.current?.setMarkdown(draft),
                                         )
+                                    else dockFoot.show()
                                 }}
                                 disabled={disabled}
                                 sendDisabled={setupBlocked}

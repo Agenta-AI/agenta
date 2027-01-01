@@ -5,6 +5,7 @@ import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
 import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
 import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
 import {DiffBox, DockBanner, DockRow, useDockPhone, type DiffLine} from "@agenta/ui/dock"
+import {WarningIcon} from "@agenta/ui/icons"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {BottomSheet} from "@agenta/ui/phone"
 import {
@@ -18,7 +19,6 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@agenta/ui/ui"
-import {Warning} from "@phosphor-icons/react"
 
 import {
     blockSummary,
@@ -209,7 +209,7 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                         key={risk}
                         className="flex items-center gap-1 text-meta text-warning [text-wrap:pretty]"
                     >
-                        <Warning aria-hidden size={12} className="shrink-0" />
+                        <WarningIcon aria-hidden size={12} className="shrink-0" />
                         {risk}
                     </span>
                 ))}

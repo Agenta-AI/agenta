@@ -17,8 +17,9 @@ import {
 import {IconTile} from "@agenta/ui/composed"
 import {IconSegment, useDockPhone, useDockPhoneWindow} from "@agenta/ui/dock"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button, Kbd, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
-import {Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
+import {ArrowBendDownRight, Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import {ElicitationControl} from "../../components/elicitation/ElicitationControl"
@@ -454,9 +455,18 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         actions.push(skipAction)
     if (showPrimary) actions.push(primaryAction)
     const sheet: DockSheetItem[] = []
-    if (skipInSheet) sheet.push({label: skipAction.label, onSelect: skipAction.onPress})
+    if (skipInSheet) sheet.push({
+            label: skipAction.label,
+            sheetIcon: <ArrowBendDownRight />,
+            onSelect: skipAction.onPress,
+        })
     if (headerSkip && canAnswer)
-        sheet.push({label: t("chat.elicitation.skipQuestion"), onSelect: decline})
+        sheet.push({
+            label: t("chat.elicitation.skipQuestion"),
+            sheetIcon: <X />,
+            divider: true,
+            onSelect: decline,
+        })
 
     const problemCount = allAtOnce ? Object.keys(stepper.errors).length : 0
     const pager =
@@ -482,9 +492,9 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         ) : null
     ) : pickOne && !stepCount && armed && !otherTyped(step, values, rows) ? (
         <span data-key-hint className="flex items-center gap-1">
-            <Kbd className="text-foreground">↑</Kbd>
-            <Kbd className="text-foreground">↓</Kbd> {t("chat.elicitation.keyMove")} ·{" "}
-            <Kbd className="text-foreground">↵</Kbd> {t("chat.elicitation.keyPick")}
+            <Kbd className="pt-[1.15px] text-foreground">↑</Kbd>
+            <Kbd className="pt-[0.85px] text-foreground">↓</Kbd> {t("chat.elicitation.keyMove")} ·{" "}
+            <Kbd className="pt-[3px] text-foreground">↵</Kbd> {t("chat.elicitation.keyPick")}
         </span>
     ) : step?.kind === "multiline" && !stepper.isMultiStep ? (
         <span className="flex items-center gap-1">
@@ -496,7 +506,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     const footerStart =
         footer.footerStart ??
         (problemCount > 0 ? (
-            <span className="text-destructive">
+            <span className={cn("text-destructive", LIFT.meta)}>
                 {t("chat.elicitation.problems", {count: problemCount})}
             </span>
         ) : pager || hint ? (
@@ -620,7 +630,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         >
             <div
                 ref={bodyRef}
-                className="flex flex-col gap-2 [&_input]:text-label [&_textarea]:text-label"
+                className="flex flex-col gap-2 [&_input]:text-label [&_textarea]:text-label in-data-[phone-scale]:[&_input]:text-body-lg in-data-[phone-scale]:[&_textarea]:text-body-lg"
             >
                 {body}
             </div>

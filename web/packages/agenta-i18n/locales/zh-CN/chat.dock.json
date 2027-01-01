@@ -15,5 +15,12 @@
     "statusSignIn": "需要登录",
     "tryAgain": "重试",
     "untitledSession": "未命名会话",
-    "place": "第 {{at}} 个，共 {{count}} 个"
+    "place": "第 {{at}} 个，共 {{count}} 个",
+    "reply": "回复",
+    "replyHint": "改为给 Agent 发送消息",
+    "show": "显示",
+    "skipsApproval": "发送将跳过此审批",
+    "skipsQuestion": "发送将跳过此问题",
+    "skipsStep": "发送将跳过此步骤",
+    "skipsRequests_other": "发送将跳过 {{count}} 个请求"
 }

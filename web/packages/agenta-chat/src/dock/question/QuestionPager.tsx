@@ -3,9 +3,9 @@ import type {ReactElement, ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
-import {cn} from "@agenta/ui/styles"
+import {CaretLeftIcon, CaretRightIcon} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
-import {CaretLeft, CaretRight} from "@phosphor-icons/react"
 
 export interface QuestionPagerProps {
     /** 1-based. */
@@ -48,7 +48,7 @@ export const QuestionPager = ({
                 aria-disabled={!enabled}
                 onClick={enabled ? onPress : undefined}
                 className={cn(
-                    "text-muted-foreground [&_svg]:size-3.5",
+                    "text-muted-foreground [&_svg]:size-3.5 in-data-[phone-scale]:size-8",
                     !enabled && "cursor-default opacity-50 hover:bg-transparent",
                 )}
             >
@@ -74,7 +74,7 @@ export const QuestionPager = ({
                 t("chat.elicitation.previousQuestion"),
                 canGoBack,
                 onBack,
-                <CaretLeft />,
+                <CaretLeftIcon />,
                 <>
                     {t("chat.elicitation.previousQuestion")}
                     <ShortcutKeys id="form.step" className="ml-1.5" />
@@ -82,7 +82,10 @@ export const QuestionPager = ({
             )}
             <span
                 aria-live="polite"
-                className="min-w-11 text-center text-label text-muted-foreground tabular-nums"
+                className={cn(
+                    "min-w-11 text-center text-label text-muted-foreground tabular-nums in-data-[phone-scale]:text-meta",
+                    LIFT.detail,
+                )}
             >
                 {t("chat.elicitation.stepOf", {position, total})}
             </span>
@@ -90,7 +93,7 @@ export const QuestionPager = ({
                 t("chat.elicitation.pagerNext"),
                 canGoForward,
                 onForward,
-                <CaretRight />,
+                <CaretRightIcon />,
                 canGoForward
                     ? t("chat.elicitation.nextQuestion")
                     : t("chat.elicitation.answerFirst"),
