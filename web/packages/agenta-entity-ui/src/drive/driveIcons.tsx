@@ -1,69 +1,81 @@
 /**
- * Per-kind file glyph for the drive surfaces. Its OWN light module (phosphor + pure kind
- * resolution only): the file row, thumbnail, card, and both drawer shells all need the icon, and
- * none of them should pull the heavy renderer/explorer graph just to draw it.
+ * The icons of files and folders. Its own light module: a chip or a card needs only the icon, not
+ * the renderers.
  */
-import {type DriveKindTone, driveKindTone, resolveDriveFileKind} from "@agenta/entities/drive"
+import {resolveDriveFileKind} from "@agenta/entities/drive"
+import {cn} from "@agenta/ui/ui"
 import {
-    BracketsCurly,
-    File,
-    FileCode,
-    FileDoc,
-    FileHtml,
-    FilePdf,
-    FilePpt,
-    FileText,
-    FileXls,
-    ImageSquare,
-    MusicNotes,
-    Table,
-    VideoCamera,
+    FileAudioIcon,
+    FileCodeIcon,
+    FileCsvIcon,
+    FileDocIcon,
+    FileHtmlIcon,
+    FileIcon,
+    FileImageIcon,
+    FilePdfIcon,
+    FilePptIcon,
+    FilePyIcon,
+    FileTextIcon,
+    FileVideoIcon,
+    FileXlsIcon,
+    FileZipIcon,
+    FolderIcon,
+    FolderOpenIcon,
+    type Icon,
 } from "@phosphor-icons/react"
 
-/** Neutral kind tint: the second text level. */
-const NEUTRAL_GLYPH = "text-muted-foreground"
-
-// One tone table for every drive glyph (this icon, the type mark, the chips).
-const TONE_TEXT: Record<DriveKindTone, string> = {
-    info: NEUTRAL_GLYPH,
-    warning: "text-warning",
-    success: "text-success",
-    error: "text-destructive",
-    neutral: NEUTRAL_GLYPH,
+const iconOf = (path: string): Icon => {
+    switch (resolveDriveFileKind(path)) {
+        case "markdown":
+        case "text":
+            return FileTextIcon
+        case "json":
+            return FileCodeIcon
+        case "code":
+            return path.toLowerCase().endsWith(".py") ? FilePyIcon : FileCodeIcon
+        case "csv":
+            return FileCsvIcon
+        case "html":
+            return FileHtmlIcon
+        case "image":
+            return FileImageIcon
+        case "pdf":
+            return FilePdfIcon
+        case "audio":
+            return FileAudioIcon
+        case "video":
+            return FileVideoIcon
+        case "spreadsheet":
+            return FileXlsIcon
+        case "document":
+            return FileDocIcon
+        case "presentation":
+            return FilePptIcon
+        case "other":
+            return /\.(zip|gz|tar|tgz|rar|7z)$/i.test(path) ? FileZipIcon : FileIcon
+    }
 }
 
-/** The kind glyph. Pass `colorClassName` (e.g. "text-current") to override the per-kind tint so
- * the icon inherits its container's colour — used by the inline file pill so the glyph reads in
- * the link accent. */
-export const driveFileIcon = (path: string, size = 14, colorClassName?: string) => {
-    const kind = resolveDriveFileKind(path)
-    const className = colorClassName ?? TONE_TEXT[driveKindTone(kind, path)]
-    switch (kind) {
-        case "markdown":
-            return <FileText size={size} className={className} />
-        case "json":
-            return <BracketsCurly size={size} className={className} />
-        case "code":
-            return <FileCode size={size} className={className} />
-        case "html":
-            return <FileHtml size={size} className={className} />
-        case "csv":
-            return <Table size={size} className={className} />
-        case "image":
-            return <ImageSquare size={size} className={className} />
-        case "pdf":
-            return <FilePdf size={size} className={className} />
-        case "audio":
-            return <MusicNotes size={size} className={className} />
-        case "video":
-            return <VideoCamera size={size} className={className} />
-        case "spreadsheet":
-            return <FileXls size={size} className={className} />
-        case "document":
-            return <FileDoc size={size} className={className} />
-        case "presentation":
-            return <FilePpt size={size} className={className} />
-        default:
-            return <File size={size} className={colorClassName ?? "text-muted-foreground"} />
-    }
+/** The icon of a file by its type. "text-current" takes the color of the text around it. */
+export const driveFileIcon = (path: string, size = 14, className = "text-muted-foreground") => {
+    const Glyph = iconOf(path)
+    return <Glyph aria-hidden size={size} className={cn("shrink-0", className)} />
+}
+
+/** A folder beside other icons: an outline in the text color. */
+export const DriveFolderGlyph = ({size = 14}: {size?: number}) => (
+    <FolderIcon aria-hidden size={size} className="shrink-0 text-muted-foreground" />
+)
+
+/** A folder in the explorer: filled, in the folder blue. */
+export const DriveFolderIcon = ({open = false, size}: {open?: boolean; size: number}) => {
+    const Glyph = open ? FolderOpenIcon : FolderIcon
+    return (
+        <Glyph
+            aria-hidden
+            weight="fill"
+            size={size}
+            className="shrink-0 text-[color-mix(in_srgb,var(--info)_58%,var(--background))]"
+        />
+    )
 }

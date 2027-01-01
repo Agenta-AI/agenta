@@ -3,6 +3,7 @@ import {useCallback, useEffect, useId, useState, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {CheckIcon} from "@agenta/ui/icons"
 import {
     cn,
     Field,
@@ -12,7 +13,6 @@ import {
     InputGroupInput,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {CheckIcon} from "@phosphor-icons/react"
 
 const COPIED_MS = 2000
 
@@ -58,7 +58,7 @@ export const CopyField = ({
     const {copied, copy} = useCopied()
     return (
         <Field label={label} tooltip={tooltip} htmlFor={id}>
-            <InputGroup className="in-data-[part-size=phone]:h-11">
+            <InputGroup className="in-data-[part-size=phone]:h-[var(--phone-field)]">
                 {/* A long value is cut in the field. */}
                 <SimpleTooltip title={value}>
                     <InputGroupInput

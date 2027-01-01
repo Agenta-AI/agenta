@@ -460,7 +460,7 @@ function TimesField({
                             className={cn(
                                 // The clock comes first here.
                                 "h-control-xs flex-row-reverse justify-end gap-1.5 rounded-md border-0 bg-transparent px-2 text-meta font-medium [&>svg]:size-3! [&>svg]:text-foreground",
-                                "in-data-[part-size=phone]:h-11 in-data-[part-size=phone]:flex-1 in-data-[part-size=phone]:gap-2 in-data-[part-size=phone]:border in-data-[part-size=phone]:bg-background in-data-[part-size=phone]:px-2.5 in-data-[part-size=phone]:text-field-lg in-data-[part-size=phone]:font-normal in-data-[part-size=phone]:[&>svg]:size-4!",
+                                "in-data-[part-size=phone]:h-[var(--phone-field)] in-data-[part-size=phone]:flex-1 in-data-[part-size=phone]:gap-2 in-data-[part-size=phone]:border in-data-[part-size=phone]:bg-background in-data-[part-size=phone]:px-2.5 in-data-[part-size=phone]:text-field-lg in-data-[part-size=phone]:font-normal in-data-[part-size=phone]:[&>svg]:size-4!",
                             )}
                         />
                         {times.length > 1 && (
@@ -495,7 +495,7 @@ function TimesField({
 // Bits
 // ---------------------------------------------------------------------------
 
-/** One choice of a chip row: 24px, or 36px in a phone's sheet. */
+/** One choice of a chip row: 24px, or 32px in a phone's sheet. */
 export function PickerChip({
     active,
     onClick,
@@ -508,6 +508,7 @@ export function PickerChip({
     return (
         <button
             type="button"
+            data-slot="chip"
             aria-pressed={active}
             onClick={onClick}
             className={cn(
@@ -544,6 +545,7 @@ export function ChipRow({label, "aria-label": ariaLabel, fill, children}: ChipRo
                 </span>
             ) : null}
             <div
+                data-chip-fill={fill ? "" : undefined}
                 className={cn(
                     "flex flex-wrap gap-1 in-data-[part-size=phone]:gap-1.5",
                     fill && "in-data-[part-size=phone]:[&>*]:grow",

@@ -178,6 +178,7 @@ function TimePicker({
                     id={id}
                     type="button"
                     variant="outline"
+                    data-field=""
                     disabled={disabled}
                     // No placeholder fallback: aria-label outranks an associated <label>, so
                     // "--:--" would replace a Form.Item's real label.

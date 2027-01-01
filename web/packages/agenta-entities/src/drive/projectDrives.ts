@@ -69,7 +69,7 @@ const parseMount = (data: unknown, label: string): Mount => {
     return mount
 }
 
-export interface MountFields {
+interface MountFields {
     name: string
     description: string | null
 }

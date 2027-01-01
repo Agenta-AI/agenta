@@ -4,14 +4,19 @@ import {newDriveName, uniqueDriveName, validateDriveName} from "../../src/drive/
 
 describe("validateDriveName", () => {
     it("rejects empty, slashed, dot and clashing names", () => {
-        expect(validateDriveName("  ", [])).toBe("Enter a name")
-        expect(validateDriveName("a/b", [])).toMatch(/“\/”/)
-        expect(validateDriveName("..", [])).toMatch(/allowed/)
-        expect(validateDriveName("a.md", ["a.md"])).toMatch(/already exists/)
+        expect(validateDriveName("  ", [])).toBe("empty")
+        expect(validateDriveName("a/b", [])).toBe("slash")
+        expect(validateDriveName("..", [])).toBe("reserved")
+        expect(validateDriveName("a.md", ["a.md"])).toBe("taken")
+    })
+    it("counts a name's length in bytes, as the disk does", () => {
+        expect(validateDriveName("a".repeat(255), [])).toBeNull()
+        expect(validateDriveName("a".repeat(256), [])).toBe("long")
+        expect(validateDriveName("é".repeat(128), [])).toBe("long")
     })
     it("lets a rename keep its own name", () => {
         expect(validateDriveName("a.md", ["a.md", "b.md"], "a.md")).toBeNull()
-        expect(validateDriveName("b.md", ["a.md", "b.md"], "a.md")).toMatch(/already exists/)
+        expect(validateDriveName("b.md", ["a.md", "b.md"], "a.md")).toBe("taken")
     })
 })
 

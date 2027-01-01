@@ -14,6 +14,7 @@ import {SharedEditor} from "@agenta/editor/shared-editor"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import feedbackConfigCatalog from "@agenta/i18n/catalogs/entityUi.feedbackConfig"
 import {InputNumber} from "@agenta/ui/composed"
+import {TrashIcon as Trash} from "@agenta/ui/icons"
 import {
     Alert,
     Button,
@@ -30,7 +31,7 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from "@agenta/ui/ui"
-import {Info, Plus, Trash} from "@phosphor-icons/react"
+import {Info, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import {atom} from "jotai"
 import {atomFamily} from "jotai-family"

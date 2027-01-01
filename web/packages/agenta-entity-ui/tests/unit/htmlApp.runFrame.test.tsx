@@ -16,6 +16,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {RunView} from "../../src/drive/htmlApp/RunView"
 
+import {UnderHeader} from "./driveBodyHeader"
+
 const fakeHost = () => {
     const nav: {fire?: (href: string) => void} = {}
     return {
@@ -62,26 +64,30 @@ const settle = () =>
 const frame = () => container.querySelector("iframe")
 const stopped = () => container.querySelector('[data-slot="run-stopped"]')
 
+const noTokens = () => ({})
+const NO_CHANGES: string[] = []
+
 const mount = async (
     host: HtmlAppHost,
-    changedPaths: string[] = [],
+    changedPaths: string[] = NO_CHANGES,
     io: typeof siblingIo | null = null,
-    controlsContainer?: HTMLElement,
+    entryContent = "<html><body>app</body></html>",
 ) => {
     await act(async () => {
         root.render(
-            <RunView
-                host={host}
-                dir="apps/x"
-                entryPath="apps/x/index.html"
-                entryContent="<html><body>app</body></html>"
-                io={io}
-                kitCss={null}
-                bridgeStub=""
-                resolveTokens={() => ({})}
-                changedPaths={changedPaths}
-                controlsContainer={controlsContainer}
-            />,
+            <UnderHeader>
+                <RunView
+                    host={host}
+                    dir="apps/x"
+                    entryPath="apps/x/index.html"
+                    entryContent={entryContent}
+                    io={io}
+                    kitCss={null}
+                    bridgeStub=""
+                    resolveTokens={noTokens}
+                    changedPaths={changedPaths}
+                />
+            </UnderHeader>,
         )
     })
     await settle()
@@ -92,6 +98,18 @@ const load = (el: HTMLIFrameElement) =>
     act(async () => {
         el.dispatchEvent(new Event("load"))
     })
+
+/** Reload in the pane's header. */
+const pressReload = async () => {
+    const reload = [...container.querySelectorAll("header button")].find(
+        (b) => b.textContent === "Reload",
+    )
+    expect(reload).toBeTruthy()
+    await act(async () => {
+        reload?.dispatchEvent(new MouseEvent("click", {bubbles: true}))
+    })
+    await settle()
+}
 
 describe("Run frame", () => {
     it("renders the app inside the navigation-guarding wrapper", async () => {
@@ -194,11 +212,13 @@ describe("Run frame", () => {
         await load(first)
         expect(frame()).toBeNull()
 
-        const reload = [...container.querySelectorAll("button")].find((b) =>
-            b.textContent?.includes("Reload"),
+        // The line over the app offers it too, for files that changed under it.
+        const reload = [...container.querySelectorAll("button")].filter(
+            (b) => b.textContent === "Reload",
         )
+        expect(reload).toHaveLength(2)
         await act(async () => {
-            reload?.dispatchEvent(new MouseEvent("click", {bubbles: true}))
+            reload[1].dispatchEvent(new MouseEvent("click", {bubbles: true}))
         })
         await settle()
         const second = frame()
@@ -209,26 +229,55 @@ describe("Run frame", () => {
         expect(host.attach).toHaveBeenLastCalledWith(second)
     })
 
-    it("portals its controls into the host's toolbar, where Refresh restarts the app", async () => {
+    it("Reload in the header restarts a stopped app", async () => {
         const host = fakeHost()
-        const toolbar = document.createElement("div")
-        document.body.appendChild(toolbar)
-        await mount(host, [], null, toolbar)
-        expect(container.querySelector('[data-slot="run-controls"]')).toBeNull()
+        await mount(host)
         const first = frame()!
         if (host.attach.mock.calls.length === 0) await load(first)
         await load(first)
         expect(stopped()).toBeTruthy()
 
-        const refresh = toolbar.querySelector('button[aria-label="Refresh"]')
-        expect(refresh).toBeTruthy()
-        await act(async () => {
-            refresh?.dispatchEvent(new MouseEvent("click", {bubbles: true}))
-        })
-        await settle()
+        await pressReload()
+
         expect(stopped()).toBeNull()
         expect(frame()).toBeTruthy()
         expect(frame()).not.toBe(first)
-        toolbar.remove()
+    })
+})
+
+describe("the entry's text", () => {
+    /** The drive's copy of the entry, which can be newer than the text the view was given. */
+    const driveWith = (text: {now: string}) => ({
+        fetchText: () => Promise.resolve(text.now),
+        fetchDataUri: () => Promise.resolve(null),
+    })
+    const shown = () => frame()?.getAttribute("srcdoc") ?? ""
+
+    it("starts from the given text, and Reload reads the drive again", async () => {
+        const drive = {now: "<html><body>from the drive</body></html>"}
+        const io = driveWith(drive)
+        await mount(fakeHost(), NO_CHANGES, io, "<html><body>given</body></html>")
+        expect(shown()).toContain("given")
+
+        await pressReload()
+        expect(shown()).toContain("from the drive")
+
+        drive.now = "<html><body>newer still</body></html>"
+        await pressReload()
+        expect(shown()).toContain("newer still")
+    })
+
+    it("new text waits for Reload, so the running app keeps its state", async () => {
+        const host = fakeHost()
+        const io = driveWith({now: "<html><body>second</body></html>"})
+        await mount(host, NO_CHANGES, io, "<html><body>first</body></html>")
+        const running = frame()
+
+        await mount(host, NO_CHANGES, io, "<html><body>second</body></html>")
+        expect(frame()).toBe(running)
+        expect(shown()).toContain("first")
+
+        await pressReload()
+        expect(shown()).toContain("second")
     })
 })

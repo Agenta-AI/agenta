@@ -7,8 +7,8 @@ import {
     PopoverAnchor,
     PopoverContent,
     PopoverTrigger,
+    SheetDrag,
     SheetHandle,
-    useSheetDrag,
 } from "@agenta/ui/ui"
 import {createPortal} from "react-dom"
 
@@ -35,7 +35,6 @@ export const PickerOverlay = ({
 }) => {
     const phone = useIsPanePhone()
     const field = useRef<HTMLButtonElement>(null)
-    const sheet = useRef<HTMLDivElement>(null)
     const scrim = useRef<HTMLDivElement>(null)
     // The sheet hangs on the bottom edge of the window.
     const onPhone = useRef(phone)
@@ -46,11 +45,11 @@ export const PickerOverlay = ({
                 ? new DOMRect(0, window.innerHeight, window.innerWidth, 0)
                 : field.current.getBoundingClientRect(),
     })
-    useSheetDrag(open && phone, sheet, scrim, () => onOpenChange(false))
     return (
         // Modal at every width: Radix mounts other content for each kind.
         <Popover modal open={open} onOpenChange={onOpenChange}>
-            <PopoverAnchor virtualRef={anchor} />
+            {/* Keyed: a StrictMode replay leaves the trigger's old node as the anchor. */}
+            <PopoverAnchor key={String(open)} virtualRef={anchor} />
             <PopoverTrigger ref={field} asChild>
                 {trigger}
             </PopoverTrigger>
@@ -69,7 +68,6 @@ export const PickerOverlay = ({
                   )
                 : null}
             <PopoverContent
-                ref={sheet}
                 side={phone ? "top" : "bottom"}
                 align="start"
                 sideOffset={phone ? 0 : 4}
@@ -89,6 +87,7 @@ export const PickerOverlay = ({
                 {phone ? (
                     <>
                         <SheetHandle />
+                        <SheetDrag onClose={() => onOpenChange(false)} scrim={scrim} />
                         <p aria-hidden className="m-0 px-3 pt-2 text-title text-foreground">
                             {title}
                         </p>

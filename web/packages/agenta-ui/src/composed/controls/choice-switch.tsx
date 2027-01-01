@@ -18,7 +18,8 @@ export interface ChoiceSwitchOption<Value extends string> {
 }
 
 export interface ChoiceSwitchProps<Value extends string> {
-    value: Value
+    /** Null: nothing is chosen yet. */
+    value: Value | null
     choices: ChoiceSwitchOption<Value>[]
     onChange: (next: Value) => void
     /** Names the group for assistive tech. */
@@ -47,10 +48,21 @@ export function ChoiceSwitch<Value extends string>({
     const labelsOnly = !choices.some((choice) => choice.note)
     const refs = useRef<(HTMLButtonElement | null)[]>([])
     const trackRef = useRef<HTMLDivElement>(null)
-    const selectedIndex = Math.max(
-        0,
-        choices.findIndex((choice) => choice.value === value),
-    )
+    const selectedIndex =
+        value === null
+            ? -1
+            : Math.max(
+                  0,
+                  choices.findIndex((choice) => choice.value === value),
+              )
+    /** The choice that Tab reaches, and that the arrow keys start from. */
+    const tabStop =
+        selectedIndex === -1
+            ? Math.max(
+                  0,
+                  choices.findIndex((choice) => !off(choice)),
+              )
+            : selectedIndex
     // One thumb under the selected choice that slides to the next one, as in the kit Segmented.
     const [thumb, setThumb] = useState<{
         left: number
@@ -62,7 +74,10 @@ export function ChoiceSwitch<Value extends string>({
     useLayoutEffect(() => {
         const measure = () => {
             const node = refs.current[selectedIndex]
-            if (!node) return
+            if (!node) {
+                setThumb(null)
+                return
+            }
             setThumb({
                 left: node.offsetLeft,
                 top: node.offsetTop,
@@ -92,7 +107,7 @@ export function ChoiceSwitch<Value extends string>({
                   : 0
         if (!step) return
         event.preventDefault()
-        let next = selectedIndex
+        let next = tabStop
         let tries = 0
         while (tries < choices.length) {
             next = (next + step + choices.length) % choices.length
@@ -147,7 +162,7 @@ export function ChoiceSwitch<Value extends string>({
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        tabIndex={selected ? 0 : -1}
+                        tabIndex={index === tabStop ? 0 : -1}
                         // With a reason it stays hoverable, so the tooltip can say why.
                         disabled={disabled || (choice.disabled && !choice.disabledReason)}
                         aria-disabled={choice.disabledReason ? true : undefined}
@@ -178,7 +193,7 @@ export function ChoiceSwitch<Value extends string>({
                             )}
                         >
                             {choice.icon ? (
-                                <span className="mr-1.5 inline-flex align-[-2px] [&_svg]:size-3.5">
+                                <span className="mr-1.5 inline-flex align-[calc(-2px-var(--lift-label))] in-data-[phone-scale]:align-[-3.5px] [&_svg]:size-3.5 in-data-[phone-scale]:[&_svg]:size-4.5">
                                     {choice.icon}
                                 </span>
                             ) : null}

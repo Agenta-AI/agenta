@@ -1,30 +1,14 @@
-import {useCallback, useEffect, useMemo, useRef} from "react"
+import {useCallback, useEffect, useRef} from "react"
 
-import {
-    driveQuickLookAtomFamily,
-    type DriveLinkItem,
-    type DriveLinks,
-    type DriveTabItem,
-    useCopyText,
-} from "@agenta/entity-ui/drive"
-import {createT} from "@agenta/i18n"
-import chatMobileSessionsCatalog from "@agenta/i18n/catalogs/chat.mobileSessions"
+import {type DriveLinkItem, driveQuickLookAtomFamily} from "@agenta/entity-ui/drive"
 import {
     DRIVE_QUERY_PARAM,
     formatDriveParam,
     parseDriveParam,
     readQueryParam,
     replaceQueryParam,
-    SESSION_QUERY_PARAM,
-    shareUrlWithQueryParam,
-    withQueryParam,
 } from "@agenta/shared/utils"
 import {useSetAtom} from "jotai"
-import {useRouter} from "next/router"
-
-import {drivePageUrl} from "@/lib/context"
-
-const tNow = createT(chatMobileSessionsCatalog)
 
 const driveParam = ({path, isFolder}: DriveLinkItem) => formatDriveParam({path, folder: isFolder})
 
@@ -45,7 +29,6 @@ export const useDriveUrlSync = ({
     enabled: boolean
 }) => {
     const setQuickLook = useSetAtom(driveQuickLookAtomFamily(sessionId))
-    const router = useRouter()
 
     const hydratedRef = useRef<string | null>(null)
     useEffect(() => {
@@ -83,39 +66,5 @@ export const useDriveUrlSync = ({
         [sessionId],
     )
 
-    const copy = useCopyText()
-    const copyLink = useCallback(
-        (item: DriveLinkItem) =>
-            copy(
-                shareUrlWithQueryParam(DRIVE_QUERY_PARAM, driveParam(item)),
-                tNow("chat.mobileSessions.linkCopied"),
-            ),
-        [copy],
-    )
-
-    // Every drive opens on its own page; a session's drive names its session there.
-    const {workspace_id: workspaceId, project_id: projectId} = router.query
-    const basePath = router.basePath
-    const openInNewTab = useCallback(
-        ({mount, mountPath, path, isFolder}: DriveTabItem) => {
-            let url = shareUrlWithQueryParam(DRIVE_QUERY_PARAM, driveParam({path, isFolder}))
-            if (mount.slug && typeof workspaceId === "string") {
-                const page = drivePageUrl(
-                    {workspaceId, projectId: String(projectId ?? "")},
-                    mount.slug,
-                    driveParam({path: mountPath, isFolder}),
-                )
-                const pageWithSession = mount.session_id
-                    ? withQueryParam(`http://x${page}`, SESSION_QUERY_PARAM, mount.session_id)
-                    : page
-                url = `${window.location.origin}${basePath}${pageWithSession}`
-            }
-            window.open(url, "_blank", "noopener")
-        },
-        [workspaceId, projectId, basePath],
-    )
-
-    const links = useMemo<DriveLinks>(() => ({copyLink, openInNewTab}), [copyLink, openInNewTab])
-
-    return enabled ? {onSelectionChange, links} : {onSelectionChange: undefined, links: null}
+    return enabled ? onSelectionChange : undefined
 }

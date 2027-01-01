@@ -46,7 +46,8 @@ export {
 export {Kbd, KbdGroup, kbdVariants, type KbdProps} from "./kbd"
 export {MENU_ITEM, MENU_ITEM_INSET, MENU_SURFACE} from "./menu-item"
 export {GlideList, MenuGlide} from "./menu-glide"
-export {MenuSheet, SheetHandle, useSheetDrag} from "./menu-sheet"
+export {MenuSheet, SheetHandle} from "./menu-sheet"
+export {SheetDrag} from "./use-sheet-drag"
 export {CollapseCaret, type CollapseCaretProps} from "./collapse-caret"
 export {RadioGroup, RadioGroupItem, type RadioGroupProps} from "./radio-group"
 export {
@@ -108,6 +109,7 @@ export {
     DialogDescription,
 } from "./dialog"
 export {DialogScope, useDialogScope} from "./dialog-scope"
+export {LiftScope, useLiftScope} from "./lift-scope"
 export {
     Command,
     CommandDialog,

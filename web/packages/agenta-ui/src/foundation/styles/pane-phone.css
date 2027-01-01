@@ -1,0 +1,334 @@
+/* The pane on a phone (`data-phone-scale`, set by `PaneShell`, `PanePage` and what they open): names
+   15px, details 13px, fields 16px, icons 18px. Controls look 32px and take a tap on 44px. Not for a
+   narrow pane. Comes after pane.css and replaces only what differs. */
+
+[data-phone-scale],
+[data-phone-scale] [data-part-size="phone"] {
+    --text-body: 15px;
+    --text-body--line-height: 20px;
+    --text-label: 15px;
+    --text-label--line-height: 20px;
+    --text-meta: 13px;
+    --text-meta--line-height: 18px;
+    /* 15px and 13px text, by eye. */
+    --lift-body: 0.2px;
+    --lift-label: 0.2px;
+    --lift-meta: 0.85px;
+    --menu-row: 40px;
+    --phone-field: 40px;
+    --phone-icon: 18px;
+    /* Two icons of `centred-icons.tsx`, at 18px. */
+    --centre-robot: -4.2%;
+    --centre-vault: 0%;
+}
+
+[data-phone-scale] {
+    /* ── Buttons ── */
+    [data-variant][data-size]:not(
+            [data-size^="icon"],
+            [data-variant="link"],
+            [data-save-status],
+            [data-field]
+        ) {
+        --lift: -0.21875px;
+        position: relative;
+        height: 32px;
+        min-height: 0;
+        margin-block: 0;
+        padding: 0 12px 0.4375px;
+        font-size: 15px;
+        line-height: 20px;
+        /* The icon and the words come down together. */
+        > * {
+            margin-top: 0;
+            translate: 0 0.21875px;
+        }
+        > svg:first-child,
+        > [data-icon="inline-start"] > svg {
+            width: var(--phone-icon);
+            height: var(--phone-icon);
+        }
+        &:has(> :is(svg, [data-icon="inline-start"]):first-child) {
+            padding-left: 10px;
+        }
+        &::after {
+            content: "";
+            position: absolute;
+            inset: -6px 0;
+        }
+    }
+
+    /* ── Rows ── */
+    /* 32px for its button, in the 24px that it takes elsewhere. */
+    [data-slot="group-label"] {
+        min-height: 32px;
+        margin-bottom: -8px;
+    }
+    [data-slot="row-value"] {
+        translate: 0 calc(-1 * var(--lift-detail));
+    }
+    [data-slot="row-value"].font-mono {
+        translate: none;
+    }
+    [data-slot="list-row"] {
+        padding-inline: 12px;
+        &:has([data-slot="row-meta"]) {
+            padding-block: 6.5px;
+        }
+    }
+    [data-slot="row-meta"] {
+        display: -webkit-box;
+        overflow: hidden;
+        white-space: normal;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+    }
+    /* A path: the monospace font sits higher in its line. */
+    :has(> [data-slot="row-meta"] > .font-mono:only-child),
+    :has(> [data-slot="row-meta"].font-mono) {
+        translate: 0 0.45px;
+    }
+    [data-slot="row-mark"] > * {
+        width: var(--phone-icon);
+        height: var(--phone-icon);
+    }
+    [data-slot="row-mark"] [data-slot="icon-tile"] {
+        background: transparent;
+        color: var(--muted-foreground);
+    }
+    [data-slot="row-mark"] [data-slot="icon-tile"] > :is(svg, img, span),
+    [data-slot="row-mark"] > :is(svg, img) {
+        width: var(--phone-icon);
+        height: var(--phone-icon);
+    }
+
+    /* ── Fields ── */
+    :is(
+        [data-slot="input"],
+        [data-slot="input-affix"],
+        [data-slot="input-group"],
+        [data-slot="select-trigger"],
+        [data-slot="combobox-trigger"]
+    ):not(:has(textarea)) {
+        height: 40px;
+        min-height: 40px;
+        padding-inline: 12px;
+        font-size: 16px;
+        line-height: 24px;
+    }
+    /* A button that looks like a field. */
+    [data-variant][data-field] {
+        height: 40px;
+        min-height: 40px;
+        padding-inline: 12px;
+    }
+    [data-slot="input-group"] {
+        padding-inline: 0;
+    }
+    [data-slot="select-value"] {
+        --lift: var(--lift-title);
+    }
+    :is(input, textarea, [contenteditable="true"]) {
+        line-height: 24px;
+    }
+    [data-slot="textarea"] {
+        padding: 8px 12px;
+    }
+    /* A rich text field. */
+    .editor-input {
+        font-size: 16px;
+        line-height: 24px;
+    }
+    .md-prose .editor-container {
+        --text-body: 16px;
+        --text-body--line-height: 24px;
+    }
+    .md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h2 {
+        font-size: 16px;
+    }
+    [data-slot="input-affix"] > span > svg {
+        width: var(--phone-icon);
+        height: var(--phone-icon);
+    }
+    [data-slot="field-help"] > svg {
+        width: 16px;
+        height: 16px;
+    }
+    [data-slot="field-label-row"] [data-slot="field-help"] {
+        translate: 0 0.4px;
+    }
+
+    /* ── Tabs, chips, badges ── */
+    [data-slot="tabs-list"] {
+        height: 36px;
+    }
+    [data-slot="tabs-trigger"] {
+        height: 32px;
+    }
+    [data-slot="segmented"],
+    &[data-slot="segmented"] {
+        height: 36px;
+    }
+    [data-slot="segmented-item"] {
+        font-size: 15px;
+        line-height: 20px;
+    }
+    [data-slot="segmented-item"] > svg {
+        width: var(--phone-icon);
+        height: var(--phone-icon);
+    }
+    [data-slot="chip"] {
+        position: relative;
+        height: 32px;
+        padding: 0 12px 0.625px;
+        font-size: 15px;
+        line-height: 20px;
+        > svg {
+            width: var(--phone-icon);
+            height: var(--phone-icon);
+        }
+        &::after {
+            content: "";
+            position: absolute;
+            inset: -6px 0;
+        }
+    }
+    [data-slot="badge"] {
+        height: 22px;
+        font-size: 13px;
+        line-height: 18px;
+        letter-spacing: 0;
+    }
+    [data-slot="badge"]:not(:has(svg)) {
+        padding-bottom: 1.71875px;
+    }
+
+    /* ── Messages ── */
+    /* An 18px line in the 20px of the icon beside it. */
+    [data-slot="banner"] [data-slot="banner-text"] {
+        padding-top: 1px;
+        line-height: 18px;
+    }
+    [data-slot="banner"]:has([data-slot="banner-actions"]) [data-slot="banner-icon"] {
+        translate: 0 -0.3px;
+    }
+    [data-slot="banner-actions"] {
+        margin-block: -2px;
+    }
+    [data-sonner-toast] [data-title] {
+        font-size: 15px;
+        line-height: 20px;
+    }
+    [data-save-status] {
+        translate: 0 -0.85px;
+    }
+    [data-slot="empty-title"] {
+        font-size: 15px;
+        line-height: 20px;
+    }
+
+    /* ── The Builder's composer ── */
+    .ag-composer-shell {
+        [contenteditable="true"] {
+            padding-left: 16px;
+            font-size: 16px;
+        }
+        :is([data-variant][data-size^="icon"], [aria-haspopup="listbox"]):not(
+            [data-composer-chip] *
+        ) {
+            position: relative;
+            height: 32px;
+            &::after {
+                content: "";
+                position: absolute;
+                inset: -6px -2px;
+            }
+        }
+        [data-variant][data-size^="icon"] {
+            width: 32px;
+            > svg {
+                width: var(--phone-icon);
+                height: var(--phone-icon);
+            }
+        }
+        [data-composer-chip] {
+            height: 24px;
+            font-size: 13px;
+            line-height: 18px;
+        }
+    }
+
+    /* ── Footer: the buttons at the end; one alone keeps the whole width ── */
+    [data-slot="pane-footer-row"] {
+        padding: 8px 16px 12px;
+    }
+    [data-slot="pane-footer-buttons"]:has(> :nth-child(2)) {
+        flex: none;
+        > * {
+            flex: none;
+        }
+    }
+}
+
+/* The header of a phone view: 32px icons, also where no pane is around it. */
+[data-slot="phone-screen-header"] {
+    --lift: var(--lift-title);
+    /* A file's name is an element of its own. */
+    [data-slot="phone-screen-title"] > :not(:has(input)),
+    [data-slot="phone-screen-title"] [aria-current="page"] {
+        font-size: var(--text-title);
+        font-weight: var(--text-title--font-weight);
+        line-height: var(--text-title--line-height);
+        letter-spacing: var(--text-title--letter-spacing);
+    }
+    :is([data-variant][data-size^="icon"], [data-slot="back-link"]) {
+        position: relative;
+        width: 32px;
+        height: 32px;
+        margin: 0;
+        padding: 0;
+        color: var(--foreground);
+        border-radius: var(--radius-md);
+        > svg {
+            width: 18px;
+            height: 18px;
+        }
+        &::after {
+            content: "";
+            position: absolute;
+            inset: -6px -2px;
+            width: auto;
+            min-width: 0;
+            height: auto;
+            transform: none;
+        }
+    }
+}
+
+/* The rows of a menu, and of a sheet: 40px, 4px apart. */
+[data-phone-scale]
+    :is([role^="menuitem"], [role="option"], [role="radio"], [role="checkbox"]).ag-menu-row {
+    .ag-menu-row + & {
+        margin-top: 4px;
+    }
+    > svg:first-child,
+    > span:first-child > svg {
+        width: 18px;
+        height: 18px;
+    }
+}
+
+/* One line of chips, from edge to edge. */
+[data-pane-sheet][data-phone-scale] [data-chip-fill] {
+    flex-wrap: nowrap;
+    > [data-slot="chip"] {
+        min-width: 0;
+        flex: 1 1 auto;
+        padding-inline: 6px;
+    }
+}
+
+/* A sheet has its buttons one over the other. */
+[data-pane-sheet][data-phone-scale] [data-slot="alert-dialog-footer"] > * {
+    min-height: 0;
+}

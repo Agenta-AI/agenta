@@ -10,7 +10,7 @@ style.textContent =
     "body{overflow:auto}.docx-wrapper{background:transparent!important;padding:16px!important}" +
     // Reflow drops the page geometry: one column of text that fits the pane.
     ".reflow .docx-wrapper{padding:0!important;display:block!important}" +
-    ".reflow section.docx{width:auto!important;min-height:0!important;padding:20px!important;margin:0!important;box-shadow:none!important}"
+    ".reflow section.docx{width:auto!important;min-height:0!important;padding:16px!important;margin:0!important;box-shadow:none!important}"
 document.head.appendChild(style)
 
 // docx-preview empties its style container, so it gets its own instead of <head>.

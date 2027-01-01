@@ -38,7 +38,7 @@ vi.mock("@agenta/entities/session", async () => {
 })
 vi.mock("@agenta/shared/state", async () => {
     const {atom} = await import("jotai")
-    return {projectIdAtom: atom("proj-1")}
+    return {projectIdAtom: atom("proj-1"), composerPrefillRequestAtom: atom(null)}
 })
 
 vi.mock("@/components/ContentRail", () => ({

@@ -15,6 +15,7 @@
     --color-scrim: var(--scrim);
     --color-on-scrim: var(--on-scrim);
     --color-logo-ground: var(--logo-ground);
+    --color-on-logo-ground: var(--on-logo-ground);
     --color-data-1: var(--data-1);
     --color-data-2: var(--data-2);
     --color-data-3: var(--data-3);
@@ -87,6 +88,10 @@
     --text-body-sm--line-height: var(--text-body-sm--line-height);
     --text-body-sm--font-weight: var(--text-body-sm--font-weight);
     --text-body-sm--letter-spacing: var(--text-body-sm--letter-spacing);
+    --text-detail: var(--text-detail);
+    --text-detail--line-height: var(--text-detail--line-height);
+    --text-detail--font-weight: var(--text-detail--font-weight);
+    --text-detail--letter-spacing: var(--text-detail--letter-spacing);
     --text-subtitle: var(--text-subtitle);
     --text-subtitle--line-height: var(--text-subtitle--line-height);
     --text-subtitle--font-weight: var(--text-subtitle--font-weight);

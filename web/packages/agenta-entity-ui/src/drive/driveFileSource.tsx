@@ -3,6 +3,7 @@ import {createContext, useCallback, useContext, useEffect, useState} from "react
 import {
     cleanPath,
     fetchMountFileBlob,
+    mountFileBlobVersionsKey,
     useMountFileMediaSrc,
     useMountFileObjectUrl,
 } from "@agenta/entities/drive"
@@ -44,6 +45,8 @@ export const DriveFileSourceContext = createContext<DriveFileSource | null>(null
 const useLocalFile = (path: string): LocalDriveFile | null =>
     useContext(DriveFileSourceContext)?.get(path) ?? null
 
+export const DRIVE_SOURCE_KEY = "drive-source"
+
 /** A remote source's bytes, through the app's authenticated client (the URL may need a header). */
 // Keyed by one string: an object key with a comparator is a linear scan on every lookup.
 const remoteBytesByKey = atomFamily((key: string) =>
@@ -51,7 +54,7 @@ const remoteBytesByKey = atomFamily((key: string) =>
         const as = key.startsWith("text\0") ? "text" : "blob"
         const src = key.slice(as.length + 1)
         return {
-            queryKey: ["drive-source", as, src],
+            queryKey: [DRIVE_SOURCE_KEY, as, src],
             queryFn: async ({signal}) => {
                 try {
                     const blob = (await axios.get(src, {responseType: "blob", signal})).data as Blob
@@ -177,7 +180,7 @@ const mountFileVersionBlobByKey = atomFamily((key: string) =>
         const [mountId, path, version] = key.split("\0")
         const projectId = get(projectIdAtom) ?? ""
         return {
-            queryKey: ["mounts", "file-blob-version", projectId, mountId, path, version],
+            queryKey: [...mountFileBlobVersionsKey(projectId, mountId, path), version],
             queryFn: ({signal}) => fetchMountFileBlob({mountId, projectId, path, signal}),
             enabled: Boolean(mountId && path && projectId),
             staleTime: Infinity,

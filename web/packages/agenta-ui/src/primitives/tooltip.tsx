@@ -5,6 +5,8 @@ import {flushSync} from "react-dom"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useLiftScope} from "./lift-scope"
+
 /**
  * Tooltip — a Radix primitive in @agenta/ui, following shadcn's source conventions (no `forwardRef`, `data-slot`).
  * Re-skinned to antd's overlay: colorBgSpotlight bg, white text, borderRadius (8px), the
@@ -85,10 +87,12 @@ function TooltipContent({
     /** Keyboard shortcut printed after the body. */
     shortcut?: TooltipShortcut
 }) {
+    const lift = useLiftScope()
     return (
         <TooltipPrimitive.Portal container={container}>
             <TooltipPrimitive.Content
                 data-slot="tooltip-content"
+                {...lift}
                 sideOffset={sideOffset}
                 className={cn(
                     // font-portal: portaled to <body>, escaping the app font scope (preflight off).

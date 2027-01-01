@@ -2,8 +2,9 @@ import {downloadSkill, skillDownloadKind} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import skillsAgentCatalog from "@agenta/i18n/catalogs/skills.agent"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
+import {DownloadSimpleIcon, TrashIcon} from "@agenta/ui/icons"
 import type {PaneMenuItem} from "@agenta/ui/pane"
-import {DownloadSimpleIcon, FileArrowUpIcon, TrashIcon} from "@phosphor-icons/react"
+import {FileArrowUpIcon} from "@phosphor-icons/react"
 
 /** "Download" (when there is something in it), "Upload into skill" (when it can be edited), "Remove from agent". */
 export function useSkillMenu(

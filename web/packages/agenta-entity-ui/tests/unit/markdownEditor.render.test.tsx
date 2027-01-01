@@ -7,8 +7,13 @@ import {MarkdownEditor} from "../../src/DrillInView/SchemaControls/MarkdownEdito
 
 import {waitFor} from "./domHelpers"
 
-// jsdom has no scrolling.
+// jsdom has no scrolling and no layout.
 Element.prototype.scrollTo ??= () => undefined
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+} as unknown as typeof ResizeObserver
 
 let root: Root
 let host: HTMLDivElement

@@ -24,9 +24,6 @@ export const replaceDriveHistory = (h: DriveHistory, path: string): DriveHistory
     return {entries, index: h.index}
 }
 
-export const canGoBack = (h: DriveHistory): boolean => h.index > 0
-export const canGoForward = (h: DriveHistory): boolean => h.index < h.entries.length - 1
-
 export const stepDriveHistory = (h: DriveHistory, delta: -1 | 1): DriveHistory => {
     const next = h.index + delta
     if (next < 0 || next >= h.entries.length) return h

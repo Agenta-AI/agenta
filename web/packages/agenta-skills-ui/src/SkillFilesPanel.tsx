@@ -20,10 +20,11 @@ import {
     type FileTreeFile,
 } from "@agenta/ui/composed"
 import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
+import {UploadSimpleIcon} from "@agenta/ui/icons"
 import {useIsPanePhone} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/styles"
 import {DropdownMenuItem} from "@agenta/ui/ui"
-import {FileCodeIcon, FileIcon, FilePlusIcon, UploadSimpleIcon} from "@phosphor-icons/react"
+import {FileCodeIcon, FileIcon, FilePlusIcon} from "@phosphor-icons/react"
 
 import {baseOf, dirOf} from "./skillDraft"
 import {SkillProgramsSwitch} from "./SkillProgramsSwitch"

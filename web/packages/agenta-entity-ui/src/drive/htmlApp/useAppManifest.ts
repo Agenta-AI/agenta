@@ -1,12 +1,14 @@
-/**
- * Loads the app's `app.json` from the entry file's folder. Absent (or not an app) → null: Run
- * still works, with the manifest defaults (`read` access, `index.html`, kit on).
- */
+/** Loads the app's `app.json` from the entry file's folder. Absent, or not an app: null, and it runs. */
 import {useEffect, useState} from "react"
 
-import {APP_MANIFEST_FILENAME, parseManifest, type AppManifest} from "@agenta/entities/drive"
+import {
+    APP_MANIFEST_FILENAME,
+    joinPath,
+    parseManifest,
+    type AppManifest,
+} from "@agenta/entities/drive"
 
-import {joinAppPath, type AssembleIo} from "./assemble"
+import type {AssembleIo} from "./assemble"
 
 export interface AppManifestState {
     manifest: AppManifest | null
@@ -29,7 +31,7 @@ export function useAppManifest(io: AssembleIo | null, dir: string): AppManifestS
         }
         let alive = true
         setState({manifest: null, loaded: false, io, dir})
-        io.fetchText(joinAppPath(dir, APP_MANIFEST_FILENAME))
+        io.fetchText(joinPath(dir, APP_MANIFEST_FILENAME))
             .then((text) => {
                 if (!alive) return
                 setState({

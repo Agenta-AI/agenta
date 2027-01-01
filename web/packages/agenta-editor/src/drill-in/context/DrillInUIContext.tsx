@@ -237,7 +237,7 @@ export interface NewSkillBodyProps {
     onFinish: () => void
     /** Leaves the view before that; the body has asked about a written draft. */
     onCancel: () => void
-    /** Hands the task to the Builder chat. Absent: the host has no Builder. */
+    /** Hands the task to the chat beside the configuration. Absent: the host has no chat. */
     onCreateWithAi?: () => void
 }
 

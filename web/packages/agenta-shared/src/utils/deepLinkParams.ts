@@ -42,11 +42,6 @@ export const withQueryParam = (href: string, name: string, value: string | null)
 export const readQueryParam = (name: string): string | null =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name)
 
-export const shareUrlWithQueryParam = (name: string, value: string): string =>
-    typeof window === "undefined"
-        ? ""
-        : `${window.location.origin}${withQueryParam(window.location.href, name, value)}`
-
 /** `replaceState`, not the router: a folder click must not re-render every `useRouter` consumer. */
 export const replaceQueryParam = (name: string, value: string | null): void => {
     if (typeof window === "undefined") return

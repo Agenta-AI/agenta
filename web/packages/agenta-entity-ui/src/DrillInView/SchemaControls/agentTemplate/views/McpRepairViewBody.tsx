@@ -167,7 +167,7 @@ const McpRepairViewBody = ({params, target, nav}: ViewProps<McpRepairViewParams>
                 {unread ? (
                     <SkeletonBlock
                         shape="soft"
-                        className="h-control in-data-[part-size=phone]:h-11"
+                        className="h-control in-data-[part-size=phone]:h-[var(--phone-field)]"
                     />
                 ) : (
                     <Select

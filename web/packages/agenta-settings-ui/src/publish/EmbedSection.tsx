@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
 import {RowBadgeView} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {CollapseCaret} from "@agenta/ui/ui"
 
 /**
@@ -39,7 +40,7 @@ export const EmbedSection = ({
                 className="flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-left font-[inherit] text-label font-medium text-muted-foreground hover:text-foreground focus-ring in-data-[part-size=phone]:min-h-11"
                 data-testid={`${testId}-toggle`}
             >
-                <span className="shrink-0">{title}</span>
+                <span className={cn("shrink-0", LIFT.label)}>{title}</span>
                 <CollapseCaret open={open} />
                 {open ? null : (
                     <span className="ml-auto flex min-w-0 pl-2" data-testid={`${testId}-summary`}>
@@ -52,7 +53,12 @@ export const EmbedSection = ({
                                 }}
                             />
                         ) : summary ? (
-                            <span className="truncate font-normal text-muted-foreground">
+                            <span
+                                className={cn(
+                                    "truncate font-normal text-muted-foreground",
+                                    LIFT.label,
+                                )}
+                            >
                                 {summary}
                             </span>
                         ) : null}

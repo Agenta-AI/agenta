@@ -2,6 +2,7 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import {isField} from "@agenta/shared/utils"
 import {XIcon} from "@phosphor-icons/react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 
@@ -9,6 +10,7 @@ import {cn} from "../foundation/utils/cn"
 
 import {Button, buttonVariants} from "./button"
 import {useDialogScope} from "./dialog-scope"
+import {useLiftScope} from "./lift-scope"
 import {useOpenerFocus} from "./use-opener-focus"
 
 /**
@@ -17,8 +19,36 @@ import {useOpenerFocus} from "./use-opener-focus"
  * Replaces antd Modal.confirm: Action = primary Button, Cancel = outline Button.
  */
 
-function AlertDialog(props: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-    return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+interface LiveAlert {
+    open: boolean
+    close: () => void
+    titleId: string
+    descriptionId: string
+}
+/** Set in a non-modal alert. Radix has only modal ones, so the box here is our own. */
+const LiveAlertContext = React.createContext<LiveAlert | null>(null)
+
+function AlertDialog({
+    modal = true,
+    ...props
+}: React.ComponentProps<typeof AlertDialogPrimitive.Root> & {
+    /** False: the page outside its container stays usable, and Escape there is not an answer. */
+    modal?: boolean
+}) {
+    const id = React.useId()
+    const live: LiveAlert | null = modal
+        ? null
+        : {
+              open: props.open ?? false,
+              close: () => props.onOpenChange?.(false),
+              titleId: `${id}title`,
+              descriptionId: `${id}description`,
+          }
+    return (
+        <LiveAlertContext.Provider value={live}>
+            <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+        </LiveAlertContext.Provider>
+    )
 }
 
 function AlertDialogTrigger(props: React.ComponentProps<typeof AlertDialogPrimitive.Trigger>) {
@@ -29,6 +59,12 @@ function AlertDialogPortal(props: React.ComponentProps<typeof AlertDialogPrimiti
     return <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
 }
 
+const OVERLAY_CLASS = [
+    // Same mask as Dialog.
+    "fixed inset-0 isolate z-50 bg-overlay",
+    "data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out",
+]
+
 function AlertDialogOverlay({
     className,
     ...props
@@ -36,12 +72,7 @@ function AlertDialogOverlay({
     return (
         <AlertDialogPrimitive.Overlay
             data-slot="alert-dialog-overlay"
-            className={cn(
-                // Same mask as Dialog.
-                "fixed inset-0 isolate z-50 bg-overlay",
-                "data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out",
-                className,
-            )}
+            className={cn(OVERLAY_CLASS, className)}
             {...props}
         />
     )
@@ -50,8 +81,12 @@ function AlertDialogOverlay({
 /** Radix focuses its own Cancel part only. With plain buttons the focus would stay behind the dialog. */
 const focusFirstAnswer = (event: Event) => {
     const dialog = event.currentTarget
-    if (!(dialog instanceof HTMLElement)) return
-    if (dialog.querySelector('[data-slot="alert-dialog-cancel"]')) return
+    if (event.defaultPrevented || !(dialog instanceof HTMLElement)) return
+    const cancel = dialog.querySelector<HTMLElement>('[data-slot="alert-dialog-cancel"]')
+    if (cancel) {
+        cancel.focus({preventScroll: true})
+        return
+    }
     event.preventDefault()
     const first = dialog.querySelector<HTMLElement>(
         '[data-slot="alert-dialog-footer"] button:not(:disabled)',
@@ -96,6 +131,81 @@ const OutsideClicks = ({onClick}: {onClick?: () => void}) => {
     return null
 }
 
+/** Radix's focus events, which a non-modal alert sends to itself. */
+const sendFocusEvent = (node: HTMLElement, name: string, handler: (event: Event) => void) => {
+    const event = new CustomEvent(name, {cancelable: true})
+    node.addEventListener(name, handler, {once: true})
+    node.dispatchEvent(event)
+}
+
+/** The box of a non-modal alert: the focus moves in unless a person types, and can leave. */
+function LiveAlertBox({
+    alert,
+    container,
+    onOpenAutoFocus,
+    onCloseAutoFocus,
+    ref,
+    ...props
+}: React.ComponentProps<"div"> & {
+    alert: LiveAlert
+    container: HTMLElement | null
+    onOpenAutoFocus: (event: Event) => void
+    onCloseAutoFocus: (event: Event) => void
+}) {
+    const [box, setBox] = React.useState<HTMLDivElement | null>(null)
+    const latest = React.useRef({alert, onOpenAutoFocus, onCloseAutoFocus})
+    latest.current = {alert, onOpenAutoFocus, onCloseAutoFocus}
+    const setNode = React.useCallback(
+        (node: HTMLDivElement | null) => {
+            setBox(node)
+            if (typeof ref === "function") ref(node)
+            else if (ref) ref.current = node
+        },
+        [ref],
+    )
+
+    React.useLayoutEffect(() => {
+        if (!box) return
+        // A key typed beside it must not land on an answer.
+        if (!isField(document.activeElement))
+            sendFocusEvent(box, "alert.open", (event) => latest.current.onOpenAutoFocus(event))
+        return () => {
+            if (!box.contains(document.activeElement)) return
+            setTimeout(() => {
+                if (box.isConnected) return
+                sendFocusEvent(box, "alert.close", (event) =>
+                    latest.current.onCloseAutoFocus(event),
+                )
+            })
+        }
+    }, [box])
+
+    React.useEffect(() => {
+        const region = container ?? document.documentElement
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
+            if (!latest.current.alert.open) return
+            event.preventDefault()
+            latest.current.alert.close()
+        }
+        region.addEventListener("keydown", onKeyDown, true)
+        return () => region.removeEventListener("keydown", onKeyDown, true)
+    }, [container])
+
+    return (
+        <div
+            ref={setNode}
+            role="alertdialog"
+            tabIndex={-1}
+            data-live-alert=""
+            data-state={alert.open ? "open" : "closed"}
+            aria-labelledby={alert.titleId}
+            aria-describedby={alert.descriptionId}
+            {...props}
+        />
+    )
+}
+
 function AlertDialogContent({
     className,
     container: containerProp,
@@ -126,9 +236,46 @@ function AlertDialogContent({
         onCloseAutoFocus,
         onFocusLost,
     })
+    const lift = useLiftScope()
+    const live = React.useContext(LiveAlertContext)
+    const boxClass = cn(
+        // Same chrome as DialogContent.
+        "relative pointer-events-auto font-portal",
+        "box-border flex max-h-full w-full max-w-[400px] flex-col gap-2 overflow-y-auto",
+        "rounded-xl bg-popover p-5 text-body text-popover-foreground outline-none shadow-modal",
+        "data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out",
+        className,
+    )
+    const openAutoFocus = (event: Event) => {
+        focusHandlers.onOpenAutoFocus(event)
+        focusFirstAnswer(event)
+    }
+    const closeButton = showCloseButton ? (
+        // Dismiss = cancel.
+        <AlertDialogCancel data-slot="alert-dialog-close-x" asChild>
+            <Button
+                variant="ghost"
+                size="icon-compact"
+                className="absolute right-2 top-2"
+                aria-label={t("common.close")}
+            >
+                <XIcon />
+            </Button>
+        </AlertDialogCancel>
+    ) : null
     return (
         <AlertDialogPortal container={container}>
-            <AlertDialogOverlay className={container ? "absolute" : undefined} />
+            {live ? (
+                <div
+                    data-slot="alert-dialog-overlay"
+                    data-state={live.open ? "open" : "closed"}
+                    className={cn(OVERLAY_CLASS, container && "absolute")}
+                    // It came by itself, so a press on the mask is no answer and keeps the focus.
+                    onMouseDown={(event) => event.preventDefault()}
+                />
+            ) : (
+                <AlertDialogOverlay className={container ? "absolute" : undefined} />
+            )}
             {/* Flex-centred, not transform-centred: the zoom keyframes would overwrite a translate. */}
             <div
                 data-slot="alert-dialog-positioner"
@@ -137,40 +284,36 @@ function AlertDialogContent({
                     container ? "absolute" : "fixed",
                 )}
             >
-                <AlertDialogPrimitive.Content
-                    data-slot="alert-dialog-content"
-                    className={cn(
-                        // Same chrome as DialogContent.
-                        "relative pointer-events-auto font-portal",
-                        "box-border flex max-h-full w-full max-w-[400px] flex-col gap-2 overflow-y-auto",
-                        "rounded-xl bg-popover p-5 text-body text-popover-foreground outline-none shadow-modal",
-                        "data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out",
-                        className,
-                    )}
-                    {...props}
-                    {...focusHandlers}
-                    onOpenAutoFocus={(event) => {
-                        focusHandlers.onOpenAutoFocus(event)
-                        if (!event.defaultPrevented) focusFirstAnswer(event)
-                    }}
-                >
-                    {probe}
-                    <OutsideClicks onClick={onOutsideClick} />
-                    {children}
-                    {showCloseButton ? (
-                        // Dismiss = cancel.
-                        <AlertDialogPrimitive.Cancel data-slot="alert-dialog-close-x" asChild>
-                            <Button
-                                variant="ghost"
-                                size="icon-compact"
-                                className="absolute right-2 top-2"
-                                aria-label={t("common.close")}
-                            >
-                                <XIcon />
-                            </Button>
-                        </AlertDialogPrimitive.Cancel>
-                    ) : null}
-                </AlertDialogPrimitive.Content>
+                {live ? (
+                    <LiveAlertBox
+                        data-slot="alert-dialog-content"
+                        alert={live}
+                        container={container}
+                        {...lift}
+                        className={boxClass}
+                        {...props}
+                        onOpenAutoFocus={openAutoFocus}
+                        onCloseAutoFocus={focusHandlers.onCloseAutoFocus}
+                    >
+                        {probe}
+                        {children}
+                        {closeButton}
+                    </LiveAlertBox>
+                ) : (
+                    <AlertDialogPrimitive.Content
+                        data-slot="alert-dialog-content"
+                        {...lift}
+                        className={boxClass}
+                        {...props}
+                        {...focusHandlers}
+                        onOpenAutoFocus={openAutoFocus}
+                    >
+                        {probe}
+                        <OutsideClicks onClick={onOutsideClick} />
+                        {children}
+                        {closeButton}
+                    </AlertDialogPrimitive.Content>
+                )}
             </div>
         </AlertDialogPortal>
     )
@@ -208,9 +351,11 @@ function AlertDialogTitle({
     className,
     ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Title>) {
+    const live = React.useContext(LiveAlertContext)
     return (
         <AlertDialogPrimitive.Title
             data-slot="alert-dialog-title"
+            {...(live ? {id: live.titleId} : {})}
             // m-0 resets the UA <h2> margin (preflight off).
             className={cn("m-0 text-title", className)}
             {...props}
@@ -222,9 +367,11 @@ function AlertDialogDescription({
     className,
     ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Description>) {
+    const live = React.useContext(LiveAlertContext)
     return (
         <AlertDialogPrimitive.Description
             data-slot="alert-dialog-description"
+            {...(live ? {id: live.descriptionId} : {})}
             // m-0 resets the UA <p> margin (preflight off).
             className={cn("m-0 text-body text-muted-foreground", className)}
             {...props}
@@ -253,9 +400,13 @@ function AlertDialogCancel({
     asChild,
     ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
+    // Radix's Cancel needs Radix's content; its Action closes the same way.
+    const Part = React.useContext(LiveAlertContext)
+        ? AlertDialogPrimitive.Action
+        : AlertDialogPrimitive.Cancel
     // Same `asChild` rule as Action.
     return (
-        <AlertDialogPrimitive.Cancel
+        <Part
             data-slot="alert-dialog-cancel"
             asChild={asChild}
             className={cn(!asChild && buttonVariants({variant: "outline"}), className)}

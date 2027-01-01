@@ -15,7 +15,7 @@
     "new": "新建",
     "ways": "创建 Skill 的方式",
     "aiTitle": "用 AI 创建",
-    "aiHint": "描述需求，由 Builder 起草。",
+    "aiHint": "描述需求，由 Agent 起草。",
     "aiPrompt": "我想要一个 Skill，它能",
     "uploadOver": "松开即可上传 Skill",
     "reading": "正在读取 {{name}}",

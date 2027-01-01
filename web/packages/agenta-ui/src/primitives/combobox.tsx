@@ -12,6 +12,7 @@ import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM} from "./menu-item"
 import {Popover, PopoverAnchor, PopoverContent} from "./popover"
 import {selectTriggerVariants, type SelectTriggerProps} from "./select"
+import {isTouchSheet, SheetDrag} from "./use-sheet-drag"
 
 /**
  * Combobox — searchable single-select, the replacement for antd `<Select showSearch />`.
@@ -368,6 +369,7 @@ export function Combobox({
                     contentClassName,
                 )}
             >
+                <SheetDrag onClose={closeMenu} when={isTouchSheet} />
                 <div
                     id={listId}
                     ref={listRef}

@@ -3,7 +3,6 @@
     "exportRecords": "セッションのレコードをエクスポート",
     "inspectSession": "セッションを調査",
     "inspectorTitle": "セッションインスペクター",
-    "linkCopied": "リンクをコピーしました",
     "loadingRecords": "レコードを読み込み中…",
     "noRecords": "このセッションにはまだレコードがありません。",
     "recordsAndTurns": "{{records}} 件のレコード ・ {{turns}} ターン",

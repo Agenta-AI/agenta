@@ -9,7 +9,9 @@ import {cva, type VariantProps} from "class-variance-authority"
 import {cn} from "../foundation/utils/cn"
 
 import {Button} from "./button"
+import {useLiftScope} from "./lift-scope"
 import {useOpenerFocus} from "./use-opener-focus"
+import {SheetDrag} from "./use-sheet-drag"
 
 /**
  * Sheet — the shadcn sheet on Radix Dialog: a panel that slides in from a screen edge (antd Drawer).
@@ -106,6 +108,24 @@ const sheetVariants = cva(
     },
 )
 
+/** From `lg` a `responsive` sheet is a panel at the side. */
+const SIDE_PANEL_QUERY = "(min-width: 1024px)"
+
+/** A drag down presses the sheet's own way to close, for its caller to answer. */
+function SheetContentDrag({side}: VariantProps<typeof sheetVariants>) {
+    const closer = React.useRef<HTMLButtonElement>(null)
+    if (side !== "bottom" && side !== "responsive") return null
+    return (
+        <>
+            <SheetPrimitive.Close ref={closer} hidden />
+            <SheetDrag
+                onClose={() => closer.current?.click()}
+                when={() => side === "bottom" || !window.matchMedia(SIDE_PANEL_QUERY).matches}
+            />
+        </>
+    )
+}
+
 function SheetContent({
     className,
     children,
@@ -123,17 +143,20 @@ function SheetContent({
         overlayClassName?: string
     }) {
     const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const lift = useLiftScope()
     return (
         <SheetPortal container={container}>
             <SheetOverlay className={overlayClassName} />
             <SheetPrimitive.Content
                 data-slot="sheet-content"
+                {...lift}
                 data-side={side}
                 className={cn(sheetVariants({side}), className)}
                 {...props}
                 {...focusHandlers}
             >
                 {probe}
+                <SheetContentDrag side={side} />
                 {children}
             </SheetPrimitive.Content>
         </SheetPortal>

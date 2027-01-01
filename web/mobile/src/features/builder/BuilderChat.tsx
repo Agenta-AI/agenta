@@ -24,7 +24,6 @@ import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
 import {useChildSessionsView} from "../chat/useChildSessionsView"
-import {useComposerPrefill} from "../chat/useComposerPrefill"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
@@ -260,7 +259,6 @@ export const BuilderChat = ({
 
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
-    useComposerPrefill(inputRef)
     const fillComposer = useCallback((text: string) => {
         const input = inputRef.current
         if (!input) return

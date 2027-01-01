@@ -1,15 +1,4 @@
-/**
- * CodeBlockLanguageMenu
- *
- * Renders a language picker pinned to the top-right of EVERY code block in the editor (not only the
- * focused one), so each block's reserved top strip always carries its language instead of leaving a
- * dead gap. It mounts inside the editor's `EditorProvider`. The picker drives `CodeNode.setLanguage`,
- * which the Prism highlighter (registered in MarkdownEditor) reads.
- *
- * Positioning: fixed-position portals anchored to each block's viewport rect, recomputed on every
- * editor update plus scroll/resize. Pickers whose block has scrolled out of the editor's scroll
- * viewport are dropped so they don't float over the toolbar or neighbouring UI.
- */
+/** A language picker on every code block; it scrolls and clips with the text. */
 import {useCallback, useEffect, useMemo, useState} from "react"
 
 import {useLexicalComposerContext} from "@agenta/editor/editor"
@@ -17,7 +6,12 @@ import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {cn} from "@agenta/ui/styles"
 import {Combobox} from "@agenta/ui/ui"
-import {$isCodeNode, getCodeLanguageOptions, getLanguageFriendlyName} from "@lexical/code"
+import {
+    $isCodeNode,
+    getCodeLanguageOptions,
+    getLanguageFriendlyName,
+    normalizeCodeLanguage,
+} from "@lexical/code"
 import {$getNodeByKey, $getRoot} from "lexical"
 import {createPortal} from "react-dom"
 
@@ -49,11 +43,13 @@ export function CodeBlockLanguageMenu({
         [],
     )
     const [menus, setMenus] = useState<BlockMenu[]>([])
+    const [box, setBox] = useState<HTMLElement | null>(null)
 
     const recompute = useCallback(() => {
-        const rootEl = editor.getRootElement()
-        // `.md-prose` is the editor's scrolling viewport (see MarkdownEditor) — clip pickers to it.
-        const viewport = rootEl?.closest<HTMLElement>(".md-prose")?.getBoundingClientRect()
+        const scroller = editor.getRootElement()?.closest<HTMLElement>(".md-prose") ?? null
+        setBox(scroller)
+        if (!scroller) return
+        const origin = scroller.getBoundingClientRect()
         editor.getEditorState().read(() => {
             const next: BlockMenu[] = []
             for (const child of $getRoot().getChildren()) {
@@ -61,15 +57,11 @@ export function CodeBlockLanguageMenu({
                 const el = editor.getElementByKey(child.getKey())
                 if (!el) continue
                 const rect = el.getBoundingClientRect()
-                // Skip blocks whose top edge isn't within the visible viewport.
-                if (viewport && (rect.top < viewport.top - 4 || rect.top > viewport.bottom - 10)) {
-                    continue
-                }
                 next.push({
                     key: child.getKey(),
-                    lang: child.getLanguage() ?? "",
-                    top: rect.top,
-                    right: window.innerWidth - rect.right,
+                    lang: normalizeCodeLanguage(child.getLanguage() ?? ""),
+                    top: rect.top - origin.top + scroller.scrollTop,
+                    right: scroller.clientWidth - (rect.right - origin.left),
                 })
             }
             setMenus(next)
@@ -86,17 +78,18 @@ export function CodeBlockLanguageMenu({
         recompute()
         const raf = requestAnimationFrame(recompute)
         const timers = [60, 180, 360].map((delay) => window.setTimeout(recompute, delay))
-        const onMove = () => recompute()
-        // capture: the editor scrolls in an inner container, not the window
-        window.addEventListener("scroll", onMove, true)
-        window.addEventListener("resize", onMove)
+        const observer = new ResizeObserver(recompute)
+        const unregisterRoot = editor.registerRootListener((root, previous) => {
+            if (previous) observer.unobserve(previous)
+            if (root) observer.observe(root)
+        })
         return () => {
             cancelAnimationFrame(raf)
             timers.forEach(clearTimeout)
-            window.removeEventListener("scroll", onMove, true)
-            window.removeEventListener("resize", onMove)
+            unregisterRoot()
+            observer.disconnect()
         }
-    }, [recompute])
+    }, [editor, recompute])
 
     const setLanguage = useCallback(
         (key: string, lang: string) => {
@@ -108,19 +101,15 @@ export function CodeBlockLanguageMenu({
         [editor],
     )
 
-    if (!menus.length) return null
+    if (!menus.length || !box) return null
 
     return createPortal(
         <>
             {menus.map((m) => (
                 <div
                     key={m.key}
-                    className={cn("fixed z-[1100] rounded-md", !corner && "bg-popover")}
-                    style={{
-                        top: m.top + 7,
-                        right: m.right + 8,
-                        fontFamily: "var(--ant-font-family)",
-                    }}
+                    className={cn("absolute z-10 rounded-md", !corner && "bg-popover")}
+                    style={{top: m.top + 7, right: m.right + 8}}
                     // Don't let interactions here reach the editor.
                     onMouseDown={(e) => e.stopPropagation()}
                 >
@@ -143,6 +132,6 @@ export function CodeBlockLanguageMenu({
                 </div>
             ))}
         </>,
-        document.body,
+        box,
     )
 }

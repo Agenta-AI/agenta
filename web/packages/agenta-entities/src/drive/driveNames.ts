@@ -1,17 +1,23 @@
 /** Naming rules for the Files pane's inline create / rename (pure). */
 
-/** Why `value` can't be used as a name among `siblings`, or null. `current` is the name being
- * renamed (allowed to stay itself). */
+/** Why a name cannot be used; the UI says it in words. */
+export type DriveNameProblem = "empty" | "slash" | "reserved" | "long" | "taken"
+
+/** What a file system takes. */
+const MAX_NAME_BYTES = 255
+
+/** `current` is the name being renamed: it may stay itself. */
 export const validateDriveName = (
     value: string,
-    siblings: string[],
+    siblings: readonly string[],
     current?: string,
-): string | null => {
-    const v = value.trim()
-    if (!v) return "Enter a name"
-    if (v.includes("/")) return "A name can't contain “/”"
-    if (v === "." || v === "..") return "That name isn't allowed"
-    if (v !== current && siblings.includes(v)) return "Something with that name already exists here"
+): DriveNameProblem | null => {
+    const name = value.trim()
+    if (!name) return "empty"
+    if (name.includes("/")) return "slash"
+    if (name === "." || name === "..") return "reserved"
+    if (new TextEncoder().encode(name).length > MAX_NAME_BYTES) return "long"
+    if (name !== current && siblings.includes(name)) return "taken"
     return null
 }
 
@@ -21,7 +27,7 @@ const splitExt = (name: string): [string, string] => {
 }
 
 /** `base` if free, else `base 2`, `base 3`… (the suffix sits before the extension). */
-export const uniqueDriveName = (base: string, siblings: string[]): string => {
+export const uniqueDriveName = (base: string, siblings: readonly string[]): string => {
     if (!siblings.includes(base)) return base
     const [stem, ext] = splitExt(base)
     for (let n = 2; ; n++) {
@@ -31,5 +37,5 @@ export const uniqueDriveName = (base: string, siblings: string[]): string => {
 }
 
 /** The default name for a new entry, unique among `siblings`. */
-export const newDriveName = (kind: "folder" | "file", siblings: string[]): string =>
+export const newDriveName = (kind: "folder" | "file", siblings: readonly string[]): string =>
     uniqueDriveName(kind === "folder" ? "untitled folder" : "untitled.md", siblings)

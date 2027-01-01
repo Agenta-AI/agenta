@@ -129,7 +129,8 @@ export const HoverMenuIcon = ({
     return (
         <span
             ref={groupRef}
-            className="relative inline-flex shrink-0"
+            // The icon keeps its hover fill while the pointer is in the menu.
+            className="relative inline-flex shrink-0 data-[menu-open]:[&>button]:bg-accent data-[menu-open]:[&>button]:text-foreground"
             data-menu-open={open || undefined}
             data-testid={testId}
             onPointerEnter={hoverOpen}

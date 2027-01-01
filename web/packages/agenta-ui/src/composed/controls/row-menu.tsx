@@ -1,7 +1,6 @@
-import type {ReactNode} from "react"
+import {Fragment, type ReactNode} from "react"
 
-import {CaretRightIcon} from "@phosphor-icons/react"
-
+import {CaretRightIcon} from "../../icons/centred-icons"
 import {
     DropdownMenuItem,
     DropdownMenuSeparator,
@@ -19,8 +18,14 @@ export interface RowMenuItem {
     /** Off, and why, as a tooltip. */
     disabledReason?: string
     shortcut?: readonly string[]
+    /** It moves the focus (to a name field), so it runs once the menu has closed. */
+    takesFocus?: boolean
+    /** Its value now ("Read"), muted at the end. */
+    detail?: string
     /** It opens one more list, not an action at once: a caret at its end. */
     opensPicker?: boolean
+    /** A line over it, unless it is the first row. */
+    startsGroup?: boolean
 }
 
 /** The rows of a ··· menu; destructive rows come last, after a line, whatever the order. */
@@ -40,10 +45,14 @@ export function RowMenuItems({
             aria-description={item.disabledReason}
             variant={item.tone}
             disabled={Boolean(disabledReason ?? item.disabledReason)}
+            takesFocus={item.takesFocus}
             onSelect={item.onSelect}
         >
             {item.icon}
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {item.detail ? (
+                <span className="text-meta text-muted-foreground">{item.detail}</span>
+            ) : null}
             {item.shortcut ? (
                 <DropdownMenuShortcut>{item.shortcut.join("")}</DropdownMenuShortcut>
             ) : null}
@@ -63,7 +72,12 @@ export function RowMenuItems({
         )
     const rows = (
         <>
-            {safe.map(row)}
+            {safe.map((item, index) => (
+                <Fragment key={item.key}>
+                    {item.startsGroup && index > 0 ? <DropdownMenuSeparator /> : null}
+                    {row(item)}
+                </Fragment>
+            ))}
             {safe.length > 0 && destructive.length > 0 ? <DropdownMenuSeparator /> : null}
             {destructive.map(row)}
         </>

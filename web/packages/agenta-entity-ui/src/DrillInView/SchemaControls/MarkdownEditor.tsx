@@ -28,11 +28,11 @@ import {
 import {SharedEditor} from "@agenta/editor/shared-editor"
 import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {UploadSimpleIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {registerCodeHighlighting} from "@lexical/code"
 import {$isLinkNode} from "@lexical/link"
 import {$findMatchingParent} from "@lexical/utils"
-import {UploadSimpleIcon} from "@phosphor-icons/react"
 import {$getNearestNodeFromDOMNode, $getRoot} from "lexical"
 import {createPortal} from "react-dom"
 
@@ -55,6 +55,8 @@ export interface MarkdownEditorProps {
     "aria-label": string
     value: string
     onChange: (next: string) => void
+    /** `onChange` on every edit, not 300ms after the last: for a host that saves on its own. */
+    immediate?: boolean
     placeholder?: string
     /** Read only: the bar stays in place, off. */
     disabled?: boolean
@@ -70,8 +72,8 @@ export interface MarkdownEditorProps {
     toolbarContainer?: HTMLElement | null
     /** "end": the tools sit at the end of the host's row. */
     toolbarAlign?: "start" | "end"
-    /** "field": the few tools of a text box in a form. */
-    toolbarVariant?: "document" | "field"
+    /** The bar folds no tool in a narrow host. */
+    toolbarEveryTool?: boolean
     /** Shown while the editor loads, in place of the bar and the text. */
     loadingSkeleton?: ReactNode
     /** Fires once the Lexical editor has taken the requested view (the first paint may precede it). */
@@ -201,6 +203,7 @@ export function MarkdownEditor({
     "aria-label": ariaLabel,
     value,
     onChange,
+    immediate = false,
     placeholder,
     disabled,
     autoFocus = false,
@@ -208,7 +211,7 @@ export function MarkdownEditor({
     view,
     toolbarContainer,
     toolbarAlign,
-    toolbarVariant,
+    toolbarEveryTool,
     loadingSkeleton,
     onViewApplied,
     grow = false,
@@ -285,7 +288,7 @@ export function MarkdownEditor({
         <MarkdownToolbar
             disabled={Boolean(disabled) || markdownView}
             align={toolbarAlign}
-            variant={toolbarVariant}
+            everyTool={toolbarEveryTool}
         />
     )
     const toolbar =
@@ -335,7 +338,7 @@ export function MarkdownEditor({
                 ref={scrollRef}
                 data-in-form={inForm ? "" : undefined}
                 {...(disabled ? {tabIndex: 0, role: "region", "aria-label": ariaLabel} : {})}
-                className="md-prose min-h-0 flex-1 overflow-y-auto"
+                className="md-prose relative min-h-0 flex-1 overflow-y-auto"
                 onMouseDown={focusOnBlankClick}
             >
                 <SharedEditor
@@ -346,6 +349,7 @@ export function MarkdownEditor({
                     initialValue={text}
                     value={text}
                     handleChange={handleChange}
+                    disableDebounce={immediate}
                     disabled={disabled}
                     placeholder={placeholder}
                     editorProps={{

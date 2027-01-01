@@ -9,8 +9,13 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import type {AgentIconSelection} from "@agenta/ui/agent-icon"
 import {Banner, EmptyBlock, GroupLabel, ListGroup, ListRow} from "@agenta/ui/composed"
+import {
+    MagnifyingGlassIcon as MagnifyingGlass,
+    RobotIcon as Robot,
+    TrashIcon as Trash,
+} from "@agenta/ui/icons"
 import {PaneBody, useIsPanePhone, usePaneAnnounce, usePaneToast} from "@agenta/ui/pane"
-import {MagnifyingGlass, Plus, Robot, Trash} from "@phosphor-icons/react"
+import {Plus} from "@phosphor-icons/react"
 
 import {SubagentMark} from "./SubagentMark"
 import {SubagentGroupsSkeleton} from "./SubagentSkeletons"

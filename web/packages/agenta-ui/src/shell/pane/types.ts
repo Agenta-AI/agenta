@@ -50,8 +50,8 @@ export type PaneCrumbTitle =
     /** `mono`: the title is a name of code (an environment variable). */
     | {kind: "text"; text: string; mono?: boolean}
     | {kind: "loading"}
-    /** The crumb opens a menu; `children` are `DropdownMenuItem` rows. */
-    | {kind: "menu"; text: string; label: string; children: ReactNode}
+    /** The crumb opens a menu; `children` are `DropdownMenuItem` rows. `isFile`: a cut name keeps its extension. */
+    | {kind: "menu"; text: string; label: string; isFile?: boolean; children: ReactNode}
     /** The caller's own control (a name edited in place). */
     | {kind: "node"; node: ReactNode}
 
@@ -60,6 +60,8 @@ export interface PaneCrumb {
     key: string
     title: PaneCrumbTitle
     onSelect?: () => void
+    /** Before its name in the "…" menu. */
+    icon?: ReactNode
 }
 
 /** A header action. A narrow pane keeps the first one and moves the rest into the ··· menu. */

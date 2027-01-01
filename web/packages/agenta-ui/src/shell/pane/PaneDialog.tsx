@@ -22,12 +22,13 @@ import {useSteadyTop} from "./useSteadyTop"
 
 /** `gap-2` of the dialog, over the failure. */
 const FAILURE_GAP = 8
-/** 13/22 regular. */
-const DESCRIPTION = "text-label font-normal leading-5.5"
+/** 13/22 regular; 15/20 on a phone. */
+const DESCRIPTION = "text-label font-normal leading-5.5 in-data-[phone-scale]:leading-5"
 
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
     open,
+    modal,
     onClose,
     title,
     description,
@@ -36,10 +37,13 @@ export function PaneDialog({
     children,
     toastOnTop,
     footer,
+    onCloseAutoFocus,
     testId,
 }: {
     open: boolean
-    /** Escape, a click outside, or a swipe down. */
+    /** False, for a question that comes by itself: what is beside the pane stays usable. */
+    modal?: boolean
+    /** Escape, a click outside, or a swipe down. Not modal: Escape in the pane, or the swipe. */
     onClose: () => void
     title: ReactNode
     description?: ReactNode
@@ -53,15 +57,21 @@ export function PaneDialog({
     toastOnTop?: boolean
     /** Buttons in reading order; the primary last. A sheet shows the primary first. */
     footer: ReactNode
+    /** Prevent it to place the focus yourself (what opened the dialog is gone). */
+    onCloseAutoFocus?: (event: Event) => void
     testId?: string
 }) {
     const layout = usePaneLayout()
     const phone = layout.kind === "phone"
     const keeper = useFocusKeeper()
-    const {handle, className, ref: dialog, ...sheet} = usePaneSheet({phone, open, onClose})
+    const {handle, className, ref: dialog, ...sheet} = usePaneSheet({phone, onClose})
     useSteadyTop(dialog, {gap: FAILURE_GAP, sheet: phone})
     return (
-        <AlertDialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
+        <AlertDialog
+            open={open}
+            modal={modal}
+            onOpenChange={(next) => (next ? undefined : onClose())}
+        >
             <AlertDialogContent
                 {...sheet}
                 ref={dialog}
@@ -70,6 +80,7 @@ export function PaneDialog({
                 onOutsideClick={onClose}
                 showCloseButton={false}
                 onFocusLost={keeper?.restore}
+                onCloseAutoFocus={onCloseAutoFocus}
                 // No × in a sheet, and Discard is the first button: the focus waits on the sheet.
                 onOpenAutoFocus={(event) => {
                     if (!dismiss || !phone) return

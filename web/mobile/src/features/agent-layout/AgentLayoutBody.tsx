@@ -3,17 +3,17 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {CONFIG_REVEAL_TTL_MS, configPaneRevealRequestAtom} from "@agenta/chat/state"
 import {
     driveQuickLookAtomFamily,
-    DriveLinkContext,
     filesDrawerStagedAtomFamily,
-    SessionFilesPane,
     useSessionFilesPane,
 } from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
+import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {COMPACT_WINDOW_QUERY} from "@agenta/ui/hooks"
+import {RobotIcon as Robot, SlidersHorizontalIcon as SlidersHorizontal} from "@agenta/ui/icons"
 import {
     PaneBar,
     PaneFeaturesProvider,
@@ -24,13 +24,14 @@ import {
     type PaneTab,
 } from "@agenta/ui/pane"
 import {restartSystemBack, useSystemBack, ViewRequestContext} from "@agenta/ui/view-stack"
-import {Folder, Robot, SlidersHorizontal} from "@phosphor-icons/react"
+import {Folder} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
 import {LazyBuilderPanel} from "../builder/LazyBuilderPanel"
 import type {BuilderSubject} from "../builder/pageContext"
 import {useBuilderSplitMenu} from "../builder/useBuilderSplitMenu"
+import {SessionFiles} from "../chat/SessionFiles"
 import {useDriveUrlSync} from "../chat/useDriveUrlSync"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 
@@ -47,7 +48,6 @@ import {
 import {LazyConfigurationContent} from "./LazyConfigurationContent"
 import {useConfirmLeave} from "./LeaveGuardProvider"
 import {PANE_FEATURES} from "./paneFeatures"
-import {PanelPhoneHeader} from "./PanelPhoneHeader"
 import {useConfigSaveStatus} from "./useConfigSaveStatus"
 import {usePanelViewRequest} from "./usePanelViewRequest"
 
@@ -98,7 +98,7 @@ const AgentLayout = ({
     header,
     conversation,
 }: AgentLayoutProps) => {
-    const t = useT(agentLayoutHeaderCatalog, builderPageCatalog)
+    const t = useT(agentLayoutHeaderCatalog, agentLayoutPhoneCatalog, builderPageCatalog)
     const confirmLeave = useConfirmLeave()
     const user = useAtomValue(userAtom)
     const panelKey = panelStateKey(user?.id ?? "anonymous", projectId)
@@ -113,7 +113,7 @@ const AgentLayout = ({
     // Files keeps its production open state and URL sync; the panel follows it.
     const filesScope = agentId ?? sessionId
     const files = useSessionFilesPane(filesScope, sessionId)
-    const driveLink = useDriveUrlSync({sessionId, open: files.open, enabled: deepLinks})
+    const onDriveMove = useDriveUrlSync({sessionId, open: files.open, enabled: deepLinks})
 
     const canConfigure = Boolean(revisionId && agentId) && !agentHidden
     const available = useMemo<Record<PanelContent, boolean>>(
@@ -242,7 +242,7 @@ const AgentLayout = ({
     }, [confirmLeave, setContent])
 
     const tabs = PANEL_CONTENTS.filter(
-        (tab) => available[tab] && (tab === content || !state.closedTabs.includes(tab)),
+        (tab) => available[tab] && (tab === content || state.openTabs.includes(tab)),
     )
     const closeTab = async (closed: PanelContent) => {
         if (closed === content) {
@@ -250,7 +250,7 @@ const AgentLayout = ({
             if (!(await confirmLeave(next ? "swap" : "close"))) return
             setContent(next)
         }
-        setState({closedTabs: [...state.closedTabs.filter((tab) => tab !== closed), closed]})
+        setState({openTabs: state.openTabs.filter((tab) => tab !== closed)})
     }
     const openTab = async (next: PanelContent) => {
         if (next === content || !(await confirmLeave("swap"))) return
@@ -323,15 +323,16 @@ const AgentLayout = ({
         selectTab,
     )
 
-    // "Create with AI" writes its prompt in the Builder chat.
+    // "Create with AI" writes its prompt in the session's composer: a panel over it makes room.
     const prefillRequest = useAtomValue(composerPrefillRequestAtom)
     const lastPrefill = useRef(prefillRequest)
     useEffect(() => {
         if (prefillRequest === lastPrefill.current) return
         lastPrefill.current = prefillRequest
-        if (!prefillRequest || content === "builder") return
-        void confirmLeave("swap").then((ok) => ok && setContent("builder"))
-    }, [prefillRequest, content, confirmLeave, setContent])
+        if (!prefillRequest) return
+        if (phone) void close()
+        else setFull(false)
+    }, [prefillRequest, phone, close, setFull])
 
     const builderSubject = useMemo<BuilderSubject>(
         () => ({kind: "agent", id: agentId ?? "", name: ""}),
@@ -419,23 +420,21 @@ const AgentLayout = ({
     )
 
     const isFiles = shown === "files"
+    // On a phone Files covers the session, and its one bar goes back to it.
+    const filesParent = phone
+        ? {label: t("agentLayout.phone.session"), onOpen: () => void close()}
+        : undefined
 
     const panelBody = (
         <>
             {mounted.has("files") || isFiles ? (
-                <div className={isFiles ? "ag-pane-swap flex h-full min-h-0 flex-col" : "hidden"}>
-                    <PanelPhoneHeader title={label("files")} />
-                    <div className="min-h-0 flex-1">
-                        <DriveLinkContext.Provider value={driveLink.links}>
-                            <SessionFilesPane
-                                scope={filesScope}
-                                sessionId={sessionId}
-                                onSelectionChange={driveLink.onSelectionChange}
-                                readOnly={phone}
-                                touch={phone}
-                            />
-                        </DriveLinkContext.Provider>
-                    </div>
+                <div className={isFiles ? "ag-pane-swap h-full min-h-0" : "hidden"}>
+                    <SessionFiles
+                        scope={filesScope}
+                        sessionId={sessionId}
+                        onSelectionChange={onDriveMove}
+                        parent={filesParent}
+                    />
                 </div>
             ) : null}
             {canConfigure && (mounted.has("configuration") || content === "configuration") ? (

@@ -1,7 +1,4 @@
-/**
- * Agent HTML apps — design kit (lane E). The host injects `tokensToCss(resolveKitTokens(root))`
- * and then `KIT_CSS` into the app document when the manifest's `kit !== false`.
- */
+/** The apps' design kit: theme tokens, then `KIT_CSS` unless the manifest says `kit: false`. */
 export {KIT_CSS} from "./kitCss"
 export {
     KIT_TOKEN_SOURCES,

@@ -53,8 +53,10 @@ vi.mock("@/features/chat/SessionWorkspaceDrawers", () => ({SessionWorkspaceDrawe
 vi.mock("@agenta/entity-ui/drive", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entity-ui/drive")>()),
     DriveSessionProvider: ({children}: {children: React.ReactNode}) => children,
-    SessionFilesPane: ({readOnly}: {readOnly?: boolean}) => (
-        <div data-testid="files" data-read-only={String(Boolean(readOnly))} />
+    SessionFilesPane: ({parent}: {parent?: {label: string; onOpen: () => void}}) => (
+        <div data-testid="files">
+            {parent ? <button onClick={parent.onOpen}>{`Up to ${parent.label}`}</button> : null}
+        </div>
     ),
     useSessionFilesPane: () => ({
         open: files.open,
@@ -244,29 +246,28 @@ describe("the session screen on the agent layout", () => {
         ).toBe("files")
     })
 
-    it("opens the Builder for a Create with AI prompt, also on a phone", async () => {
+    it("on a phone closes the panel for a Create with AI prompt, so the session's composer shows", async () => {
         media.width = 390
         const store = createStore()
         store.set(configPaneRevealRequestAtom, Date.now())
         await render(store)
         await act(async () => undefined)
-        const panel = frame()
-        expect(panel.getAttribute("aria-label")).toBe("Configuration")
+        expect(frame().getAttribute("aria-label")).toBe("Configuration")
         await act(async () => {
             store.set(composerPrefillRequestAtom, {id: 1, text: "Add a skill"})
         })
-        expect(panel.getAttribute("aria-label")).toBe("Builder")
+        expect(
+            JSON.parse(localStorage.getItem(panelStateKey("anonymous", "proj-1"))!).content,
+        ).toBeNull()
     })
 
-    it("on a phone shows Files read only under the phone header, whose back arrow closes it", async () => {
+    it("on a phone gives Files the way back to the session, under no second header", async () => {
         files.close.mockClear()
         files.open = true
         media.width = 390
         await render(createStore())
-        expect(q("files")[0]?.getAttribute("data-read-only")).toBe("true")
-        const back = screen.getByRole("button", {name: "Back to Session"})
-        expect(screen.getByRole("heading", {name: "Files"})).toBeTruthy()
-        await act(async () => back.click())
+        expect(q("phone-screen-header")).toHaveLength(0)
+        await act(async () => screen.getByRole("button", {name: /^Up to /}).click())
         expect(files.close).toHaveBeenCalledTimes(1)
         files.open = false
     })
@@ -321,10 +322,11 @@ describe("the session screen on the agent layout", () => {
         files.open = false
     })
 
-    it("keeps Files editable on the desktop, with no phone header", async () => {
+    it("gives Files no way back on the desktop: the pane has its own close", async () => {
         files.open = true
         await render(createStore())
-        expect(q("files")[0]?.getAttribute("data-read-only")).toBe("false")
+        expect(q("files")).toHaveLength(1)
+        expect(screen.queryByRole("button", {name: /^Up to /})).toBeNull()
         expect(q("phone-screen-header")).toHaveLength(0)
         files.open = false
     })

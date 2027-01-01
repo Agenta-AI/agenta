@@ -17,7 +17,7 @@
     "new": "Nova",
     "ways": "Formas de começar uma habilidade",
     "aiTitle": "Criar com IA",
-    "aiHint": "Descreva-a e o Builder faz o rascunho.",
+    "aiHint": "Descreva-a e o agente faz o rascunho.",
     "aiPrompt": "Quero uma habilidade que",
     "uploadOver": "Solte para enviar a habilidade",
     "reading": "Lendo {{name}}",

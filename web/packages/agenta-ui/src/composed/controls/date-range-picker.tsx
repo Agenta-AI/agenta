@@ -4,16 +4,10 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import listControlsCatalog from "@agenta/i18n/catalogs/ui.listControls"
 import {dayjs} from "@agenta/shared/utils/dateTime"
-import {
-    CalendarBlank,
-    CaretDoubleLeftIcon,
-    CaretDoubleRightIcon,
-    CaretLeftIcon,
-    CaretRightIcon,
-    X,
-} from "@phosphor-icons/react"
+import {CalendarBlank, CaretDoubleLeftIcon, CaretDoubleRightIcon, X} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {CaretLeftIcon, CaretRightIcon} from "../../icons/centred-icons"
 import {Button} from "../../primitives/button"
 import {inputVariants} from "../../primitives/input"
 import {Popover, PopoverAnchor, PopoverContent} from "../../primitives/popover"

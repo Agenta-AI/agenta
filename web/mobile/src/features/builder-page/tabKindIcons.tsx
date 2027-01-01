@@ -3,14 +3,11 @@ import type {ReactNode} from "react"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {IconTile} from "@agenta/ui/composed"
 import {
-    CalendarBlank,
-    Folder,
-    Gear,
-    Plugs,
-    Robot,
-    SlidersHorizontal,
-    Wrench,
-} from "@phosphor-icons/react"
+    RobotIcon as Robot,
+    SlidersHorizontalIcon as SlidersHorizontal,
+    WrenchIcon as Wrench,
+} from "@agenta/ui/icons"
+import {CalendarBlank, Folder, Gear, Plugs} from "@phosphor-icons/react"
 
 import type {BuilderTab, BuilderTabKind} from "./builderTabs"
 

@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import channelsAgentPickerCatalog from "@agenta/i18n/catalogs/channels.agentPicker"
 import {Banner, EmptyRow, ListGroup, ListRow} from "@agenta/ui/composed"
-import {RobotIcon} from "@phosphor-icons/react"
+import {RobotIcon} from "@agenta/ui/icons"
 
 import {AgentMark} from "./AgentMark"
 import {liveCountOf, platformLabel} from "./helpers"

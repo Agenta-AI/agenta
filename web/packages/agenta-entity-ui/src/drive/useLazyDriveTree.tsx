@@ -34,6 +34,13 @@ const foldPrefix = (presentedPath: string, mountRelPath: string): string => {
     return fold
 }
 
+interface DirResult {
+    files: MountFile[] | null
+    fetching: boolean
+    /** No listing at all: a refetch that fails keeps the one it has. */
+    failed: boolean
+}
+
 /** One hidden subscriber per active directory: fetches that level via the shared per-dir query,
  * re-prefixes the mount-relative entries to presented paths, and reports the result up. Renders null —
  * it exists only to hold a query subscription for a directory the explorer currently needs. */
@@ -50,16 +57,24 @@ const DirSubscriber = ({
     mountPath: string
     fold: string
     includeGitignored: boolean
-    onResult: (path: string, files: MountFile[] | null, fetching: boolean) => void
+    onResult: (path: string, result: DirResult) => void
 }) => {
     const q = useAtomValue(mountDirQueryFamily({mountId, path: mountPath, includeGitignored}))
-    const {data, isFetching} = q
+    const {data, isFetching, isError} = q
+    // `null` data is the endpoint's own failure, as `isError` is the transport's.
+    const failed = !data && (isError || (data === null && !isFetching))
     useEffect(() => {
-        const mapped = data ? data.map((f) => ({...f, path: `${fold}${cleanPath(f.path)}`})) : null
-        onResult(presentedPath, mapped, isFetching)
-    }, [presentedPath, data, isFetching, fold, onResult])
+        const files = data ? data.map((f) => ({...f, path: `${fold}${cleanPath(f.path)}`})) : null
+        onResult(presentedPath, {files, fetching: isFetching, failed})
+    }, [presentedPath, data, isFetching, failed, fold, onResult])
     return null
 }
+
+export type DriveSearchState =
+    | {kind: "idle"}
+    | {kind: "searching"}
+    | {kind: "failed"; retrying: boolean}
+    | {kind: "ready"}
 
 export interface LazyDriveTree {
     /** Accumulated entries across every loaded directory (presented paths) — or the full folded tree
@@ -69,10 +84,12 @@ export interface LazyDriveTree {
     fetchingDirs: Set<string>
     /** Directories whose level has resolved at least once. */
     loadedDirs: Set<string>
-    /** The ROOT level hasn't landed yet — the drawer shows its tree/grid skeleton until it does. */
-    rootLoading: boolean
-    /** The on-demand full-tree fetch (search) is in flight. */
-    searchLoading: boolean
+    /** Directories that never loaded: their last read failed. */
+    failedDirs: Set<string>
+    /** The on-demand full-tree fetch (search). */
+    search: DriveSearchState
+    /** Read again what a search needs. */
+    retrySearch: () => void
     /** Render this (hidden) to drive the per-directory fetches. */
     subscribers: ReactNode
 }
@@ -118,6 +135,7 @@ export function useLazyDriveTree(
     const dirFilesRef = useMemo(() => ({map: new Map<string, MountFile[]>()}), [])
     const [dirVersion, forceVersion] = useReducerVersion()
     const [fetchingDirs, setFetching] = useSetState()
+    const [failedDirs, setFailed] = useSetState()
 
     // A drive that leaves the configuration leaves the tree: its cached levels and loading flags go.
     const prevDriveDirs = useRef(driveDirs)
@@ -126,12 +144,12 @@ export function useLazyDriveTree(
         prevDriveDirs.current = driveDirs
         if (!removed.length) return
         for (const key of new Set([...removed, ...dropDirs(dirFilesRef.map, removed)]))
-            setFetching(key, false)
+            for (const set of [setFetching, setFailed]) set(key, false)
         forceVersion()
-    }, [driveDirs, dirFilesRef, setFetching, forceVersion])
+    }, [driveDirs, dirFilesRef, setFetching, setFailed, forceVersion])
 
     const onResult = useCallback(
-        (path: string, files: MountFile[] | null, fetching: boolean) => {
+        (path: string, {files, fetching, failed}: DirResult) => {
             let changed = false
             if (files) {
                 // Drop the folder's self row: only its parent's listing says it exists.
@@ -149,9 +167,10 @@ export function useLazyDriveTree(
                 changed = true
             }
             setFetching(path, fetching)
+            setFailed(path, failed)
             if (changed) forceVersion()
         },
-        [dirFilesRef, setFetching, forceVersion],
+        [dirFilesRef, setFetching, setFailed, forceVersion],
     )
 
     // NB: toggling git-ignored visibility re-keys every dir query (includeGitignored is in the key),
@@ -250,14 +269,28 @@ export function useLazyDriveTree(
         return loaded
     }, [dirFilesRef, dirVersion, subscriberPaths, drive])
 
+    const fullQs = [cwdFullQ, homeFullQ, ...driveFullQs]
+    const searchFetching = fullQs.some((q) => q.isFetching)
+    // One volume that answered is enough to search in.
+    const searchFailed = fullQs.some((q) => q.isError) && !fullQs.some((q) => q.data)
+    const search: DriveSearchState = !searchActive
+        ? {kind: "idle"}
+        : searchFailed
+          ? {kind: "failed", retrying: searchFetching}
+          : searchFetching && !fullQs.some((q) => q.data)
+            ? {kind: "searching"}
+            : {kind: "ready"}
+    const retrySearch = () => {
+        for (const q of fullQs) if (q.isError) void q.refetch()
+    }
+
     return {
         files: searchActive ? (fullFiles ?? []) : lazyFiles,
         fetchingDirs,
         loadedDirs,
-        rootLoading: !loadedDirs.has(""),
-        searchLoading:
-            searchActive &&
-            (cwdFullQ.isFetching || homeFullQ.isFetching || driveFullQs.some((q) => q.isFetching)),
+        failedDirs,
+        search,
+        retrySearch,
         subscribers,
     }
 }

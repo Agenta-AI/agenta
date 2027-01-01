@@ -30,6 +30,10 @@ export interface PaneViewHeaderProps {
     menuDisabledReason?: string
     /** On a phone, where no bar shows it: before the actions. */
     saveStatus?: PaneSaveStatus
+    /** The view's own controls after the actions (a search field, a menu). They show at every width. */
+    trailing?: ReactNode
+    /** "fill": the view uses the whole page, not the 760px column (a file list with columns). */
+    width?: "column" | "fill"
 }
 
 /** The one header of a view: back, the path, then its actions and its ··· menu. */
@@ -40,6 +44,8 @@ export function PaneViewHeader({
     menu = [],
     menuDisabledReason,
     saveStatus,
+    trailing,
+    width = "column",
 }: PaneViewHeaderProps) {
     const t = useT(paneCatalog)
     const layout = usePaneLayout()
@@ -52,20 +58,19 @@ export function PaneViewHeader({
     const rows = [...(narrow ? actions.slice(1).map(asMenuItem) : []), ...menu]
     const more = rows.length > 0 || Boolean(menuDisabledReason)
     // The glyph of a last icon, and the edge of a last button, end at 16px.
-    const iconLast = more || narrow || shown.at(-1)?.display === "icon"
+    const iconLast = more || narrow || Boolean(trailing) || shown.at(-1)?.display === "icon"
     const tools =
-        shown.length > 0 || more ? (
+        shown.length > 0 || more || trailing ? (
             <div
                 className={cn(
                     PANE.icons,
                     "ml-auto",
-                    // 44px from icon to icon.
-                    layout.kind === "phone" ? "gap-5" : iconLast && "-mr-1",
+                    layout.kind === "phone" ? "gap-1" : iconLast && "-mr-1",
                 )}
             >
                 {shown.map((action) => (
                     // No room for a label in a narrow pane.
-                    <HeaderAction
+                    <PaneHeaderAction
                         key={action.key}
                         action={
                             narrow && action.icon && action.display !== "status"
@@ -74,6 +79,7 @@ export function PaneViewHeader({
                         }
                     />
                 ))}
+                {trailing}
                 {more ? <PaneMoreMenu items={rows} disabledReason={menuDisabledReason} /> : null}
             </div>
         ) : null
@@ -101,7 +107,7 @@ export function PaneViewHeader({
             data-slot="pane-view-header"
             className={cn(
                 "box-border flex min-w-0 shrink-0 items-center gap-1",
-                PANE.column,
+                width === "column" && PANE.column,
                 PANE.header,
             )}
         >
@@ -129,7 +135,8 @@ function PhoneTitle({title}: {title: PaneCrumbTitle}): ReactNode {
     }
 }
 
-function HeaderAction({action}: {action: PaneAction}) {
+/** One action of a header, for a view that draws its own `trailing` tools. */
+export function PaneHeaderAction({action}: {action: PaneAction}) {
     switch (action.display) {
         case "status":
             return (

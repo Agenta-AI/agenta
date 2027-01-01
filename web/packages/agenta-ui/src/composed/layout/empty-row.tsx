@@ -3,6 +3,7 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 
+import {LIFT} from "../../foundation/utils/lift"
 import {ClearSearchButton} from "../controls/clear-search-button"
 
 import {PART} from "./part-metrics"
@@ -33,7 +34,7 @@ export function EmptyRow({icon, children, docsHref, onClearSearch}: EmptyRowProp
                     {icon}
                 </span>
             ) : null}
-            <span className="min-w-0 flex-1">
+            <span className={`min-w-0 flex-1 ${LIFT.meta}`}>
                 {children}
                 {docsHref ? (
                     <>

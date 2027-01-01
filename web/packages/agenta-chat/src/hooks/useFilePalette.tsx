@@ -116,7 +116,9 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
     }, [active, searching, lazy.files, deferredQuery, drive.recents, toItem, t])
 
     // A held-back search is still loading: an empty state would claim the drive has no match.
-    const loading = searching ? !searchActive || lazy.searchLoading : !lazy.loadedDirs.has("")
+    const loading = searching
+        ? !searchActive || lazy.search.kind === "searching"
+        : !lazy.loadedDirs.has("")
 
     const spec = useMemo<PaletteSpec | undefined>(() => {
         if (!active) return undefined

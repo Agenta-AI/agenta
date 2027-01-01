@@ -63,7 +63,7 @@ describe("parseWorkbook", () => {
             {formula: "=B4+C4"},
         ])
         expect(sheets[0].rows[1][3]).toEqual({formula: "=B2+C2"})
-        expect(sheets[0].truncated).toEqual({rows: false, totalColumns: null})
+        expect(sheets[0].size).toEqual({rows: 4, columns: 4})
         expect(sheets[1].rows).toEqual([[{value: "Written by an agent"}]])
     })
 
@@ -75,7 +75,7 @@ describe("parseWorkbook", () => {
                 [{value: "Name"}, {value: "Score"}],
                 [{value: "Ada"}, {value: "9", numeric: true}],
             ],
-            truncated: {rows: false, totalColumns: null},
+            size: {rows: 2, columns: 2},
             origin: {r: 0, c: 0},
         })
     })
@@ -99,7 +99,7 @@ describe("parseWorkbook", () => {
         expect(sheets[1].origin).toEqual({r: 0, c: 0})
     })
 
-    it("caps rows and columns and marks the sheet truncated", () => {
+    it("caps rows and columns and keeps the size of the whole sheet", () => {
         const tall = Array.from({length: ROW_CAP + 40}, (_, i) => [`r${i}`])
         const wide = [Array.from({length: COL_CAP + 10}, (_, i) => `c${i}`)]
         const {sheets} = parseWorkbook(
@@ -107,17 +107,17 @@ describe("parseWorkbook", () => {
         )
         expect(sheets[0].rows).toHaveLength(ROW_CAP)
         expect(sheets[0].rows[ROW_CAP - 1]).toEqual([{value: `r${ROW_CAP - 1}`}])
-        expect(sheets[0].truncated).toEqual({rows: true, totalColumns: null})
+        expect(sheets[0].size).toEqual({rows: 540, columns: 1})
         expect(sheets[1].rows[0]).toHaveLength(COL_CAP)
         expect(sheets[1].rows[0][COL_CAP - 1]).toEqual({value: `c${COL_CAP - 1}`})
-        expect(sheets[1].truncated).toEqual({rows: false, totalColumns: COL_CAP + 10})
+        expect(sheets[1].size).toEqual({rows: 1, columns: 60})
     })
 
-    it("keeps a sheet with exactly the row cap untruncated", () => {
+    it("does not count past a sheet with exactly the row cap", () => {
         const exact = Array.from({length: ROW_CAP}, (_, i) => [i])
         const {sheets} = parseWorkbook(book({Exact: utils.aoa_to_sheet(exact)}))
         expect(sheets[0].rows).toHaveLength(ROW_CAP)
-        expect(sheets[0].truncated).toEqual({rows: false, totalColumns: null})
+        expect(sheets[0].size).toEqual({rows: 500, columns: 1})
     })
 
     it("rejects bytes that are not a workbook", () => {

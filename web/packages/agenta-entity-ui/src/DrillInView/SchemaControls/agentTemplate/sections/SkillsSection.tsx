@@ -9,8 +9,7 @@ import {
     type ListRowAction,
     type ListRowEnd,
 } from "@agenta/ui/composed"
-import {SkillIcon} from "@agenta/ui/icons"
-import {TrashIcon} from "@phosphor-icons/react"
+import {SkillIcon, TrashIcon} from "@agenta/ui/icons"
 
 import {SKILLS_DOCS_HREF} from "../../skillFiles"
 import {describeSkill, skillCommandName} from "../itemDescriptors"

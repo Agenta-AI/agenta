@@ -15,6 +15,7 @@
     --scrim: rgba(0, 0, 0, 0.55);
     --on-scrim: #ffffff;
     --logo-ground: #ffffff;
+    --on-logo-ground: #1f1e1c;
     --data-1: #4f7cac;
     --data-2: #5b8f68;
     --data-3: #b07d36;
@@ -75,6 +76,10 @@
     --text-body-sm--line-height: 20px;
     --text-body-sm--font-weight: 400;
     --text-body-sm--letter-spacing: 0;
+    --text-detail: 13px;
+    --text-detail--line-height: 18px;
+    --text-detail--font-weight: 400;
+    --text-detail--letter-spacing: 0;
     --text-subtitle: 13px;
     --text-subtitle--line-height: 18px;
     --text-subtitle--font-weight: 600;
@@ -150,6 +155,12 @@
     --row-double: 48px;
     --dock-body: 236px;
     --border-w: 1px;
+    --border-w-thin: 0.5px;
+    --lift-meta: 0.2px;
+    --lift-label: 0.85px;
+    --lift-detail: 0.85px;
+    --lift-body: 0.55px;
+    --lift-title: 0.9px;
     --duration-fast: 120ms;
     --duration-base: 200ms;
     --duration-slow: 320ms;
@@ -180,6 +191,7 @@
     --scrim: rgba(0, 0, 0, 0.55);
     --on-scrim: #ffffff;
     --logo-ground: #ffffff;
+    --on-logo-ground: #1f1e1c;
     --data-1: #7ea6d4;
     --data-2: #86bd93;
     --data-3: #d8ad6b;

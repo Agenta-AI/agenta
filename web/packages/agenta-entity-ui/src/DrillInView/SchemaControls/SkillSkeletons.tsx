@@ -12,7 +12,7 @@ import {FolderIcon, PlusIcon} from "@phosphor-icons/react"
 /** The text of an Instructions box while its editor loads. */
 export function SkillTextSkeleton() {
     return (
-        <div aria-hidden className="flex flex-col gap-2 p-2.75">
+        <div aria-hidden className="flex flex-col gap-3 px-3 pt-4 pb-4">
             <SkeletonBlock className="h-2.5 w-11/12" />
             <SkeletonBlock className="h-2.5 w-5/6" />
             <SkeletonBlock className="h-2.5" />
@@ -36,7 +36,7 @@ export function SkillFieldsSkeleton() {
                     <SkeletonBlock className="h-2.5 w-20" />
                 </span>
                 <div className="flex min-h-70 flex-1 flex-col rounded-lg border border-solid border-input">
-                    <div className="box-border h-8.75 shrink-0 border-0 border-b border-solid border-border-muted" />
+                    <div className="box-border h-10 shrink-0 border-0 border-b border-solid border-border-muted" />
                     <SkillTextSkeleton />
                 </div>
             </div>

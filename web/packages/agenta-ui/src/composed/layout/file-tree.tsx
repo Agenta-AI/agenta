@@ -11,15 +11,11 @@ import {
     type RefObject,
 } from "react"
 
-import {
-    FileTextIcon,
-    FolderIcon,
-    PencilSimpleIcon,
-    PlusIcon,
-    TrashIcon,
-} from "@phosphor-icons/react"
+import {FileTextIcon, FolderIcon, PlusIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
+import {PencilSimpleIcon, TrashIcon} from "../../icons/centred-icons"
 import {Button} from "../../primitives/button"
 import {CollapseCaret} from "../../primitives/collapse-caret"
 import {GlideList} from "../../primitives/menu-glide"
@@ -316,7 +312,9 @@ export function FileTree({
                                 (row.file.icon ?? <FileTextIcon />)
                             )}
                         </span>
-                        <span className="min-w-0 truncate">{nameOf(row.path)}</span>
+                        <span className={cn("min-w-0 truncate", LIFT.body)}>
+                            {nameOf(row.path)}
+                        </span>
                         {row.kind === "file" && row.file.dirty ? (
                             <span
                                 role="img"
@@ -514,7 +512,7 @@ function NameField({
                     onEnd(sent ?? (edit.kind === "rename" ? edit.path : null))
                 }}
                 className={cn(
-                    "box-border h-8 w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-mono text-body-sm text-foreground placeholder:text-muted-foreground focus-ring-field in-data-[part-size=phone]:h-11",
+                    "box-border h-8 w-full min-w-0 rounded-md border border-solid bg-transparent px-2 py-0 font-mono text-body-sm text-foreground placeholder:text-muted-foreground focus-ring-field in-data-[part-size=phone]:h-[var(--phone-field)]",
                     error ? "border-destructive" : "border-input",
                 )}
             />

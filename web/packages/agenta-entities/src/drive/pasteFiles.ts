@@ -24,7 +24,7 @@ const SYNTHESIZED_WINDOW_MS = 10_000
 const two = (n: number) => String(n).padStart(2, "0")
 
 /** `Pasted image 2026-09-20 at 15.30.45.png` — the extension comes from the type when the name has none. */
-export const pastedFileName = (file: PastedFileMeta, at: Date): string => {
+const pastedFileName = (file: PastedFileMeta, at: Date): string => {
     const extFromName = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]
     const extFromType = file.type.split("/")[1]?.split("+")[0]
     const ext = extFromName ?? extFromType ?? "bin"

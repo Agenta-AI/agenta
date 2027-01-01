@@ -55,6 +55,7 @@
         "./surfaces.css": "./src/foundation/styles/surfaces.css",
         "./table": "./src/data/infinite-virtual-table/index.ts",
         "./theme": "./src/foundation/theme/index.ts",
+        "./pane-phone.css": "./src/foundation/styles/pane-phone.css",
         "./theme-tokens": "./src/foundation/styles/theme/index.ts",
         "./theme-variables.css": "./src/foundation/styles/theme-variables.css",
         "./type-chip": "./src/data/type-chip/index.ts",

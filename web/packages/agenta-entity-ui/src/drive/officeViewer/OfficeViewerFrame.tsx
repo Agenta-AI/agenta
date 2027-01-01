@@ -1,4 +1,12 @@
-import {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {
+    type KeyboardEvent,
+    type ReactNode,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 
 import {
     frameRectToRoot,
@@ -11,11 +19,11 @@ import {
 } from "@agenta/editor/quote-selection"
 import {useT} from "@agenta/i18n"
 import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
-import {Segmented} from "@agenta/ui/composed"
-import {Button} from "@agenta/ui/ui"
-import {CaretLeft, CaretRight} from "@phosphor-icons/react"
+import {CaretLeftIcon, CaretRightIcon} from "@agenta/ui/icons"
+import {PaneIconButton} from "@agenta/ui/pane"
 
 import {usePreviewCommentMode, usePreviewCommentSession} from "../previewCommentMode"
+import {useUnfocusedKeys} from "../previews/useUnfocusedKeys"
 
 import {
     buildViewerSrcdoc,
@@ -34,6 +42,9 @@ const loadViewerScript = (kind: OfficeViewerKind): Promise<string> =>
 const RENDER_TIMEOUT_MS = 60_000
 // Narrower than this, a Word page scaled to fit is too small to read, so text reflows instead.
 const REFLOW_BELOW_PX = 480
+
+const FOOTER =
+    "box-border flex h-11 shrink-0 items-center justify-center gap-1 border-0 border-t border-solid border-border-muted px-2 text-meta font-normal tabular-nums text-muted-foreground"
 
 type ViewerState =
     | {status: "loading"}
@@ -73,7 +84,7 @@ export function OfficeViewerFrame({
     const enabledRef = useRef(enabled)
     enabledRef.current = enabled
     const [reflow, setReflow] = useState(false)
-    // The layout last asked for; quick clicks compare against it, not a stale render's state.
+    // The layout last asked for; a resize compares against it, not a stale render's state.
     const reflowRef = useRef(false)
     const format = kind === "document" ? "document" : "presentation"
 
@@ -210,15 +221,21 @@ export function OfficeViewerFrame({
         return () => clearTimeout(timer)
     }, [loading, onFailed])
 
-    const layout = useCallback(
-        (next: boolean) => {
-            if (next === reflowRef.current) return
+    // The pages come back in a wider pane, and the text reflows in a narrower one.
+    useEffect(() => {
+        const root = rootRef.current
+        if (kind !== "document" || loading || !root) return
+        const observer = new ResizeObserver(() => {
+            // A pane that closes or hides has no width.
+            const next = root.clientWidth < REFLOW_BELOW_PX
+            if (!root.clientWidth || next === reflowRef.current) return
             reflowRef.current = next
             setReflow(next)
             send({type: "layout", reflow: next})
-        },
-        [send],
-    )
+        })
+        observer.observe(root)
+        return () => observer.disconnect()
+    }, [kind, loading, send])
 
     const rendered = state.status === "rendered" ? state : null
     const slides = kind === "presentation" ? rendered : null
@@ -231,9 +248,21 @@ export function OfficeViewerFrame({
         setState({...slides, index})
         send({type: "goto", index})
     }
+    const onSlideKey = (key: string): boolean => {
+        if (!slides || (key !== "ArrowLeft" && key !== "ArrowRight")) return false
+        step(key === "ArrowLeft" ? -1 : 1)
+        return true
+    }
+    useUnfocusedKeys(onSlideKey)
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        // The arrows of a note's text stay in the note.
+        if (event.target instanceof Element && event.target.closest("[role=dialog]")) return
+        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+        if (onSlideKey(event.key)) event.preventDefault()
+    }
 
     return (
-        <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={rootRef} onKeyDown={onKeyDown} className="relative flex min-h-0 flex-1 flex-col">
             {state.status === "rendered" ? null : (
                 <div className="absolute inset-0 flex flex-col">{placeholder}</div>
             )}
@@ -249,8 +278,8 @@ export function OfficeViewerFrame({
                     }
                     // Same color scheme as the frame document, so the browser keeps its canvas transparent.
                     className={`min-h-0 w-full flex-1 border-0 [color-scheme:light] ${
-                        state.status === "rendered" ? "" : "invisible"
-                    }`}
+                        reflow ? "bg-logo-ground" : "bg-muted"
+                    } ${state.status === "rendered" ? "" : "invisible"}`}
                 />
             ) : null}
             {shown ? (
@@ -272,50 +301,43 @@ export function OfficeViewerFrame({
                 />
             ) : null}
             {slides ? (
-                <div className="flex shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-border-muted px-2 py-1">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("entityUi.drivePreview.previousSlide")}
-                        disabled={slides.index <= 0}
+                <div className={FOOTER}>
+                    <PaneIconButton
+                        label={t("entityUi.drivePreview.previousSlide")}
+                        side="top"
+                        disabledReason={
+                            slides.index <= 0 ? t("entityUi.drivePreview.firstSlide") : undefined
+                        }
                         onClick={() => step(-1)}
                     >
-                        <CaretLeft />
-                    </Button>
-                    <span className="min-w-12 text-center text-meta tabular-nums text-muted-foreground">
-                        {slides.index + 1} / {slides.slideCount}
+                        <CaretLeftIcon />
+                    </PaneIconButton>
+                    <span aria-live="polite">
+                        {t("entityUi.drivePreview.slideOf", {
+                            slide: slides.index + 1,
+                            total: slides.slideCount,
+                        })}
                     </span>
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("entityUi.drivePreview.nextSlide")}
-                        disabled={slides.index >= slides.slideCount - 1}
+                    <PaneIconButton
+                        label={t("entityUi.drivePreview.nextSlide")}
+                        side="top"
+                        disabledReason={
+                            slides.index >= slides.slideCount - 1
+                                ? t("entityUi.drivePreview.lastSlide")
+                                : undefined
+                        }
                         onClick={() => step(1)}
                     >
-                        <CaretRight />
-                    </Button>
+                        <CaretRightIcon />
+                    </PaneIconButton>
                 </div>
             ) : null}
-            {pages ? (
-                <div className="flex shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-border-muted px-3 py-1">
-                    <span className="text-meta tabular-nums text-muted-foreground">
-                        {reflow || !pages.slideCount
-                            ? ""
-                            : t("entityUi.drivePreview.pageOf", {
-                                  page: pages.index + 1,
-                                  total: pages.slideCount,
-                              })}
-                    </span>
-                    <Segmented
-                        size="sm"
-                        aria-label={t("entityUi.drivePreview.layout")}
-                        value={reflow ? "reflow" : "pages"}
-                        onChange={(v) => layout(v === "reflow")}
-                        options={[
-                            {value: "reflow", label: t("entityUi.drivePreview.reflow")},
-                            {value: "pages", label: t("entityUi.drivePreview.pages")},
-                        ]}
-                    />
+            {pages && !reflow && pages.slideCount ? (
+                <div className={FOOTER}>
+                    {t("entityUi.drivePreview.pageOf", {
+                        page: pages.index + 1,
+                        total: pages.slideCount,
+                    })}
                 </div>
             ) : null}
         </div>

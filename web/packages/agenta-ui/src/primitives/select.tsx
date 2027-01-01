@@ -6,9 +6,11 @@ import {cva, type VariantProps} from "class-variance-authority"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useLiftScope} from "./lift-scope"
 import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM, MENU_SURFACE} from "./menu-item"
 import {dialogWithFocus} from "./use-opener-focus"
+import {closeWithEscape, isTouchSheet, SheetDrag} from "./use-sheet-drag"
 
 /**
  * Select — a Radix + cva primitive in @agenta/ui, following shadcn's source conventions (no
@@ -133,10 +135,12 @@ function SelectContent({
     /** Portal target. Defaults to document.body; pass an element to render inline. */
     container?: HTMLElement | null
 }) {
+    const lift = useLiftScope()
     return (
         <SelectPrimitive.Portal container={container}>
             <SelectPrimitive.Content
                 data-slot="select-content"
+                {...lift}
                 position={position}
                 className={cn(
                     // font-portal: this content portals to <body>, escaping the app font scope.
@@ -161,6 +165,7 @@ function SelectContent({
                     if (dialogWithFocus()) event.preventDefault()
                 }}
             >
+                <SheetDrag onClose={closeWithEscape} when={isTouchSheet} slidesOut />
                 <SelectScrollUpButton />
                 <SelectPrimitive.Viewport
                     className={cn(

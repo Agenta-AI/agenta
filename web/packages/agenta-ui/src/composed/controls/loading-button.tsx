@@ -12,6 +12,8 @@ import {SteadyTooltip} from "../feedback/simple-tooltip"
  */
 export interface LoadingButtonProps extends Omit<ButtonProps, "asChild"> {
     loading?: boolean
+    /** What runs ("Deleting"): it shows beside the spinner in place of the label. */
+    loadingLabel?: string
     /** Off, and why: the button stays in the Tab order and its tooltip says this. */
     disabledReason?: string
     /** The tooltip while the button is on. */
@@ -20,6 +22,7 @@ export interface LoadingButtonProps extends Omit<ButtonProps, "asChild"> {
 
 export function LoadingButton({
     loading = false,
+    loadingLabel,
     disabledReason,
     tooltip,
     onClick,
@@ -59,6 +62,12 @@ export function LoadingButton({
         >
             {!loading ? (
                 children
+            ) : loadingLabel ? (
+                // An array: one fragment would take the size of an icon button.
+                [
+                    <CircleNotchIcon key="spinner" aria-hidden className="size-3.5 animate-spin" />,
+                    loadingLabel,
+                ]
             ) : overIcon ? (
                 <span className="relative inline-flex">
                     <span className="inline-flex opacity-0">{icon}</span>
@@ -68,7 +77,7 @@ export function LoadingButton({
                 <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
             )}
             {/* Beside the first one: a button with one child takes the size of an icon button. */}
-            {loading ? (overIcon ? label : spinner) : null}
+            {loading && !loadingLabel ? (overIcon ? label : spinner) : null}
         </Button>
     )
     return <SteadyTooltip title={disabledReason ?? tooltip}>{button}</SteadyTooltip>

@@ -15,7 +15,19 @@ import uiEditorCatalog from "@agenta/i18n/catalogs/ui.editor"
 import {shortcutFaces} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
-import {DotsIcon} from "@agenta/ui/icons"
+import {
+    CaretDownIcon,
+    CheckIcon,
+    CodeBlockIcon,
+    ListNumbersIcon,
+    QuotesIcon,
+    TextAaIcon,
+    TextBIcon,
+    TextHOneIcon,
+    TextHThreeIcon,
+    TextHTwoIcon,
+    TrashIcon,
+} from "@agenta/ui/icons"
 import {useIsMacPlatform} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/ui"
 import {Button} from "@agenta/ui/ui"
@@ -55,25 +67,14 @@ import {
     ArrowLeftIcon,
     ArrowRightIcon,
     ArrowUpIcon,
-    CaretDownIcon,
-    CheckIcon,
-    CodeBlockIcon,
     CodeIcon,
     LinkBreakIcon,
     LinkIcon as LinkIcon,
     ListBulletsIcon,
-    ListNumbersIcon,
-    QuotesIcon,
     TableIcon as TableIcon,
-    TextAaIcon,
-    TextBIcon,
-    TextHOneIcon,
-    TextHThreeIcon,
-    TextHTwoIcon,
     TextItalicIcon,
     TextStrikethroughIcon,
     TextTIcon,
-    TrashIcon,
 } from "@phosphor-icons/react"
 import {
     $createParagraphNode,
@@ -112,26 +113,13 @@ export interface MarkdownToolbarProps {
     disabled?: boolean
     /** "end": the tools sit at the end of the host's row. */
     align?: "start" | "end"
-    /** "field": six small tools for a text box in a form; the others are behind "···". */
-    variant?: "document" | "field"
+    /** The style menu and every tool at each width; closer together where there is little room. */
+    everyTool?: boolean
 }
 
 // Quiet icon buttons; aria-pressed shows the kit's selected look.
 const TOOL_CLASS =
-    "text-muted-foreground hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground"
-const TOOL = {
-    document: {
-        size: "icon-sm",
-        className: cn(TOOL_CLASS, "[&_svg:not([class*='size-'])]:size-4"),
-    },
-    field: {
-        size: "icon-xs",
-        className: cn(
-            TOOL_CLASS,
-            "[&_svg:not([class*='size-'])]:size-3.5 in-data-[part-size=phone]:h-8.5 in-data-[part-size=phone]:w-10",
-        ),
-    },
-} as const
+    "text-muted-foreground hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-4"
 
 /** A tooltip over a Radix `asChild` trigger: the span keeps the two triggers apart. */
 const Tip = ({title, children}: {title: string; children: ReactElement}) => (
@@ -201,9 +189,8 @@ const $currentBlockType = (): string => {
 export function MarkdownToolbar({
     disabled = false,
     align = "start",
-    variant = "document",
+    everyTool = false,
 }: MarkdownToolbarProps) {
-    const tool = TOOL[variant]
     const t = useT(uiEditorCatalog, commonCatalog)
     const [editor] = useLexicalComposerContext()
     const [active, setActive] = useState({
@@ -371,14 +358,14 @@ export function MarkdownToolbar({
             <Button
                 type="button"
                 variant="ghost"
-                size={tool.size}
+                size="icon-sm"
                 aria-label={label}
                 aria-pressed={isActive}
                 disabled={disabled}
                 // Keep focus (and the selection) in the editor.
                 onMouseDown={keepEditorSelection}
                 onClick={onClick}
-                className={tool.className}
+                className={TOOL_CLASS}
             >
                 {icon}
             </Button>
@@ -393,7 +380,9 @@ export function MarkdownToolbar({
 
     // The bar's own width; "wide" is a 640px pane without its insets.
     const roomRef = useRef<HTMLDivElement | null>(null)
-    const [room, setRoom] = useState<"wide" | "full" | "mid" | "min">("full")
+    const [measured, setRoom] = useState<"wide" | "full" | "mid" | "min">("full")
+    const room = everyTool ? "full" : measured
+    const tight = everyTool && (measured === "mid" || measured === "min")
     useEffect(() => {
         const el = roomRef.current
         if (!el || typeof ResizeObserver === "undefined") return undefined
@@ -444,11 +433,11 @@ export function MarkdownToolbar({
                     <Button
                         type="button"
                         variant="ghost"
-                        size={tool.size}
+                        size="icon-sm"
                         aria-label={t("ui.editor.formatting")}
                         disabled={disabled}
                         onMouseDown={keepEditorSelection}
-                        className={tool.className}
+                        className={TOOL_CLASS}
                     >
                         <TextAaIcon />
                     </Button>
@@ -580,46 +569,6 @@ export function MarkdownToolbar({
         </>
     )
 
-    const moreMenu = (
-        <DropdownMenu>
-            <Tip title={t("ui.editor.formatting")}>
-                <DropdownMenuTrigger asChild disabled={disabled}>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size={tool.size}
-                        aria-label={t("ui.editor.formatting")}
-                        disabled={disabled}
-                        onMouseDown={keepEditorSelection}
-                        className={tool.className}
-                    >
-                        <DotsIcon />
-                    </Button>
-                </DropdownMenuTrigger>
-            </Tip>
-            <DropdownMenuContent align="end">
-                {blockItems}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                    className={cn(active.strikethrough && "bg-selected text-foreground")}
-                    onMouseDown={keepEditorSelection}
-                    onSelect={() => formatText("strikethrough")}
-                >
-                    <TextStrikethroughIcon />
-                    {t("ui.editor.strikethrough")}
-                </DropdownMenuItem>
-                {active.insideTable ? (
-                    <>
-                        <DropdownMenuSeparator />
-                        {tableItems}
-                    </>
-                ) : (
-                    insertTableItem
-                )}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    )
-
     const boldTool = button(
         "b",
         t("ui.editor.bold"),
@@ -664,12 +613,12 @@ export function MarkdownToolbar({
                     <Button
                         type="button"
                         variant="ghost"
-                        size={tool.size}
+                        size="icon-sm"
                         aria-label={t("ui.editor.link")}
                         aria-pressed={active.link}
                         disabled={disabled}
                         onMouseDown={keepEditorSelection}
-                        className={tool.className}
+                        className={TOOL_CLASS}
                     >
                         <LinkIcon />
                     </Button>
@@ -702,20 +651,6 @@ export function MarkdownToolbar({
         </Popover>
     )
 
-    if (variant === "field")
-        return (
-            <div className="flex w-full min-w-0 items-center gap-0.5">
-                {boldTool}
-                {italicTool}
-                {bulletedTool}
-                {numberedTool}
-                {divider}
-                {linkTool}
-                {codeTool}
-                <span className="ml-auto flex">{moreMenu}</span>
-            </div>
-        )
-
     const bar = (
         // Narrow widths scroll sideways with faded edges instead of wrapping.
         <div
@@ -723,6 +658,8 @@ export function MarkdownToolbar({
             className={cn(
                 "ag-scroll-fade-x flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                 align === "end" && "justify-end",
+                tight &&
+                    "gap-0 [&>span[aria-hidden]]:mx-0.5 [&_[data-size=icon-sm]]:size-6 [&_[data-size=sm]]:pr-0.5",
             )}
         >
             {room === "wide" ? (
@@ -791,10 +728,10 @@ export function MarkdownToolbar({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size={tool.size}
+                                size="icon-sm"
                                 aria-label={t("ui.editor.tableOptions")}
                                 onMouseDown={keepEditorSelection}
-                                className={tool.className}
+                                className={TOOL_CLASS}
                             >
                                 <TableIcon />
                             </Button>
@@ -809,11 +746,11 @@ export function MarkdownToolbar({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size={tool.size}
+                                size="icon-sm"
                                 aria-label={t("ui.editor.insertTable")}
                                 disabled={disabled}
                                 onMouseDown={keepEditorSelection}
-                                className={tool.className}
+                                className={TOOL_CLASS}
                             >
                                 <TableIcon />
                             </Button>

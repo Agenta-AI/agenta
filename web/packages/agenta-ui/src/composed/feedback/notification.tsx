@@ -2,9 +2,10 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {CheckCircle, Info, Warning, WarningCircle, X} from "@phosphor-icons/react"
+import {CheckCircle, Info, WarningCircle, X} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {WarningIcon as Warning} from "../../icons/centred-icons"
 
 /**
  * Notification — an @agenta/ui re-skin of one antd `notification` card, plus

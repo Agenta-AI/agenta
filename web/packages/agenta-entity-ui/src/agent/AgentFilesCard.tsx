@@ -155,7 +155,7 @@ export const AgentFilesCard = ({appId}: {appId: string}) => {
                 })
             )}
 
-            {/* The one Files drawer, in app scope — the same explorer the config panel and chat
+            {/* The one Files drawer — the same explorer the config panel and chat
                 open, so a file opens the same way wherever you clicked it. */}
             {open ? (
                 <FilesDrawer
@@ -165,7 +165,6 @@ export const AgentFilesCard = ({appId}: {appId: string}) => {
                         setOpenPath(null)
                     }}
                     drive={drive}
-                    scope="app"
                     initialPath={openPath}
                     driveIds={
                         mountId

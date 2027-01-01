@@ -1,8 +1,14 @@
-// Comment mode for the Files pane preview: the toolbar toggles it, the preview bodies read it.
-import {createContext, useContext, useEffect, useMemo, useState, type ReactNode} from "react"
+// Comment mode for the open file: the header toggles it, the bodies read it.
+import {
+    createContext,
+    useContext,
+    useMemo,
+    useState,
+    type ComponentType,
+    type ReactNode,
+} from "react"
 
-import type {PreviewCommentTarget} from "@agenta/editor/quote-selection"
-import type {DriveFileKind} from "@agenta/entities/drive"
+import type {PreviewCommentTarget, QuoteNoteBoxProps} from "@agenta/editor/quote-selection"
 
 import {useDriveSessionId} from "./driveSessionContext"
 
@@ -19,27 +25,14 @@ const PreviewCommentModeContext = createContext<PreviewCommentMode>({
     inPane: false,
 })
 
-const COMMENTABLE_KINDS: ReadonlySet<DriveFileKind> = new Set([
-    "html",
-    "document",
-    "presentation",
-    "spreadsheet",
-    "csv",
-])
+/** The box a note on a file's text is written in; the chat gives its own. Default: a plain field. */
+export const DriveNoteBoxContext = createContext<ComponentType<QuoteNoteBoxProps> | undefined>(
+    undefined,
+)
 
-export const isCommentableKind = (kind: DriveFileKind | null | undefined): boolean =>
-    !!kind && COMMENTABLE_KINDS.has(kind)
-
-/** One per Files pane; a new `fileKey` turns the mode off. */
-export function PreviewCommentModeProvider({
-    fileKey,
-    children,
-}: {
-    fileKey: string | null
-    children: ReactNode
-}) {
+/** One per Files pane. */
+export function PreviewCommentModeProvider({children}: {children: ReactNode}) {
     const [enabled, setEnabled] = useState(false)
-    useEffect(() => setEnabled(false), [fileKey])
     const value = useMemo(() => ({enabled, setEnabled, inPane: true}), [enabled])
     return (
         <PreviewCommentModeContext.Provider value={value}>
@@ -53,7 +46,7 @@ export const usePreviewCommentMode = (): PreviewCommentMode => useContext(Previe
 /** The conversation comments go to; null outside the Files pane or a conversation. */
 export const usePreviewCommentSession = (): string | null => {
     const sessionId = useDriveSessionId()
-    return useContext(PreviewCommentModeContext).inPane ? sessionId : null
+    return useContext(PreviewCommentModeContext).inPane ? sessionId || null : null
 }
 
 /** Who a preview comment belongs to: the file, as the agent and the pins see it. */

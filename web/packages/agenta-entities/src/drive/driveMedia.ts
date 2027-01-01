@@ -63,17 +63,20 @@ export async function fetchMountFileBlob({
     }
 }
 
-/** One drive file's raw bytes (up to the 25 MB media cap). MEMORY POLICY: a blob lives only
- * while a body renders it — `gcTime: 0` drops it the moment the viewer unmounts (paging away,
- * closing the preview), so browsing N media files never pins N blobs. Deliberately keyed OUTSIDE
- * the content-key prefix: the drive revalidation must not re-download an actively-viewed video
- * on every finished turn — reopening refetches anyway since nothing is retained. */
-export const mountFileBlobQueryFamily = atomFamily(
+export const mountFileBlobQueryKey = (projectId: string, mountId: string, path: string) =>
+    ["mounts", "file-blob", projectId, mountId, path] as const
+
+/** Bytes by file version; `mountFileBlobVersionsKey` covers every version. */
+export const mountFileBlobVersionsKey = (projectId: string, mountId: string, path: string) =>
+    ["mounts", "file-blob-version", projectId, mountId, path] as const
+
+/** A file's bytes, held only while a body shows them. A finished turn does not read them again. */
+const mountFileBlobQueryFamily = atomFamily(
     ({mountId, path}: {mountId: string; path: string}) =>
         atomWithQuery<Blob | null>((get) => {
             const projectId = get(projectIdAtom) ?? ""
             return {
-                queryKey: ["mounts", "file-blob", projectId, mountId, path],
+                queryKey: mountFileBlobQueryKey(projectId, mountId, path),
                 queryFn: () => fetchMountFileBlob({mountId, projectId, path}),
                 enabled: Boolean(mountId && path && projectId),
                 staleTime: Infinity,
@@ -104,7 +107,7 @@ export function useMountFileObjectUrl(
 const THUMB_PX = 256
 
 /** A downscaled image: a small data URL, its drawn size, and the original's byte size. */
-export interface DriveImageThumb {
+interface DriveImageThumb {
     src: string
     width: number
     height: number
@@ -212,11 +215,11 @@ async function downscaleImage(blob: Blob, px: number): Promise<DriveImageThumb |
 // Keyed by one string: an object key with a comparator is a linear scan on every lookup.
 const mountFileThumbnailByKey = atomFamily((key: string) =>
     atomWithQuery<DriveImageThumb | null>((get) => {
-        const [mountId, path, pxText] = key.split("\0")
+        const [mountId, path, pxText, version] = key.split("\0")
         const px = Number(pxText)
         const projectId = get(projectIdAtom) ?? ""
         return {
-            queryKey: ["mounts", "thumb", projectId, mountId, path, px],
+            queryKey: ["mounts", "thumb", projectId, mountId, path, px, version],
             queryFn: ({signal}) =>
                 withThumbnailSlot(async () => {
                     if (signal.aborted) return null
@@ -236,11 +239,14 @@ export const mountFileThumbnailQueryFamily = ({
     mountId,
     path,
     px = THUMB_PX,
+    version = "",
 }: {
     mountId: string
     path: string
     px?: number
-}) => mountFileThumbnailByKey(`${mountId}\0${path}\0${px}`)
+    /** Another one reads the file again. */
+    version?: string
+}) => mountFileThumbnailByKey(`${mountId}\0${path}\0${px}\0${version}`)
 
 /** Download one drive file (any type) via the bytes endpoint. */
 /**

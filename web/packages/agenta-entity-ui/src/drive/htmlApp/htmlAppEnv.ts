@@ -60,12 +60,12 @@ export function useGrantLevel(
     canEditMounts: boolean,
 ): AppAccess | null {
     // A string snapshot: the store hands out a fresh record object on every read.
-    const stored = useSyncExternalStore(
+    const stored = useSyncExternalStore<AppAccess | "unset">(
         grants.subscribe,
         () => (mountId ? (grants.get(mountId, dir)?.level ?? "unset") : "unset"),
         () => "unset",
     )
-    return stored === "unset" ? null : effectiveAccess(stored as AppAccess, canEditMounts)
+    return stored === "unset" ? null : effectiveAccess(stored, canEditMounts)
 }
 
 export interface HtmlAppEnv {
@@ -73,7 +73,7 @@ export interface HtmlAppEnv {
     createHost?: (opts: HtmlAppHostOptions) => HtmlAppHost
     /** Mount io override (stories serve the mock's files); default: the real mount. */
     io?: AssembleIo | null
-    /** Whether "Read and write files" is offered; default: the drive's upload gate. */
+    /** Whether "Edit" is offered; default: any app on a mount. */
     canEditMounts?: boolean
     /** Kit stylesheet; default `KIT_CSS`. */
     kitCss?: string
@@ -81,12 +81,6 @@ export interface HtmlAppEnv {
     bridgeStub?: string
     resolveTokens?: () => Record<string, string>
     grants?: GrantStore
-    /** The positioned pane the access sheet is confined to; default: the whole page. */
-    sheetContainer?: () => HTMLElement | null
-    /** The toolbar slot the running app's controls portal into; default: a row above the app. */
-    toolbarSlot?: HTMLElement | null
-    /** Opens the host's ⋯ "File access…" setting for the running app. */
-    openAccessSetting?: () => void
 }
 
 export const HtmlAppEnvContext = createContext<HtmlAppEnv>({})

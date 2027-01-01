@@ -1,38 +1,14 @@
 /**
- * The files pane with drives: "Download all" spans them even when the session has no
- * mount of its own, and a drive that leaves the configuration leaves the tree's cached levels.
+ * The files pane with drives: a folder's zip spans the drives below it, and a drive that leaves
+ * the configuration leaves the tree's cached levels.
  */
 import {describe, expect, it} from "vitest"
 
-import {folderArchiveMounts} from "../../src/drive/DriveItemContextMenu"
-import {driveArchiveMounts} from "../../src/drive/useDriveDownloadAll"
+import {folderArchiveMounts} from "../../src/drive/driveItemActions"
 import {canMoveOrDelete} from "../../src/drive/useDriveWrites"
 import {dropDirs} from "../../src/drive/useLazyDriveTree"
 
 const prices = {slug: "price-lists", access: "read" as const, mount: {id: "m-prices"}}
-
-describe("driveArchiveMounts", () => {
-    it("zips the drives under drives/<slug> beside the session and agent mounts", () => {
-        const agent = {id: "m-agent"}
-        expect(
-            driveArchiveMounts({
-                mount: {id: "m-cwd"},
-                resolveMount: () => ({mount: agent, path: ""}),
-                otherDrives: [prices],
-            }),
-        ).toEqual([
-            {mountId: "m-cwd", prefix: ""},
-            {mountId: "m-agent", prefix: "agent-files"},
-            {mountId: "m-prices", prefix: "drives/price-lists"},
-        ])
-    })
-
-    it("zips the drives when the session has no mount of its own", () => {
-        expect(
-            driveArchiveMounts({mount: null, resolveMount: () => null, otherDrives: [prices]}),
-        ).toEqual([{mountId: "m-prices", prefix: "drives/price-lists"}])
-    })
-})
 
 describe("dropDirs", () => {
     it("drops a removed drive's levels and keeps the others", () => {

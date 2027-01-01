@@ -1,11 +1,6 @@
 import {describe, expect, it} from "vitest"
 
-import {
-    driveKindTone,
-    fileTypeChip,
-    fileTypeLabel,
-    resolveDriveFileKind,
-} from "../../src/drive/driveKinds"
+import {fileTypeChip, fileTypeLabel, resolveDriveFileKind} from "../../src/drive/driveKinds"
 
 describe("resolveDriveFileKind", () => {
     it("maps the extension families", () => {
@@ -57,15 +52,9 @@ describe("office formats (D10)", () => {
     ])("%s resolves to %s", (path, kind) => {
         expect(resolveDriveFileKind(`reports/${path}`)).toBe(kind)
     })
-
-    it("tones the three office kinds", () => {
-        expect(driveKindTone("spreadsheet")).toBe("success")
-        expect(driveKindTone("document")).toBe("info")
-        expect(driveKindTone("presentation")).toBe("error")
-    })
 })
 
-describe("labels and tones", () => {
+describe("labels and chips", () => {
     it("reads well where the bare extension does not", () => {
         expect(fileTypeLabel("script.py")).toBe("Python")
         expect(fileTypeLabel("shot.png")).toBe("Image")
@@ -80,17 +69,5 @@ describe("labels and tones", () => {
         expect(fileTypeChip("a.mdx")).toBe("MDX")
         expect(fileTypeChip("Dockerfile")).toBe("DOCKER")
         expect(fileTypeChip("blob.unknownext")).toBe("FILE")
-    })
-
-    it("tones follow the design's chip palette", () => {
-        expect(driveKindTone("markdown")).toBe("info")
-        expect(driveKindTone("json")).toBe("warning")
-        expect(driveKindTone("image")).toBe("warning")
-        expect(driveKindTone("csv")).toBe("success")
-        expect(driveKindTone("code", "x.py")).toBe("success")
-        expect(driveKindTone("code", "x.ts")).toBe("neutral")
-        expect(driveKindTone("pdf")).toBe("error")
-        expect(driveKindTone("html")).toBe("error")
-        expect(driveKindTone("other")).toBe("neutral")
     })
 })

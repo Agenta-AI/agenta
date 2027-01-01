@@ -41,7 +41,7 @@ export const AGENT_FILES_DIR = "agent-files"
 /** Where a presented drive path comes from: the home drive (`agent-files/…`, kept across the
  * agent's sessions), another drive (`drives/<slug>/…`) or the session cwd. Drives it visually +
  * the grid filter. */
-export type FileOrigin = "session" | "home" | "drive"
+type FileOrigin = "session" | "home" | "drive"
 
 /** Strip leading slashes only (linear scan, ReDoS-safe). Mirrors the package's `mountPathMatchesToolPath`
  * normalization of the mount side — it keeps any trailing slash, so folder-marker paths stay distinct. */
@@ -146,7 +146,7 @@ export const foldDriveFiles = (drive: Drive, files: readonly MountFile[]): Mount
  * caller listing such a mount's entries passes `fromDriveMount` and keeps them — otherwise the
  * folder vanishes from the root listing while the file count still counts what is inside it.
  */
-export interface DrivePathOptions {
+interface DrivePathOptions {
     fromDriveMount?: boolean
     /** The session's configured drives: their `drives/<slug>` links are markers, not files. */
     drives?: DriveSlugs

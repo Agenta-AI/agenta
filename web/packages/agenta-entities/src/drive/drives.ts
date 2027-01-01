@@ -39,7 +39,7 @@ export interface Drive extends DriveEntry {
 }
 
 /** A configuration's `drives` entries and the slug of its home drive. */
-export interface AgentDriveConfig {
+interface AgentDriveConfig {
     entries: DriveEntry[]
     /** `home_drive` when it names an entry, else null. */
     homeSlug: string | null

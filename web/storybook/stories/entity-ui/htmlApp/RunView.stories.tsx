@@ -1,13 +1,7 @@
 import {useEffect, useMemo, useState} from "react"
 
 import {type AppAccess, type FsRequest, type MockHtmlAppHostOptions} from "@agenta/entities/drive"
-import {
-    DriveToolbar,
-    KIT_CSS,
-    RunView,
-    accessLabel,
-    resolveHostKitTokens,
-} from "@agenta/entity-ui/drive"
+import {KIT_CSS, RunView, resolveHostKitTokens} from "@agenta/entity-ui/drive"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import {
@@ -22,17 +16,19 @@ import {
     type StoryHost,
 } from "../../../fixtures/htmlApp"
 
+import {AppPane} from "./AppPane"
+
 /**
  * The Run tab on the mock host: the states a reviewer cannot click into on a live drive —
- * read-only vs read-write, a bridge rejection and a script error on the badge, a conflict
+ * read-only vs read-write, a bridge rejection and a script error in the banner, a conflict
  * retried, the agent editing a file underneath the app, a sibling-page navigation with the back
  * stack, `not_found` data, `too_large`.
  *
  * The app in the iframe runs on the real stub against the mock host. The driver buttons send what
  * the stub would (`host.handle(FsRequest)`, a nav href, a script error) so each state is one click
- * away. The controls portal into the drive's real file toolbar (`DriveToolbar`, row 2), and the
- * mock host hands the app the same kit tokens the real host does. Stories that only show a state
- * seed it on mount and draw no driver row, so the capture is the Files pane content alone.
+ * away. The pane's header draws what the app publishes, and the mock host hands the app the same
+ * kit tokens the real host does. Stories that only show a state seed it on mount and draw no
+ * driver row, so the capture is the Files pane content alone.
  */
 const meta = {
     title: "@agenta/entity-ui/Drive/HtmlApp/RunView",
@@ -43,20 +39,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
-const Frame = ({children}: {children: React.ReactNode}) => (
-    <div className="flex h-[440px] w-[760px] flex-col overflow-hidden rounded-lg border border-solid border-colorBorderSecondary bg-colorBgContainer">
-        {children}
-    </div>
-)
-
-const FILE_ACTIONS = {
-    onRename: () => undefined,
-    renameTo: async () => true,
-    validateName: () => null,
-    onDuplicate: () => undefined,
-    onDelete: () => undefined,
-}
 
 let nextId = 1
 const req = (method: FsRequest["method"], path: string, body?: string, force?: boolean) =>
@@ -115,8 +97,7 @@ const RunStory = ({
     const io = useMemo(() => fixtureIo(host, dir), [host, dir])
     const [log, setLog] = useState<string[]>([])
     const [changed, setChanged] = useState<string[]>([])
-    const [slot, setSlot] = useState<HTMLDivElement | null>(null)
-    // What `useChangedHint` does in the drive: the host's `changed` paths feed the pill.
+    // What `useChangedHint` does in the drive: the host's `changed` paths feed the banner.
     useEffect(() => host.onChanged?.(setChanged), [host])
     useEffect(() => {
         if (!afterMount) return
@@ -138,18 +119,7 @@ const RunStory = ({
 
     return (
         <div className="flex flex-col gap-3 text-xs">
-            <Frame>
-                <DriveToolbar
-                    variant="other"
-                    path={`${dir}/${entry}`}
-                    actions={FILE_ACTIONS}
-                    appView={{
-                        code: false,
-                        onToggle: () => undefined,
-                        access: {label: accessLabel(grant), onOpen: () => undefined},
-                    }}
-                    controlsRef={setSlot}
-                />
+            <AppPane name={entry} className="h-[440px] w-[760px]">
                 <RunView
                     host={host}
                     dir={dir}
@@ -160,9 +130,8 @@ const RunStory = ({
                     changedPaths={changed}
                     onReload={() => setChanged([])}
                     onNavigate={(p) => setLog((prev) => [...prev, `→ drive: ${p}`].slice(-8))}
-                    controlsContainer={slot}
                 />
-            </Frame>
+            </AppPane>
             {driver && actions.length > 0 ? (
                 <div className="flex w-[760px] flex-wrap items-start gap-2">
                     {actions.map((a) => (
@@ -240,7 +209,7 @@ export const RunningReadWrite: Story = {
     ),
 }
 
-/** Acceptance: the error badge — a bridge rejection and a script error, expandable, copyable. */
+/** Acceptance: the error banner — a bridge rejection and a script error, expandable, copyable. */
 export const ErrorStrip: Story = {
     render: () => (
         <RunStory
@@ -300,7 +269,7 @@ export const ConflictRetried: Story = {
     ),
 }
 
-/** Acceptance: `changed` hint pending — the drive moved underneath the app; the toolbar offers
+/** Acceptance: `changed` hint pending — the drive moved underneath the app; the banner offers
  * Reload, and the mock queues the `changed` message for the iframe. */
 export const ChangedHintPending: Story = {
     render: () => (
@@ -325,7 +294,7 @@ export const ChangedHintPending: Story = {
 }
 
 /** Acceptance: navigation inside the app dir — `guide.html` is fetched, assembled and shown with a
- * "‹ back" control; a link outside the dir goes to the drive (logged below). */
+ * Back in the header; a link outside the dir goes to the drive (logged below). */
 export const NavigationBackStack: Story = {
     render: () => (
         <RunStory
@@ -343,7 +312,7 @@ export const NavigationBackStack: Story = {
 }
 
 /** The `changed` hint as the Files pane shows it: the agent wrote board.json under the running
- * app, and the toolbar offers Reload. No driver row. */
+ * app, and the banner offers Reload. No driver row. */
 export const ChangedHintShown: Story = {
     render: () => (
         <RunStory
@@ -366,7 +335,7 @@ export const ChangedHintShown: Story = {
 }
 
 /** The back stack as the Files pane shows it: the app opened `guide.html` inside its dir, and the
- * toolbar shows "‹ back". No driver row. */
+ * header's Back returns. No driver row. */
 export const NavigationBackShown: Story = {
     render: () => (
         <RunStory
@@ -380,7 +349,7 @@ export const NavigationBackShown: Story = {
 }
 
 /** Acceptance: `not_found` data — the board without `board.json` shows its own empty state, and
- * the read is reported on the error badge. */
+ * the read is reported in the error banner. */
 export const NotFoundData: Story = {
     render: () => (
         <RunStory

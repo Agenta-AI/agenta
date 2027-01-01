@@ -2,10 +2,12 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactElement} from "r
 
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
-import {CaretDownIcon, CaretRightIcon} from "@phosphor-icons/react"
 
 import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
+import {FileName} from "../../composed/layout/file-name"
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
+import {CaretDownIcon, CaretRightIcon} from "../../icons/centred-icons"
 import {DotsIcon} from "../../icons/dots-icons"
 import {
     Breadcrumb,
@@ -86,7 +88,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
         <CrumbItem key={item.key} crumb={item} first={first} current={item.key === currentKey} />
     )
     return (
-        <Breadcrumb className="min-w-0">
+        <Breadcrumb className="min-w-0 flex-1">
             <BreadcrumbList ref={list} className="min-w-0 flex-nowrap">
                 {head.map((item, index) => crumb(item, index === 0))}
                 {inMenu.length > 0 ? (
@@ -103,6 +105,7 @@ export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
                                 <DropdownMenuContent align="start">
                                     {inMenu.map((item) => (
                                         <DropdownMenuItem key={item.key} onSelect={item.onSelect}>
+                                            {item.icon}
                                             <span className="min-w-0 truncate">
                                                 {crumbText(item.title) ?? t("ui.pane.loadingTitle")}
                                             </span>
@@ -129,7 +132,13 @@ function CrumbItem({crumb, first, current}: {crumb: PaneCrumb; first: boolean; c
     return (
         <>
             {first ? null : <Separator />}
-            <BreadcrumbItem className={current ? "min-w-0" : "shrink-0"}>
+            <BreadcrumbItem
+                className={cn(
+                    current ? "min-w-0" : "shrink-0",
+                    // A field takes the room up to the tools.
+                    crumb.title.kind === "node" && "flex-1",
+                )}
+            >
                 <CrumbTitle crumb={crumb} current={current} />
             </BreadcrumbItem>
         </>
@@ -153,34 +162,40 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
             )
         case "node":
             return <>{title.node}</>
-        case "menu":
-            return (
-                <FullName text={title.text}>
-                    {/* The span keeps the tooltip's trigger and the menu's trigger apart. */}
-                    <span className="-mx-1 inline-flex max-w-[calc(100%+8px)] min-w-0">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger
-                                aria-label={title.label}
-                                aria-current={current ? "page" : undefined}
-                                className={cn(
-                                    CRUMB_BUTTON,
-                                    "mx-0 flex max-w-full items-center gap-1",
-                                    current && "text-foreground",
-                                )}
-                            >
-                                <span className="min-w-0 truncate">{title.text}</span>
-                                <CaretDownIcon
-                                    aria-hidden
-                                    className="size-3 shrink-0 text-muted-foreground"
-                                />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="max-h-90 w-55">
-                                {title.children}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </span>
-                </FullName>
+        case "menu": {
+            const menu = (
+                <span className="-mx-1 inline-flex max-w-[calc(100%+8px)] min-w-0">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            aria-label={title.label}
+                            aria-current={current ? "page" : undefined}
+                            className={cn(
+                                CRUMB_BUTTON,
+                                "mx-0 flex max-w-full items-center gap-1",
+                                current && "text-foreground",
+                            )}
+                        >
+                            {title.isFile ? (
+                                <FileName name={title.text} className={LIFT.label} />
+                            ) : (
+                                <span className={cn("min-w-0 truncate", LIFT.label)}>
+                                    {title.text}
+                                </span>
+                            )}
+                            <CaretDownIcon
+                                aria-hidden
+                                className="size-3 shrink-0 text-muted-foreground"
+                            />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="max-h-90 w-55">
+                            {title.children}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </span>
             )
+            // A file name has its own.
+            return title.isFile ? menu : <FullName text={title.text}>{menu}</FullName>
+        }
         case "text":
             return (
                 <FullName text={title.text}>
@@ -190,13 +205,16 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                             onClick={onSelect}
                             className={cn(CRUMB_BUTTON, title.mono && "font-mono")}
                         >
-                            {title.text}
+                            {/* In its own box: the hover fill stays on whole pixels. */}
+                            <span className={cn("block truncate", !title.mono && LIFT.label)}>
+                                {title.text}
+                            </span>
                         </button>
                     ) : (
                         <BreadcrumbPage
                             className={cn(
                                 "h-auto min-w-0 truncate text-label font-normal leading-5 text-foreground",
-                                title.mono && "font-mono",
+                                title.mono ? "font-mono" : LIFT.label,
                             )}
                         >
                             {title.text}

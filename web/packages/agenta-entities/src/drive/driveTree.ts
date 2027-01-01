@@ -62,7 +62,7 @@ export const isHiddenPath = (path: string): boolean =>
  * an O(1) set lookup instead of an O(n) `all.some(startsWith)` rescan per entry (which made the
  * whole drive O(n²) and froze the main thread on large agent-written trees).
  */
-export const buildFolderIndex = (files: MountFile[] | null | undefined): Set<string> => {
+const buildFolderIndex = (files: MountFile[] | null | undefined): Set<string> => {
     const dirs = new Set<string>()
     for (const f of files ?? []) {
         const p = cleanPath(f.path)
@@ -83,7 +83,7 @@ export const buildFolderIndex = (files: MountFile[] | null | undefined): Set<str
  * (which show files, descending INTO folders) and render as folders in the tree instead of a
  * spurious 0 B "file". Pass a {@link buildFolderIndex} set built once from the same listing.
  */
-export const isFolderEntry = (file: MountFile, folderIndex: Set<string>): boolean => {
+const isFolderEntry = (file: MountFile, folderIndex: Set<string>): boolean => {
     if (file.is_folder) return true
     const self = cleanPath(file.path)
     if (!self) return false
@@ -91,7 +91,7 @@ export const isFolderEntry = (file: MountFile, folderIndex: Set<string>): boolea
     return (file.size ?? 0) === 0 && !hasExtension(self.split("/").pop() ?? self)
 }
 
-export interface DriveFileStats {
+interface DriveFileStats {
     /** Non-folder, non-internal entries — the real user files. */
     files: MountFile[]
     /** Sum of `files` sizes. */
@@ -119,9 +119,6 @@ export const humanSize = (bytes?: number | null): string => {
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
-
-/** "1 item" / "N items" — the folder meta every drive surface shows. */
-export const itemCountLabel = (count: number): string => `${count} item${count === 1 ? "" : "s"}`
 
 export const relativeTime = (at?: number | null): string => {
     if (!at) return ""
@@ -212,23 +209,25 @@ export function buildDriveTree(files: MountFile[] | null | undefined): DriveTree
     return root.children
 }
 
-/** Case-insensitive path-substring filter; folders survive when any descendant matches. */
-export function filterDriveTree(nodes: DriveTreeNode[], query: string): DriveTreeNode[] {
-    const q = query.trim().toLowerCase()
-    if (!q) return nodes
-    const walk = (list: DriveTreeNode[]): DriveTreeNode[] =>
-        list
-            .map((node) => {
-                if (!node.isFolder) {
-                    return node.path.toLowerCase().includes(q) ? node : null
-                }
-                const children = walk(node.children)
-                return children.length || node.path.toLowerCase().includes(q)
-                    ? {...node, children}
-                    : null
-            })
-            .filter((n): n is DriveTreeNode => Boolean(n))
-    return walk(nodes)
+/** Every entry whose NAME holds the query, flat, nearest level first. Case does not count. */
+export function searchDriveTree(
+    nodes: readonly DriveTreeNode[],
+    query: string,
+    sort: (nodes: readonly DriveTreeNode[]) => DriveTreeNode[],
+): DriveTreeNode[] {
+    const q = query.toLowerCase()
+    const found: DriveTreeNode[] = []
+    let level: DriveTreeNode[][] = [[...nodes]]
+    while (level.length) {
+        const next: DriveTreeNode[][] = []
+        for (const siblings of level)
+            for (const node of sort(siblings)) {
+                if (node.name.toLowerCase().includes(q)) found.push(node)
+                if (node.children.length) next.push(node.children)
+            }
+        level = next
+    }
+    return found
 }
 
 /** Every ancestor folder path of a file path — for auto-expanding the tree to a selection. */

@@ -1,76 +1,36 @@
-/**
- * FilesDrawer — the ONE Files drawer, used by both hosts (the chat pane and the config panel). A
- * thin, CONTROLLED, HEADERLESS shell: the host owns the open state + resolves the drive and passes
- * them in; the drawer owns nothing. The body is {@link DriveExplorer} — the two-pane inspector with
- * lazy per-directory loading (issue #5367) and the single breadcrumb header — so BOTH surfaces get
- * those improvements. `DriveExplorer` renders its own header (with this close button); the drawer
- * chrome stays out of the way.
- *
- * The heavy body is `next/dynamic`-imported so the tree/renderer graph loads only when the
- * drawer opens (`destroyOnClose` unmounts it again).
- */
-import {useEffect, useRef, useState} from "react"
+/** The Files drawer: a controlled shell with its own bar over the {@link DriveExplorer}. */
+import {useState} from "react"
 
-import {type DroppedFile} from "@agenta/entities/drive"
-import {type SessionDriveData} from "@agenta/entities/drive"
-import {type MountFile} from "@agenta/entities/session"
+import type {DriveId, DroppedFile, SessionDriveData} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
+import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import driveRailCatalog from "@agenta/i18n/catalogs/entityUi.driveRail"
+import {PaneIconButton, PaneLayoutProvider, type PaneLayout} from "@agenta/ui/pane"
+import {useIsPhone} from "@agenta/ui/phone"
 import {Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
-import dynamic from "next/dynamic"
+import {ArrowsInSimpleIcon, ArrowsOutSimpleIcon, XIcon} from "@phosphor-icons/react"
 
-import {type DriveId, type DriveScope} from "./DriveExplorer"
-import {DriveExplorerSkeleton} from "./DriveExplorerSkeleton"
+import {LazyDriveExplorer} from "./lazyDriveExplorer"
+import {useDriveGeneration} from "./useDriveGeneration"
 
-// Normal vs. expanded drawer width — the header's expand toggle flips between them, mirroring the
-// full-width pattern the app's other drawers use. Expanded clamps to most of the viewport (with a
-// floor/ceiling) so the file browser gets real room without ever exceeding the screen.
-const NORMAL_WIDTH = 960
-const EXPANDED_WIDTH = "clamp(960px, 92vw, 1800px)"
-
-// Heavy body — loaded lazily on first open, not with the always-mounted config panel/chat pane.
-const DriveExplorer = dynamic(() => import("./DriveExplorer").then((m) => m.DriveExplorer), {
-    ssr: false,
-    loading: () => <DriveExplorerSkeleton withChrome />,
-})
-
-/**
- * A key that changes ONLY when one real drive is replaced by a DIFFERENT real drive — the config
- * host resolves its session from the active-session atoms, so the mount under an open drawer can
- * swap (active tab closed → falls back to the first). Everything below `DriveExplorer` is
- * mount-scoped (selection, expanded set, pane, and the lazy tree's accumulated per-directory file
- * map, which is keyed by presented path and so collides across drives), so remount instead of
- * teaching each hook to reset — clearing that map in place empties `files` and flashes the drawer
- * back to skeleton.
- *
- * Deliberately blind to the other two transitions: the initial null→drive resolution is adopted in
- * place by `useDriveSelection` (remounting there would wipe a search typed against the skeleton),
- * and drive→null is just a host tearing down on close.
- */
-export const useDriveGeneration = (mountId: string | null | undefined): string => {
-    const seen = useRef<string | null>(null)
-    const generation = useRef(0)
-    if (mountId && seen.current !== mountId) {
-        if (seen.current !== null) generation.current += 1
-        seen.current = mountId
-    }
-    return `drive-${generation.current}`
-}
+const WIDTH = {normal: 960, wide: "clamp(960px, 92vw, 1800px)"} as const
+const PAGE: PaneLayout = {kind: "page"}
+const PHONE: PaneLayout = {kind: "phone"}
 
 export interface FilesDrawerProps {
     open: boolean
     onClose: () => void
-    /** The resolved (summary) drive — the host fetches it (useConfigDrive / useSessionDriveSummary);
-     * DriveExplorer lazy-loads each directory level from it, so no whole-tree fetch to open. */
+    /** The resolved (summary) drive: the explorer loads each folder from it. */
     drive: SessionDriveData
-    /** Local-file mode: preview this flat list instead of the mount tree (see DriveExplorer). */
-    explicitFiles?: MountFile[]
-    /** Raw ids for the header's overflow menu (drive id + session/agent id). */
-    driveIds?: DriveId[]
-    scope?: DriveScope
-    /** Preselect this path on open — and, while open, re-select when it changes (a chat link/tile). */
+    /** Raw ids for the ··· menu. */
+    driveIds?: readonly DriveId[]
+    /** Open this path; while open, a new one opens too (a chat link). */
     initialPath?: string | null
-    /** Files staged by a drop on a recents peek, awaiting a destination — the host owns the list. */
+    /** Bump to open the same `initialPath` again. */
+    initialPathSeq?: number
+    /** A path known to be a folder before its level loads. */
+    folderHint?: string | null
+    /** Files that wait for a folder; the host owns the list. */
     stagedFiles?: DroppedFile[]
     onStagedChange?: (files: DroppedFile[]) => void
 }
@@ -79,54 +39,70 @@ export function FilesDrawer({
     open,
     onClose,
     drive,
-    explicitFiles,
     driveIds,
-    scope = "session",
     initialPath,
+    initialPathSeq,
+    folderHint,
     stagedFiles,
     onStagedChange,
 }: FilesDrawerProps) {
-    // Expanded (near-full) width, toggled from the drawer header. Reset on close so every open starts
-    // at the normal width.
-    const [expanded, setExpanded] = useState(false)
-    useEffect(() => {
-        if (!open) setExpanded(false)
-    }, [open])
-    const driveGeneration = useDriveGeneration(drive.mount?.id)
-    const t = useT(driveRailCatalog)
-
+    const t = useT(driveRailCatalog, driveExplorerCatalog)
+    const phone = useIsPhone()
+    const [wide, setWide] = useState(false)
+    // Each open starts at the normal width.
+    if (wide && !open) setWide(false)
+    const generation = useDriveGeneration(drive.mount?.id)
+    const title = t("entityUi.driveRail.files")
     return (
-        <Sheet
-            open={open}
-            onOpenChange={(next) => {
-                if (!next) onClose()
-            }}
-        >
+        <Sheet open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
             <SheetContent
                 side="right"
-                className="ag-drawer-elevated"
-                // Two-pane (tree + preview) needs the room; expand for near-full width.
-                style={{
-                    width: expanded ? EXPANDED_WIDTH : NORMAL_WIDTH,
-                    maxWidth: "calc(100% - 1rem)",
-                }}
+                className="ag-drawer-elevated gap-0"
+                style={
+                    phone
+                        ? {width: "100%", maxWidth: "none"}
+                        : {width: wide ? WIDTH.wide : WIDTH.normal, maxWidth: "calc(100% - 1rem)"}
+                }
             >
-                {/* Headerless: DriveExplorer renders the one header (with its own close button). */}
-                <SheetTitle className="sr-only">{t("entityUi.driveRail.files")}</SheetTitle>
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[inherit] p-0 text-field-md text-foreground">
-                    <DriveExplorer
-                        key={driveGeneration}
-                        drive={drive}
-                        explicitFiles={explicitFiles}
-                        scope={scope}
-                        initialPath={initialPath}
-                        onClose={onClose}
-                        driveIds={driveIds}
-                        expanded={expanded}
-                        onToggleExpand={() => setExpanded((v) => !v)}
-                        stagedFiles={stagedFiles}
-                        onStagedChange={onStagedChange}
-                    />
+                {phone ? (
+                    <SheetTitle className="sr-only">{title}</SheetTitle>
+                ) : (
+                    <div className="box-border flex h-12 shrink-0 items-center gap-0.5 border-0 border-b border-solid border-border-muted pl-4 pr-3">
+                        <SheetTitle className="flex-1 text-body font-medium">{title}</SheetTitle>
+                        <PaneIconButton
+                            label={
+                                wide
+                                    ? t("entityUi.driveExplorer.collapseDrawer")
+                                    : t("entityUi.driveExplorer.expandDrawer")
+                            }
+                            pressed={wide}
+                            onClick={() => setWide(!wide)}
+                        >
+                            {wide ? (
+                                <ArrowsInSimpleIcon aria-hidden />
+                            ) : (
+                                <ArrowsOutSimpleIcon aria-hidden />
+                            )}
+                        </PaneIconButton>
+                        <PaneIconButton label={t("entityUi.driveExplorer.close")} onClick={onClose}>
+                            <XIcon aria-hidden />
+                        </PaneIconButton>
+                    </div>
+                )}
+                <div className="min-h-0 flex-1 overflow-hidden rounded-[inherit] text-foreground">
+                    <PaneLayoutProvider layout={phone ? PHONE : PAGE}>
+                        <LazyDriveExplorer
+                            key={generation}
+                            drive={drive}
+                            initialPath={initialPath}
+                            initialPathSeq={initialPathSeq}
+                            folderHint={folderHint}
+                            parent={phone ? {label: title, onOpen: onClose} : undefined}
+                            driveIds={driveIds}
+                            stagedFiles={stagedFiles}
+                            onStagedChange={onStagedChange}
+                        />
+                    </PaneLayoutProvider>
                 </div>
             </SheetContent>
         </Sheet>

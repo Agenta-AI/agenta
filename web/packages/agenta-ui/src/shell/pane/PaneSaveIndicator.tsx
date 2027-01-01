@@ -62,6 +62,7 @@ export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
             return (
                 <span
                     role="status"
+                    data-save-status=""
                     className="flex shrink-0 items-center gap-1.5 px-1 text-meta font-normal text-muted-foreground"
                 >
                     <CircleNotchIcon aria-hidden className="size-3 animate-spin" />
@@ -74,6 +75,7 @@ export function PaneSaveIndicator({status}: {status: PaneSaveStatus}) {
                     <Button
                         variant="ghost"
                         size="xs"
+                        data-save-status=""
                         className="shrink-0 px-1 text-meta font-normal text-muted-foreground"
                         aria-label={t("ui.pane.retrySave", {reason: status.reason})}
                         onClick={status.onRetry}

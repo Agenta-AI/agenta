@@ -101,7 +101,7 @@ export function ListGroupSkeleton({rows, label = false, ...row}: ListGroupSkelet
 type FieldSkeletonControl = "input" | "scope" | "choice" | "area"
 
 const CONTROL_HEIGHT: Record<FieldSkeletonControl, string> = {
-    input: "h-control in-data-[part-size=phone]:h-11",
+    input: "h-control in-data-[part-size=phone]:h-[var(--phone-field)]",
     scope: "h-18.5 @max-[360px]/choices:h-28.5",
     choice: "h-14.5",
     area: "h-24",

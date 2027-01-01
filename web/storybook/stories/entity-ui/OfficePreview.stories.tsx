@@ -1,6 +1,6 @@
 import {useMemo} from "react"
 
-import {DriveFileContentViewer, DriveFileSourceContext} from "@agenta/entity-ui/drive"
+import {DriveFilePreview, DriveFileSourceContext} from "@agenta/entity-ui/drive"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {expect, within} from "storybook/test"
 
@@ -33,8 +33,15 @@ const Preview = ({
     }, [name, bytes])
     return (
         <DriveFileSourceContext.Provider value={source}>
-            <div className="flex h-[520px] w-[760px] flex-col rounded-lg border border-solid border-colorBorderSecondary bg-colorBgContainer p-3">
-                <DriveFileContentViewer mount={null} path={name} size={size ?? bytes.length} />
+            <div className="flex h-[520px] w-[760px] flex-col overflow-hidden rounded-lg border border-solid border-border-muted bg-background">
+                <DriveFilePreview
+                    file={{
+                        mount: null,
+                        path: name,
+                        displayPath: name,
+                        size: size ?? bytes.length,
+                    }}
+                />
             </div>
         </DriveFileSourceContext.Provider>
     )
@@ -75,7 +82,7 @@ export const SpreadsheetUnreadable: Story = {
     render: () => <Preview name="renamed.xlsx" bytes={NOT_OFFICE} />,
     play: async ({canvasElement}) => {
         await expect(
-            await within(canvasElement).findByText("Couldn't preview this spreadsheet"),
+            await within(canvasElement).findByText("Could not preview this file."),
         ).toBeInTheDocument()
     },
 }
@@ -93,7 +100,7 @@ export const DocumentUnreadable: Story = {
     render: () => <Preview name="renamed.docx" bytes={NOT_OFFICE} />,
     play: async ({canvasElement}) => {
         await expect(
-            await within(canvasElement).findByText("Couldn't preview this document", undefined, {
+            await within(canvasElement).findByText("Could not preview this file.", undefined, {
                 timeout: 10_000,
             }),
         ).toBeInTheDocument()

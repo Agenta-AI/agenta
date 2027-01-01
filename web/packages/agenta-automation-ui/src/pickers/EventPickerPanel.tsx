@@ -105,7 +105,7 @@ export const EventPickerPanel = ({
                                 <SkeletonBlock key={width} className={cn("h-control-xs", width)} />
                             ))}
                         </div>
-                        <SkeletonBlock className="h-control in-data-[part-size=phone]:h-11" />
+                        <SkeletonBlock className="h-control in-data-[part-size=phone]:h-[var(--phone-field)]" />
                         <div className={PICKER_ROWS}>
                             {[0, 1, 2, 3, 4].map((index) => (
                                 <ListRowSkeleton key={index} mark={false} index={index} />

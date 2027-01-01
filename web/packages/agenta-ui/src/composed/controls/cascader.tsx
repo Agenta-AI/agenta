@@ -4,9 +4,10 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import listControlsCatalog from "@agenta/i18n/catalogs/ui.listControls"
-import {CaretDownIcon, CaretRightIcon, CircleNotchIcon, X} from "@phosphor-icons/react"
+import {CircleNotchIcon, X} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {CaretDownIcon, CaretRightIcon} from "../../icons/centred-icons"
 import {Popover, PopoverAnchor, PopoverContent} from "../../primitives/popover"
 import {selectTriggerVariants, type SelectTriggerProps} from "../../primitives/select"
 

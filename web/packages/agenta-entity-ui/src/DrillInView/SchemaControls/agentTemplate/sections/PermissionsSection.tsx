@@ -16,7 +16,7 @@ export const permissionsSection = ({t, mh, disabled}: PermissionsSectionParams):
     if (!policy) return false
     return {
         key: "permissions",
-        icon: <ShieldCheckIcon />,
+        icon: <ShieldCheckIcon className="in-data-[phone-scale]:[translate:0_0.95%]" />,
         title: t("entityUi.agentTemplate.permissions"),
         phoneSummary: policy.label,
         content: (

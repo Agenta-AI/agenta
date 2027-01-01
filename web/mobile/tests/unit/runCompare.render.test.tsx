@@ -920,8 +920,13 @@ describe("compared configuration", () => {
         await open(base, {compare: verbose, view: "configuration"})
         const column = (name: string) =>
             host.querySelector<HTMLElement>(`section[aria-label="${name}"]`)
+        // Each name comes with its own request.
+        const shows = (name: string, ...texts: string[]) =>
+            texts.every((text) => column(name)?.textContent?.includes(text))
         await until(
-            () => Boolean(column("Capitals: verbose")?.textContent?.includes("Verbose finder")),
+            () =>
+                shows("Capitals: default", "Capital finder") &&
+                shows("Capitals: verbose", "Verbose finder", "Exact Match"),
             "compared configuration shown",
         )
 
@@ -957,7 +962,10 @@ describe("compared configuration", () => {
         const column = (name: string) =>
             host.querySelector<HTMLElement>(`section[aria-label="${name}"]`)
         await until(
-            () => Boolean(column("Capitals: verbose")?.textContent?.includes("Verbose finder")),
+            () =>
+                ["Verbose finder", "Exact Match"].every((text) =>
+                    column("Capitals: verbose")?.textContent?.includes(text),
+                ),
             "compared configuration shown",
         )
         await until(

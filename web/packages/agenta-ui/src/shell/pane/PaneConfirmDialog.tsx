@@ -14,12 +14,16 @@ export interface PaneConfirmDialogProps {
     title: ReactNode
     description?: ReactNode
     confirmLabel: string
+    /** The action while it runs ("Deleting"). Default: a spinner over its name. */
+    busyLabel?: string
     /** Default: Cancel. For a question about cancelling ("Keep it"). */
     cancelLabel?: string
     tone?: "default" | "destructive"
     /** Resolve false, or reject, to keep the dialog open with `errorText`. */
     onConfirm: () => boolean | void | Promise<boolean | void>
     errorText?: string
+    /** Prevent it to place the focus yourself (the row that opened it was deleted). */
+    onCloseAutoFocus?: (event: Event) => void
     /** What stays under the description and the error (a warning). */
     children?: ReactNode
 }
@@ -31,10 +35,12 @@ export function PaneConfirmDialog({
     title,
     description,
     confirmLabel,
+    busyLabel,
     cancelLabel,
     tone = "default",
     onConfirm,
     errorText,
+    onCloseAutoFocus,
     children,
 }: PaneConfirmDialogProps) {
     const t = useT(commonCatalog)
@@ -57,6 +63,7 @@ export function PaneConfirmDialog({
         <PaneDialog
             open={open}
             onClose={close}
+            onCloseAutoFocus={onCloseAutoFocus}
             title={title}
             description={description}
             failure={state === "failed" ? (errorText ?? t("common.thatDidNotWork")) : undefined}
@@ -68,6 +75,7 @@ export function PaneConfirmDialog({
                     <LoadingButton
                         variant={tone === "destructive" ? "destructive" : "default"}
                         loading={busy}
+                        loadingLabel={busyLabel}
                         onClick={() => void confirm()}
                     >
                         {confirmLabel}

@@ -25,6 +25,18 @@ it("a busy button keeps its name and its label's room, and takes no second click
     expect(button.textContent).toBe("Connect")
 })
 
+it("says what runs in place of its label", () => {
+    const view = (loading: boolean) => (
+        <LoadingButton loading={loading} loadingLabel="Deleting">
+            Delete
+        </LoadingButton>
+    )
+    const {rerender} = render(view(false))
+    expect(screen.getByRole("button").textContent).toBe("Delete")
+    rerender(view(true))
+    expect(screen.getByRole("button", {name: "Deleting"}).textContent).toBe("Deleting")
+})
+
 it("is the same node, with the focus, when its reason to be off comes and goes", () => {
     // The tooltip opens on the button that has the focus; Radix measures it.
     vi.stubGlobal(

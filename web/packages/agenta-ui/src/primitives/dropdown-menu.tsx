@@ -5,8 +5,10 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useLiftScope} from "./lift-scope"
 import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM, MENU_ITEM_INSET, MENU_SURFACE} from "./menu-item"
+import {closeWithEscape, isTouchSheet, SheetDrag} from "./use-sheet-drag"
 
 /**
  * DropdownMenu — the shadcn dropdown menu on Radix, styled through the token bridge.
@@ -18,8 +20,16 @@ import {MENU_ITEM, MENU_ITEM_INSET, MENU_SURFACE} from "./menu-item"
 // mounted; the timeline reset keeps the menu's own animation on the document clock.
 const MENU_MOTION = "ag-overlay-motion [animation-timeline:auto]"
 
+/** Holds the pick that waits for the open menu to close. */
+const AfterCloseContext = React.createContext<React.RefObject<(() => void) | null> | null>(null)
+
 function DropdownMenu(props: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-    return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+    const afterClose = React.useRef<(() => void) | null>(null)
+    return (
+        <AfterCloseContext.Provider value={afterClose}>
+            <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+        </AfterCloseContext.Provider>
+    )
 }
 
 function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
@@ -48,16 +58,20 @@ function DropdownMenuContent({
     className,
     sideOffset = 4,
     container,
+    onCloseAutoFocus,
     children,
     ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
     /** Portal target. Defaults to document.body; pass an element to render inline. */
     container?: HTMLElement | null
 }) {
+    const lift = useLiftScope()
+    const afterClose = React.useContext(AfterCloseContext)
     return (
         <DropdownMenuPrimitive.Portal container={container}>
             <DropdownMenuPrimitive.Content
                 data-slot="dropdown-menu-content"
+                {...lift}
                 sideOffset={sideOffset}
                 className={cn(
                     // font-portal: portalled to <body>, outside the app font scope; box-border: preflight off.
@@ -66,9 +80,17 @@ function DropdownMenuContent({
                     MENU_MOTION,
                     className,
                 )}
+                onCloseAutoFocus={(event) => {
+                    const run = afterClose?.current
+                    if (!afterClose || !run) return onCloseAutoFocus?.(event)
+                    afterClose.current = null
+                    event.preventDefault()
+                    run()
+                }}
                 {...props}
             >
                 <MenuGlide />
+                <SheetDrag onClose={closeWithEscape} when={isTouchSheet} />
                 {children}
             </DropdownMenuPrimitive.Content>
         </DropdownMenuPrimitive.Portal>
@@ -81,11 +103,16 @@ function DropdownMenuItem({
     className,
     inset,
     variant = "default",
+    takesFocus = false,
+    onSelect,
     ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
     inset?: boolean
     variant?: "default" | "destructive"
+    /** It moves the focus (to a name field), so it runs once the menu has closed. */
+    takesFocus?: boolean
 }) {
+    const afterClose = React.useContext(AfterCloseContext)
     return (
         <DropdownMenuPrimitive.Item
             data-slot="dropdown-menu-item"
@@ -98,6 +125,10 @@ function DropdownMenuItem({
                     "text-destructive [&[data-highlighted]]:bg-destructive/10 [&[data-highlighted]]:text-destructive [&_svg]:text-destructive",
                 className,
             )}
+            onSelect={(event) => {
+                if (takesFocus && afterClose) afterClose.current = () => onSelect?.(event)
+                else onSelect?.(event)
+            }}
             {...props}
         />
     )
@@ -225,10 +256,12 @@ function DropdownMenuSubContent({
     /** Portal target. Defaults to document.body; pass an element to render inline. */
     container?: HTMLElement | null
 }) {
+    const lift = useLiftScope()
     return (
         <DropdownMenuPrimitive.Portal container={container}>
             <DropdownMenuPrimitive.SubContent
                 data-slot="dropdown-menu-sub-content"
+                {...lift}
                 className={cn(
                     // Same panel as DropdownMenuContent.
                     "relative z-50 min-w-32 max-h-96 overflow-y-auto overflow-x-hidden p-1",
@@ -239,6 +272,7 @@ function DropdownMenuSubContent({
                 {...props}
             >
                 <MenuGlide />
+                <SheetDrag onClose={closeWithEscape} when={isTouchSheet} />
                 {children}
             </DropdownMenuPrimitive.SubContent>
         </DropdownMenuPrimitive.Portal>

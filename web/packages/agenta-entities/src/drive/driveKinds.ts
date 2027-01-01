@@ -1,6 +1,6 @@
 /**
- * Pure file-kind resolution for the drive surfaces — extension → kind / language / type label /
- * tone. Deliberately its OWN light module (no React, no renderers, no Markdown/Shiki): the icon
+ * Pure file-kind resolution for the drive surfaces — extension → kind / language / type label.
+ * Deliberately its OWN light module (no React, no renderers, no Markdown/Shiki): the icon
  * helper, the type mark, thumbnails, and the config file list all need `resolveDriveFileKind` but
  * must NOT pull the heavy renderer graph. The renderers import from here, not the other way around.
  */
@@ -134,7 +134,7 @@ const EXT_KINDS: [RegExp, DriveFileKind][] = [
 
 const CODE_EXT = new RegExp(`\\.(${Object.keys(CODE_LANGS).join("|")})$`, "i")
 
-/** Extension-based kind resolution; first hit wins, no match → "other" (DownloadCard). */
+/** Extension-based kind resolution; first hit wins, no match → "other". */
 export function resolveDriveFileKind(path: string): DriveFileKind {
     for (const [test, kind] of EXT_KINDS) if (test.test(path)) return kind
     if (CODE_EXT.test(path)) return "code"
@@ -206,35 +206,4 @@ export const fileTypeChip = (path: string): string => {
     if (ext && ext.length <= 5) return ext.toUpperCase()
     const kind = resolveDriveFileKind(path)
     return kind === "text" ? "TXT" : kind === "other" ? "FILE" : kind.toUpperCase().slice(0, 5)
-}
-
-/** Semantic colour family for a kind — the design's chip palette maps 1:1 onto the theme's
- * info / warning / success / error roles, with a neutral fallback. */
-export type DriveKindTone = "info" | "warning" | "success" | "error" | "neutral"
-
-export const driveKindTone = (kind: DriveFileKind, path?: string): DriveKindTone => {
-    switch (kind) {
-        case "markdown":
-            return "info"
-        case "json":
-        case "image":
-            return "warning"
-        case "csv":
-        case "spreadsheet":
-            return "success"
-        case "code":
-            // Python is green in the design; other languages read as neutral code.
-            return path && /\.py$/i.test(path) ? "success" : "neutral"
-        case "html":
-        case "pdf":
-        case "presentation":
-            return "error"
-        case "document":
-            return "info"
-        case "audio":
-        case "video":
-            return "warning"
-        default:
-            return "neutral"
-    }
 }
