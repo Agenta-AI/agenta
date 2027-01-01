@@ -29,7 +29,10 @@ const client = (name: string, state = "input-available"): ActivityStep => ({
     part: part(name, state),
 })
 const RUNNING: ConversationRun = {kind: "running", elsewhere: false}
-const FAILURE = {what: "stop", reason: "The server did not answer. Try again."} as const
+const FAILURE = {
+    what: "stop",
+    reason: {text: "The server did not answer. Try again.", brief: "No answer"},
+} as const
 
 type Case = Partial<Omit<TurnPhaseInput, "activity">> & {
     steps?: AgentStep[]
