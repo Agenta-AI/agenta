@@ -1,4 +1,4 @@
-from sqlalchemy import TIMESTAMP, Column, String
+from sqlalchemy import TIMESTAMP, Column, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from oss.src.dbs.postgres.shared.dbas import (
@@ -69,6 +69,19 @@ class TriggerScheduleDBA(
     # (`TriggersService.create_session_schedule`). Server-owned: no route reads or
     # writes it, and no response returns it.
     run_envelope = Column(JSONB(none_as_null=True), nullable=True)
+
+
+class TriggerScheduleSubmissionDBA(ProjectScopeDBA):
+    __abstract__ = True
+
+    schedule_id = Column(UUID(as_uuid=True), nullable=False)
+    event_id = Column(String, nullable=False)
+    event = Column(JSONB, nullable=False)
+    queued_at = Column(
+        TIMESTAMP(timezone=True),
+        server_default=func.current_timestamp(),
+        nullable=False,
+    )
 
 
 class TriggerDeliveryDBA(

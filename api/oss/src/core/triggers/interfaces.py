@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Protocol, Tuple
 from uuid import UUID
 
 from oss.src.core.access.dtos import PrincipalRef, RunEnvelope
@@ -15,6 +15,7 @@ from oss.src.core.triggers.dtos import (
     TriggerDeliveryData,
     TriggerDeliveryQuery,
     TriggerSchedule,
+    TriggerScheduleSubmission,
     TriggerScheduleCreate,
     TriggerScheduleEdit,
     TriggerScheduleQuery,
@@ -106,8 +107,40 @@ class TriggersGatewayInterface(ABC):
         ...
 
 
+class ScheduleEnqueuerInterface(Protocol):
+    async def enqueue(self, *, submission: TriggerScheduleSubmission) -> None:
+        """Return when the queue accepts the event. An error may mean a lost acknowledgment."""
+        ...
+
+
 class TriggersDAOInterface(ABC):
     """Persistence contract for the triggers domain (subscriptions + deliveries)."""
+
+    @abstractmethod
+    async def store_schedule_submission(
+        self, *, submission: TriggerScheduleSubmission
+    ) -> bool:
+        """Commit before enqueue. False means a pending submission already owns this event."""
+        ...
+
+    @abstractmethod
+    async def fetch_schedule_submissions(
+        self, *, limit: int, project_id: Optional[UUID] = None
+    ) -> List[TriggerScheduleSubmission]:
+        """Read oldest first across projects, or restrict to one project for isolation."""
+        ...
+
+    @abstractmethod
+    async def defer_schedule_submission(
+        self, *, submission: TriggerScheduleSubmission
+    ) -> None:
+        """Move a failed enqueue behind the other pending events."""
+        ...
+
+    @abstractmethod
+    async def delete_schedule_submission(
+        self, *, project_id: UUID, schedule_id: UUID, event_id: str
+    ) -> None: ...
 
     # --- subscriptions ------------------------------------------------------ #
 

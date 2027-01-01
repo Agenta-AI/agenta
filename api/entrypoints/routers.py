@@ -1282,7 +1282,7 @@ _triggers_worker = TriggersWorker(
     triggers_dao=triggers_dao,
 )
 
-triggers_service.schedule_dispatch_task = _triggers_worker.dispatch_schedule
+triggers_service.schedule_enqueuer = _triggers_worker
 
 store = ObjectStore(
     endpoint_url=env.store.endpoint_url,

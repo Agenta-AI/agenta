@@ -5,7 +5,7 @@ from taskiq import Context, TaskiqDepends
 from taskiq_redis import RedisStreamBroker
 
 from oss.src.core.gateway.scope import PROVIDER_PROJECT_ID_KEY
-from oss.src.core.triggers.dtos import TRIGGER_RETRY_DELAYS
+from oss.src.core.triggers.dtos import TRIGGER_RETRY_DELAYS, TriggerScheduleSubmission
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.tasks.asyncio.triggers.dispatcher import TriggersDispatcher
 from oss.src.tasks.taskiq.shared.retries import NextTry, TaskRetries, retry_count_of
@@ -73,6 +73,9 @@ class TriggersWorker:
         self.retries = TaskRetries(broker=broker)
 
         self._register_tasks()
+
+    async def enqueue(self, *, submission: TriggerScheduleSubmission) -> None:
+        await self.dispatch_schedule.kiq(**submission.model_dump(mode="json"))
 
     async def _try(
         self,
