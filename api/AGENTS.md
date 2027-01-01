@@ -116,6 +116,8 @@ Access layer invariants (run principal):
   envelope copies the caller's; it never upgrades a principal.
 - New agent-visible failures use `AgentError` (`access_denied`, `missing_principal`,
   `missing_envelope`).
+- API key cache entries hold the principal reference and scope. Build request credentials
+  from the presented key. Keep the same hash-based key for grants and refusals.
 - Access logs carry ids and kinds only, never a token, a header, raw claims or an
   envelope.
 - `integration/access/test_run_principal_query_counts_postgres.py` pins the hot paths at

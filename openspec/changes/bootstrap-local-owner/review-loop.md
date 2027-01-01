@@ -1,4 +1,4 @@
-<!-- review-loop: design=7cd08e9463e9 lenses=simplify,naming -->
+<!-- review-loop: design=c21965571436 lenses=simplify,naming -->
 # Design review
 
 Base 14d8d22405. The first round found that the user identifier and email had no explicit mapping. Both derive from the Agenta user ID. The second round identified the initial membership exception. The two callers now share a transaction helper and clear access caches after commit.

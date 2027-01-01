@@ -1646,18 +1646,20 @@ def _api_key_expired(expires_at: Optional[str]) -> bool:
     return moment < datetime.now(timezone.utc)
 
 
-def _set_api_key_request_state(request: Request, state: dict) -> None:
+def _set_api_key_request_state(
+    request: Request, state: dict, *, apikey_token: str
+) -> None:
     request.state.user_id = state.get("user_id")
     request.state.user_email = state.get("user_email")
     request.state.project_id = state.get("project_id")
     request.state.workspace_id = state.get("organization_id")
     request.state.organization_id = state.get("organization_id")
     request.state.organization_name = state.get("organization_name")
-    request.state.credentials = state.get("credentials")
+    request.state.credentials = f"{_APIKEY_TOKEN_PREFIX}{apikey_token}"
     request.state.api_key_id = state.get("api_key_id")
     _set_principal_state(
         request,
-        principal=_principal_from_state(state.get("principal")),
+        principal=_principal_from_state(state.get("principal_ref")),
         credential_kind=RequestCredentialKind.API_KEY,
     )
 
@@ -1689,10 +1691,10 @@ async def verify_apikey_token(
         if (
             state is not None
             and not state.get("deny")
-            and _principal_from_state(state.get("principal")) is None
+            and _principal_from_state(state.get("principal_ref")) is None
         ):
-            # An entry of an older pod. Remove it, or the write below, which only fills
-            # an empty entry, never replaces it.
+            # Keep the same revocation key. Older pods require "principal" and
+            # treat credential-free entries with "principal_ref" as a miss too.
             await delete_cache_many_if_equal(
                 namespace=API_KEY_STATE_NAMESPACE, keys=[cache_key], value=state
             )
@@ -1711,7 +1713,7 @@ async def verify_apikey_token(
                     project_id=state.get("project_id"),
                 )
 
-            _set_api_key_request_state(request, state)
+            _set_api_key_request_state(request, state, apikey_token=apikey_token)
             return
 
         api_key_obj = await api_key_service.use_api_key(
@@ -1753,9 +1755,8 @@ async def verify_apikey_token(
             "workspace_id": organization_id,
             "organization_id": organization_id,
             "organization_name": organization_name,
-            "credentials": f"{_APIKEY_TOKEN_PREFIX}{apikey_token}",
             "api_key_id": str(api_key_obj.id),
-            "principal": {"kind": principal.kind.value, "id": str(principal.id)},
+            "principal_ref": {"kind": principal.kind.value, "id": str(principal.id)},
             "expires_at": expires_at.isoformat() if expires_at else None,
         }
 
@@ -1768,7 +1769,7 @@ async def verify_apikey_token(
             nx=True,
         )
 
-        _set_api_key_request_state(request, state)
+        _set_api_key_request_state(request, state, apikey_token=apikey_token)
         if principal.kind == PrincipalKind.HUMAN:
             # The creator's row was just read: its principal record goes into the
             # request memo, so a cold decision of this request does not read `users`

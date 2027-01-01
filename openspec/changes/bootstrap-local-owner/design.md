@@ -14,8 +14,8 @@ Prove setup and return through the existing API. Keep enterprise sign-in and dir
 
 | Choice | Trade-off |
 | --- | --- |
-| **Trusted in-process setup** | Requires privileged database access. A network caller cannot claim an empty installation. |
-| Public first-use endpoint | A competing caller could become owner. |
+| **Trusted in-process setup** | Requires privileged database access before the API starts. |
+| Public first-use endpoint | Requires a separate first-use authorization policy. |
 | **Existing personal key** | Preserves human authority and revocation. The client must protect a long-lived secret. |
 | New browser session type | Could support interactive account management but needs a new issuer and refresh policy. |
 
@@ -29,7 +29,7 @@ Anyone with the key can act as the owner. The trusted caller must store it secur
 
 ## Migration
 
-No schema or environment changes. Existing servers never call setup.
+The API key cache stores a principal reference and scope. Each request supplies its own credential. Old and new processes treat each other’s successful entries as misses during rollout. They still share the same refusal entries. No schema or environment changes. Existing servers never call setup.
 
 ## Initial membership writes
 

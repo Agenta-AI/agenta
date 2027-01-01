@@ -291,7 +291,13 @@ async def test_key_state_is_cached_under_the_stored_hash(monkeypatch, cache):
     name = caching._pack(
         namespace=API_KEY_STATE_NAMESPACE, key=api_key_state_cache_key(hashed)
     )
-    assert name in cache.store
+    state = caching._deserialize(cache.store[name])
+    assert "credentials" not in state
+    assert "k.secret" not in repr(state)
+    assert "principal" not in state
+    cached = _request()
+    await auth.verify_apikey_token(request=cached, apikey_token="k.secret")
+    assert cached.state.credentials == "ApiKey k.secret"
     # The old namespace keyed by the raw token is not written any more.
     assert cache.names("verify_apikey_token") == []
 
@@ -321,7 +327,9 @@ async def test_cached_state_of_an_expired_key_is_refused(monkeypatch, cache):
         await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
 
 
-async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cache):
+async def test_cached_api_key_state_with_legacy_credentials_is_a_miss(
+    monkeypatch, cache
+):
     from oss.src.core.access.api_keys import (
         API_KEY_STATE_NAMESPACE,
     )
@@ -333,12 +341,15 @@ async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cac
     from oss.src.utils import caching
 
     old = caching._deserialize(cache.store[name])
-    old.pop("principal")
+    old["principal"] = old.pop("principal_ref")
+    old["credentials"] = "ApiKey stale"
     cache.store[name] = caching._serialize(old)
 
     again = _request()
     await auth.verify_apikey_token(request=again, apikey_token="k.secret")
     assert again.state.principal.id == creator
+    assert again.state.credentials == "ApiKey k.secret"
+    assert "credentials" not in caching._deserialize(cache.store[name])
     assert len(world.calls) == 2
 
     await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
@@ -506,9 +517,17 @@ async def test_localhost_submit_requires_credentials():
 async def test_personal_key_submit_is_independent_of_remote_session_expiry(
     bearer_world, monkeypatch, cache
 ):
-    monkeypatch.setattr(
-        auth.AuthService, "check_organization_access", AsyncMock(return_value=None)
-    )
+    flags = AsyncMock(return_value={})
+    monkeypatch.setattr(auth.AuthService, "_get_organization_flags", flags)
+
+    get_remote_session = auth.get_session
+
+    async def session_for_origin(request):
+        if request.url.hostname == "remote.example":
+            return await get_remote_session(request)
+        raise auth.TryRefreshTokenError("no local session")
+
+    monkeypatch.setattr(auth, "get_session", session_for_origin)
 
     def remote():
         return _submit_request("remote.example", Cookie="sAccessToken=session")
@@ -529,6 +548,18 @@ async def test_personal_key_submit_is_independent_of_remote_session_expiry(
         )
 
     await submit_with_key()
+    flags.return_value = {
+        "allow_email": False,
+        "allow_social": False,
+        "allow_sso": False,
+    }
+    monkeypatch.setattr(
+        auth.AuthService, "_is_organization_owner", AsyncMock(return_value=False)
+    )
+    blocked = await auth.auth_middleware(remote(), AsyncMock())
+    assert blocked.status_code == 403
+    assert b"AUTH_UPGRADE_REQUIRED" in blocked.body
+    await submit_with_key()
     expired = AsyncMock(side_effect=auth.TryRefreshTokenError("expired"))
     monkeypatch.setattr(auth, "get_session", expired)
     request = remote()
@@ -541,7 +572,7 @@ async def test_revoked_personal_key_submit_cannot_fall_back_to_valid_session(
     bearer_world, monkeypatch, cache
 ):
     monkeypatch.setattr(
-        auth.AuthService, "check_organization_access", AsyncMock(return_value=None)
+        auth.AuthService, "_get_organization_flags", AsyncMock(return_value={})
     )
     monkeypatch.setattr(
         "oss.src.core.auth.api_key_refusals.count_api_key_refusal",

@@ -1,7 +1,7 @@
 """Exercise first use in a private schema, even when the test API has users."""
 
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -36,7 +36,7 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-async def installation(monkeypatch):
+async def installation(monkeypatch, access_cache):
     engine = commoners.get_transactions_engine()
     transaction = engine.transaction
     schema = f"installation_{uuid4().hex}"
@@ -59,63 +59,132 @@ async def installation(monkeypatch):
     def set_search_path(connection):
         connection.exec_driver_sql(f"SET LOCAL search_path TO {schema}")
 
-    monkeypatch.setattr(commoners, "invalidate_access_caches", AsyncMock())
+    monkeypatch.setattr(commoners, "log", Mock())
+    insert = commoners._insert_organization
+
+    async def insert_with_cached_absence(session, **kwargs):
+        organization, project = await insert(session, **kwargs)
+        await access_cache.set_cache(
+            namespace=memberships.RESOLVE_MEMBERSHIP_NAMESPACE,
+            key=memberships.RESOLVE_MEMBERSHIP_KEY,
+            user_id=str(organization.owner_id),
+            project_id=str(project.id),
+            value=memberships.CachedMembership(membership=None),
+        )
+        connection = await session.connection()
+        event.listen(
+            connection.sync_connection,
+            "commit",
+            lambda _: commoners.log.info.assert_not_called(),
+            once=True,
+        )
+        return organization, project
+
+    async def invalidate_after_commit(*, user_ids, project_ids):
+        (owner,) = await fetch_all("""
+            SELECT m.user_id, pm.project_id FROM organization_members m
+            JOIN projects p ON p.organization_id = m.organization_id
+            JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = m.user_id
+            WHERE m.role = 'owner' AND pm.role = 'owner' AND p.is_default
+        """)
+        assert user_ids == [owner.user_id] and project_ids == [owner.project_id]
+        entry = access_cache.sets[-1]
+        assert entry in access_cache.store
+        await memberships.invalidate_access_caches(
+            user_ids=user_ids, project_ids=project_ids
+        )
+        assert entry not in access_cache.store
+
+    monkeypatch.setattr(commoners, "_insert_organization", insert_with_cached_absence)
+    monkeypatch.setattr(
+        commoners,
+        "invalidate_access_caches",
+        AsyncMock(side_effect=invalidate_after_commit),
+    )
     sync_engine = engine._engine.sync_engine
     event.listen(sync_engine, "begin", set_search_path)
     try:
-        yield transaction
+        yield
     finally:
         event.remove(sync_engine, "begin", set_search_path)
         async with transaction() as connection:
             await connection.execute(text(f"DROP SCHEMA {schema} CASCADE"))
 
 
-async def test_only_one_installer_receives_a_key(installation):
-    results = await asyncio.gather(
-        commoners.create_local_owner(),
-        commoners.create_local_owner(),
-        return_exceptions=True,
-    )
-    keys = [result for result in results if not isinstance(result, Exception)]
-    assert len(keys) == 1
-    assert any(isinstance(r, commoners.LocalInstallationNotEmptyError) for r in results)
-    key = keys[0].get_secret_value()
-    assert key not in repr(keys)
-    async with installation() as connection:
-        row = (
-            await connection.execute(
-                text("""
-            SELECT u.id, u.uid, u.email, p.id AS project_id, k.hashed_key
-            FROM users u
-            JOIN organizations o ON o.owner_id = u.id
-            JOIN organization_members m ON m.organization_id = o.id AND m.user_id = u.id
-            JOIN projects p ON p.organization_id = o.id
-            JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = u.id
-            JOIN api_keys k ON k.project_id = p.id AND k.created_by_id = u.id
-            WHERE m.role = 'owner' AND pm.role = 'owner' AND p.is_default AND k.is_personal
+async def test_only_one_installer_receives_a_key(installation, monkeypatch):
+    ready = asyncio.Event()
+    insert = commoners.insert_api_key
+
+    async def wait_for_contender(session, **kwargs):
+        ready.set()
+        while not await session.scalar(
+            text("""
+            SELECT EXISTS (SELECT FROM pg_locks
+            WHERE relation = 'users'::regclass AND NOT granted
+              AND mode = 'ShareRowExclusiveLock'
+              AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
         """)
-            )
-        ).one()
-        assert row.email == row.uid == f"local:{row.id}"
-        assert "@" not in row.email
-        assert row.hashed_key == hashed_key_of_token(key)
-        commoners.invalidate_access_caches.assert_awaited_once_with(
-            user_ids=[row.id], project_ids=[row.project_id]
-        )
-        await connection.execute(text("DELETE FROM api_keys"))
+        ):
+            await asyncio.sleep(0.01)
+        return await insert(session, **kwargs)
+
+    async def contender():
+        await ready.wait()
+        with pytest.raises(commoners.LocalInstallationNotEmptyError):
+            await commoners.create_local_owner()
+
+    monkeypatch.setattr(commoners, "insert_api_key", wait_for_contender)
+    async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+        winner = group.create_task(commoners.create_local_owner())
+        group.create_task(contender())
+
+    key = winner.result().get_secret_value()
+    assert key not in repr(winner.result())
+    assert key not in repr(commoners.log.mock_calls)
+    commoners.log.warning.assert_called_once_with(
+        "[scopes] local owner setup refused", reason="installation_not_empty"
+    )
+    (row,) = await fetch_all("""
+        SELECT u.id, u.uid, u.email, o.id AS organization_id, p.id AS project_id, k.hashed_key
+        FROM users u
+        JOIN organizations o ON o.owner_id = u.id
+        JOIN organization_members m ON m.organization_id = o.id AND m.user_id = u.id
+        JOIN projects p ON p.organization_id = o.id
+        JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = u.id
+        JOIN api_keys k ON k.project_id = p.id AND k.created_by_id = u.id
+        WHERE m.role = 'owner' AND pm.role = 'owner' AND p.is_default AND k.is_personal
+    """)
+    assert row.email == row.uid == f"local:{row.id}"
+    assert "@" not in row.email
+    assert row.hashed_key == hashed_key_of_token(key)
+    commoners.log.info.assert_called_once_with(
+        "[scopes] local owner created",
+        user_id=row.id,
+        organization_id=row.organization_id,
+        project_id=row.project_id,
+        role="owner",
+    )
+    commoners.invalidate_access_caches.assert_awaited_once_with(
+        user_ids=[row.id], project_ids=[row.project_id]
+    )
+    await execute("DELETE FROM api_keys")
 
     with pytest.raises(commoners.LocalInstallationNotEmptyError):
         await commoners.create_local_owner()
 
 
-async def test_failure_does_not_leave_partial_ownership(installation, monkeypatch):
+async def test_failure_does_not_leave_partial_ownership(
+    installation, monkeypatch, access_cache
+):
     with monkeypatch.context() as patch:
         patch.setattr(
             commoners, "insert_api_key", AsyncMock(side_effect=RuntimeError("failed"))
         )
         with pytest.raises(RuntimeError, match="failed"):
             await commoners.create_local_owner()
+    commoners.log.info.assert_not_called()
     commoners.invalidate_access_caches.assert_not_awaited()
+    assert access_cache.sets[-1] in access_cache.store
     await commoners.create_local_owner()
 
 
@@ -239,15 +308,49 @@ async def test_setup_refuses_each_nonempty_table(installation, table):
     assert not await fetch_all("SELECT id FROM api_keys")
 
 
-async def test_create_organization_rolls_back_if_project_membership_fails(installation):
+@pytest.fixture
+async def existing_user(installation):
     user_id = await create_user()
-    user = await db_manager.get_user_with_email(await user_email(user_id))
+    return await db_manager.get_user_with_email(await user_email(user_id))
+
+
+async def test_create_organization_commits_before_invalidation(
+    existing_user, monkeypatch
+):
+    for target in (
+        "oss.src.services.db_manager.add_default_simple_testsets",
+        "oss.src.core.evaluators.defaults.create_default_evaluators",
+        "oss.src.core.environments.defaults.create_default_environments",
+    ):
+        monkeypatch.setattr(target, AsyncMock())
+    organization = await commoners.create_organization(
+        user=existing_user, name="Existing user"
+    )
+    (project,) = await fetch_all("SELECT id, organization_id FROM projects")
+    assert project.organization_id == organization.id
+    commoners.log.info.assert_called_once_with(
+        "[scopes] organization created",
+        user_id=existing_user.id,
+        organization_id=organization.id,
+        project_id=project.id,
+        role="owner",
+    )
+    commoners.invalidate_access_caches.assert_awaited_once_with(
+        user_ids=[existing_user.id], project_ids=[project.id]
+    )
+
+
+async def test_create_organization_rolls_back_if_project_membership_fails(
+    existing_user, access_cache
+):
+    # Fail at commit, after the cache entry exists.
     await execute(
-        "ALTER TABLE project_members ADD CONSTRAINT reject_membership CHECK (false)"
+        "ALTER TABLE project_members ADD CONSTRAINT reject_membership "
+        "FOREIGN KEY (project_id) REFERENCES api_keys(id) DEFERRABLE INITIALLY DEFERRED"
     )
 
     with pytest.raises(IntegrityError, match="reject_membership"):
-        await commoners.create_organization(user=user, name="Existing user")
+        await commoners.create_organization(user=existing_user, name="Existing user")
 
     for table in (
         "organizations",
@@ -256,4 +359,6 @@ async def test_create_organization_rolls_back_if_project_membership_fails(instal
         "project_members",
     ):
         assert not await fetch_all(f"SELECT 1 FROM {table}")
+    commoners.log.info.assert_not_called()
     commoners.invalidate_access_caches.assert_not_awaited()
+    assert access_cache.sets[-1] in access_cache.store
