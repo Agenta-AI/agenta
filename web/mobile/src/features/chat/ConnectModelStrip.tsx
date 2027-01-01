@@ -5,6 +5,7 @@ import type {AgentModelKeyStatus} from "@agenta/chat/hooks"
 import {providerAddView} from "@agenta/entity-ui/secretProvider"
 import {useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import {RequestedView} from "@agenta/ui/view-stack"
 import {Info} from "@phosphor-icons/react"
@@ -32,11 +33,14 @@ export const ConnectModelStrip = ({gateActive}: Pick<AgentModelKeyStatus, "gateA
                 {/* The neutral setup banner (provider-gate): secondary fill, a muted info icon. */}
                 <div
                     role="status"
+                    data-composer-inset=""
                     className="mx-1 mt-1 flex min-h-8 items-center justify-between gap-2 rounded-sm bg-secondary py-1 pl-2 pr-1"
                 >
                     <span className="flex min-w-0 items-center gap-2 text-meta text-foreground">
                         <Info size={14} className="shrink-0 text-muted-foreground" aria-hidden />
-                        <span className="truncate">{t("chat.mobileComposer.addProviderKey")}</span>
+                        <span className={cn("truncate", LIFT.meta)}>
+                            {t("chat.mobileComposer.addProviderKey")}
+                        </span>
                     </span>
                     <Button
                         size="xs"

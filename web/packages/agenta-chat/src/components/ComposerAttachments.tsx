@@ -1,6 +1,7 @@
 import {formatLocale, useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/ui"
 import {CircleNotch, FileImage, FileText, WarningCircle, X} from "@phosphor-icons/react"
 
@@ -38,7 +39,9 @@ const ComposerAttachments = ({
     canRetry,
 }: ComposerAttachmentsProps) => {
     const t = useT(chatChatComposerCatalog)
-    const touch = useIsTouch()
+    const noHover = useIsTouch()
+    const phone = useIsPhone()
+    const touch = noHover || phone
 
     if (files.length === 0 && rejections.length === 0) return null
 

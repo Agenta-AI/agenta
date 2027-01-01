@@ -1,8 +1,9 @@
 import {forwardRef, type ReactElement, type ReactNode} from "react"
 
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {cn} from "@agenta/ui/ui"
-import {CaretDown, X} from "@phosphor-icons/react"
+import {CaretDownIcon as CaretDown} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {X} from "@phosphor-icons/react"
 
 import {ComposerTip} from "./ComposerTip"
 
@@ -34,6 +35,7 @@ export interface ComposerChipProps {
     /** Set to make the name open a list (switch the agent); omit for a fixed chip. */
     menu?: ComposerChipMenu
     remove?: ComposerChipRemove
+    /** Touch, or a phone: no hover to turn the tile into ×. */
     touch?: boolean
 }
 
@@ -44,7 +46,7 @@ export const ComposerChip = forwardRef<HTMLButtonElement, ComposerChipProps>(fun
 ) {
     const shownName = (
         <SimpleTooltip title={name} onlyWhenCut>
-            <span className="min-w-0 truncate">{name}</span>
+            <span className={cn("min-w-0 truncate", touch ? LIFT.detail : LIFT.meta)}>{name}</span>
         </SimpleTooltip>
     )
     const trigger = menu ? (
@@ -58,7 +60,15 @@ export const ComposerChip = forwardRef<HTMLButtonElement, ComposerChipProps>(fun
             className="inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-1 font-medium text-inherit focus-ring"
         >
             {shownName}
-            <CaretDown aria-hidden className="ag-caret size-3 shrink-0 text-muted-foreground" />
+            {/* The span turns, so the caret's own nudge turns with it. On a phone × takes its place. */}
+            <span
+                className={cn(
+                    "ag-caret flex shrink-0 text-muted-foreground",
+                    remove && "in-data-[phone-scale]:hidden",
+                )}
+            >
+                <CaretDown aria-hidden className="size-3" />
+            </span>
         </button>
     ) : null
 

@@ -12,10 +12,11 @@ import {
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
-import {cn} from "@agenta/ui/ui"
+import {CaretLeftIcon as CaretLeft} from "@agenta/ui/icons"
+import {LIFT} from "@agenta/ui/styles"
+import {cn, useLiftScope} from "@agenta/ui/ui"
 import {autoUpdate, flip, offset, shift, size, useFloating} from "@floating-ui/react"
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"
-import {CaretLeft} from "@phosphor-icons/react"
 import {
     $createTextNode,
     $getSelection,
@@ -59,8 +60,8 @@ interface CommandPalettePluginProps {
     disabled?: boolean
     /** Touch: no key-hint footer, looser rows. */
     touch?: boolean
-    /** A compact window: no key hints, 6px padding. */
-    compact?: boolean
+    /** A phone: no key hints, looser rows, 6px padding. */
+    phone?: boolean
 }
 
 /** Everything written before this node within its block, across formatting-split siblings. */
@@ -77,8 +78,9 @@ export function CommandPalettePlugin({
     anchorRef,
     disabled,
     touch,
-    compact,
+    phone,
 }: CommandPalettePluginProps) {
+    const lift = useLiftScope()
     const t = useT(uiChatInputCatalog)
     const [editor] = useLexicalComposerContext()
     const [run, setRun] = useState<(LocatedRun & {query: string}) | null>(null)
@@ -462,13 +464,13 @@ export function CommandPalettePlugin({
                             <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground transition-colors duration-fast group-hover:text-foreground">
                                 <CaretLeft size={14} aria-hidden />
                             </span>
-                            {level.label}
+                            <span className={LIFT.meta}>{level.label}</span>
                         </button>
                     ) : undefined
                 }
-                touch={touch}
-                compact={compact}
-                hints={!touch && !compact}
+                touch={touch || phone}
+                phone={phone}
+                hints={!touch && !phone}
             />
         )
     } else if (wasOpen.current && motionRef.current) {
@@ -487,6 +489,7 @@ export function CommandPalettePlugin({
     return createPortal(
         <div
             ref={refs.setFloating}
+            {...lift}
             style={floatingStyles}
             className={cn("z-50", !open && "pointer-events-none")}
             // A click anywhere in the list keeps the caret in the field.

@@ -32,6 +32,9 @@ interface SendButtonProps {
     keyTip?: boolean
 }
 
+/** The tooltip lifts its text; a cap stays in the middle. */
+const KEY_CAP = "[translate:0_var(--lift-meta)]"
+
 /** Circular send button. Mirrors the Cmd/Ctrl+Enter path via the shared submit helper.
  * During a run it is Stop when the composer is empty and Send when it holds a draft. */
 export function SendButton({
@@ -115,7 +118,7 @@ export function SendButton({
                             ) : (
                                 <span className="flex items-center gap-1.5">
                                     {t("ui.chatInput.queue")}
-                                    <Kbd>↵</Kbd>
+                                    <Kbd className={KEY_CAP}>↵</Kbd>
                                     <span className="opacity-60">
                                         {t("ui.chatInput.queueHint")}
                                     </span>
@@ -153,10 +156,10 @@ export function SendButton({
                 blockedTip ?? (
                     <span className="flex items-center gap-1.5">
                         {label ?? t("ui.chatInput.send")}
-                        <Kbd>↵</Kbd>
+                        <Kbd className={KEY_CAP}>↵</Kbd>
                         <span className="opacity-60">{t("ui.chatInput.newline")}</span>
-                        <Kbd>⇧</Kbd>
-                        <Kbd>↵</Kbd>
+                        <Kbd className={KEY_CAP}>⇧</Kbd>
+                        <Kbd className={KEY_CAP}>↵</Kbd>
                     </span>
                 )
             }

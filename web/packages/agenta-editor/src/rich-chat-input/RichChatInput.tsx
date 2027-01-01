@@ -10,8 +10,9 @@ import {
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
-import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
+import {useIsTouch} from "@agenta/ui/hooks"
 import {AutoHeight} from "@agenta/ui/layout"
+import {useIsPhone} from "@agenta/ui/phone"
 import {CodeHighlightNode, CodeNode} from "@lexical/code"
 import {HistoryExtension} from "@lexical/history"
 import {LinkNode} from "@lexical/link"
@@ -202,9 +203,9 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
         // The palettes span this box and float above it.
         const boxRef = useRef<HTMLDivElement | null>(null)
         const touch = useIsTouch()
-        const compact = useIsCompactWindow()
-        // Key hints and key tooltips need a pointer and the room: not on touch or a compact window.
-        const keyHints = !touch && !compact
+        const phone = useIsPhone()
+        // Key hints and key tooltips need a pointer and the room: not on touch or a phone.
+        const keyHints = !touch && !phone
 
         // One plugin owns every trigger — see `CommandPalettePlugin` for why two would collide.
         const palettes = useMemo(() => {
@@ -311,8 +312,10 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
         )
 
         // 14px on a 20px line; 12px over the line, 14px before it, the bar 12px under it.
-        const editorPad = "pb-0 pl-3.5 pr-3 pt-3"
-        const editorText = "text-body leading-5"
+        // A phone: 16px on a 24px line, 16px before it.
+        const editorPad = "pb-0 pl-3.5 pr-3 pt-3 in-data-[phone-scale]:pl-4"
+        const editorText =
+            "text-body leading-5 in-data-[phone-scale]:text-body-lg in-data-[phone-scale]:leading-6"
 
         return (
             <LexicalExtensionComposer extension={chatInputExtension} contentEditable={null}>
@@ -352,7 +355,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                             aria-label={ariaLabel ?? t("ui.chatInput.chatMessage")}
                             aria-placeholder={placeholder}
                             className={clsx(
-                                "min-h-8.5 overflow-y-auto break-words text-foreground outline-none",
+                                "min-h-8.5 in-data-[phone-scale]:min-h-9 overflow-y-auto break-words text-foreground outline-none",
                                 maxHeightClassName,
                                 editorPad,
                                 editorText,
@@ -373,11 +376,11 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     </AutoHeight>
 
                     {takeover ? (
-                        <div className="ag-enter flex items-center gap-2 px-2 pb-2 pt-3">
+                        <div className="ag-enter flex items-center gap-2 px-2 pb-2 pt-3 in-data-[phone-scale]:gap-1">
                             {takeover}
                         </div>
                     ) : (
-                        <div className="flex items-center gap-2 px-2 pb-2 pt-3">
+                        <div className="flex items-center gap-2 px-2 pb-2 pt-3 in-data-[phone-scale]:gap-1">
                             {prefix}
                             <div className="ml-auto flex min-w-0 items-center gap-1">
                                 {beforeSend}
@@ -433,7 +436,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                             anchorRef={boxRef}
                             disabled={disabled || dictating}
                             touch={touch}
-                            compact={compact}
+                            phone={phone}
                         />
                     ) : null}
                 </div>

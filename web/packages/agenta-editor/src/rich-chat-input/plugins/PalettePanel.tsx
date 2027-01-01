@@ -11,10 +11,24 @@ import {
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
 import {useScrollEdges} from "@agenta/ui/hooks"
+import {
+    CaretRightIcon as CaretRight,
+    CheckIcon as Check,
+    MagnifyingGlassIcon as MagnifyingGlass,
+} from "@agenta/ui/icons"
+import {LIFT} from "@agenta/ui/styles"
 import {Button, cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
-import {CaretRight, Check, MagnifyingGlass} from "@phosphor-icons/react"
 
 import {flattenSections, matchLabel, type PaletteItem, type PaletteSection} from "../assets/palette"
+
+/** A row of a composer list on the phone scale: 40px, and the list's own gap between two rows. */
+export const PHONE_ROW =
+    "in-data-[phone-scale]:mt-0! in-data-[phone-scale]:min-h-10 in-data-[phone-scale]:gap-3 in-data-[phone-scale]:px-3 in-data-[phone-scale]:py-1 in-data-[phone-scale]:active:bg-accent"
+/** The leading icon of such a row: 18px, with no tile. */
+export const PHONE_ROW_ICON =
+    "in-data-[phone-scale]:mx-0 in-data-[phone-scale]:size-4.5 in-data-[phone-scale]:bg-transparent in-data-[phone-scale]:[&_svg]:size-4.5"
+/** A name over its detail, centred as one block. */
+export const TWO_LINE_LIFT = cn(LIFT.meta, "in-data-[phone-scale]:[translate:none]")
 
 export interface PalettePanelProps {
     listId: string
@@ -35,12 +49,12 @@ export interface PalettePanelProps {
     emptyLabel?: string
     /** The footer's word for Esc: "close", or "back" on a second level. */
     escVerb?: string
-    /** Touch: 4px between rows, about 4½ rows before the list scrolls. */
+    /** Touch, or a phone: 4px between rows, about 4½ rows before the list scrolls. */
     touch?: boolean
-    /** The ↑↓ ↵ esc footer. Off on touch, on a compact window and in the model menu. */
+    /** The ↑↓ ↵ esc footer. Off on touch, on a phone and in the model menu. */
     hints?: boolean
-    /** A compact window: the inline list pads 6px. */
-    compact?: boolean
+    /** A phone: the inline list pads 6px. */
+    phone?: boolean
     /** Drawn inside a sheet, which is its own surface and lets the list grow to 420px. */
     sheet?: boolean
     /** Drawn inside another surface (a popover or a sheet). */
@@ -74,7 +88,7 @@ export function PalettePanel({
     escVerb,
     touch,
     hints = !touch,
-    compact,
+    phone,
     sheet,
     bare,
     top,
@@ -110,7 +124,7 @@ export function PalettePanel({
             data-slot="palette"
             className={cn(
                 "flex min-h-0 flex-col",
-                compact && !bare ? "p-1.5" : "p-1",
+                sheet ? "px-1" : phone && !bare ? "p-1.5" : "p-1",
                 !bare && MENU_SURFACE,
                 className,
             )}
@@ -143,11 +157,24 @@ export function PalettePanel({
                     <ShimmerRows />
                 ) : isEmpty ? (
                     // The menu keeps its shape: one muted row in the row position, not an error.
-                    <div className="flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5 text-label text-muted-foreground">
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary">
+                    <div
+                        className={cn(
+                            "flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5 text-label text-muted-foreground",
+                            PHONE_ROW,
+                            "in-data-[phone-scale]:active:bg-transparent",
+                        )}
+                    >
+                        <span
+                            className={cn(
+                                "flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary",
+                                PHONE_ROW_ICON,
+                            )}
+                        >
                             <MagnifyingGlass size={14} aria-hidden />
                         </span>
-                        {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
+                        <span className={LIFT.label}>
+                            {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
+                        </span>
                     </div>
                 ) : (
                     sections.map((section, sectionIndex) => [
@@ -185,7 +212,12 @@ export function PalettePanel({
             </div>
             {bottom ? (
                 <>
-                    <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
+                    <div
+                        className={cn(
+                            "my-1 h-px shrink-0 bg-border-muted",
+                            sheet ? "-mx-2" : "-mx-1",
+                        )}
+                    />
                     {bottom}
                 </>
             ) : null}
@@ -235,7 +267,8 @@ function GroupLabel({
             role="presentation"
             data-scroll-head
             className={cn(
-                "sticky top-0 z-1 flex shrink-0 items-center bg-popover px-2 text-meta text-muted-foreground",
+                // Bare text in a sticky box: the padding lifts it.
+                "sticky top-0 z-1 box-border flex shrink-0 items-center bg-popover px-2 pb-[calc(2*var(--lift-meta))] text-meta text-muted-foreground in-data-[phone-scale]:px-3",
                 touch ? "h-6" : "h-7",
                 spaced && "mt-2",
             )}
@@ -259,9 +292,9 @@ function ShimmerRows({rows = 3}: {rows?: number}) {
             {SHIMMER_WIDTHS.slice(0, rows).map(([name, line]) => (
                 <div
                     key={name + line}
-                    className="ag-pulse flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5"
+                    className="ag-pulse flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5 in-data-[phone-scale]:min-h-10 in-data-[phone-scale]:gap-3 in-data-[phone-scale]:px-3 in-data-[phone-scale]:py-1"
                 >
-                    <span className="size-6 shrink-0 rounded-md bg-secondary" />
+                    <span className="size-6 shrink-0 rounded-md bg-secondary in-data-[phone-scale]:size-4.5 in-data-[phone-scale]:rounded-sm" />
                     <span className="flex flex-1 flex-col gap-1.5">
                         <span className={cn("h-2.5 rounded-sm bg-secondary", name)} />
                         <span className={cn("h-2 rounded-sm bg-secondary", line)} />
@@ -312,21 +345,32 @@ function PaletteRow({
             className={cn(
                 "ag-menu-row relative flex w-full shrink-0 cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 text-label",
                 oneLine ? "min-h-8 py-1" : "min-h-9 py-1.5",
+                PHONE_ROW,
             )}
         >
-            {item.mark ??
-                (item.icon ? (
-                    oneLine ? (
-                        <span className="mx-1 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
-                            {item.icon}
-                        </span>
-                    ) : (
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground [&_svg]:size-3.5">
-                            {item.icon}
-                        </span>
-                    )
-                ) : null)}
-            <span className="flex min-w-0 flex-1 flex-col">
+            {item.mark ? (
+                <span className="flex shrink-0 in-data-[phone-scale]:[&_svg]:size-4.5! in-data-[phone-scale]:[&>*]:size-4.5!">
+                    {item.mark}
+                </span>
+            ) : item.icon ? (
+                <span
+                    className={cn(
+                        "flex shrink-0 items-center justify-center text-muted-foreground",
+                        oneLine
+                            ? "mx-1 size-4 [&_svg]:size-4"
+                            : "size-6 rounded-md bg-secondary [&_svg]:size-3.5",
+                        PHONE_ROW_ICON,
+                    )}
+                >
+                    {item.icon}
+                </span>
+            ) : null}
+            <span
+                className={cn(
+                    "flex min-w-0 flex-1 flex-col",
+                    oneLine ? LIFT.label : TWO_LINE_LIFT,
+                )}
+            >
                 <span className="truncate font-medium text-foreground">
                     {parts?.match ? (
                         <>
@@ -356,13 +400,18 @@ function PaletteRow({
                 ) : null}
             </span>
             {item.tail ? (
-                <span className="shrink-0 whitespace-nowrap text-meta text-muted-foreground">
+                <span
+                    className={cn(
+                        "shrink-0 whitespace-nowrap text-meta text-muted-foreground",
+                        LIFT.meta,
+                    )}
+                >
                     {item.tail}
                 </span>
             ) : null}
             {item.current ? (
                 <span className="flex shrink-0 items-center text-foreground">
-                    <Check size={16} aria-hidden />
+                    <Check aria-hidden className="size-4 in-data-[phone-scale]:size-4.5" />
                     <span className="sr-only">{t("ui.chatInput.current")}</span>
                 </span>
             ) : null}

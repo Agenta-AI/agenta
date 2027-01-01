@@ -2,14 +2,17 @@ import {
     Fragment,
     useRef,
     useState,
-    type KeyboardEvent as ReactKeyboardEvent,
+    type ComponentProps,
     type ReactNode,
     type RefObject,
 } from "react"
 
+import {PHONE_ROW, PHONE_ROW_ICON, TWO_LINE_LIFT} from "@agenta/editor/palette"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {modifierKeyLabel} from "@agenta/shared/utils"
+import {UploadSimpleIcon as UploadSimple} from "@agenta/ui/icons"
+import {cn} from "@agenta/ui/styles"
 import {
     Button,
     DropdownMenu,
@@ -18,32 +21,11 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
     Kbd,
-    MenuGlide,
-    MenuSheet,
 } from "@agenta/ui/ui"
-import {At, Command, Folder, Plus, UploadSimple} from "@phosphor-icons/react"
+import {At, Command, Folder, Plus} from "@phosphor-icons/react"
 
 import {returnFocusTo} from "./ComposerPopover"
 import {ComposerTip} from "./ComposerTip"
-
-/** Arrow keys, Home and End move between the sheet's enabled rows, as in the desktop menu. */
-function moveRowFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
-    const keys = ["ArrowDown", "ArrowUp", "Home", "End"]
-    if (!keys.includes(event.key)) return
-    const rows = Array.from(
-        event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
-    )
-    if (rows.length === 0) return
-    event.preventDefault()
-    const at = rows.indexOf(document.activeElement as HTMLButtonElement)
-    const next =
-        event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? rows.length - 1
-              : (at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length
-    rows[at === -1 && event.key === "ArrowUp" ? rows.length - 1 : next]?.focus()
-}
 
 export interface ComposerPlusActions {
     /** Upload files / Add a folder; omitted when attachments are off. */
@@ -57,7 +39,7 @@ export interface ComposerPlusActions {
     uploadBlockedReason?: string | null
 }
 
-interface Row {
+export interface PlusRow {
     key: string
     icon: ReactNode
     label: string
@@ -69,66 +51,25 @@ interface Row {
     afterClose?: boolean
 }
 
-/** The `+` in the bar: add files or a folder, mention a file, or open the commands. */
-// Stable, so it runs on open only; after Radix's own open focus, which would take it back.
-const focusFirstRow = (content: HTMLDivElement | null) => {
-    requestAnimationFrame(() =>
-        content?.querySelector<HTMLElement>("[role=menuitem]:not([data-disabled])")?.focus(),
-    )
+export interface PlusRowGroup {
+    key: "files" | "field"
+    rows: PlusRow[]
 }
 
-export function ComposerPlusMenu({
-    actions,
-    anchorRef,
-    compact,
-    touch,
-    keyHints,
-    disabled,
-    onOpenChange,
-}: {
-    actions: ComposerPlusActions
-    anchorRef: RefObject<HTMLElement | null>
-    compact: boolean
-    touch: boolean
-    /** Key tooltips and row keys: a pointer and room for them. */
-    keyHints: boolean
-    disabled?: boolean
-    onOpenChange?: (open: boolean) => void
-}) {
-    const t = useT(chatChatComposerCatalog)
-    const [open, setOpenState] = useState(false)
-    const setOpen = (next: boolean) => {
-        setOpenState(next)
-        onOpenChange?.(next)
-    }
-    // The sheet's highlighted row; the dropdown's is Radix's focus.
-    const [activeKey, setActiveKey] = useState<string | null>(null)
-    const triggerRef = useRef<HTMLButtonElement>(null)
-    // A picked row put focus where it acts (the field, a file dialog); closing must not take it back.
-    const pickedRef = useRef(false)
-    // A row that types `@` or `/`: run while the menu still holds focus, its list would close at once.
-    const pendingRef = useRef<(() => void) | null>(null)
-    const pickRow = (row: Row) => {
-        pickedRef.current = true
-        if (row.afterClose) pendingRef.current = row.onSelect
-        else row.onSelect()
-    }
-    const returnFocus = (event: Event) => {
-        event.preventDefault()
-        const pending = pendingRef.current
-        pendingRef.current = null
-        if (pending) pending()
-        else if (!pickedRef.current) returnFocusTo(triggerRef.current)
-        pickedRef.current = false
-    }
-    // The menu spans the composer and sits 6px above it: offsets from the `+` to the shell's edges.
-    const [place, setPlace] = useState({sideOffset: 6, alignOffset: 0, width: 0})
+/** A row of the `+` menu and of the phone's sheet. */
+export const PLUS_ROW = cn(
+    "ag-menu-row relative flex min-h-9 w-full cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-left outline-none data-[disabled]:cursor-default data-[disabled]:opacity-50",
+    PHONE_ROW,
+)
 
-    const files: Row[] = []
+/** The rows that this host offers: files, then what types into the field. */
+export function usePlusRows(actions: ComposerPlusActions): PlusRowGroup[] {
+    const t = useT(chatChatComposerCatalog)
+    const files: PlusRow[] = []
     if (actions.onUploadFiles)
         files.push({
             key: "upload",
-            icon: <UploadSimple size={14} />,
+            icon: <UploadSimple />,
             label: t("chat.chatComposer.uploadFiles"),
             description: actions.uploadBlockedReason ?? t("chat.chatComposer.uploadFilesHint"),
             keys: modifierKeyLabel() === "⌘" ? "⌘U" : "Ctrl+U",
@@ -138,17 +79,17 @@ export function ComposerPlusMenu({
     if (actions.onAddFolder)
         files.push({
             key: "folder",
-            icon: <Folder size={14} />,
+            icon: <Folder />,
             label: t("chat.chatComposer.addFolder"),
             description: actions.uploadBlockedReason ?? t("chat.chatComposer.addFolderHint"),
             disabled: !!actions.uploadBlockedReason,
             onSelect: actions.onAddFolder,
         })
-    const field: Row[] = []
+    const field: PlusRow[] = []
     if (actions.onMention)
         field.push({
             key: "mention",
-            icon: <At size={14} />,
+            icon: <At />,
             label: t("chat.chatComposer.mentionFile"),
             description: t("chat.chatComposer.mentionFileHint"),
             keys: "@",
@@ -158,23 +99,55 @@ export function ComposerPlusMenu({
     if (actions.onCommands)
         field.push({
             key: "commands",
-            icon: <Command size={14} />,
+            icon: <Command />,
             label: t("chat.chatComposer.commandsSkills"),
             description: t("chat.chatComposer.commandsSkillsHint"),
             keys: "/",
             onSelect: actions.onCommands,
             afterClose: true,
         })
-    const groups = [files, field].filter((group) => group.length > 0)
+    const groups: PlusRowGroup[] = [
+        {key: "files", rows: files},
+        {key: "field", rows: field},
+    ]
+    return groups.filter((group) => group.rows.length > 0)
+}
 
-    if (groups.length === 0) return null
+/** Runs a picked row and says where the focus goes once the menu has closed. */
+export function usePlusFocus(triggerRef: RefObject<HTMLButtonElement | null>) {
+    // A picked row put focus where it acts (the field, a file dialog); closing must not take it back.
+    const pickedRef = useRef(false)
+    // A row that types `@` or `/`: run while the menu still holds focus, its list would close at once.
+    const pendingRef = useRef<(() => void) | null>(null)
+    return {
+        pickRow: (row: PlusRow) => {
+            pickedRef.current = true
+            if (row.afterClose) pendingRef.current = row.onSelect
+            else row.onSelect()
+        },
+        returnFocus: (event: Event) => {
+            event.preventDefault()
+            const pending = pendingRef.current
+            pendingRef.current = null
+            if (pending) pending()
+            else if (!pickedRef.current) returnFocusTo(triggerRef.current)
+            pickedRef.current = false
+        },
+    }
+}
 
-    const rowBody = (row: Row) => (
+export function PlusRowBody({row, keyHints = false}: {row: PlusRow; keyHints?: boolean}) {
+    return (
         <>
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
+            <span
+                className={cn(
+                    "flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground [&_svg]:size-3.5",
+                    PHONE_ROW_ICON,
+                )}
+            >
                 {row.icon}
             </span>
-            <span className="flex min-w-0 flex-1 flex-col">
+            <span className={cn("flex min-w-0 flex-1 flex-col", TWO_LINE_LIFT)}>
                 <span className="truncate text-label font-medium text-foreground">{row.label}</span>
                 <span className="truncate text-meta text-muted-foreground">{row.description}</span>
             </span>
@@ -182,88 +155,64 @@ export function ComposerPlusMenu({
             {row.keys && keyHints && !row.disabled ? <Kbd>{row.keys}</Kbd> : null}
         </>
     )
-    const rowClass =
-        "ag-menu-row relative flex min-h-9 w-full cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-left outline-none data-[disabled]:cursor-default data-[disabled]:opacity-50"
+}
 
-    const firstEnabled = groups.flat().find((row) => !row.disabled)?.key ?? null
-    const trigger = (
+/** The `+` in the bar; it turns into an × while its menu is open. */
+export function PlusButton({open, ...props}: {open: boolean} & ComponentProps<typeof Button>) {
+    const t = useT(chatChatComposerCatalog)
+    return (
         <Button
-            ref={triggerRef}
             variant="ghost"
             size="icon-sm"
-            disabled={disabled}
             aria-label={t("chat.chatComposer.add")}
+            {...props}
+            // After the props: a tooltip around it sets its own state there.
             data-state={open ? "open" : "closed"}
-            {...(compact
-                ? {
-                      "aria-haspopup": "menu" as const,
-                      "aria-expanded": open,
-                      onClick: () => {
-                          setActiveKey(firstEnabled)
-                          setOpen(true)
-                      },
-                  }
-                : {})}
             className="rounded-md text-muted-foreground [&>svg]:transition-transform [&>svg]:duration-base [&>svg]:ease-out data-[state=open]:[&>svg]:rotate-45 motion-reduce:[&>svg]:transition-none"
         >
             <Plus className="size-4" />
         </Button>
     )
+}
 
-    if (compact) {
-        const pick = (row: Row) => {
-            setOpen(false)
-            pickRow(row)
-        }
-        return (
-            <>
-                {trigger}
-                <MenuSheet
-                    open={open}
-                    onOpenChange={setOpen}
-                    title={t("chat.chatComposer.add")}
-                    onCloseAutoFocus={returnFocus}
-                >
-                    <div
-                        role="menu"
-                        aria-label={t("chat.chatComposer.add")}
-                        className="relative flex flex-col gap-1 p-1"
-                        onKeyDown={moveRowFocus}
-                    >
-                        <MenuGlide />
-                        {groups.map((group, index) => (
-                            <Fragment key={group[0].key}>
-                                {index > 0 ? (
-                                    <div
-                                        role="separator"
-                                        className="-mx-1 my-1 h-px bg-border-muted"
-                                    />
-                                ) : null}
-                                {group.map((row) => (
-                                    <button
-                                        key={row.key}
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={row.disabled}
-                                        data-disabled={row.disabled || undefined}
-                                        data-glide-active={activeKey === row.key || undefined}
-                                        onFocus={() => setActiveKey(row.key)}
-                                        onPointerMove={() => !row.disabled && setActiveKey(row.key)}
-                                        onClick={() => pick(row)}
-                                        className={`${rowClass} border-0 bg-transparent`}
-                                    >
-                                        {rowBody(row)}
-                                    </button>
-                                ))}
-                            </Fragment>
-                        ))}
-                    </div>
-                </MenuSheet>
-            </>
-        )
-    }
+// Stable, so it runs on open only; after Radix's own open focus, which would take it back.
+const focusFirstRow = (content: HTMLDivElement | null) => {
+    requestAnimationFrame(() =>
+        content?.querySelector<HTMLElement>("[role=menuitem]:not([data-disabled])")?.focus(),
+    )
+}
 
-    const menuTrigger = <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+/** The `+` in the bar: add files or a folder, mention a file, or open the commands. */
+export function ComposerPlusMenu({
+    actions,
+    anchorRef,
+    keyHints,
+    disabled,
+    open,
+    onOpenChange,
+}: {
+    actions: ComposerPlusActions
+    anchorRef: RefObject<HTMLElement | null>
+    /** Key tooltips and row keys: a pointer and room for them. */
+    keyHints: boolean
+    disabled?: boolean
+    open: boolean
+    onOpenChange: (open: boolean) => void
+}) {
+    const t = useT(chatChatComposerCatalog)
+    const groups = usePlusRows(actions)
+    const triggerRef = useRef<HTMLButtonElement>(null)
+    const {pickRow, returnFocus} = usePlusFocus(triggerRef)
+    // The menu spans the composer and sits 6px above it: offsets from the `+` to the shell's edges.
+    const [place, setPlace] = useState({sideOffset: 6, alignOffset: 0, width: 0})
+
+    if (groups.length === 0) return null
+
+    const menuTrigger = (
+        <DropdownMenuTrigger asChild>
+            <PlusButton ref={triggerRef} open={open} disabled={disabled} />
+        </DropdownMenuTrigger>
+    )
 
     return (
         <DropdownMenu
@@ -280,7 +229,7 @@ export function ComposerPlusMenu({
                         width: shell.width,
                     })
                 }
-                setOpen(next)
+                onOpenChange(next)
             }}
         >
             {keyHints ? (
@@ -301,20 +250,21 @@ export function ComposerPlusMenu({
                 className="max-h-none"
             >
                 {groups.map((group, index) => (
-                    <Fragment key={group[0].key}>
+                    <Fragment key={group.key}>
                         {index > 0 ? (
                             <DropdownMenuSeparator className="my-1.5 bg-border-muted" />
                         ) : null}
-                        {group.map((row) => (
+                        {group.rows.map((row) => (
                             <DropdownMenuItem
                                 key={row.key}
                                 disabled={row.disabled}
                                 onSelect={() => pickRow(row)}
                                 // The pointer leaving keeps the row active, so the fill, ↑ ↓ and ↵ agree.
                                 onPointerLeave={(event) => event.preventDefault()}
-                                className={rowClass}
+                                // The kit sets its own padding for a one-line row.
+                                className={cn(PLUS_ROW, "py-1.5!")}
                             >
-                                {rowBody(row)}
+                                <PlusRowBody row={row} keyHints={keyHints} />
                             </DropdownMenuItem>
                         ))}
                     </Fragment>

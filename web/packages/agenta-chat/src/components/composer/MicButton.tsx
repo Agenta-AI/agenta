@@ -1,6 +1,6 @@
 import {pushToTalkLabel} from "@agenta/shared/utils"
+import {MicrophoneIcon as Microphone} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
-import {Microphone} from "@phosphor-icons/react"
 
 import {ComposerTip} from "./ComposerTip"
 

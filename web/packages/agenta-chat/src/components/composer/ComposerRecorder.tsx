@@ -3,8 +3,9 @@ import {useEffect, useRef, useState, type ReactElement, type RefObject} from "re
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {isOverlayOpen} from "@agenta/shared/utils"
+import {CheckIcon as Check} from "@agenta/ui/icons"
 import {Button, cn} from "@agenta/ui/ui"
-import {Check, X} from "@phosphor-icons/react"
+import {X} from "@phosphor-icons/react"
 
 import {ComposerTip} from "./ComposerTip"
 
@@ -26,7 +27,7 @@ export function ComposerRecorder({
 }: {
     startedAt: number | null
     analyserRef?: RefObject<AnalyserNode | null>
-    /** A phone: an 84px wave. */
+    /** An 84px wave. */
     compact: boolean
     /** Name the keys in tooltips (not on touch). */
     keyTips: boolean
@@ -133,7 +134,7 @@ function Elapsed({startedAt}: {startedAt: number | null}) {
     }, [])
     const seconds = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0
     return (
-        <span aria-hidden className="w-7.5 shrink-0 text-meta tabular-nums text-muted-foreground">
+        <span aria-hidden className="w-7.5 shrink-0 text-meta tabular-nums text-muted-foreground [translate:0_0.35px] in-data-[phone-scale]:[translate:0_-0.25px]">
             {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
         </span>
     )
