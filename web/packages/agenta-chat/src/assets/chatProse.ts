@@ -37,6 +37,8 @@ const PROSE = [
     "[&_[data-streamdown=code-block-actions]]:rounded-none [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:backdrop-blur-none",
     "[&_[data-streamdown=code-block-copy-button]]:flex [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:items-center [&_[data-streamdown=code-block-copy-button]]:justify-center [&_[data-streamdown=code-block-copy-button]]:rounded-sm [&_[data-streamdown=code-block-copy-button]]:bg-muted [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:opacity-0 [&_[data-streamdown=code-block-copy-button]]:transition-opacity [&_[data-streamdown=code-block-copy-button]]:duration-[var(--duration-fast)] [&_[data-streamdown=code-block-copy-button]]:hover:bg-accent [&_[data-streamdown=code-block-copy-button]]:focus-ring",
     "[&_[data-streamdown=code-block]:is(:hover,:focus-within)_[data-streamdown=code-block-copy-button]]:opacity-100 [@media(hover:none)]:[&_[data-streamdown=code-block-copy-button]]:opacity-100",
+    // Streamdown guesses 200px for a block it has not drawn yet, so each new one made the chat jump.
+    "[&_[data-streamdown=code-block]]:[content-visibility:visible]!",
     "[&_[data-streamdown=code-block-body]]:mr-10 [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:py-3 [&_[data-streamdown=code-block-body]]:pr-0 [&_[data-streamdown=code-block-body]]:pl-3 [&_[data-streamdown=code-block-body]]:text-code",
 ].join(" ")
 

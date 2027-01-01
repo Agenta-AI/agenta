@@ -51,10 +51,11 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
             <div
                 ref={lineRef}
                 role="alert"
-                className="flex h-6 min-w-0 items-center gap-1 text-meta font-medium text-destructive"
+                className="flex min-h-6 min-w-0 items-start gap-1 text-meta font-medium text-destructive"
             >
-                <WarningCircle aria-hidden size={14} className="shrink-0" />
-                <span className={cn("min-w-0 truncate", LIFT.meta)}>
+                <WarningCircle aria-hidden size={14} className="mt-[5px] shrink-0" />
+                {/* A long reason wraps: nothing else on a phone shows the rest of it. */}
+                <span className={cn("my-[3px] line-clamp-4 min-w-0 wrap-anywhere", LIFT.meta)}>
                     {label}
                     <span aria-hidden className="ml-1.5 font-normal text-muted-foreground">
                         {failure.reason.brief}

@@ -95,10 +95,13 @@ export const EntityMentionCard = ({
                     variant="ghost"
                     onClick={onOpen}
                     disabled={details.state === "loading"}
-                    className="h-auto w-full justify-end gap-1.5 rounded-none pr-3.5 pl-3 text-label text-muted-foreground hover:bg-transparent hover:text-foreground focus-visible:ring-inset disabled:text-muted-foreground/50 disabled:opacity-100"
+                    className="h-auto! w-full justify-end gap-1.5 rounded-none pr-3.5 pl-3 text-label text-muted-foreground hover:bg-transparent hover:text-foreground focus-visible:ring-inset disabled:text-muted-foreground/50 disabled:opacity-100"
                 >
                     {t(ENTITY_OPEN_KEYS[kind])}
-                    <CaretRight size={12} aria-hidden />
+                    {/* In a box of its own, so it stays 12px on a phone. */}
+                    <span className="flex in-data-[phone-scale]:mt-0!">
+                        <CaretRight aria-hidden className="size-3" />
+                    </span>
                 </Button>
             </span>
         </div>

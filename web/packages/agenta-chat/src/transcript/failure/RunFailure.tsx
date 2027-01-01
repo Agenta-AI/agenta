@@ -23,7 +23,7 @@ const RecoveryCard = ({
                     <a href={target.href} target="_blank" rel="noopener noreferrer">
                         {cta}
                         {/* In a box of its own: it follows the words, so it stays 12px on a phone. */}
-                        <span className="flex">
+                        <span className="flex in-data-[phone-scale]:mt-0!">
                             <ArrowSquareOut size={12} />
                         </span>
                     </a>

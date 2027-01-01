@@ -18,7 +18,7 @@ import {useSessionHeader} from "./useSessionHeader"
 
 // The name's dotted line turns solid on hover and on keyboard focus; focus has no ring.
 const LINK =
-    "group/og inline-flex min-w-0 items-center gap-2 text-inherit no-underline outline-none"
+    "group/og inline-flex min-w-0 max-w-full items-center gap-2 text-inherit no-underline outline-none"
 const NAME = "font-medium text-foreground"
 const LINKED_NAME = `${NAME} underline decoration-border decoration-dotted underline-offset-[3px] group-hover/og:decoration-current group-hover/og:decoration-solid group-focus-visible/og:decoration-current group-focus-visible/og:decoration-solid`
 
