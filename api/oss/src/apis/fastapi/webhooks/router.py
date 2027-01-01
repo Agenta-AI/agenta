@@ -420,12 +420,15 @@ class WebhooksRouter:
         if not has_permission:
             raise FORBIDDEN_EXCEPTION  # type: ignore
 
-        delivery = await self.webhooks_service.create_delivery(
-            project_id=UUID(request.state.project_id),
-            user_id=UUID(str(request.state.user_id)),
-            #
-            delivery=body.delivery,
-        )
+        try:
+            delivery = await self.webhooks_service.create_delivery(
+                project_id=UUID(request.state.project_id),
+                user_id=UUID(str(request.state.user_id)),
+                #
+                delivery=body.delivery,
+            )
+        except WebhookSubscriptionNotFoundError as e:
+            raise HTTPException(status_code=404, detail=str(e)) from e
 
         return WebhookDeliveryResponse(
             count=1 if delivery else 0,
