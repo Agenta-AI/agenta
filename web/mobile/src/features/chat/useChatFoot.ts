@@ -8,6 +8,9 @@ import {useIsPhone} from "@agenta/ui/phone"
 /** A menu of the composer is open, or it records. */
 const ACTIVE_COMPOSER = ".ag-composer-shell[data-active='true']"
 
+/** From a press to the blur that it causes; on touch the blur comes after the finger is up. */
+const PRESS_MS = 600
+
 /**
  * The foot of a phone chat: the waiting request, or the composer with the docks folded to a line.
  * The composer stays while the user is busy in it, and a hidden one comes back for whatever is
@@ -31,8 +34,8 @@ export const useChatFoot = ({
     const boxRef = useRef<HTMLDivElement>(null)
     /** Its focus came from the app, or its message is sent: nobody types in it. */
     const atRestRef = useRef(false)
-    /** The last press was in the composer, so a focus that leaves it went to one of its parts. */
-    const pressedRef = useRef(false)
+    /** When the composer was last pressed: a focus that leaves it in that press went to one of its parts. */
+    const pressedAtRef = useRef(-PRESS_MS)
     const draftRef = useRef("")
 
     const inUse = () => {
@@ -76,23 +79,22 @@ export const useChatFoot = ({
 
     const box: ComponentProps<"div"> = {
         ref: boxRef,
-        onFocus: () => {
-            pressedRef.current = false
-        },
         onPointerDownCapture: () => {
             atRestRef.current = false
-            pressedRef.current = true
+            pressedAtRef.current = performance.now()
         },
         onKeyDownCapture: () => {
             atRestRef.current = false
         },
         // An empty composer that the user leaves gives its place back to the request.
-        onBlur: () =>
+        onBlur: () => {
+            if (performance.now() - pressedAtRef.current < PRESS_MS) return
             requestAnimationFrame(() => {
                 const now = latest.current
-                if (now.foot.place !== "reply" || pressedRef.current) return
+                if (now.foot.place !== "reply") return
                 if (!now.inUse() && !isOverlayOpen()) now.foot.show()
-            }),
+            })
+        },
     }
 
     return {foot, box, onDraft, rest, focusAtRest}
