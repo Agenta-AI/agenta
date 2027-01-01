@@ -19,7 +19,7 @@ import {EntryMeta} from "./EntryMeta"
 import {useDriveEntry} from "./useDriveEntry"
 
 const ROW = "box-border flex h-full w-full min-w-0 items-center rounded-md px-2"
-const META = "shrink-0 text-label font-normal text-muted-foreground"
+const META = "shrink-0 text-detail text-muted-foreground"
 /** Kind 88px, Size 56px, Modified 72px, 12px apart. */
 const COLUMNS = {kind: "w-22", size: "w-14 text-right", modified: "w-18"} as const
 
@@ -57,6 +57,7 @@ export function DriveListRow({
         tabbable,
     )
     const {path, name, isFolder} = node
+    const iconSize = view.touch ? 18 : 16
     const carets = view.page && !view.searching
     const upload = meta.kind === "upload" ? meta : null
     const failed = upload?.state.kind === "failed"
@@ -108,14 +109,14 @@ export function DriveListRow({
     else if (view.page)
         end = (
             <span className={cn(META, "relative flex items-center gap-3")}>
-                <span role="gridcell" className={cn(COLUMNS.kind, "truncate", LIFT.label)}>
+                <span role="gridcell" className={cn(COLUMNS.kind, "truncate", LIFT.detail)}>
                     {view.searching
                         ? folderName || t("entityUi.driveExplorer.allFiles")
                         : isFolder
                           ? t("entityUi.driveBrowser.folder")
                           : kindText(path)}
                 </span>
-                <span role="gridcell" className={cn(COLUMNS.size, LIFT.label)}>
+                <span role="gridcell" className={cn(COLUMNS.size, LIFT.detail)}>
                     {upload ? (
                         <EntryMeta meta={meta} />
                     ) : isFolder ? (
@@ -124,7 +125,7 @@ export function DriveListRow({
                         sizeText(node.size ?? 0)
                     )}
                 </span>
-                <span role="gridcell" className={cn(COLUMNS.modified, LIFT.label, underMore)}>
+                <span role="gridcell" className={cn(COLUMNS.modified, LIFT.detail, underMore)}>
                     {isFolder || upload ? null : view.isTemporary(path) ? (
                         <EntryMeta meta={{kind: "temporary"}} />
                     ) : node.modifiedAt ? (
@@ -137,7 +138,7 @@ export function DriveListRow({
     else
         end = (
             <span role="gridcell" className={cn(META, "relative flex min-w-6 justify-end")}>
-                <span className={cn(LIFT.label, upload ? undefined : underMore)}>
+                <span className={cn(LIFT.detail, upload ? undefined : underMore)}>
                     <EntryMeta meta={meta} />
                 </span>
                 {upload ? null : more}
@@ -192,14 +193,18 @@ export function DriveListRow({
                         ) : null}
                     </span>
                 ) : null}
-                {isFolder ? <DriveFolderIcon open={open} size={16} /> : driveFileIcon(path, 16)}
+                {isFolder ? (
+                    <DriveFolderIcon open={open} size={iconSize} />
+                ) : (
+                    driveFileIcon(path, iconSize)
+                )}
                 {naming ? (
                     <DriveNameField {...naming} place="row" />
                 ) : (
                     <FileName name={name} className={cn("text-body text-foreground", LIFT.body)} />
                 )}
                 {folderName && !view.page && !naming ? (
-                    <span className="min-w-0 truncate text-label font-normal text-muted-foreground">
+                    <span className="min-w-0 truncate text-detail text-muted-foreground">
                         {folderName}
                     </span>
                 ) : null}

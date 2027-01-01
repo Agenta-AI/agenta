@@ -3,7 +3,7 @@ const THIN_RING = "shadow-[0_0_0_var(--border-w-thin)_var(--border)]"
 /** Sizes of rows and labels in the pane. The bar, header, body and footer are in `pane-metrics.ts`. */
 export const PART = {
     /** The label over a group: 24px, 13/18 medium. */
-    label: "min-h-6 text-label font-medium text-muted-foreground",
+    label: "min-h-6 text-detail font-medium text-muted-foreground",
     /** 40px and 52px; one line is 44px on a phone or in a narrow pane. */
     row: {
         1: "min-h-10 in-data-[part-size=phone]:min-h-11",
@@ -17,7 +17,7 @@ export const PART = {
     /** The second line of a row, and the line of an empty section: 12/16 regular. */
     rowMeta: "text-meta font-normal",
     /** The value at the end of a row: 13/18 regular. */
-    rowValue: "text-label font-normal",
+    rowValue: "text-detail",
     /** The block of text under a title: 13/20 regular. */
     rowPreview: "mt-0.5 text-label font-normal leading-5",
     /** The place of a loading Mark. */

@@ -22,7 +22,11 @@ const CutPath = ({path}: {path: string}) => {
 
 const PLACE = {
     /** Under a file with no preview: the values follow the labels. */
-    view: {box: "px-4 pt-1 pb-4 in-data-[part-size=phone]:pt-3", list: "", value: "truncate"},
+    view: {
+        box: "px-4 pt-1 pb-4 in-data-[part-size=phone]:pt-3 in-data-[phone-scale]:-mt-2",
+        list: "in-data-[phone-scale]:mt-2",
+        value: "truncate",
+    },
     /** In the Quick Look column: the values end at its right edge, and a path wraps. */
     column: {box: "px-4 pt-3 pb-4", list: "mt-2", value: "text-right wrap-anywhere"},
 }
@@ -69,7 +73,7 @@ export function DriveFileInformation({
         <section className={look.box}>
             <GroupLabel>{t("entityUi.drivePreview.information")}</GroupLabel>
             <dl
-                className={`m-0 grid grid-cols-[calc(var(--spacing)*22)_minmax(0,1fr)] gap-x-3 gap-y-2 text-label font-normal leading-5 ${look.list}`}
+                className={`m-0 grid grid-cols-[calc(var(--spacing)*22)_minmax(0,1fr)] in-data-[phone-scale]:grid-cols-[calc(var(--spacing)*24)_minmax(0,1fr)] gap-x-3 gap-y-2 text-label font-normal leading-5 ${look.list}`}
             >
                 {rows.map(({key, label, value}) =>
                     value === null ? null : (

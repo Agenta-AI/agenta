@@ -64,7 +64,10 @@ export function CategorySelect({
                     type="button"
                     aria-haspopup="dialog"
                     aria-label={`${title}: ${shown}`}
-                    className={cn(selectTriggerVariants(), "gap-2 in-data-[part-size=phone]:h-11")}
+                    className={cn(
+                        selectTriggerVariants(),
+                        "gap-2 in-data-[part-size=phone]:h-[var(--phone-field)]",
+                    )}
                 >
                     <FunnelIcon aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{shown}</span>

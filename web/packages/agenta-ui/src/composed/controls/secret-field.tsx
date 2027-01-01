@@ -102,7 +102,7 @@ export function SecretField({
                 {shown ? <EyeSlash className="size-4" /> : <Eye className="size-4" />}
             </Button>
             {trailing ? (
-                <span className="mr-0.5 flex h-7.5 shrink-0 items-center self-start in-data-[part-size=phone]:h-11">
+                <span className="mr-0.5 flex h-7.5 shrink-0 items-center self-start in-data-[part-size=phone]:h-[var(--phone-field)]">
                     {trailing}
                 </span>
             ) : null}

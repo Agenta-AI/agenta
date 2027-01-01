@@ -1,7 +1,7 @@
 import {useDelayedTrue, type DriveViewMode} from "@agenta/entities/drive"
 import {cn, SkeletonBlock} from "@agenta/ui/ui"
 
-import {GRID_COLUMNS, TILE_HEIGHT} from "./tileMetrics"
+import {GRID_COLUMNS, tileHeight} from "./tileMetrics"
 
 /** A load shorter than this shows nothing. */
 const DELAY_MS = 140
@@ -25,7 +25,10 @@ export function RowSkeleton({
             className="flex h-full items-center gap-2 px-2"
             style={inset ? {paddingLeft: 8 + inset} : undefined}
         >
-            <SkeletonBlock active={false} className={cn(BAR, "size-4 shrink-0 rounded-sm")} />
+            <SkeletonBlock
+                active={false}
+                className={cn(BAR, "size-4 shrink-0 rounded-sm in-data-[phone-scale]:size-4.5")}
+            />
             <SkeletonBlock
                 active={false}
                 className={cn(BAR, "h-2 rounded-sm")}
@@ -44,9 +47,9 @@ export function RowSkeleton({
     )
 }
 
-function TileSkeleton() {
+function TileSkeleton({touch}: {touch: boolean}) {
     return (
-        <div className="flex flex-col items-center p-2" style={{height: TILE_HEIGHT}}>
+        <div className="flex flex-col items-center p-2" style={{height: tileHeight(touch)}}>
             <span className="flex h-14 items-center">
                 <SkeletonBlock active={false} className={cn(BAR, "size-10 rounded-md")} />
             </span>
@@ -84,7 +87,7 @@ export function DriveSkeleton({
                 }}
             >
                 {Array.from({length: page ? 8 : 6}, (_, index) => (
-                    <TileSkeleton key={index} />
+                    <TileSkeleton key={index} touch={touch} />
                 ))}
             </div>
         )

@@ -861,6 +861,7 @@
     --spacing-row-single: 44px;
     --spacing-row-double: 52px;
     --menu-row: 44px;
+    --phone-field: 44px;
 }
 
 /* By variant and size: a tooltip or a menu on a button takes its `data-slot`. */

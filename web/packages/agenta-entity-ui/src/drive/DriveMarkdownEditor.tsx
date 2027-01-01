@@ -74,7 +74,7 @@ export function DriveMarkdownEditor({
                 <div
                     ref={rootRef}
                     tabIndex={-1}
-                    className="md-prose-panel md-prose-field relative flex min-h-0 flex-1 flex-col outline-none [&_.editor-heading-h1]:!text-title"
+                    className="md-prose-panel md-prose-field relative flex min-h-0 flex-1 flex-col outline-none [&_.editor-heading-h1]:!text-title in-data-[phone-scale]:[&_.editor-heading-h1]:!text-heading"
                     {...quotable}
                 >
                     <DriveQuoteLayer rootRef={rootRef} />

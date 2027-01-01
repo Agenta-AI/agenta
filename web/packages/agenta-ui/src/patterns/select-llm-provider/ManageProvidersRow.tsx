@@ -29,7 +29,7 @@ export const ManageProvidersButton = ({onClick, disabled}: ManageProvidersRowPro
             disabled={disabled}
             className={clsx(
                 MENU_ITEM,
-                "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60",
+                "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground in-data-[phone-scale]:text-detail in-data-[phone-scale]:[--lift-label:var(--lift-detail)] hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60",
             )}
         >
             <Cpu aria-hidden className="text-muted-foreground" />

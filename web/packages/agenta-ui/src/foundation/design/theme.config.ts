@@ -315,6 +315,14 @@ export const textStyles: TextStyle[] = [
         usage: "13px text that can wrap: field and cell values, card descriptions, short secondary prose.",
     },
     {
+        name: "text-detail",
+        family: "sans",
+        fontSize: "13px",
+        lineHeight: "18px",
+        fontWeight: 400,
+        usage: "A detail beside or under a name: the value at the end of a row, a hint, a banner. It keeps its size on the phone scale (data-phone-scale), where names take 15px.",
+    },
+    {
         name: "text-subtitle",
         family: "sans",
         fontSize: "13px",
@@ -530,6 +538,11 @@ export const sizes: ThemeVariable[] = [
     // Inter sits low in its line box. Measured from its baseline to the middle of its capitals and small letters.
     {name: "lift-meta", value: "0.2px", usage: "Moves centred 12px text up to its middle."},
     {name: "lift-label", value: "0.85px", usage: "Moves centred 13px text up to its middle."},
+    {
+        name: "lift-detail",
+        value: "0.85px",
+        usage: "The same for text-detail, which is 13px on every screen.",
+    },
     {name: "lift-body", value: "0.55px", usage: "Moves centred 14px text up to its middle."},
     {name: "lift-title", value: "0.9px", usage: "Moves centred 16px text up to its middle."},
 ]

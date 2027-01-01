@@ -71,6 +71,7 @@ const TEXT_STYLES = [
     "body-lg",
     "body",
     "body-sm",
+    "detail",
     "label",
     "touch",
     "meta",

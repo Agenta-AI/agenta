@@ -53,7 +53,7 @@ export function AppErrorsBanner({errors}: {errors: readonly [string, ...string[]
                     aria-hidden
                     className={cn("size-4 shrink-0", open ? "text-foreground" : "text-destructive")}
                 />
-                <span className="min-w-0 flex-1 truncate text-label font-normal leading-5 text-foreground">
+                <span className="min-w-0 flex-1 truncate text-detail leading-5 text-foreground">
                     {open ? count : `${count} · ${errors[0]}`}
                 </span>
                 {open ? <CopyErrors text={text} /> : null}

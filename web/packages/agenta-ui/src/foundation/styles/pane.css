@@ -64,6 +64,7 @@
 }
 
 [data-pane-sheet] [data-slot="phone-screen-title"] {
+    padding-left: 0;
     font-size: var(--text-title);
     font-weight: var(--text-title--font-weight);
     line-height: var(--text-title--line-height);

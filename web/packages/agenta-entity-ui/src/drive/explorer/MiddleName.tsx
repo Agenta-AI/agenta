@@ -29,18 +29,19 @@ const cutMiddle = (name: string, fits: (text: string) => boolean): string => {
 export function MiddleName({
     name,
     width,
+    fontSize,
     className,
 }: {
     name: string
     width: number
-    /** Its size: `text-meta`. */
+    fontSize: number
     className?: string
 }) {
     const shown = useMemo(() => {
         const {fontFamily} = getComputedStyle(document.body)
-        const font = `400 12px ${fontFamily}`
+        const font = `400 ${fontSize}px ${fontFamily}`
         return cutMiddle(name, (text) => widthOf(text, font) <= width)
-    }, [name, width])
+    }, [name, width, fontSize])
     return (
         <SimpleTooltip title={shown === name ? undefined : name}>
             <span aria-label={name} className={className}>

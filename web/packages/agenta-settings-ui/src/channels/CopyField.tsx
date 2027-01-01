@@ -58,7 +58,7 @@ export const CopyField = ({
     const {copied, copy} = useCopied()
     return (
         <Field label={label} tooltip={tooltip} htmlFor={id}>
-            <InputGroup className="in-data-[part-size=phone]:h-11">
+            <InputGroup className="in-data-[part-size=phone]:h-[var(--phone-field)]">
                 {/* A long value is cut in the field. */}
                 <SimpleTooltip title={value}>
                     <InputGroupInput

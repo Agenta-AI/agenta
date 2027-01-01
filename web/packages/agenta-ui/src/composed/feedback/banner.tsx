@@ -66,21 +66,26 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                 >
                     <span
                         aria-hidden
+                        data-slot="banner-icon"
                         className={cn("flex h-5 shrink-0 items-center [&_svg]:size-4", look.icon)}
                     >
                         {icon ?? look.glyph}
                     </span>
                     <div
+                        data-slot="banner-text"
                         className={cn(
-                            "min-w-0 flex-1 text-label font-normal leading-5 text-foreground",
-                            LIFT.label,
+                            "min-w-0 flex-1 text-detail leading-5 text-foreground",
+                            LIFT.detail,
                         )}
                     >
                         {children}
                     </div>
                 </div>
                 {actions ? (
-                    <span className="-my-0.5 -mr-1 ml-auto flex shrink-0 items-center gap-1 in-data-[part-size=phone]:-my-2">
+                    <span
+                        data-slot="banner-actions"
+                        className="-my-0.5 -mr-1 ml-auto flex shrink-0 items-center gap-1 in-data-[part-size=phone]:-my-2"
+                    >
                         {actions.map((action) => (
                             <LoadingButton
                                 key={action.label}

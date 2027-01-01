@@ -13,6 +13,7 @@ import {cn} from "@agenta/ui/styles"
 import {
     Button,
     GlideList,
+    LiftScope,
     MENU_ITEM,
     Popover,
     PopoverContent,
@@ -182,36 +183,38 @@ export const SessionMenu = ({
     if (phone) {
         return (
             <>
-                <BottomSheet
-                    open={open}
-                    onOpenChange={setOpen}
-                    title={t("agentLayout.header.sessions")}
-                    data-testid="session-sheet"
-                    trigger={
-                        <button
-                            type="button"
-                            aria-haspopup="dialog"
-                            title={title}
-                            className="box-border flex h-control-sm min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-control-sm border-0 bg-transparent px-2 font-[inherit] text-label text-foreground focus-ring active:bg-secondary"
-                        >
-                            {runningMark}
-                            <span className="truncate">{title}</span>
-                            <CaretDown
-                                size={14}
-                                aria-hidden
-                                className="ag-caret shrink-0 text-muted-foreground"
-                            />
-                        </button>
-                    }
-                    // Menu rows, no Cancel: a row acts, a tap outside closes (as BottomSheetMenu).
-                    hideClose
-                >
-                    {loadError}
-                    <div className="flex flex-col gap-1 px-2">
-                        {list}
-                        {menuRows}
-                    </div>
-                </BottomSheet>
+                <LiftScope phone>
+                    <BottomSheet
+                        open={open}
+                        onOpenChange={setOpen}
+                        title={t("agentLayout.header.sessions")}
+                        data-testid="session-sheet"
+                        trigger={
+                            <button
+                                type="button"
+                                aria-haspopup="dialog"
+                                title={title}
+                                className="box-border flex h-control-sm min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-control-sm border-0 bg-transparent px-2 font-[inherit] text-label text-foreground focus-ring active:bg-secondary"
+                            >
+                                {runningMark}
+                                <span className="truncate">{title}</span>
+                                <CaretDown
+                                    size={14}
+                                    aria-hidden
+                                    className="ag-caret shrink-0 text-muted-foreground"
+                                />
+                            </button>
+                        }
+                        // Menu rows, no Cancel: a row acts, a tap outside closes (as BottomSheetMenu).
+                        hideClose
+                    >
+                        {loadError}
+                        <div className="flex flex-col gap-1 px-2">
+                            {list}
+                            {menuRows}
+                        </div>
+                    </BottomSheet>
+                </LiftScope>
                 {inspector}
                 {viewDialog}
             </>

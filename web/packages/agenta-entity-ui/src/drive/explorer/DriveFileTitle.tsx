@@ -15,7 +15,7 @@ export function DriveFileTitle({
             <span
                 aria-current="page"
                 onDoubleClick={onRename}
-                className="flex min-w-0 text-label font-normal leading-5 text-foreground in-data-[part-size=phone]:font-medium"
+                className="flex min-w-0 text-label font-normal leading-5 text-foreground"
             >
                 <FileName name={name} />
             </span>

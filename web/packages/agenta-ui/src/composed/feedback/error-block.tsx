@@ -34,7 +34,7 @@ export function ErrorBlock({title, description, onRetry, retrying}: ErrorBlockPr
                 </EmptyMedia>
                 <EmptyTitle className="text-body font-medium leading-5">{title}</EmptyTitle>
                 {description ? (
-                    <EmptyDescription className="text-label font-normal leading-5">
+                    <EmptyDescription className="text-detail leading-5 in-data-[phone-scale]:leading-4.5">
                         {description}
                     </EmptyDescription>
                 ) : null}

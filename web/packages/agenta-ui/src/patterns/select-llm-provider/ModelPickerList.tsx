@@ -244,7 +244,7 @@ const ModelRow = ({
             onClick={onPick}
             className={cn(
                 MENU_ITEM,
-                "focus-ring-inset border-0 bg-transparent px-2.5 text-left font-[inherit] text-body-sm text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                "focus-ring-inset border-0 bg-transparent px-2.5 text-left font-[inherit] text-body-sm text-foreground in-data-[phone-scale]:text-body disabled:cursor-not-allowed disabled:opacity-50",
             )}
         >
             {icon ? <IconTile>{createElement(icon, {className: "size-3.5"})}</IconTile> : null}
@@ -269,7 +269,7 @@ const ModelPickerSkeleton = ({label}: {label: string}) => (
                     {Array.from({length: rows}, (_, row) => (
                         <div
                             key={row}
-                            className="flex h-8 items-center gap-2 px-2.5 in-data-[part-size=phone]:h-11"
+                            className="flex h-8 items-center gap-2 px-2.5 in-data-[part-size=phone]:h-[var(--phone-field)]"
                         >
                             <SkeletonBlock shape="mark" className="size-6" />
                             <SkeletonBlock className="h-3 w-36" />

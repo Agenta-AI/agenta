@@ -131,7 +131,9 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                     )}
                 </div>
                 {meta ? (
-                    <div className="min-w-0 text-body-sm text-muted-foreground">{meta}</div>
+                    <div className="min-w-0 text-body-sm text-muted-foreground in-data-[phone-scale]:leading-4.5">
+                        {meta}
+                    </div>
                 ) : null}
             </div>
             {actions ? (

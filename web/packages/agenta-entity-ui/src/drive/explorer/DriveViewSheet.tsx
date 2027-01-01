@@ -7,6 +7,7 @@ import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {Segmented} from "@agenta/ui/composed"
 import {CheckIcon} from "@agenta/ui/icons"
 import {BottomSheet} from "@agenta/ui/phone"
+import {LIFT} from "@agenta/ui/styles"
 import {cn, MENU_ITEM} from "@agenta/ui/ui"
 import {ListIcon, SquaresFourIcon} from "@phosphor-icons/react"
 
@@ -34,10 +35,10 @@ function SheetRow({
             onClick={onPick}
             className={cn(
                 MENU_ITEM,
-                "focus-ring-inset min-h-11 border-0 bg-transparent px-3 text-left font-[inherit] active:bg-accent",
+                "focus-ring-inset border-0 bg-transparent px-3 text-left font-[inherit] active:bg-accent",
             )}
         >
-            <span className="flex-1">{children}</span>
+            <span className={cn("flex-1", LIFT.label)}>{children}</span>
             {checked ? <CheckIcon aria-hidden className="size-4 shrink-0" /> : null}
         </button>
     )

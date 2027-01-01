@@ -22,8 +22,8 @@ import {useSteadyTop} from "./useSteadyTop"
 
 /** `gap-2` of the dialog, over the failure. */
 const FAILURE_GAP = 8
-/** 13/22 regular. */
-const DESCRIPTION = "text-label font-normal leading-5.5"
+/** 13/22 regular; 15/20 on a phone. */
+const DESCRIPTION = "text-label font-normal leading-5.5 in-data-[phone-scale]:leading-5"
 
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({

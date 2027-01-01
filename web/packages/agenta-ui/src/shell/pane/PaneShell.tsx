@@ -12,7 +12,10 @@ import {isNarrowPane} from "./paneMode"
 import {PaneToastContext, PaneToaster, usePaneToastPlace} from "./PaneToaster"
 import type {PaneLayout} from "./types"
 
-/** The size attribute that the shared parts read by CSS (`in-data-[part-size=phone]:`). */
+/**
+ * The size attribute that the shared parts read by CSS (`in-data-[part-size=phone]:`). A phone, and
+ * not a narrow pane, also has `data-phone-scale` (`pane-phone.css`).
+ */
 export const partSizeOf = (layout: PaneLayout): "phone" | "regular" =>
     layout.kind === "phone" || isNarrowPane(layout) ? "phone" : "regular"
 
@@ -51,13 +54,14 @@ export function PaneShell({layout: layoutProp, features, bar, children}: PaneShe
     return (
         <PaneFeaturesProvider features={features}>
             <PaneLayoutProvider layout={layout}>
-                <LiftScope>
+                <LiftScope phone={layout.kind === "phone"}>
                     <PaneToastContext.Provider value={toasts}>
                         <div
                             ref={setRootNode}
                             tabIndex={-1}
                             data-pane=""
                             data-part-size={partSizeOf(layout)}
+                            data-phone-scale={layout.kind === "phone" ? "" : undefined}
                             className="relative flex h-full min-h-0 w-full min-w-0 flex-col bg-background outline-none"
                         >
                             <FocusKeeperProvider value={keeper}>

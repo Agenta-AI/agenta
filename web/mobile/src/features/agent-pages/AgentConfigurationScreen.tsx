@@ -171,8 +171,8 @@ export const AgentConfigurationScreen = ({
                                 actions={
                                     <Segmented
                                         aria-label={configuration}
-                                        // The touch size of the pane's own switch.
-                                        className={phone ? "h-11" : undefined}
+                                        // The size of the pane's own tabs.
+                                        data-phone-scale={phone ? "" : undefined}
                                         value={tab}
                                         onChange={(next) => {
                                             if (isConfigurationTab(next)) openTab(next)

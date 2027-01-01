@@ -177,7 +177,10 @@ export function IntegrationAccountBlock({
 /** The account select while the accounts load. */
 const PendingAccount = ({label, help}: {label: string; help: string}) => (
     <Field label={label} tooltip={help}>
-        <SkeletonBlock shape="soft" className="h-control in-data-[part-size=phone]:h-11" />
+        <SkeletonBlock
+            shape="soft"
+            className="h-control in-data-[part-size=phone]:h-[var(--phone-field)]"
+        />
     </Field>
 )
 

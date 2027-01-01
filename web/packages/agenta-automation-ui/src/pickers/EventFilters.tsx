@@ -65,7 +65,7 @@ export const EventFilters = ({
                 <button
                     type="button"
                     onClick={onBack}
-                    className="focus-ring group/back flex h-9 min-w-0 shrink-0 cursor-pointer items-center gap-2 self-start rounded-md border-0 bg-transparent p-0 font-[inherit] text-body font-normal text-foreground outline-none in-data-[part-size=phone]:h-11"
+                    className="focus-ring group/back flex h-9 min-w-0 shrink-0 cursor-pointer items-center gap-2 self-start rounded-md border-0 bg-transparent p-0 font-[inherit] text-body font-normal text-foreground outline-none in-data-[part-size=phone]:h-[var(--phone-field)]"
                 >
                     <IconTile aria-hidden className="transition-colors group-hover/back:bg-accent">
                         <ArrowLeft />
@@ -109,7 +109,7 @@ export const EventFilters = ({
                 <LoadingButton
                     type="button"
                     size="sm"
-                    className="in-data-[part-size=phone]:h-11 in-data-[part-size=phone]:w-full"
+                    className="in-data-[part-size=phone]:h-[var(--phone-field)] in-data-[part-size=phone]:w-full"
                     loading={checking}
                     // Without the event's detail nobody knows which filters it needs.
                     disabled={!event || !complete}

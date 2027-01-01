@@ -43,5 +43,9 @@ const PROSE = [
 // The size stands on every element whose own Streamdown size would win.
 export const CHAT_PROSE = `${PROSE} text-body [&_p]:text-body [&_li]:text-body [&_blockquote]:text-body`
 
+/** The messages of a side pane's chat: 13px, and 16px when the pane is on a phone. */
+export const COMPACT_MESSAGE =
+    "in-data-[phone-scale]:[--text-body-sm:16px] in-data-[phone-scale]:[--text-body-sm--line-height:24px]"
+
 /** The prose of a chat in a side pane (`TranscriptHost.compact`). */
-export const CHAT_PROSE_COMPACT = `${PROSE} text-body-sm [&_p]:text-body-sm [&_li]:text-body-sm [&_blockquote]:text-body-sm`
+export const CHAT_PROSE_COMPACT = `${PROSE} ${COMPACT_MESSAGE} text-body-sm [&_p]:text-body-sm [&_li]:text-body-sm [&_blockquote]:text-body-sm`

@@ -30,7 +30,7 @@ export const NoPreview = ({file, reason}: {file: DriveOpenFile; reason: NoPrevie
     const download = useDriveDownload(file.mount, file.path)
     return (
         <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-4 mt-4 box-border flex h-40 flex-col items-center justify-center gap-2 rounded-lg bg-muted p-4 text-center text-label font-normal text-muted-foreground">
+            <div className="mx-4 mt-4 box-border flex h-40 flex-col items-center justify-center gap-2 rounded-lg bg-muted p-4 text-center text-detail text-muted-foreground">
                 {driveFileIcon(file.path, 48, "text-current")}
                 {text}
             </div>

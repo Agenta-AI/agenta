@@ -22,6 +22,7 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    LiftScope,
 } from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {Archive, ArrowCircleUpIcon, ClockCounterClockwise} from "@phosphor-icons/react"
@@ -153,40 +154,42 @@ export const AgentMenu = ({
                 {/* The trigger is a div with the button role: the identity renders block
                     elements, which a <button> may not hold. It starts 4 px after the menu
                     button; the header row's gap is 2 px. */}
-                <BottomSheetMenu
-                    open={sheetOpen}
-                    onOpenChange={setSheetOpen}
-                    title={name}
-                    items={[...leadingEntries, ...entries]}
-                    trigger={
-                        phoneTrigger ??
-                        (more ? (
-                            <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
-                                <DotsIcon aria-hidden />
-                            </Button>
-                        ) : (
-                            <div
-                                role="button"
-                                tabIndex={0}
-                                aria-haspopup="dialog"
-                                className=" ml-0.5 box-border flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-foreground outline-none active:bg-secondary focus-visible:bg-secondary"
-                                onKeyDown={(event) => {
-                                    if (event.key !== "Enter" && event.key !== " ") return
-                                    event.preventDefault()
-                                    setSheetOpen(true)
-                                }}
-                            >
-                                <AgentKindBadge workflowId={agentId} editable={false} />
-                                <span className="min-w-0 truncate text-label">{name}</span>
-                                <CaretDown
-                                    size={14}
-                                    aria-hidden
-                                    className="shrink-0 text-muted-foreground"
-                                />
-                            </div>
-                        ))
-                    }
-                />
+                <LiftScope phone>
+                    <BottomSheetMenu
+                        open={sheetOpen}
+                        onOpenChange={setSheetOpen}
+                        title={name}
+                        items={[...leadingEntries, ...entries]}
+                        trigger={
+                            phoneTrigger ??
+                            (more ? (
+                                <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
+                                    <DotsIcon aria-hidden />
+                                </Button>
+                            ) : (
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-haspopup="dialog"
+                                    className=" ml-0.5 box-border flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-foreground outline-none active:bg-secondary focus-visible:bg-secondary"
+                                    onKeyDown={(event) => {
+                                        if (event.key !== "Enter" && event.key !== " ") return
+                                        event.preventDefault()
+                                        setSheetOpen(true)
+                                    }}
+                                >
+                                    <AgentKindBadge workflowId={agentId} editable={false} />
+                                    <span className="min-w-0 truncate text-label">{name}</span>
+                                    <CaretDown
+                                        size={14}
+                                        aria-hidden
+                                        className="shrink-0 text-muted-foreground"
+                                    />
+                                </div>
+                            ))
+                        }
+                    />
+                </LiftScope>
             </>
         )
     }

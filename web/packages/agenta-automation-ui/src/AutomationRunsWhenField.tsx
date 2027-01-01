@@ -147,7 +147,7 @@ export const AutomationRunsWhenField = ({
                         aria-invalid={fieldError ? true : undefined}
                         className={cn(
                             selectTriggerVariants({size: "compact"}),
-                            "group/trigger in-data-[part-size=phone]:h-11",
+                            "group/trigger in-data-[part-size=phone]:h-[var(--phone-field)]",
                             // The border and the line under it say the error; the value stays readable.
                             "aria-[invalid=true]:text-foreground",
                             unset && "aria-[invalid=true]:text-muted-foreground",

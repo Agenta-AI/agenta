@@ -11,6 +11,10 @@ import type {PreviewText} from "./previews/usePreviewText"
 import {useQuotableFile} from "./quotable"
 import {useDriveAnchorClickCapture} from "./useDriveLinkClick"
 
+/** 14px; on a phone 16px with a 20px first heading. */
+const READING =
+    "!text-body in-data-[phone-scale]:!text-body-lg in-data-[phone-scale]:[&_:is(p,li,blockquote)]:!text-body-lg in-data-[phone-scale]:[&_h1]:!text-heading"
+
 /** One long line of JSON has no lines to read. */
 const readable = (text: string, path: string): string => {
     if (!/\.json$/i.test(path)) return text
@@ -68,7 +72,7 @@ export function DriveReadOnlyText({
     if (kind === "markdown")
         body = (
             <div className="px-4 pt-4 pb-6" onClickCapture={onClickCapture} {...quotable}>
-                <DriveMarkdown content={text} className="!text-body" />
+                <DriveMarkdown content={text} className={READING} />
             </div>
         )
     else if (kind === "text")

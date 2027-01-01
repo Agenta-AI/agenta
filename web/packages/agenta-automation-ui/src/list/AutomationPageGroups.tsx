@@ -128,7 +128,7 @@ export const AutomationPageGroups = ({
         >
             {/* One label for the first group in every state, so the search keeps its focus. */}
             {loading ? (
-                <SkeletonBlock className="h-control in-data-[part-size=phone]:h-11" />
+                <SkeletonBlock className="h-control in-data-[part-size=phone]:h-[var(--phone-field)]" />
             ) : (
                 <GroupLabel
                     {...(first?.label ?? {children: t("automations.panel.automations")})}

@@ -101,7 +101,7 @@ export const PhoneIcon = centred(Phone, "4.1% -4.1%")
 /** 0.25px low at 16px. */
 export const QuotesIcon = centred(Quotes, "0 -1.55%")
 /** The body hangs 0.45px low under the antenna at 14px. */
-export const RobotIcon = centred(Robot, "0 -3.1%")
+export const RobotIcon = centred(Robot, "0 var(--centre-robot, -3.1%)")
 /** 0.15px right at 16px. */
 export const SlidersHorizontalIcon = centred(SlidersHorizontal, "-0.95% 0")
 /** 0.2px high at 14px. */
@@ -119,7 +119,7 @@ export const CodeBlockIcon = centred(CodeBlock, "3.1% 3.1%")
 /** The lines are at the right of the person, 0.25px at 14px. */
 export const UserListIcon = centred(UserList, "-1.9% 0")
 /** 0.2px high at 14px, over its feet. */
-export const VaultIcon = centred(Vault, "0 1.45%")
+export const VaultIcon = centred(Vault, "0 var(--centre-vault, 1.45%)")
 /** The mass of the triangle is 0.25px high at 16px. */
 export const WarningIcon = centred(Warning, "0 1.6%")
 /** The jaw is up and right, 0.25px at 14px. */

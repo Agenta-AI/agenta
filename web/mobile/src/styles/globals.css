@@ -21,6 +21,8 @@
 @import "@agenta/ui/touch.css";
 /* The right pane's rules that must win over a utility. */
 @import "@agenta/ui/pane.css";
+/* The pane on a phone: bigger text and icons, 32px controls. */
+@import "@agenta/ui/pane-phone.css";
 /* The page and the pane as cards, a choice in Settings > Preferences. */
 @import "@agenta/ui/inset-layout.css";
 /* The Lexical editor's own theme + Prism code tokens. Mobile renders the SAME editor (the chat

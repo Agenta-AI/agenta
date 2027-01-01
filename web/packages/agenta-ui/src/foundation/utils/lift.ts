@@ -8,6 +8,8 @@ export const LIFT = {
     meta: "[translate:0_calc(-1*var(--lift-meta))]",
     /** 13px */
     label: "[translate:0_calc(-1*var(--lift-label))]",
+    /** 13px, also on the phone scale, where `label` is 15px. */
+    detail: "[translate:0_calc(-1*var(--lift-detail))]",
     /** 14px */
     body: "[translate:0_calc(-1*var(--lift-body))]",
     /** 16px */

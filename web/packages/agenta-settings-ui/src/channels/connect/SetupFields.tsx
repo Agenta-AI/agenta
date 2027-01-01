@@ -41,7 +41,7 @@ export const SetupFieldsSkeleton = ({
                 <SkeletonBlock
                     key={index}
                     shape="soft"
-                    className="h-control in-data-[part-size=phone]:h-11"
+                    className="h-control in-data-[part-size=phone]:h-[var(--phone-field)]"
                 />
             ) : (
                 <FieldSkeleton key={index} />

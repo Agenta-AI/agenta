@@ -48,7 +48,8 @@ export const PickerOverlay = ({
     return (
         // Modal at every width: Radix mounts other content for each kind.
         <Popover modal open={open} onOpenChange={onOpenChange}>
-            <PopoverAnchor virtualRef={anchor} />
+            {/* Keyed: a StrictMode replay leaves the trigger's old node as the anchor. */}
+            <PopoverAnchor key={String(open)} virtualRef={anchor} />
             <PopoverTrigger ref={field} asChild>
                 {trigger}
             </PopoverTrigger>

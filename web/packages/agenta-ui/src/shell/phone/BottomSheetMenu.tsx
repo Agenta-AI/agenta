@@ -77,7 +77,7 @@ export const BottomSheetMenu = ({
                             disabled={item.disabled}
                             className={cn(
                                 MENU_ITEM,
-                                "focus-ring-inset min-h-11 border-0 bg-transparent text-left font-[inherit] active:!bg-accent disabled:cursor-not-allowed disabled:opacity-50",
+                                "focus-ring-inset border-0 bg-transparent in-data-[phone-scale]:gap-3 text-left font-[inherit] active:!bg-accent disabled:cursor-not-allowed disabled:opacity-50",
                                 Boolean(item.description) && "min-h-row-double",
                             )}
                             onClick={() => {
@@ -98,10 +98,16 @@ export const BottomSheetMenu = ({
                                     {item.icon}
                                 </span>
                             ) : null}
-                            <span className="flex min-w-0 flex-col">
+                            <span
+                                className={cn(
+                                    "flex min-w-0 flex-col",
+                                    !item.description &&
+                                        "in-data-[phone-scale]:[translate:0_calc(-1*var(--lift-label))]",
+                                )}
+                            >
                                 <span
                                     className={cn(
-                                        "text-label",
+                                        "text-label in-data-[phone-scale]:font-normal",
                                         item.destructive ? "text-destructive" : "text-foreground",
                                     )}
                                 >

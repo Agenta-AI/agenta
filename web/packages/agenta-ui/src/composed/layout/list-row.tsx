@@ -268,6 +268,7 @@ export function ListRow({
             {mark ? (
                 <span
                     aria-hidden
+                    data-slot="row-mark"
                     className={cn(
                         "flex shrink-0",
                         // Centred on the first line.
@@ -308,6 +309,7 @@ export function ListRow({
                     {second && (error || lines !== 1) ? (
                         <span
                             role={error ? "alert" : undefined}
+                            data-slot="row-meta"
                             className={cn(
                                 "min-w-0",
                                 PART.rowMeta,
@@ -322,7 +324,7 @@ export function ListRow({
                     ) : null}
                 </div>
             </SimpleTooltip>
-            <RowTail end={end} swaps={swaps} valueLift={oneLine ? LIFT.body : LIFT.label}>
+            <RowTail end={end} swaps={swaps} valueLift={oneLine ? LIFT.body : LIFT.detail}>
                 {actions.map((action) => (
                     <RowAction key={action.key} action={action} />
                 ))}
@@ -511,6 +513,7 @@ function RowEnd({end, valueLift}: {end: ListRowEnd | undefined; valueLift: strin
             return (
                 <>
                     <span
+                        data-slot="row-value"
                         title={end.text}
                         className={cn(
                             "mr-1 min-w-0 truncate text-muted-foreground",

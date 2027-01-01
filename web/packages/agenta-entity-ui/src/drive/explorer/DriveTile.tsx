@@ -90,6 +90,7 @@ export function DriveTile({
                         <MiddleName
                             name={name}
                             width={width - PADDING}
+                            fontSize={view.touch ? 13 : 12}
                             className="whitespace-nowrap text-meta leading-4.5 text-foreground"
                         />
                         {upload?.state.kind === "uploading" ? (
@@ -102,7 +103,7 @@ export function DriveTile({
                                 className="mb-1.5 mt-1 w-12 [&_[data-slot=progress-track]]:h-1"
                             />
                         ) : null}
-                        <span className="max-w-full truncate text-meta leading-4 text-muted-foreground">
+                        <span className="max-w-full truncate text-meta leading-4 in-data-[phone-scale]:leading-4.5 text-muted-foreground">
                             {view.searching ? (
                                 nameOf(parentOf(path)) || t("entityUi.driveExplorer.allFiles")
                             ) : (

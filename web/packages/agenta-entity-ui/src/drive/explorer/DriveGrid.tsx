@@ -14,7 +14,7 @@ import {useVirtualizer} from "@tanstack/react-virtual"
 
 import {DriveDraftTile, DriveTile} from "./DriveTile"
 import {useDriveView} from "./driveView"
-import {GRID_COLUMNS, GRID_GAP, TILE_HEIGHT, TILE_PROGRESS_HEIGHT} from "./tileMetrics"
+import {GRID_COLUMNS, GRID_GAP, TILE_PROGRESS_HEIGHT, tileHeight} from "./tileMetrics"
 import {useEntryKeys} from "./useEntryKeys"
 
 /** `duration-base`: tiles glide to new places when the column count changes. */
@@ -81,11 +81,11 @@ export function DriveGrid({
     const virtual = useVirtualizer({
         count: Math.ceil(count / columns),
         getScrollElement: () => scroller.current,
-        estimateSize: (row) => TILE_HEIGHT + (uploading(row) ? TILE_PROGRESS_HEIGHT : 0),
+        estimateSize: (row) => tileHeight(view.touch) + (uploading(row) ? TILE_PROGRESS_HEIGHT : 0),
         gap: GRID_GAP,
         overscan: 3,
     })
-    useEffect(() => virtual.measure(), [virtual, tall, columns])
+    useEffect(() => virtual.measure(), [virtual, tall, columns, view.touch])
 
     const paths = useMemo(() => nodes.map((node) => node.path), [nodes])
     const scrollTo = useCallback(

@@ -84,8 +84,8 @@ export function GroupLabel({
             <Heading
                 id={id}
                 className={cn(
-                    "m-0 min-w-0 font-[inherit] text-label font-medium",
-                    LIFT.label,
+                    "m-0 min-w-0 font-[inherit] text-detail font-medium",
+                    LIFT.detail,
                     tone === "field" ? "text-foreground" : "text-muted-foreground",
                     // Alone on its line it wraps; beside a control it is cut.
                     (search || action) && "truncate",

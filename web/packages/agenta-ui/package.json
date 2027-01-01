@@ -44,6 +44,7 @@
         "./focus.css": "./src/foundation/styles/focus.css",
         "./touch.css": "./src/foundation/styles/touch.css",
         "./pane.css": "./src/foundation/styles/pane.css",
+        "./pane-phone.css": "./src/foundation/styles/pane-phone.css",
         "./inset-layout.css": "./src/foundation/styles/inset-layout.css",
         "./filter-menu": "./src/data/filter-menu/index.ts",
         "./hooks": "./src/foundation/hooks/index.ts",
