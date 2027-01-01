@@ -3,6 +3,7 @@
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -465,6 +466,104 @@ async def test_secret_with_bad_claims_is_invalid_token(case, cache):
 
 
 # -- RequestAccess and request_run_envelope -------------------------------------------
+
+
+def _submit_request(host="localhost", **headers):
+    request = _request("/api/sessions/streams/", headers={"Host": host, **headers})
+    request.scope.update(method="POST", server=(host, 80))
+    if host == "localhost":
+        request.scope["client"] = ("127.0.0.1", 50000)
+    return request
+
+
+async def _deny_submit(request):
+    async def _next(request):
+        pytest.fail("Unauthenticated submission reached the handler")
+
+    response = await auth.auth_middleware(request, _next)
+    assert response.status_code == 401
+
+
+async def _check_submit(request, *, user, project_id):
+    async def _next(request):
+        envelope = auth.request_run_envelope(request)
+        assert envelope.authority.principal == PrincipalRef(
+            kind=PrincipalKind.HUMAN, id=user
+        )
+        assert envelope.sender.user_id == user
+        assert envelope.authority.project_id == project_id
+        return JSONResponse({"ok": True})
+
+    response = await auth.auth_middleware(request, _next)
+    assert response.status_code == 200
+
+
+async def test_localhost_submit_requires_credentials():
+    await _deny_submit(_submit_request())
+
+
+async def test_personal_key_submit_is_independent_of_remote_session_expiry(
+    bearer_world, monkeypatch, cache
+):
+    monkeypatch.setattr(
+        auth, "_check_organization_policy", AsyncMock(return_value=None)
+    )
+
+    def remote():
+        return _submit_request("remote.example", Cookie="sAccessToken=session")
+
+    await _check_submit(
+        remote(), user=bearer_world.user, project_id=bearer_world.project.project_id
+    )
+    assert cache.names("verify_bearer_token")
+
+    creator = uuid4()
+    key = _api_key_world(monkeypatch, user=creator)
+
+    async def submit_with_key():
+        await _check_submit(
+            _submit_request(Authorization="ApiKey k.secret"),
+            user=creator,
+            project_id=key.project_id,
+        )
+
+    await submit_with_key()
+    expired = AsyncMock(side_effect=auth.TryRefreshTokenError("expired"))
+    monkeypatch.setattr(auth, "get_session", expired)
+    request = remote()
+    await _deny_submit(request)
+    await submit_with_key()
+    expired.assert_awaited_once_with(request)
+    assert key.calls == ["k.secret"]
+
+
+async def test_revoked_personal_key_submit_cannot_fall_back_to_valid_session(
+    bearer_world, monkeypatch, cache
+):
+    monkeypatch.setattr(
+        auth, "_check_organization_policy", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        "oss.src.core.auth.api_key_refusals.count_api_key_refusal",
+        AsyncMock(return_value=None),
+    )
+    cookie = "sAccessToken=session"
+    await _check_submit(
+        _submit_request(Cookie=cookie),
+        user=bearer_world.user,
+        project_id=bearer_world.project.project_id,
+    )
+    creator = uuid4()
+    key = _api_key_world(monkeypatch, user=creator)
+    await _check_submit(
+        _submit_request(Authorization="ApiKey k.secret"),
+        user=creator,
+        project_id=key.project_id,
+    )
+    await api_keys_module.deny_api_key_states(
+        hashed_keys=[api_keys_module.hashed_key_of_token("k.secret")]
+    )
+    await _deny_submit(_submit_request(Authorization="ApiKey k.secret", Cookie=cookie))
 
 
 async def test_request_access_reset_after_request(monkeypatch, cache):

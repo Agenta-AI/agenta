@@ -2,14 +2,20 @@ import asyncio
 from typing import Optional
 from uuid import UUID
 
+import uuid_utils.compat as uuid
+from pydantic import SecretStr
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from oss.src.utils.logging import get_module_logger
-from oss.src.utils.locking import acquire_lock, release_lock
-from oss.src.utils.env import env
-
+from oss.src.core.auth.helper import is_auth_info_blocked, parse_auth_info
+from oss.src.core.memberships.service import invalidate_access_caches
+from oss.src.core.organizations.exceptions import (
+    OrganizationCreationNotAllowedError,
+    OrganizationLimitReachedError,
+)
 from oss.src.core.telemetry.service import schedule_install_ping
-from oss.src.services import db_manager
-from oss.src.services.user_service import create_new_user, delete_user
+from oss.src.dbs.postgres.access.api_keys import insert_api_key
+from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.models.db_models import (
     OrganizationDB,
     OrganizationMemberDB,
@@ -17,11 +23,11 @@ from oss.src.models.db_models import (
     ProjectMemberDB,
     UserDB,
 )
-from oss.src.core.auth.helper import is_auth_info_blocked, parse_auth_info
-from oss.src.core.organizations.exceptions import (
-    OrganizationCreationNotAllowedError,
-    OrganizationLimitReachedError,
-)
+from oss.src.services import db_manager
+from oss.src.services.user_service import create_new_user, delete_user
+from oss.src.utils.env import env
+from oss.src.utils.locking import acquire_lock, release_lock
+from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
 
@@ -41,11 +47,104 @@ def can_create_organization(email: str) -> bool:
     return email.strip().lower() in allowlist
 
 
+async def _insert_organization(
+    session: AsyncSession,
+    *,
+    user: UserDB,
+    name: str | None,
+    description: str | None = None,
+) -> tuple[OrganizationDB, ProjectDB]:
+    """Insert a new organization and its first owner in the caller's transaction."""
+    organization_db = OrganizationDB(
+        name=name,
+        description=description,
+        flags={
+            "is_demo": False,
+            "allow_email": env.auth.email_enabled,
+            "allow_social": env.auth.oidc_enabled,
+            "allow_sso": False,
+            "allow_root": False,
+            "domains_only": False,
+            "auto_join": False,
+        },
+        owner_id=user.id,
+        created_by_id=user.id,
+    )
+    session.add(organization_db)
+    await session.flush()
+
+    organization_member = OrganizationMemberDB(
+        user_id=user.id,
+        organization_id=organization_db.id,
+        role="owner",
+    )
+    session.add(organization_member)
+    await session.flush()
+
+    await session.execute(
+        text(db_manager._PROJECT_DEFAULT_LOCK_SQL),
+        {"organization_id": str(organization_db.id)},
+    )
+    project_db = ProjectDB(
+        project_name="Default",
+        is_default=True,
+        organization_id=organization_db.id,
+    )
+    session.add(project_db)
+    await session.flush()
+
+    project_member = ProjectMemberDB(
+        user_id=user.id,
+        project_id=project_db.id,
+        role="owner",
+    )
+    session.add(project_member)
+    await session.flush()
+
+    return organization_db, project_db
+
+
+class LocalInstallationNotEmptyError(Exception):
+    """Setup cannot issue a credential for an existing installation."""
+
+
+async def create_local_owner() -> SecretStr:
+    """Trusted installer only, before serving traffic on an isolated local database.
+
+    Save the personal key securely. Subsequent requests authenticate with that
+    key. Repeating setup cannot recover a lost key or reverse a revocation.
+    """
+    async with (
+        get_transactions_engine().transaction() as connection,
+        AsyncSession(bind=connection, expire_on_commit=False) as session,
+    ):
+        await session.execute(
+            text(
+                "LOCK TABLE users, organizations, projects IN SHARE ROW EXCLUSIVE MODE"
+            )
+        )
+        for model in (UserDB, OrganizationDB, ProjectDB):
+            if await session.scalar(select(model.id).limit(1)) is not None:
+                raise LocalInstallationNotEmptyError()
+        user_id = uuid.uuid7()
+        # SuperTokens resolves users by email. This cannot be a login address.
+        identifier = f"local:{user_id}"
+        user = UserDB(id=user_id, uid=identifier, email=identifier)
+        session.add(user)
+        await session.flush()
+        _, project = await _insert_organization(session, user=user, name=None)
+        _, key = await insert_api_key(
+            session, project_id=project.id, created_by_id=user_id
+        )
+    await invalidate_access_caches(user_ids=[user_id], project_ids=[project.id])
+    return SecretStr(key)
+
+
 async def create_organization(
     *,
     user: UserDB,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
+    name: str | None = None,
+    description: str | None = None,
 ) -> OrganizationDB:
     """Create an organization with its owner membership, default project (no
     workspace: workspace removal step 2), and seeded defaults.
@@ -54,80 +153,12 @@ async def create_organization(
     subscription/entitlement setup.
     """
 
-    from oss.src.dbs.postgres.shared.engine import get_transactions_engine
-
-    engine = get_transactions_engine()
-
-    async with engine.session() as session:
-        organization_db = OrganizationDB(
-            name=name,
-            description=description,
-            flags={
-                "is_demo": False,
-                "allow_email": env.auth.email_enabled,
-                "allow_social": env.auth.oidc_enabled,
-                "allow_sso": False,
-                "allow_root": False,
-                "domains_only": False,
-                "auto_join": False,
-            },
-            owner_id=user.id,
-            created_by_id=user.id,
-        )
-        session.add(organization_db)
-        await session.commit()
-
-        log.info(
-            "[scopes] organization created",
-            organization_id=organization_db.id,
+    async with get_transactions_engine().session() as session:
+        organization_db, project_db = await _insert_organization(
+            session, user=user, name=name, description=description
         )
 
-        organization_member = OrganizationMemberDB(
-            user_id=user.id,
-            organization_id=organization_db.id,
-            role="owner",
-        )
-        session.add(organization_member)
-        await session.commit()
-
-        log.info(
-            "[scopes] organization membership created",
-            organization_id=organization_db.id,
-            user_id=user.id,
-            role="owner",
-            membership_id=organization_member.id,
-        )
-
-        # The default-project writers' organization lock (task 2.1d), before the default
-        # project is written.
-        from sqlalchemy import text  # noqa: PLC0415
-
-        await session.execute(
-            text(db_manager._PROJECT_DEFAULT_LOCK_SQL),
-            {"organization_id": str(organization_db.id)},
-        )
-        project_db = ProjectDB(
-            project_name="Default",
-            is_default=True,
-            organization_id=organization_db.id,
-        )
-        session.add(project_db)
-        await session.commit()
-
-        log.info(
-            "[scopes] project created",
-            organization_id=organization_db.id,
-            project_id=project_db.id,
-        )
-
-        project_member = ProjectMemberDB(
-            user_id=user.id,
-            project_id=project_db.id,
-            role="owner",
-        )
-        session.add(project_member)
-        await session.commit()
-
+    await invalidate_access_caches(user_ids=[user.id], project_ids=[project_db.id])
     await db_manager.add_default_simple_testsets(
         project_id=str(project_db.id),
         user_id=str(user.id),
