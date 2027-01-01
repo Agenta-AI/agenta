@@ -10,7 +10,12 @@ import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 const engine = vi.hoisted(() => ({
-    failedSends: [] as {id: string; text: string; executionText?: string; reason: string}[],
+    failedSends: [] as {
+        id: string
+        text: string
+        executionText?: string
+        reason: {text: string; brief: string}
+    }[],
     take: vi.fn(),
     send: vi.fn(() => Promise.resolve()),
     dropLocalSession: vi.fn(),
@@ -106,7 +111,11 @@ vi.mock("@agenta/chat/hooks", () => ({
         dismiss: vi.fn(),
     }),
     partsToStagedFiles: () => [],
-    useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
+    useComposerAttachments: () => ({
+        files: [],
+        restoreAttachments: vi.fn(),
+        setRejections: vi.fn(),
+    }),
 }))
 
 vi.mock("@agenta/chat/components", () => ({
@@ -186,7 +195,10 @@ vi.mock("@agenta/ui/app-message", async (importOriginal) => ({
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
+vi.mock("@agenta/editor/quote-selection", () => ({
+    QuoteSelectionLayer: () => null,
+    useStagedQuotes: () => [],
+}))
 vi.mock("@agenta/ui/ui", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     Button: () => null,
@@ -286,7 +298,12 @@ let store: ReturnType<typeof createStore>
 
 beforeEach(() => {
     vi.clearAllMocks()
-    const failed = {id: "m1", text: "hello", executionText: "context, hello", reason: "No credits."}
+    const failed = {
+        id: "m1",
+        text: "hello",
+        executionText: "context, hello",
+        reason: {text: "No credits.", brief: "No credits."},
+    }
     engine.failedSends = [failed]
     engine.sendInFlight = false
     engine.checksLoading = false

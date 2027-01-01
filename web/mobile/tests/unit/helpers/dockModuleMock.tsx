@@ -22,6 +22,14 @@ export const dockModuleMock = () => ({
             ))}
         </div>
     ),
+    // A wide window: the docks stand above the composer.
+    useDockFoot: () => ({
+        place: "both",
+        onWaiting: () => undefined,
+        show: () => undefined,
+        reply: () => undefined,
+        bringBack: () => undefined,
+    }),
     useApprovalDockIdentity: () => ({name: "Tool", mark: null}),
     useApprovalDockKey: () => "approval",
     AgentMark: () => null,

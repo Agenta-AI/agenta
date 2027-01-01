@@ -69,7 +69,11 @@ vi.mock("@agenta/chat/hooks", () => {
         useElicitationDock: () => closedDock,
         useConnectionDock: () => closedDock,
         useSecretDock: () => closedDock,
-        useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
+        useComposerAttachments: () => ({
+            files: [],
+            restoreAttachments: vi.fn(),
+            setRejections: vi.fn(),
+        }),
     }
 })
 vi.mock("@agenta/chat/components", () => ({
@@ -83,7 +87,10 @@ vi.mock("@agenta/chat/components", () => ({
     QueuedMessagesDock: () => null,
     ApprovalCard: () => null,
 }))
-vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
+vi.mock("@agenta/editor/quote-selection", () => ({
+    QuoteSelectionLayer: () => null,
+    useStagedQuotes: () => [],
+}))
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
 vi.mock("@agenta/entity-ui/onboarding", () => ({PersonalAccountsCard: () => null}))
 vi.mock("@/components/ScreenScaffold", () => ({
