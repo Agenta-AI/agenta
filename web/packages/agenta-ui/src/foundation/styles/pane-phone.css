@@ -139,6 +139,13 @@
         font-size: 16px;
         line-height: 24px;
     }
+    .md-prose .editor-container {
+        --text-body: 16px;
+        --text-body--line-height: 24px;
+    }
+    .md-prose-panel .md-prose .editor-input:not(.markdown-view) .editor-heading-h2 {
+        font-size: 16px;
+    }
     [data-slot="input-affix"] > span > svg {
         width: var(--phone-icon);
         height: var(--phone-icon);
