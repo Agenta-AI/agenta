@@ -113,9 +113,9 @@ def _step1_state(world, *, workspace_id, organization_id=None):
     }
 
 
-async def test_bearer_state_cached_by_step1_answers_the_organization_id(switch_world):
+async def test_bearer_rebuilds_old_state_and_signs_for_the_organization(switch_world):
     world = switch_world
-    # A step-1 project-only state: same key, workspace field = the legacy workspace id.
+    world.member()
     await _put(
         world,
         _old_key(world, project_id=world.project.project_id),
@@ -124,7 +124,12 @@ async def test_bearer_state_cached_by_step1_answers_the_organization_id(switch_w
     )
     state = await _bearer(world, project_id=world.project.project_id)
     assert state.workspace_id == str(world.organization_id)
+    assert state.credentials == "Secret secret"
+    assert world.dao.reads == ["fetch_membership_row"]
+    world.reads.clear()
+    await _bearer(world, project_id=world.project.project_id)
     assert world.reads == []
+    assert len(world.signed) == 2
 
 
 async def test_no_project_bearer_ignores_step1_and_step2_states(switch_world):

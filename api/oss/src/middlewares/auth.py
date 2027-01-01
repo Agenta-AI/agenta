@@ -1133,6 +1133,37 @@ async def _member_fallback_project(*, user_id, default) -> Optional[UUID]:
     return await db_manager.pick_fallback_project(project_ids=project_ids)
 
 
+async def _set_bearer_request_state(request: Request, state: dict) -> None:
+    user_id = state["user_id"]
+    project_id = state["project_id"]
+    organization_id = state["organization_id"]
+    secret_token = await sign_secret_token(
+        user_id=user_id,
+        user_email=state.get("user_email"),
+        project_id=project_id,
+        organization_id=organization_id,
+        organization_name=state.get("organization_name"),
+        envelope=_web_envelope(
+            user_id=user_id,
+            organization_id=organization_id,
+            project_id=project_id,
+        ),
+        run_deadline=None,
+    )
+    request.state.user_id = user_id
+    request.state.user_email = state.get("user_email")
+    request.state.project_id = project_id
+    request.state.workspace_id = organization_id
+    request.state.organization_id = organization_id
+    request.state.organization_name = state.get("organization_name")
+    request.state.credentials = f"{_SECRET_TOKEN_PREFIX}{secret_token}"
+    _set_principal_state(
+        request,
+        principal=PrincipalRef(kind=PrincipalKind.HUMAN, id=UUID(str(user_id))),
+        credential_kind=RequestCredentialKind.BEARER_SESSION,
+    )
+
+
 async def verify_bearer_token(
     request: Request,
     bearer_token: str,  # pylint: disable=unused-argument / NOT IMPLEMENTED YET
@@ -1283,13 +1314,10 @@ async def verify_bearer_token(
             "p_id": query_project_id[-12:] if query_project_id else "",
             "w_id": query_workspace_id[-12:] if query_workspace_id else "",
             "scope": cache_scope,
+            # Older API processes expect a signed credential in their entries.
+            "format": "scope",
         }
-        # Older pods cached these branches' successes after a workspace-row check only
-        # (workspace only), with no membership check at all (no parameters), with the
-        # workspace's organization, or with no organization check for the project's own
-        # workspace (project + workspace); step-2 pods also accepted a legacy workspace
-        # id here. Step 2b reads none of those entries. The project-only key is
-        # unchanged: its organization always came from the project.
+        # Retain the membership policy version for workspace and default scope.
         if query_workspace_id or not query_project_id:
             cache_key["v"] = "m4b2b"
 
@@ -1301,32 +1329,25 @@ async def verify_bearer_token(
         )
         # state = None
 
-        # A state cached by an older pod has no principal: a miss, rebuilt below.
-        if (
-            state is not None
-            and not state.get("deny")
-            and _principal_from_state(state.get("principal")) is None
-        ):
-            state = None
+        if state is not None and not state.get("deny"):
+            expected = PrincipalRef(kind=PrincipalKind.HUMAN, id=UUID(str(user_id)))
+            if (
+                state.get("user_id") != user_id
+                or _principal_from_state(state.get("principal")) != expected
+                or (query_project_id and state.get("project_id") != query_project_id)
+                or (
+                    query_workspace_id
+                    and state.get("organization_id") != query_workspace_id
+                )
+            ):
+                state = None
 
         if state is not None:
             if state.get("deny"):
                 _deny("state_cache", "cached deny for user+project")
                 raise UnauthorizedException()
 
-            request.state.user_id = state.get("user_id")
-            request.state.user_email = state.get("user_email")
-            request.state.project_id = state.get("project_id")
-            request.state.workspace_id = state.get("organization_id")
-            request.state.organization_id = state.get("organization_id")
-            request.state.organization_name = state.get("organization_name")
-            request.state.credentials = state.get("credentials")
-            _set_principal_state(
-                request,
-                principal=_principal_from_state(state.get("principal")),
-                credential_kind=RequestCredentialKind.BEARER_SESSION,
-            )
-
+            await _set_bearer_request_state(request, state)
             return
 
         if query_project_id and query_workspace_id:
@@ -1552,21 +1573,6 @@ async def verify_bearer_token(
             log.error("Failed to get organization name: %s", exc)
         # ----------------------------------------------------------------------
 
-        secret_token = await sign_secret_token(
-            user_id=user_id,
-            user_email=user_email,
-            project_id=project_id,
-            organization_id=organization_id,
-            organization_name=organization_name,
-            envelope=_web_envelope(
-                user_id=user_id,
-                organization_id=organization_id,
-                project_id=project_id,
-            ),
-            # A first mint: the caller is a browser session, not a run credential.
-            run_deadline=None,
-        )
-
         state = {
             "user_id": user_id,
             "user_email": user_email,
@@ -1575,10 +1581,10 @@ async def verify_bearer_token(
             "workspace_id": organization_id,
             "organization_id": organization_id,
             "organization_name": organization_name,
-            "credentials": f"{_SECRET_TOKEN_PREFIX}{secret_token}",
             "principal": {"kind": PrincipalKind.HUMAN.value, "id": str(user_id)},
         }
 
+        await _set_bearer_request_state(request, state)
         if not is_invite_accept_route:
             await set_cache(
                 project_id=query_project_id,
@@ -1587,19 +1593,6 @@ async def verify_bearer_token(
                 key=cache_key,
                 value=state,
             )
-
-        request.state.user_id = state.get("user_id")
-        request.state.user_email = state.get("user_email")
-        request.state.project_id = state.get("project_id")
-        request.state.workspace_id = state.get("organization_id")
-        request.state.organization_id = state.get("organization_id")
-        request.state.organization_name = state.get("organization_name")
-        request.state.credentials = state.get("credentials")
-        _set_principal_state(
-            request,
-            principal=PrincipalRef(kind=PrincipalKind.HUMAN, id=UUID(str(user_id))),
-            credential_kind=RequestCredentialKind.BEARER_SESSION,
-        )
 
     except GatewayTimeoutException as exc:
         raise exc

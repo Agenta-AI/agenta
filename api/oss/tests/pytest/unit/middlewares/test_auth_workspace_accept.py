@@ -293,7 +293,7 @@ async def test_bearer_ignores_a_workspace_only_state_cached_by_old_code(world):
     assert error.value.status_code == 401
 
 
-async def test_bearer_project_state_cached_by_old_code_still_serves(world):
+async def test_old_project_state_cannot_grant_access_without_membership(world):
     old_key = {
         "u_id": str(world.user)[-12:],
         "p_id": str(world.project.project_id)[-12:],
@@ -313,10 +313,10 @@ async def test_bearer_project_state_cached_by_old_code_still_serves(world):
             "principal": {"kind": "human", "id": str(world.user)},
         },
     )
-    state = await _bearer(world, project_id=world.project.project_id)
-    assert state.project_id == str(world.project.project_id)
-    assert world.reads == []
-    assert world.dao.reads == []
+    with pytest.raises(HTTPException) as error:
+        await _bearer(world, project_id=world.project.project_id)
+    assert error.value.status_code == 401
+    assert world.dao.reads == ["fetch_membership_row"]
 
 
 # --- project without a workspace --------------------------------------------- #

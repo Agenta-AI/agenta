@@ -1,6 +1,6 @@
 ## Context
 
-Today SuperTokens verifies a browser session before Agenta resolves its email to a user (api/oss/src/middlewares/auth.py:1178-1276). Admin setup can skip provider identities (api/oss/src/core/accounts/service.py:1316), but reuses email matches (api/oss/src/services/db_manager.py:1396). Signup commits the organization, project and owner memberships separately (api/oss/src/services/commoners.py:61-146). A crash can leave a partial setup.
+On base revision 14d8d22405, SuperTokens verifies a browser session before Agenta resolves its email to a user (api/oss/src/middlewares/auth.py:1178-1276). Admin setup can skip provider identities (api/oss/src/core/accounts/service.py:1316), but reuses email matches (api/oss/src/services/db_manager.py:1396). Signup commits the organization, project and owner memberships separately (api/oss/src/services/commoners.py:61-146). A crash can leave a partial setup.
 
 A personal key already acts as its creator (api/oss/src/services/api_key_service.py:245-256). The middleware records the human sender and project authority in the run envelope, the identity and scope that travel with work (api/oss/src/middlewares/auth.py:800-839). Session admission checks project permissions before using that envelope (api/oss/src/apis/fastapi/sessions/router.py:1062-1084). Account management can still require an interactive session (api/oss/src/apis/fastapi/shared/personal.py:32-44).
 
@@ -29,7 +29,7 @@ Anyone with the key can act as the owner. The trusted caller must store it secur
 
 ## Migration
 
-The API key cache stores a principal reference and scope. Each request supplies its own credential. Old and new processes treat each other’s successful entries as misses during rollout. They still share the same refusal entries. No schema or environment changes. Existing servers never call setup.
+The API key cache stores a principal reference and scope. Each request supplies its own credential. Old and new processes treat each other’s successful entries as misses during rollout. They still share the same refusal entries. The browser session cache uses a distinct scope key. After SuperTokens verifies the session, Agenta signs a request credential even on a cache hit. This costs one signature per request and keeps the existing signing lifetime. Old records expire on their normal schedule. No schema or environment changes. Existing servers never call setup.
 
 ## Initial membership writes
 

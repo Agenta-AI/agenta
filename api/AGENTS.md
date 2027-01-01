@@ -116,6 +116,8 @@ Access layer invariants (run principal):
   envelope copies the caller's; it never upgrades a principal.
 - New agent-visible failures use `AgentError` (`access_denied`, `missing_principal`,
   `missing_envelope`).
+- Browser sessions cache scope separately from the request credential. Verify the session
+  before signing each request credential.
 - API key cache entries hold the principal reference and scope. Build request credentials
   from the presented key. Keep the same hash-based key for grants and refusals.
 - Access logs carry ids and kinds only, never a token, a header, raw claims or an

@@ -255,7 +255,7 @@ async def test_cached_refusals_count_without_a_database_read(
         [
             {"deny": True},
             {
-                "principal": {"kind": "human", "id": str(uuid4())},
+                "principal_ref": {"kind": "human", "id": str(uuid4())},
                 "project_id": key_project,
                 "expires_at": "2000-01-01T00:00:00+00:00",
             },

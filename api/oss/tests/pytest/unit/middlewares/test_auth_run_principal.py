@@ -136,7 +136,7 @@ def auth_serialize(value):
     return caching._serialize(value)
 
 
-async def test_bearer_sets_human_state(bearer_world, cache):
+async def test_bearer_sets_human_state(bearer_world, cache, monkeypatch):
     request = _request()
     await auth.verify_bearer_token(request=request, bearer_token="t")
 
@@ -155,6 +155,12 @@ async def test_bearer_sets_human_state(bearer_world, cache):
 
     stored = caching._deserialize(cache.store[name])
     assert stored["principal"] == {"kind": "human", "id": str(user)}
+    assert "credentials" not in stored
+    monkeypatch.setattr(auth, "sign_secret_token", AsyncMock(return_value="fresh"))
+    cached = _request()
+    await auth.verify_bearer_token(request=cached, bearer_token="t")
+    assert cached.state.credentials == "Secret fresh"
+    assert cached.state.authority == request.state.authority
 
 
 async def test_cached_bearer_state_without_principal_is_a_miss(bearer_world, cache):

@@ -61,8 +61,8 @@ class ApiKeyCredentials(BaseModel):
 class SecretCredentials(BaseModel):
     """JWT credentials minted upstream by the auth middleware (on
     cookie-authenticated bearer flows) and threaded through as a string.
-    See `verify_bearer_token` in auth_service.py — the JWT is signed at
-    auth time with `_SECRET_EXP` (15 min) and re-used until it expires."""
+    The bearer middleware signs a credential for each authenticated request,
+    including requests whose project scope came from the cache."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -78,7 +78,7 @@ Credentials = Union[ApiKeyCredentials, SecretCredentials]
 
 def parse_credentials(header_value: str) -> Credentials:
     """Build the right `Credentials` variant from an Authorization header
-    value (or the cached `request.state.credentials` string, which has the
+    value (or the `request.state.credentials` string, which has the
     same shape: `"<Scheme> <token>"`).
 
     Admin/Access tokens are intentionally NOT supported here — they don't
