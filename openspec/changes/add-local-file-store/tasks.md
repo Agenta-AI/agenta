@@ -9,4 +9,10 @@
 
 - [x] 2.1 Implement only the local adapter against the reviewed parent.
 - [x] 2.2 Verify the API build, default S3 and disabled startup regressions. Run Ubuntu integration checks and document native platform gaps.
-- [ ] 2.3 Complete code and security reviews. Verify the stacked diff and record evidence and CI results.
+- [x] 2.3 Complete code and security reviews. Verify the stacked diff and record evidence and CI results.
+
+## Verification
+
+The [review record](https://github.com/Agenta-AI/agenta/pull/9236#issuecomment-8290102948) and [Ubuntu QA results](https://github.com/Agenta-AI/agenta/pull/9236#issuecomment-8290103436) cover the adapter and tests at `ef29379460`. The [stacked diff](https://github.com/Agenta-AI/agenta/pull/9236/files) contains only the local adapter, tests and documentation.
+
+The [first API integration run](https://github.com/Agenta-AI/agenta/actions/runs/53194234844/job/164726387069) recorded a Redis connection timeout in the trigger retry suite. The [PR checks](https://github.com/Agenta-AI/agenta/pull/9236/checks) show the current results. Native Windows and macOS verification remains outstanding.
