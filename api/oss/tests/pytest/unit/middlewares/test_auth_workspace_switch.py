@@ -2,8 +2,7 @@
 carry the organization id where a workspace id was.
 
 `request.state.workspace_id` always equals `request.state.organization_id`, which is the
-project's organization in every branch. Cached states keep a `workspace_id` field (equal
-to the organization id); a pod reads the cached `organization_id`. The branches whose
+project's organization in every branch. Cached states carry only the organization id. The branches whose
 older cached successes step 2b must not serve (step-1 states, and step-2 states that
 accepted a legacy workspace id) use `"v": "m4b2b"` keys. The access decision refuses a
 request whose organization is not its project's.
@@ -157,15 +156,15 @@ async def test_no_project_bearer_ignores_step1_and_step2_states(switch_world):
     assert any("v:m4b2b" in k for k in written)
 
 
-async def test_project_only_and_apikey_keys_are_unchanged(switch_world):
+async def test_project_only_bearer_key_uses_scope_format(switch_world):
     world = switch_world
     world.member()
     await _bearer(world, project_id=world.project.project_id)
     keys = [k for k in world.cache.store if "verify_bearer_token" in k]
-    assert keys and all("v:" not in k for k in keys)
+    assert keys and all("format:scope" in k and "v:" not in k for k in keys)
 
 
-async def test_cached_states_keep_a_workspace_field_for_step1_pods(switch_world):
+async def test_bearer_cache_stores_only_the_organization_id(switch_world):
     world = switch_world
     world.member()
     await _bearer(world, project_id=world.project.project_id)
@@ -174,11 +173,8 @@ async def test_cached_states_keep_a_workspace_field_for_step1_pods(switch_world)
         for k, v in world.cache.store.items()
         if "verify_bearer_token" in k and isinstance(v, dict) and "principal" in v
     ]
-    assert (
-        written["workspace_id"]
-        == written["organization_id"]
-        == str(world.organization_id)
-    )
+    assert written["organization_id"] == str(world.organization_id)
+    assert "workspace_id" not in written
 
 
 async def _apikey(world, monkeypatch, *, cached=None):
@@ -230,7 +226,8 @@ async def test_apikey_state_written_carries_the_organization_id(
     world = switch_world
     state, written = await _apikey(world, monkeypatch)
     assert state.workspace_id == str(world.organization_id)
-    assert written["workspace_id"] == written["organization_id"]
+    assert written["organization_id"] == str(world.organization_id)
+    assert "workspace_id" not in written
 
 
 async def test_auth_context_builds_without_a_workspace():

@@ -630,3 +630,61 @@ def test_invitation_policy_skip_matches_whole_routes_only():
         "/organizations/x/workspaces/y/invite/other",
     ):
         assert not auth._INVITATION_POLICY_ROUTE_RE.match(path), path
+
+
+async def test_workspace_denial_cannot_shadow_another_organization(world):
+    world.member()
+    project = world.project.project_id
+    organization = str(world.organization_id)
+    other = str(uuid4())[:-12] + organization[-12:]
+    await _bearer(world, project_id=project, workspace_id=organization)
+    with pytest.raises(UnauthorizedException):
+        await _bearer(world, project_id=project, workspace_id=other)
+    state = await _bearer(world, project_id=project, workspace_id=organization)
+    assert state.organization_id == organization
+
+
+@pytest.mark.parametrize(
+    "field", ["user_id", "principal", "project_id", "organization_id"]
+)
+@pytest.mark.parametrize("member", [True, False])
+async def test_inconsistent_cached_scope_is_rechecked(
+    world, field, member, monkeypatch
+):
+    project = world.project.project_id
+    organization = world.organization_id
+    if member:
+        world.member()
+
+    async def submit():
+        return await _bearer(world, project_id=project, workspace_id=organization)
+
+    real_get = world.cache.get
+    state = {
+        "user_id": str(world.user),
+        "principal": {"kind": "human", "id": str(world.user)},
+        "project_id": str(project),
+        "organization_id": str(organization),
+    }
+    state[field] = (
+        {"kind": "human", "id": str(uuid4())} if field == "principal" else str(uuid4())
+    )
+
+    async def inconsistent_entry(*, namespace, **kwargs):
+        if namespace == "verify_bearer_token":
+            return state
+        return await real_get(namespace=namespace, **kwargs)
+
+    monkeypatch.setattr(auth, "get_cache", inconsistent_entry)
+    if member:
+        await submit()
+        (signed,) = world.signed
+        assert signed["user_id"] == str(world.user)
+        assert signed["project_id"] == str(project)
+        assert signed["organization_id"] == str(organization)
+    else:
+        with pytest.raises(HTTPException) as error:
+            await submit()
+        assert error.value.status_code == 401
+        assert not world.signed
+    assert world.dao.reads == ["fetch_membership_row"]

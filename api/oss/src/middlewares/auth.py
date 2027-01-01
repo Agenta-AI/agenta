@@ -1310,9 +1310,9 @@ async def verify_bearer_token(
         cache_scope = "invite_accept" if is_invite_accept_route else "default"
 
         cache_key = {
-            "u_id": user_id[-12:],  # Use last 12 characters of user_id for cache key
-            "p_id": query_project_id[-12:] if query_project_id else "",
-            "w_id": query_workspace_id[-12:] if query_workspace_id else "",
+            "user_id": user_id,
+            "project_id": query_project_id or "",
+            "organization_id": query_workspace_id or "",
             "scope": cache_scope,
             # Older API processes expect a signed credential in their entries.
             "format": "scope",
@@ -1577,8 +1577,6 @@ async def verify_bearer_token(
             "user_id": user_id,
             "user_email": user_email,
             "project_id": project_id,
-            # Kept for step-1 pods, which build their auth scope from it.
-            "workspace_id": organization_id,
             "organization_id": organization_id,
             "organization_name": organization_name,
             "principal": {"kind": PrincipalKind.HUMAN.value, "id": str(user_id)},
@@ -1744,8 +1742,6 @@ async def verify_apikey_token(
             "user_id": user_id,
             "user_email": user_email,
             "project_id": project_id,
-            # Kept for step-1 pods, which build their auth scope from it.
-            "workspace_id": organization_id,
             "organization_id": organization_id,
             "organization_name": organization_name,
             "api_key_id": str(api_key_obj.id),
