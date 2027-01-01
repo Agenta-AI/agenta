@@ -29,3 +29,17 @@ async def test_pending_submission_keeps_original_payload_on_duplicate_tick():
         schedule_id=original.schedule_id,
         event_id=original.event_id,
     )
+
+
+async def test_every_match_is_stored_before_the_first_enqueue():
+    service, dao = _service(schedules=[_make_schedule(), _make_schedule()])
+    stored_counts = []
+
+    async def outage(**kwargs):
+        stored_counts.append(dao.store_schedule_submission.await_count)
+        raise TimeoutError()
+
+    service.schedule_enqueuer.enqueue.side_effect = outage
+    assert not await service.refresh_schedules(timestamp=_TICK, interval=1)
+    assert stored_counts == [2, 2]
+    dao.delete_schedule_submission.assert_not_awaited()

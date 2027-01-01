@@ -3,19 +3,27 @@
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
 
 import pytest
-
-from oss.src.core.access.dtos import Decision, DecisionReason
+from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
+from oss.src.core.memberships.service import get_memberships_service
 from oss.src.core.sharing.admission import TRIGGER_DISPATCH_BOUNDARY
-from oss.src.core.sharing.types import AdmissionDenied
+from oss.src.core.triggers.dtos import TriggerScheduleCreate, TriggerScheduleData
 from oss.src.core.triggers.service import TriggersService
 from oss.src.core.workflows.types import WorkflowDetachedStartFailed
+from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.dbs.postgres.triggers.dao import TriggersDAO
-from oss.tests.pytest.utils.sharing import RecordingRunAdmission
+from oss.src.utils.env import env
+from oss.tests.pytest.integration.sharing.test_sharing_query_counts_postgres import (  # noqa: F401
+    redis_commands,
+    world,
+)
+from oss.tests.pytest.utils.membership_seed import fetch_all
+from redis.asyncio import Redis
 
 from .test_triggers_refuse_postgres import scope  # noqa: F401
-from .test_triggers_retries_loop import automation  # noqa: F401
+from .test_triggers_retries_loop import _Automation, automation  # noqa: F401
 
 pytestmark = pytest.mark.integration
 TICK = datetime(2026, 6, 22, 10, tzinfo=timezone.utc)
@@ -42,7 +50,7 @@ def _service(job, enqueuer, *, matching):
     return service
 
 
-@pytest.mark.parametrize("failure", ["outage", "crash", "revoked"])
+@pytest.mark.parametrize("failure", ["outage", "crash"])
 async def test_recover_recurring_submission(automation, failure):  # noqa: F811
     job = automation
     job.broker.is_worker_process = True
@@ -60,14 +68,6 @@ async def test_recover_recurring_submission(automation, failure):  # noqa: F811
     assert not await first.refresh_schedules(timestamp=TICK, interval=1)
     assert await job.unfinished() == int(failure == "crash")
 
-    if failure == "revoked":
-        job.worker.dispatcher.run_admission = RecordingRunAdmission(
-            refuse=lambda *_: AdmissionDenied(
-                decision=Decision(allowed=False, reason=DecisionReason.RESOURCE_DENIED),
-                readable=False,
-                boundary=TRIGGER_DISPATCH_BOUNDARY,
-            )
-        )
     restarted = _service(job, job.worker, matching=False)
     assert await restarted.refresh_schedules(
         timestamp=TICK + timedelta(minutes=1), interval=1
@@ -78,8 +78,82 @@ async def test_recover_recurring_submission(automation, failure):  # noqa: F811
 
     delivery = await job.delivery()
     assert delivery.event_id == f"{job.schedule.id}:{TICK.isoformat()}"
-    assert (
-        delivery.status.code
-        == {"outage": "202", "crash": "504", "revoked": "403"}[failure]
+    assert delivery.status.code == {"outage": "202", "crash": "504"}[failure]
+    assert job.start.await_count == 1
+
+
+@pytest.fixture
+async def member_automation(world):  # noqa: F811
+    """Bob's schedule of a shared agent, admitted by the production access services."""
+    schedule = await TriggersDAO(engine=get_transactions_engine()).create_schedule(
+        project_id=world.project_id,
+        user_id=world.bob,
+        principal=PrincipalRef(kind=PrincipalKind.HUMAN, id=world.bob),
+        artifact_id=world.shared_agent,
+        schedule=TriggerScheduleCreate(
+            name="revoked",
+            data=TriggerScheduleData(
+                event_key="cron.tick",
+                schedule="* * * * *",
+                references={"workflow": {"id": str(world.shared_agent)}},
+            ),
+        ),
     )
-    assert job.start.await_count == int(failure != "revoked")
+    queue_name = f"test:triggers:{uuid4().hex}"
+    job = _Automation(
+        scope={"project": world.project_id}, schedule=schedule, queue_name=queue_name
+    )
+    job.worker.dispatcher.run_admission = world.admission
+    job.worker.dispatcher.workflows_service = world.workflows
+    async with Redis.from_url(env.redis.uri_durable) as redis:
+        await redis.xgroup_create(queue_name, "test", id="$", mkstream=True)
+        yield job
+        await redis.delete(queue_name, job.worker.retries.key)
+
+
+async def test_recovered_submission_is_refused_after_membership_revoked(
+    world,  # noqa: F811
+    member_automation,
+):
+    job = member_automation
+    job.broker.is_worker_process = True
+    await job.broker.startup()
+    outage = AsyncMock()
+    outage.enqueue.side_effect = TimeoutError()
+    assert not await _service(job, outage, matching=True).refresh_schedules(
+        timestamp=TICK, interval=1
+    )
+    assert await job.unfinished() == 0
+
+    # Bob may run the agent until the removal. This also fills the access caches.
+    await world.admission.admit(
+        envelope=world.envelope(world.bob),
+        session_id=None,
+        agent_artifact_id=world.shared_agent,
+        boundary=TRIGGER_DISPATCH_BOUNDARY,
+    )
+    [bob] = await fetch_all("SELECT email FROM users WHERE id = :id", {"id": world.bob})
+    removed = await get_memberships_service().remove_member(
+        organization_id=world.organization_id, email=bob["email"]
+    )
+    assert removed == world.bob
+
+    restarted = _service(job, job.worker, matching=False)
+    assert await restarted.refresh_schedules(
+        timestamp=TICK + timedelta(minutes=1), interval=1
+    )
+    assert not await restarted.dao.take_schedule_submissions(limit=1)
+    assert await job.unfinished() == 1
+    await job.drain()
+
+    delivery = await job.delivery()
+    assert delivery.event_id == f"{job.schedule.id}:{TICK.isoformat()}"
+    assert delivery.status.code == "403"
+    assert delivery.data.error_details.code == "access_denied"
+    assert delivery.data.error_details.details["reason"] == "not_member"
+    job.start.assert_not_awaited()
+    paused = await job.dao.fetch_schedule(
+        project_id=job.project_id, schedule_id=job.schedule.id
+    )
+    assert paused.flags.is_active is False
+    assert paused.meta["paused_reason"] == "access_denied"

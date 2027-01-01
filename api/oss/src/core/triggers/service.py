@@ -140,6 +140,9 @@ def _takes_turns(method):
 
 
 _ENQUEUE_TIMEOUT_SECONDS = 5.0
+# Limit recovery independently of matching. Fresh occurrences use a separate pass.
+_MAX_SCHEDULE_RETRIES_PER_REFRESH = 2000
+_SCHEDULE_ENQUEUE_CONCURRENCY = 10
 
 # The `run_at` part of a one-time event id, `<schedule id>:<run_at>`: ISO form in UTC
 # to the second. `TriggersDAO.fetch_due_one_time_schedules` renders the same text in
@@ -2671,8 +2674,8 @@ class TriggersService:
         one-time schedule (`_refresh_one_time_schedules`).
 
         Mirrors live-eval ``refresh_runs``: point-in-time ``croniter.match`` gate,
-        deterministic ``event_id`` per (schedule, tick) for dedup, enqueue onto the
-        schedule dispatch task.
+        deterministic ``event_id`` per (schedule, tick) for dedup. Commit all recurring
+        matches before enqueue and retry pending submissions from earlier refreshes.
         """
         log.info(
             f"[SCHEDULE] Refreshing schedules at {timestamp} every {interval} minute(s)"
@@ -2695,12 +2698,15 @@ class TriggersService:
 
         failures = 0
         try:
-            pending = await self.dao.take_schedule_submissions(limit=10)
+            pending = await self.dao.take_schedule_submissions(
+                limit=_MAX_SCHEDULE_RETRIES_PER_REFRESH
+            )
         except Exception:
             log.exception("[SCHEDULE] Failed to load pending schedule submissions")
             pending = []
             failures += 1
 
+        current = []
         for project_id, schedule in schedules:
             try:
                 end = schedule.data.end_time
@@ -2730,25 +2736,14 @@ class TriggersService:
                 if already_seen:
                     continue
 
-                log.info(
-                    "[SCHEDULE] Dispatching...",
-                    project_id=project_id,
-                    schedule_id=schedule.id,
-                    timestamp=timestamp,
-                )
-
-                await self._enqueue_schedule_event(
+                submission = self._schedule_submission(
                     project_id=project_id,
                     schedule=schedule,
                     event_id=event_id,
                     timestamp=timestamp.isoformat(),
                 )
-
-                log.info(
-                    "[SCHEDULE] Dispatched.   ",
-                    project_id=project_id,
-                    schedule_id=schedule.id,
-                )
+                if await self.dao.store_schedule_submission(submission=submission):
+                    current.append(submission)
 
             except Exception as e:  # pylint: disable=broad-exception-caught
                 failures += 1
@@ -2757,6 +2752,9 @@ class TriggersService:
                     exc_info=True,
                 )
 
+        # Commit every match before a slow queue can block the rest of the minute.
+        failures += await self._enqueue_recurring(current)
+
         # `timestamp` is the minute that just ended (the tick time minus the
         # interval), which is right for `croniter.match`. A one-time schedule is due
         # at the tick time itself, so a `run_at` of 15:49 fires at the 15:49 tick.
@@ -2764,25 +2762,17 @@ class TriggersService:
             timestamp=timestamp + timedelta(minutes=interval)
         )
 
-        # Retry the bounded batch concurrently so timeouts do not add up.
-        results = await asyncio.gather(
-            *(self._enqueue_submission(item) for item in pending),
-            return_exceptions=True,
-        )
-        failures += sum(isinstance(result, BaseException) for result in results)
-
-        # Keep reporting enqueue failures even when a later refresh can recover them.
+        failures += await self._enqueue_recurring(pending)
         return failures == 0 and one_time_ok
 
-    async def _enqueue_schedule_event(
-        self,
+    @staticmethod
+    def _schedule_submission(
         *,
         project_id: UUID,
         schedule: TriggerSchedule,
         event_id: str,
         timestamp: str,
-    ) -> None:
-        """Queue one schedule fire on the schedule dispatch task."""
+    ) -> TriggerScheduleSubmission:
         event = {
             "metadata": {
                 "trigger_slug": schedule.data.event_key,
@@ -2790,22 +2780,32 @@ class TriggersService:
             },
             "payload": {"timestamp": timestamp},
         }
-        submission = TriggerScheduleSubmission(
+        return TriggerScheduleSubmission(
             project_id=project_id,
             schedule_id=schedule.id,
             event_id=event_id,
             event=event,
         )
-        # One-time schedules stay due until delivery. Only a recurring tick can disappear.
-        recurring = schedule.data.run_at is None
-        if recurring and not await self.dao.store_schedule_submission(
-            submission=submission
-        ):
-            return
-        await self._enqueue_submission(submission, recurring=recurring)
+
+    async def _enqueue_recurring(
+        self, submissions: List[TriggerScheduleSubmission]
+    ) -> int:
+        failures = 0
+        for offset in range(0, len(submissions), _SCHEDULE_ENQUEUE_CONCURRENCY):
+            batch = submissions[offset : offset + _SCHEDULE_ENQUEUE_CONCURRENCY]
+            results = await asyncio.gather(
+                *(self._enqueue_submission(item, recurring=True) for item in batch),
+                return_exceptions=True,
+            )
+            failed = sum(isinstance(result, BaseException) for result in results)
+            failures += failed
+            # A queue outage should cost one batch of timeouts, not one per event.
+            if failed == len(batch):
+                break
+        return failures
 
     async def _enqueue_submission(
-        self, submission: TriggerScheduleSubmission, *, recurring: bool = True
+        self, submission: TriggerScheduleSubmission, *, recurring: bool
     ) -> None:
         assert self.schedule_enqueuer is not None
         try:
@@ -2819,10 +2819,13 @@ class TriggersService:
                     schedule_id=submission.schedule_id,
                     event_id=submission.event_id,
                 )
-        except Exception:
+        except Exception as error:
             log.warning(
                 "[SCHEDULE] Enqueue or acknowledgment failed. A retry may duplicate the message.",
+                project_id=submission.project_id,
+                schedule_id=submission.schedule_id,
                 event_id=submission.event_id,
+                error_type=type(error).__name__,
             )
             raise
 
@@ -2932,12 +2935,13 @@ class TriggersService:
                     run_at=run_at,
                 )
 
-                await self._enqueue_schedule_event(
+                submission = self._schedule_submission(
                     project_id=project_id,
                     schedule=schedule,
                     event_id=event_id,
                     timestamp=run_at,
                 )
+                await self._enqueue_submission(submission, recurring=False)
 
             except Exception as e:  # pylint: disable=broad-exception-caught
                 failures += 1

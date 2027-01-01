@@ -11,6 +11,7 @@ from sqlalchemy import (
     func,
     literal,
     select,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSON, JSONB, insert
@@ -1481,21 +1482,28 @@ class TriggersDAO(TriggersDAOInterface):
         project_id: Optional[UUID] = None,
     ) -> List[TriggerScheduleSubmission]:
         async with self.engine.session() as session:
-            stmt = select(TriggerScheduleSubmissionDBE)
+            table = TriggerScheduleSubmissionDBE
+            key = (table.project_id, table.schedule_id, table.event_id)
+            oldest = select(*key)
             if project_id is not None:
-                stmt = stmt.where(TriggerScheduleSubmissionDBE.project_id == project_id)
-            stmt = (
-                stmt.order_by(TriggerScheduleSubmissionDBE.last_attempted_at)
+                oldest = oldest.where(table.project_id == project_id)
+            oldest = (
+                oldest.order_by(table.last_attempted_at)
                 .limit(limit)
                 .with_for_update(skip_locked=True)
+            )
+            stmt = (
+                update(table)
+                .where(tuple_(*key).in_(oldest))
+                .values(last_attempted_at=func.current_timestamp())
+                .returning(table)
+                .execution_options(synchronize_session=False)
             )
             submission_dbes = (await session.execute(stmt)).scalars().all()
             submissions = [
                 map_schedule_submission_dbe_to_dto(submission_dbe=submission_dbe)
                 for submission_dbe in submission_dbes
             ]
-            for row in submission_dbes:
-                row.last_attempted_at = func.current_timestamp()
             await session.commit()
             return submissions
 

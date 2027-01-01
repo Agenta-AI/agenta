@@ -1,3 +1,3 @@
-<!-- review-loop: design=2dbd674de9e1 lenses=simplify,naming -->
+<!-- review-loop: design=5e9851d318ba lenses=simplify,naming -->
 
-The second review rated simplicity and naming Low. One-time schedules retain their existing retry path. Only recurring schedules need a submission row.
+The final review rated simplicity and naming Low. One-time schedules retain their existing retry path. Only recurring schedules need a submission row.
