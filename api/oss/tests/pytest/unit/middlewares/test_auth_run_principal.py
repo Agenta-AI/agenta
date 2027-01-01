@@ -738,3 +738,33 @@ async def test_wrong_identity_under_session_key_is_rechecked(
         await auth.verify_bearer_token(request=_request(), bearer_token="t")
     lookup.assert_awaited_once_with(user_id="supertokens-user")
     sign.assert_not_awaited()
+
+
+async def test_legacy_state_cleanup_preserves_concurrent_key_refusal(
+    monkeypatch, cache
+):
+    from oss.src.utils import caching
+
+    world = _api_key_world(monkeypatch, user=uuid4())
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    [name] = cache.names(api_keys_module.API_KEY_STATE_NAMESPACE)
+    old = caching._deserialize(cache.store[name])
+    old["principal"] = old.pop("principal_ref")
+    cache.store[name] = caching._serialize(old)
+
+    async def revoke_before_cleanup(**kwargs):
+        assert kwargs["value"] == old
+        await api_keys_module.deny_api_key_states(
+            hashed_keys=[api_keys_module.hashed_key_of_token("k.secret")]
+        )
+        await cache.delete_cache_many_if_equal(**kwargs)
+
+    monkeypatch.setattr(auth, "delete_cache_many_if_equal", revoke_before_cleanup)
+    # Simulate the in-flight database lookup still returning its earlier snapshot.
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert caching._deserialize(cache.store[name]) == {"deny": True}
+    assert len(world.calls) == 2
+    with pytest.raises(HTTPException) as refused:
+        await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert refused.value.status_code == 401
+    assert len(world.calls) == 2
