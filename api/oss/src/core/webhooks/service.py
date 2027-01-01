@@ -479,11 +479,17 @@ class WebhooksService:
         #
         subscription_id: UUID,
     ) -> bool:
-        return await self.dao.delete_subscription(
+        deleted = await self.dao.delete_subscription(
             project_id=project_id,
             #
             subscription_id=subscription_id,
         )
+
+        if deleted:
+            # The cached vault list still holds the secret that went with it.
+            await self.vault_service.invalidate_secrets_cache(project_id)
+
+        return deleted
 
     async def set_subscription_active(
         self,

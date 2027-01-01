@@ -14,6 +14,7 @@ Outcome of a try:
   - refused address       → "failed", no new try
   - address not resolved  → "failed", no new try. A lookup that times out, or that fails
                             while connecting, is first repeated inside the task
+  - deleted               → no record, nothing is sent, no new try
   - stopped, or the event type was removed → "skipped", nothing is sent
   - secret not readable   → "failed", or as an error when it is temporary
   - 5xx / timeout / error → "retrying" and a new try later, or "failed" on the last try
@@ -38,7 +39,10 @@ from oss.src.core.webhooks.delivery import (
     subscription_context,
     unsent_delivery,
 )
-from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
+from oss.src.core.webhooks.exceptions import (
+    WebhookSecretNotReadableError,
+    WebhookSubscriptionNotFoundError,
+)
 from oss.src.core.webhooks.types import (
     WEBHOOK_LOOKUP_RETRIES,
     WebhookDeliveryCreate,
@@ -74,6 +78,35 @@ def _log_response(status: int, *, subscription_id: UUID, delivery_id: UUID) -> N
     )
 
 
+def _log_deleted(*, project_id: UUID, subscription_id: UUID, event_id: UUID) -> None:
+    log.info(
+        "[WEBHOOKS TASK] The subscription is deleted project=%s subscription=%s event=%s",
+        project_id,
+        subscription_id,
+        event_id,
+    )
+
+
+async def _record(
+    dao: WebhooksDAOInterface,
+    *,
+    project_id: UUID,
+    delivery: WebhookDeliveryCreate,
+) -> None:
+    """Write the record of a try. A subscription that was deleted during the try has no
+    records: they are deleted with it."""
+    try:
+        await dao.create_delivery(
+            project_id=project_id, user_id=None, delivery=delivery
+        )
+    except WebhookSubscriptionNotFoundError:
+        _log_deleted(
+            project_id=project_id,
+            subscription_id=delivery.subscription_id,
+            event_id=delivery.event_id,
+        )
+
+
 async def deliver_webhook(
     *,
     project_id: UUID,
@@ -100,6 +133,24 @@ async def deliver_webhook(
 ) -> None:
     """Deliver a message that carries the address and the encrypted secret."""
     try:
+        subscribed = await dao.fetch_subscription(
+            project_id=project_id,
+            subscription_id=subscription_id,
+        )
+    except Exception:
+        if schedule_retry is not None:
+            await schedule_retry()
+        raise
+
+    if subscribed is None:
+        _log_deleted(
+            project_id=project_id,
+            subscription_id=subscription_id,
+            event_id=event_id,
+        )
+        return
+
+    try:
         signing_secret = decrypt(encrypted_secret)
     except ValueError:
         log.error(
@@ -108,9 +159,9 @@ async def deliver_webhook(
             subscription_id,
             event_id,
         )
-        await dao.create_delivery(
+        await _record(
+            dao,
             project_id=project_id,
-            user_id=None,
             delivery=unsent_delivery(
                 subscription_id=subscription_id,
                 event_id=event_id,
@@ -180,12 +231,10 @@ async def deliver_event(
 
     if subscription is None:
         # Its delivery records are deleted with it, so there is nothing to record.
-        log.info(
-            "[WEBHOOKS TASK] Not sent, the subscription is deleted "
-            "project=%s subscription=%s event=%s",
-            project_id,
-            subscription_id,
-            event_id,
+        _log_deleted(
+            project_id=project_id,
+            subscription_id=subscription_id,
+            event_id=event_id,
         )
         return
 
@@ -215,9 +264,9 @@ async def deliver_event(
             event_id,
         )
         try:
-            await dao.create_delivery(
+            await _record(
+                dao,
                 project_id=project_id,
-                user_id=None,
                 delivery=unsent_delivery(
                     subscription_id=subscription_id,
                     event_id=event_id,
@@ -311,9 +360,9 @@ async def _send(
             )
         )
     except PreparedWebhookRequestError as e:
-        await dao.create_delivery(
+        await _record(
+            dao,
             project_id=project_id,
-            user_id=None,
             delivery=WebhookDeliveryCreate(
                 id=delivery_id,
                 subscription_id=subscription_id,
@@ -376,9 +425,9 @@ async def _send(
         message = "retrying"
 
     try:
-        await dao.create_delivery(
+        await _record(
+            dao,
             project_id=project_id,
-            user_id=None,
             delivery=WebhookDeliveryCreate(
                 id=delivery_id,
                 subscription_id=subscription_id,

@@ -54,7 +54,7 @@ def network(monkeypatch):
 async def _deliver():
     """One run of the task, on its first attempt. Returns the one record it writes. No
     outcome of a lookup plans a new try of the delivery."""
-    dao = MagicMock(create_delivery=AsyncMock())
+    dao = AsyncMock()
     schedule_retry = AsyncMock()
     await deliver_webhook(
         project_id=uuid4(),

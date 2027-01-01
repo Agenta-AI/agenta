@@ -103,6 +103,9 @@ class WebhooksDAOInterface:
         #
         subscription_id: UUID,
     ) -> bool:
+        """Delete the subscription and, in the same transaction, its webhook secret, unless
+        another subscription uses that secret. False when there is no such subscription.
+        The caller invalidates the cache of the vault."""
         raise NotImplementedError
 
     # --- deliveries ------------------------------------------------------------
@@ -115,6 +118,7 @@ class WebhooksDAOInterface:
         #
         delivery: WebhookDeliveryCreate,
     ) -> WebhookDelivery:
+        """Raises `WebhookSubscriptionNotFoundError` when the subscription is deleted."""
         raise NotImplementedError
 
     async def fetch_delivery(

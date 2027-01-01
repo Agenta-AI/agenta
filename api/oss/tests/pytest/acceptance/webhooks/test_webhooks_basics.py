@@ -26,6 +26,12 @@ def _subscription_payload(*, name=None, url="https://example.com/hook"):
     }
 
 
+def _vault_secret_ids(authed_api):
+    response = authed_api("GET", "/secrets/")
+    assert response.status_code == 200
+    return {secret["id"] for secret in response.json()}
+
+
 # ---------------------------------------------------------------------------
 # TestWebhooksSubscriptionsBasics
 # ---------------------------------------------------------------------------
@@ -152,6 +158,8 @@ class TestWebhooksSubscriptionsBasics:
         )
         assert create_resp.status_code == 200
         subscription_id = create_resp.json()["subscription"]["id"]
+        secret_id = create_resp.json()["subscription"]["secret_id"]
+        assert secret_id in _vault_secret_ids(authed_api)
         # ----------------------------------------------------------------------
 
         # ACT ------------------------------------------------------------------
@@ -163,7 +171,29 @@ class TestWebhooksSubscriptionsBasics:
 
         fetch_resp = authed_api("GET", f"/webhooks/subscriptions/{subscription_id}")
         assert fetch_resp.status_code == 404
+        assert secret_id not in _vault_secret_ids(authed_api)
         # ----------------------------------------------------------------------
+
+    def test_create_webhook_delivery_of_a_deleted_subscription(self, authed_api):
+        create_resp = authed_api(
+            "POST", "/webhooks/subscriptions/", json=_subscription_payload()
+        )
+        subscription_id = create_resp.json()["subscription"]["id"]
+        authed_api("DELETE", f"/webhooks/subscriptions/{subscription_id}")
+
+        response = authed_api(
+            "POST",
+            "/webhooks/deliveries",
+            json={
+                "delivery": {
+                    "status": {"code": "200", "message": "success"},
+                    "subscription_id": subscription_id,
+                    "event_id": str(uuid4()),
+                }
+            },
+        )
+
+        assert response.status_code == 404
 
     def test_delete_webhook_subscription_not_found(self, authed_api):
         # ACT ------------------------------------------------------------------

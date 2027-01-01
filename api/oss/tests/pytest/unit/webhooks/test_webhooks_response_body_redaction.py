@@ -84,8 +84,7 @@ async def test_test_subscription_permissive_internal_literal_ip_omits_body(
 ):
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
     service = WebhooksService(webhooks_dao=dao, vault_service=MagicMock())
     subscription = WebhookSubscriptionCreate(
         name="Internal test hook",
@@ -325,8 +324,7 @@ async def test_deliver_webhook_permissive_internal_literal_ip_omits_body(
 ):
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
     send_mock = AsyncMock(return_value=_make_response(200, _SECRET_BODY, url))
 
     with patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", send_mock):
@@ -359,8 +357,7 @@ async def test_deliver_webhook_permissive_hostname_resolving_to_internal_ip_omit
         lambda *a, **kw: [(None, None, None, None, (resolved_ip, 0))],
     )
 
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
     send_mock = AsyncMock(return_value=_make_response(200, _SECRET_BODY, url))
 
     with patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", send_mock):
@@ -387,8 +384,7 @@ async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logg
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     url = "http://169.254.169.254/latest/meta-data/"
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
     send_mock = AsyncMock(return_value=_make_response(status_code, _SECRET_BODY, url))
 
     with (
@@ -415,8 +411,7 @@ async def test_deliver_webhook_permissive_public_target_keeps_body(
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "true")
 
     url = "https://93.184.216.34/hook"
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
 
     long_ok_body = "p" * 2500
     with patch(
@@ -457,7 +452,7 @@ async def test_a_failed_delivery_logs_no_path_and_no_query_of_the_address(
     answer, _configured_crypt_key
 ):
     url = "https://93.184.216.34/hook/path-secret?token=query-secret"
-    kwargs = _delivery_kwargs(url=url, dao=MagicMock(create_delivery=AsyncMock()))
+    kwargs = _delivery_kwargs(url=url, dao=AsyncMock())
     if isinstance(answer, int):
         # Many receivers repeat the path in the body of an error.
         send = AsyncMock(return_value=_make_response(answer, f"No page {url}", url))
@@ -497,8 +492,7 @@ async def test_deliver_webhook_strict_internal_target_blocked_no_body(
 ):
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
     send_mock = AsyncMock()
 
     with patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", send_mock):
@@ -519,8 +513,7 @@ async def test_deliver_webhook_strict_public_target_keeps_body(
     monkeypatch.setenv("AGENTA_INSECURE_EGRESS_ALLOWED", "false")
 
     url = "https://93.184.216.34/hook"
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
 
     with patch(
         "oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request",

@@ -10,6 +10,7 @@ import hashlib
 import hmac
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -17,6 +18,7 @@ import pytest
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 from taskiq.receiver import Receiver
 
 from agenta.sdk.utils.net import EgressRefused
@@ -33,6 +35,7 @@ from oss.src.core.secrets.headers import (
     mask_header_values,
 )
 from oss.src.core.webhooks import delivery as delivery_module
+from oss.src.core.webhooks import service as service_module
 from oss.src.core.webhooks.delivery import (
     SECRET_NOT_READABLE_ERROR,
     make_delivery_id,
@@ -41,6 +44,7 @@ from oss.src.core.webhooks.delivery import (
 from oss.src.core.webhooks.exceptions import (
     WebhookAuthorizationSecretRequiredError,
     WebhookSecretNotReadableError,
+    WebhookSubscriptionNotFoundError,
 )
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import (
@@ -145,6 +149,24 @@ class _Pipeline:
                 secret=secret,
             ),
         )
+
+    async def delete(self, subscription) -> bool:
+        return await self.service.delete_subscription(
+            project_id=self.project_id, subscription_id=subscription.id
+        )
+
+    async def execute(self, statement, **values):
+        async with self.engine.session() as session:
+            await session.execute(text(statement), values)
+
+    async def stored_secrets(self) -> set:
+        async with self.engine.session() as session:
+            return set(
+                await session.scalars(
+                    text("SELECT id FROM secrets WHERE project_id = :id"),
+                    {"id": self.project_id},
+                )
+            )
 
     async def store_value(self, subscription, value, *, right_key=True):
         """Replace the stored value, in the format of the organization."""
@@ -474,6 +496,20 @@ async def test_the_worker_sends_when_the_database_answers_on_a_later_try(
     assert (await pipeline.deliveries())[subscription.id].status.message == "success"
 
 
+async def test_the_former_message_is_tried_again_when_the_database_does_not_answer(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="signing-secret")
+    monkeypatch.setattr(
+        WebhooksDAO, "fetch_subscription", AsyncMock(side_effect=TimeoutError())
+    )
+    await pipeline.queue_former_message(subscription, _event())
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 1
+    assert (await pipeline.deliveries())[subscription.id].status.message == "success"
+
+
 async def test_both_messages_send_the_same_request(pipeline):
     subscription = await pipeline.subscribe(
         secret="signing-secret", auth_mode="signature"
@@ -783,6 +819,186 @@ async def test_a_deleted_subscription_gets_nothing(pipeline, caplog):
     assert _refusals(
         caplog, "subscription is deleted", pipeline.project_id, subscription.id
     )
+
+
+async def test_a_delete_also_deletes_the_secret(pipeline):
+    deleted = await pipeline.subscribe(secret="former-secret")
+    kept = await pipeline.subscribe(secret="good-secret")
+    vault = pipeline.service.vault_service
+
+    async def listed():
+        secrets = await vault.list_secrets(project_id=pipeline.project_id)
+        return {secret.id for secret in secrets}
+
+    # Also fills the cache of the vault list.
+    assert await listed() == {deleted.secret_id, kept.secret_id}
+
+    assert await pipeline.delete(deleted)
+
+    assert await pipeline.stored_secrets() == {kept.secret_id}
+    assert await listed() == {kept.secret_id}
+    assert not await pipeline.delete(deleted)
+
+
+async def test_a_delete_removes_a_secret_that_does_not_open(pipeline):
+    subscription = await pipeline.subscribe(secret="broken-secret")
+    await pipeline.damage_secret(subscription)
+
+    assert await pipeline.delete(subscription)
+
+    assert await pipeline.stored_secrets() == set()
+
+
+async def test_a_delete_keeps_a_secret_until_its_last_subscription_goes(pipeline):
+    first = await pipeline.subscribe(secret="stored-secret")
+    second = await pipeline.subscribe(secret="former-secret")
+    await pipeline.execute(
+        "UPDATE webhook_subscriptions SET secret_id = :secret_id WHERE id = :id",
+        secret_id=first.secret_id,
+        id=second.id,
+    )
+    await pipeline.execute("DELETE FROM secrets WHERE id = :id", id=second.secret_id)
+
+    await pipeline.delete(first)
+    assert await pipeline.stored_secrets() == {first.secret_id}
+
+    await pipeline.delete(second)
+    assert await pipeline.stored_secrets() == set()
+
+
+async def test_a_delete_keeps_a_secret_of_another_kind(pipeline):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    await pipeline.execute(
+        "UPDATE secrets SET kind = 'CUSTOM_SECRET' WHERE id = :id",
+        id=subscription.secret_id,
+    )
+
+    assert await pipeline.delete(subscription)
+
+    assert await pipeline.stored_secrets() == {subscription.secret_id}
+
+
+async def test_a_delete_from_another_project_deletes_nothing(pipeline, other_project):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+
+    assert not await pipeline.service.delete_subscription(
+        project_id=other_project, subscription_id=subscription.id
+    )
+
+    assert await pipeline.stored_secrets() == {subscription.secret_id}
+
+
+async def test_a_delete_that_fails_keeps_the_subscription_and_the_secret(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+    commit = AsyncSession.commit
+
+    async def _fails(self):
+        raise ConnectionResetError()
+
+    monkeypatch.setattr(AsyncSession, "commit", _fails)
+    with pytest.raises(ConnectionResetError):
+        await pipeline.delete(subscription)
+    monkeypatch.setattr(AsyncSession, "commit", commit)
+
+    assert await pipeline.stored_secrets() == {subscription.secret_id}
+    assert await pipeline.dao.fetch_subscription(
+        project_id=pipeline.project_id, subscription_id=subscription.id
+    )
+
+
+@pytest.mark.parametrize("has_secret", [True, False])
+async def test_a_delete_waits_for_an_open_edit_and_removes_its_secret(
+    pipeline, monkeypatch, has_secret
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    if not has_secret:
+        # The open edit then stores a new secret, which the delete cannot see yet.
+        await pipeline.execute(
+            "DELETE FROM secrets WHERE id = :id", id=subscription.secret_id
+        )
+    written, commit = asyncio.Event(), asyncio.Event()
+    edit_subscription = pipeline.dao.edit_subscription
+
+    async def _hold_before_the_commit(**kwargs):
+        result = await edit_subscription(**kwargs)
+        written.set()
+        await commit.wait()
+        return result
+
+    monkeypatch.setattr(pipeline.dao, "edit_subscription", _hold_before_the_commit)
+    edit = asyncio.create_task(
+        pipeline.edit(subscription.id, url=NEW_URL, secret="new-secret")
+    )
+    await asyncio.wait_for(written.wait(), timeout=10)
+    delete = asyncio.create_task(pipeline.delete(subscription))
+    finished, _ = await asyncio.wait({delete}, timeout=0.5)
+    commit.set()
+
+    assert not finished
+    assert (await edit).secret == "new-secret"
+    assert await delete
+    assert await pipeline.stored_secrets() == set()
+
+
+async def test_a_deleted_subscription_gets_nothing_from_the_former_message(
+    pipeline, caplog
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    await pipeline.queue_former_message(subscription, _event())
+    await pipeline.delete(subscription)
+
+    await pipeline.run_worker()
+
+    assert pipeline.sent == []
+    assert _refusals(
+        caplog, "subscription is deleted", pipeline.project_id, subscription.id
+    )
+
+
+@pytest.mark.parametrize("answer", [200, 500])
+async def test_a_delete_while_a_request_is_open_stops_the_later_tries(
+    pipeline, caplog, monkeypatch, answer
+):
+    subscription = await pipeline.subscribe(secret="former-secret")
+    pipeline.answers = [answer]
+
+    async def _send_and_delete(**kwargs):
+        response = await pipeline.send(**kwargs)
+        await pipeline.delete(subscription)
+        return response
+
+    monkeypatch.setattr(tasks, "send_webhook_request", _send_and_delete)
+    await pipeline.queue_event(subscription, _event())
+
+    await pipeline.run_worker()
+
+    assert len(pipeline.sent) == 1
+    assert await pipeline.deliveries() == {}
+    assert "was not written" not in caplog.text
+
+
+async def test_a_delete_during_a_test_delivery_is_answered_as_not_found(
+    pipeline, monkeypatch
+):
+    subscription = await pipeline.subscribe(secret="stored-secret")
+
+    async def _send_and_delete(**kwargs):
+        response = await pipeline.send(**kwargs)
+        await pipeline.delete(subscription)
+        return response
+
+    monkeypatch.setattr(service_module, "send_webhook_request", _send_and_delete)
+
+    with pytest.raises(WebhookSubscriptionNotFoundError):
+        await pipeline.service.test_subscription(
+            project_id=pipeline.project_id,
+            user_id=pipeline.user_id,
+            subscription=WebhookSubscriptionEdit(
+                id=subscription.id, name="notify", data=subscription.data
+            ),
+        )
 
 
 async def test_an_inactive_subscription_gets_a_record_and_no_request(pipeline):

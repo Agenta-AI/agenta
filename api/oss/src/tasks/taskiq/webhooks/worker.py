@@ -20,8 +20,9 @@ class WebhooksWorker:
     """Registers and owns the TaskIQ webhook delivery tasks.
 
     deliver_event receives the subscription id and the event, and reads the rest when it
-    sends. deliver_webhook receives all delivery data inline (no DB reads): only the
-    dispatcher of the former release sends it, and workers of two releases share the queue.
+    sends. deliver_webhook receives all delivery data inline, and reads only whether the
+    subscription still exists: only the dispatcher of the former release sends it, and
+    workers of two releases share the queue.
 
     A delivery that fails is tried again by a deliver_event message, whichever message
     came first, so that a new try follows the subscription as it is then.

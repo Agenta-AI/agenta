@@ -3,13 +3,14 @@ from datetime import datetime, timezone
 from typing import Callable, List, Optional
 from uuid import UUID
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from oss.src.core.secrets.context import set_crypt_key
 from oss.src.core.secrets.dtos import SecretOwner
-from oss.src.core.secrets.enums import SecretOwnerKind
+from oss.src.core.secrets.enums import SecretKind, SecretOwnerKind
 from oss.src.core.secrets.types import (
     MasterKeyRefused,
     MasterKeyUnavailable,
@@ -26,7 +27,10 @@ from oss.src.core.webhooks.types import (
     WebhookDeliveryCreate,
     WebhookDeliveryQuery,
 )
-from oss.src.core.webhooks.exceptions import WebhookSecretNotReadableError
+from oss.src.core.webhooks.exceptions import (
+    WebhookSecretNotReadableError,
+    WebhookSubscriptionNotFoundError,
+)
 from oss.src.core.webhooks.interfaces import WebhooksDAOInterface
 
 from oss.src.dbs.postgres.secrets.dao import ROW_ORGANIZATION_ID, SecretsDAO
@@ -320,24 +324,61 @@ class WebhooksDAO(WebhooksDAOInterface):
         #
         subscription_id: UUID,
     ) -> bool:
-        async with self.engine.session() as session:
-            stmt = select(WebhookSubscriptionDBE).where(
-                WebhookSubscriptionDBE.project_id == project_id,
-                WebhookSubscriptionDBE.id == subscription_id,
-            )
+        while True:
+            async with self.engine.session() as session:
+                found = (
+                    await session.execute(
+                        select(WebhookSubscriptionDBE.secret_id).where(
+                            WebhookSubscriptionDBE.project_id == project_id,
+                            WebhookSubscriptionDBE.id == subscription_id,
+                        )
+                    )
+                ).one_or_none()
 
-            result = await session.execute(stmt)
+                if found is None:
+                    return False
 
-            subscription_dbe = result.scalar_one_or_none()
+                secret_id = found.secret_id
 
-            if not subscription_dbe:
-                return False
+                if secret_id is not None:
+                    # An edit locks the secret first too, so the two never deadlock.
+                    await session.execute(
+                        select(SecretsDBE.id)
+                        .where(SecretsDBE.id == secret_id)
+                        .with_for_update()
+                    )
 
-            await session.delete(subscription_dbe)
+                deleted = await session.execute(
+                    delete(WebhookSubscriptionDBE).where(
+                        WebhookSubscriptionDBE.project_id == project_id,
+                        WebhookSubscriptionDBE.id == subscription_id,
+                        WebhookSubscriptionDBE.secret_id.is_not_distinct_from(
+                            secret_id
+                        ),
+                    )
+                )
 
-            await session.commit()
+                if deleted.rowcount == 0:
+                    # Deleted, or an edit stored another secret, since the read above.
+                    continue
 
-            return True
+                if secret_id is not None:
+                    # Without a read of the value, so a secret that does not open goes too.
+                    await session.execute(
+                        delete(SecretsDBE).where(
+                            SecretsDBE.id == secret_id,
+                            SecretsDBE.project_id == project_id,
+                            SecretsDBE.kind == SecretKind.WEBHOOK_PROVIDER,
+                            ~exists().where(
+                                WebhookSubscriptionDBE.project_id == project_id,
+                                WebhookSubscriptionDBE.secret_id == secret_id,
+                            ),
+                        )
+                    )
+
+                await session.commit()
+
+                return True
 
     async def query_subscriptions(
         self,
@@ -434,7 +475,15 @@ class WebhooksDAO(WebhooksDAOInterface):
                     "updated_by_id": stmt.excluded.created_by_id,
                 },
             )
-            await session.execute(stmt)
+            try:
+                await session.execute(stmt)
+            except IntegrityError as error:
+                if "webhook_deliveries_subscription_id_fkey" not in str(error.orig):
+                    raise
+                # `from None`: the error quotes the row, which holds the custom headers.
+                raise WebhookSubscriptionNotFoundError(
+                    subscription_id=str(delivery.subscription_id),
+                ) from None
             await session.commit()
 
             refreshed_stmt = select(WebhookDeliveryDBE).where(
@@ -442,7 +491,13 @@ class WebhooksDAO(WebhooksDAOInterface):
                 WebhookDeliveryDBE.subscription_id == delivery.subscription_id,
                 WebhookDeliveryDBE.event_id == delivery.event_id,
             )
-            delivery_dbe = (await session.execute(refreshed_stmt)).scalar_one()
+            delivery_dbe = (await session.execute(refreshed_stmt)).scalar_one_or_none()
+
+        if delivery_dbe is None:
+            # Deleted with its subscription, since the commit above.
+            raise WebhookSubscriptionNotFoundError(
+                subscription_id=str(delivery.subscription_id),
+            )
 
         return map_delivery_dbe_to_dto(
             delivery_dbe=delivery_dbe,

@@ -159,14 +159,12 @@ def _worker_kwargs(dao):
 
 @pytest.mark.asyncio
 async def test_the_worker_stores_no_body_and_no_error_text_with_the_secret():
-    echo_dao = MagicMock()
-    echo_dao.create_delivery = AsyncMock()
+    echo_dao = AsyncMock()
     echoed = AsyncMock(return_value=httpx.Response(200, text=f"echo: {SECRET}"))
     with patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", echoed):
         await deliver_webhook(**_worker_kwargs(echo_dao))
 
-    error_dao = MagicMock()
-    error_dao.create_delivery = AsyncMock()
+    error_dao = AsyncMock()
     failing = AsyncMock(side_effect=httpx.RequestError(f"bad header {SECRET}"))
     with patch("oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request", failing):
         await deliver_webhook(**_worker_kwargs(error_dao))
@@ -192,8 +190,7 @@ async def test_a_timeout_keeps_only_its_type_on_the_test_route_and_the_worker():
             project_id=uuid4(), user_id=uuid4(), subscription=_subscription()
         )
 
-    dao = MagicMock()
-    dao.create_delivery = AsyncMock()
+    dao = AsyncMock()
     with patch(
         "oss.src.tasks.taskiq.webhooks.tasks.send_webhook_request",
         AsyncMock(side_effect=timeout),
