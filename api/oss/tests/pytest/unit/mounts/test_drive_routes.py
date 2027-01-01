@@ -87,6 +87,7 @@ class _Project:
         self.service = MountsService(
             mounts_dao=self.dao,
             mounts_store=self.store,
+            credential_signer=self.store,
             bucket="mounts",
             workflows_service=self.workflows,
         )
