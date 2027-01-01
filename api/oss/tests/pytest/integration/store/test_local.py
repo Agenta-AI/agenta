@@ -1,0 +1,231 @@
+import asyncio
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import pytest
+from oss.src.core.mounts.service import MountsService
+from oss.src.core.mounts.types import MountFileNotFound, MountStorageUnavailable
+from oss.src.core.sessions.attachments.service import SessionAttachmentsService
+from oss.src.core.sessions.attachments.types import AttachmentQuotaExceeded
+from oss.src.core.store.local import LocalFileStore
+from oss.src.core.store.types import StoreObjectTooLarge, StorePreconditionFailed
+from oss.tests.pytest.integration.store.contract import FileStoreContract
+from oss.tests.pytest.unit.sessions.test_attachment_state_machine import (
+    FakeAttachmentsDAO,
+)
+from oss.tests.pytest.unit.test_mounts_file_ops import _make_mount
+
+
+@pytest.fixture
+def bucket():
+    return "managed"
+
+
+@pytest.fixture
+def root(tmp_path):
+    return tmp_path / "store"
+
+
+@pytest.fixture
+def file_store(root):
+    return LocalFileStore(root=root)
+
+
+@pytest.mark.integration
+class TestLocalStore(FileStoreContract):
+    async def test_literal_names(self, file_store, root, tmp_path):
+        outside = tmp_path / "outside"
+        outside.write_bytes(b"safe")
+        keys = [
+            "../outside",
+            str(outside),
+            r"C:\outside",
+            r"\\server\share",
+            "CON",
+            "a",
+            "A",
+            "a/b",
+            "ab",
+            "%_/x",
+            "é",
+            "e\u0301",
+        ]
+        for key in keys:
+            await file_store.put_object(bucket="../outside", key=key, body=key.encode())
+        reopened = LocalFileStore(root=root)
+        for key in keys:
+            assert (
+                await reopened.get_object(bucket="../outside", key=key) == key.encode()
+            )
+        assert await reopened.list_objects_v2(bucket="other", prefix="") == []
+        assert await reopened.delete_prefix(bucket="../outside", prefix="%_/") == 1
+        assert await reopened.delete_prefix(bucket="../outside", prefix="a/") == 1
+        remaining = await reopened.list_objects_v2(bucket="../outside", prefix="")
+        assert [o.key for o in remaining] == sorted(set(keys) - {"%_/x", "a/b"})
+        assert outside.read_bytes() == b"safe"
+
+    async def test_competing_mutations(self, file_store, root, bucket):
+        other = LocalFileStore(root=root)
+        target = {"bucket": bucket, "key": "file"}
+        first = await file_store.put_object(**target, body=b"old")
+        results = await asyncio.gather(
+            file_store.put_object(**target, body=b"new", if_match=first.etag),
+            other.delete_object_if_match(**target, if_match=first.etag),
+            return_exceptions=True,
+        )
+        if results[1] == 1:
+            assert isinstance(results[0], StorePreconditionFailed)
+            assert results[0].current_etag is None
+            with pytest.raises(MountFileNotFound):
+                await other.get_object(**target)
+        else:
+            assert isinstance(results[1], StorePreconditionFailed)
+            assert results[1].current_etag == results[0].etag
+            assert await other.get_object(**target) == b"new"
+
+    async def test_interrupted_write(self, file_store, root, bucket):
+        target = {"bucket": bucket, "key": "file"}
+        old = await file_store.put_object(**target, body=b"old")
+        before = set(root.iterdir())
+        code = """
+import asyncio, os, sys
+from pathlib import Path
+from oss.src.core.store.local import LocalFileStore
+store = LocalFileStore(root=Path(sys.argv[1]))
+os.fsync = lambda fd: os._exit(17)
+asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
+"""
+        result = await asyncio.to_thread(
+            subprocess.run, [sys.executable, "-c", code, str(root), bucket], timeout=45
+        )
+        assert result.returncode == 17
+        assert set(root.iterdir()) > before
+        reopened = LocalFileStore(root=root)
+        assert await reopened.get_object_with_etag(**target) == (b"old", old.etag)
+        assert set(root.iterdir()) == before
+
+    @pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+    async def test_linked_content(self, file_store, root, tmp_path, bucket, kind):
+        target = {"bucket": bucket, "key": "a"}
+        await file_store.put_object(**target, body=b"data")
+        (content,) = root.glob("*.blob")
+        outside = tmp_path / "outside"
+        outside.write_bytes(b"safe")
+        content.unlink()
+        if kind == "symlink":
+            content.symlink_to(outside)
+        else:
+            content.hardlink_to(outside)
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.get_object(**target)
+        with pytest.raises(MountStorageUnavailable):
+            LocalFileStore(root=root)
+        assert outside.read_bytes() == b"safe"
+
+    async def test_storage_links(self, root, tmp_path):
+        root.symlink_to(tmp_path, target_is_directory=True)
+        with pytest.raises(MountStorageUnavailable):
+            LocalFileStore(root=root)
+        root.unlink()
+        root.mkdir(mode=0o700)
+        outside = tmp_path / "outside"
+        outside.write_bytes(b"safe")
+        for name in (
+            "index.sqlite",
+            "index.sqlite-journal",
+            "index.sqlite-wal",
+            "index.sqlite-shm",
+        ):
+            link = root / name
+            link.symlink_to(outside)
+            with pytest.raises(MountStorageUnavailable):
+                LocalFileStore(root=root)
+            link.unlink()
+        assert outside.read_bytes() == b"safe"
+
+    async def test_missing_index(self, root, file_store, bucket):
+        await file_store.put_object(bucket=bucket, key="x", body=b"old")
+        (root / "index.sqlite").unlink()
+        with pytest.raises(MountStorageUnavailable):
+            LocalFileStore(root=root)
+        (content,) = root.glob("*.blob")
+        assert content.read_bytes() == b"old"
+
+    async def test_bounded_read(self, file_store, bucket, monkeypatch):
+        target = {"bucket": bucket, "key": "large"}
+        await file_store.put_object(**target, body=b"x" * 1000000)
+
+        def unexpected(*args, **kwargs):
+            pytest.fail("oversized content opened")
+
+        monkeypatch.setattr(Path, "open", unexpected)
+        with pytest.raises(StoreObjectTooLarge):
+            await file_store.get_object_with_etag(**target, max_bytes=8)
+
+    async def test_services(self, root, bucket):
+        mount = _make_mount()
+        dao = AsyncMock()
+        dao.fetch_mount.return_value = dao.upsert_mount.return_value = mount
+
+        def service():
+            return MountsService(
+                mounts_dao=dao,
+                mounts_store=LocalFileStore(root=root),
+                bucket=bucket,
+                namespace="private",
+            )
+
+        mounts = service()
+        scope = {"project_id": mount.project_id, "mount_id": mount.id}
+        await mounts.write_file(**scope, path="note", content=b"one")
+        assert await service().read_file_bytes(**scope, path="note") == b"one"
+        assert [f.path for f in (await mounts.list_files(**scope)).files] == ["note"]
+        await mounts.delete_path(**scope, path="note")
+        with pytest.raises(MountStorageUnavailable):
+            await mounts.sign_mount_credentials(**scope)
+        rows = FakeAttachmentsDAO()
+
+        def attachments():
+            return SessionAttachmentsService(
+                attachments_dao=rows, original_store=service()
+            )
+
+        session = {"project_id": mount.project_id, "session_id": str(uuid4())}
+        upload = dict(
+            **session,
+            user_id=uuid4(),
+            filename="note.txt",
+            declared_media_type="text/plain",
+            data=b"hello",
+        )
+        rows.reject_mark_ready_for_quota = True
+        with pytest.raises(AttachmentQuotaExceeded):
+            await attachments().create_attachment(**upload, idempotency_key="failed")
+        assert not list(root.glob("*.blob"))
+        rows.reject_mark_ready_for_quota = False
+        item = await attachments().create_attachment(**upload, idempotency_key="ok")
+        assert (
+            await attachments().fetch_attachment_content(
+                **session, attachment_id=item.id
+            )
+        ).data == b"hello"
+
+    async def test_shallow_skips_entire_subtree(self, file_store, bucket):
+        for key in ["a/", "a/" + chr(0x10FFFF) + "x", "a0"]:
+            await file_store.put_object(bucket=bucket, key=key, body=b"x")
+        files, dirs = await file_store.list_objects_shallow(
+            bucket=bucket, prefix="", max_keys=3
+        )
+        assert dirs == ["a/"]
+        assert [f.key for f in files] == ["a0"]
+
+    async def test_empty_index_preserves_content(self, root, file_store, bucket):
+        await file_store.put_object(bucket=bucket, key="x", body=b"old")
+        (root / "index.sqlite").write_bytes(b"")
+        with pytest.raises(MountStorageUnavailable):
+            LocalFileStore(root=root)
+        (content,) = root.glob("*.blob")
+        assert content.read_bytes() == b"old"
