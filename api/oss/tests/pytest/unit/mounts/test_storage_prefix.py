@@ -89,6 +89,7 @@ def _service(mounts: List[Mount], *, namespace=None):
     service = MountsService(
         mounts_dao=_FakeDAO(mounts),
         mounts_store=store,
+        credential_signer=store,
         bucket=_BUCKET,
         namespace=namespace,
     )

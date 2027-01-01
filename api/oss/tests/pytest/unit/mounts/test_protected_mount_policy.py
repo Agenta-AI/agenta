@@ -263,6 +263,7 @@ def mount_context():
     service = MountsService(
         mounts_dao=dao,
         mounts_store=store,
+        credential_signer=store,
         bucket=_BUCKET,
     )
     return service, dao, store, protected, cwd

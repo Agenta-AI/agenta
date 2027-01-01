@@ -10,6 +10,7 @@ the result file.
 from typing import Optional, Tuple
 from uuid import UUID
 
+from entrypoints.store import build_object_store
 from oss.src.core.access.service import get_access_service
 from oss.src.core.embeds.service import EmbedsService
 from oss.src.core.environments.service import EnvironmentsService
@@ -30,7 +31,6 @@ from oss.src.core.sessions.streams.service import SessionStreamsService
 from oss.src.core.sessions.turns.service import SessionTurnsService
 from oss.src.core.shared.dtos import Reference
 from oss.src.core.sharing.admission import RunAdmission
-from oss.src.core.store.storage import ObjectStore
 from oss.src.core.triggers.utils import purge_hidden_schedule
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
@@ -124,14 +124,7 @@ def build_session_child_updates_service() -> SessionChildUpdatesService:
     """Built after `bootstrap_access()`, which the run admission reads."""
     transactions_engine = get_transactions_engine()
     lock_engine = get_lock_engine()
-    store = ObjectStore(
-        endpoint_url=env.store.endpoint_url,
-        access_key=env.store.access_key,
-        secret_key=env.store.secret_key,
-        region=env.store.region,
-        sts_endpoint_url=env.store.sts_endpoint_url,
-        signing_key=env.store.signing_key,
-    )
+    store = build_object_store()
     workflows_service, mounts_service = _workflows_service(
         transactions_engine=transactions_engine, mounts_store=store
     )

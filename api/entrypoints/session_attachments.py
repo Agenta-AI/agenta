@@ -1,10 +1,10 @@
 """Session attachments, built for a composition root that has no API router
 wiring of its own (the channels inbox worker stores inbound files with it)."""
 
+from entrypoints.store import build_object_store
 from oss.src.core.mounts.service import MountsService
 from oss.src.core.sessions.attachments.dtos import AttachmentLimits
 from oss.src.core.sessions.attachments.service import SessionAttachmentsService
-from oss.src.core.store.storage import ObjectStore
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.dbs.postgres.mounts.dao import MountsDAO
 from oss.src.dbs.postgres.sessions.attachments.dao import SessionAttachmentsDAO
@@ -31,14 +31,7 @@ def build_session_attachments_service(
     *, workflows_service: WorkflowsService
 ) -> SessionAttachmentsService:
     engine = get_transactions_engine()
-    store = ObjectStore(
-        endpoint_url=env.store.endpoint_url,
-        access_key=env.store.access_key,
-        secret_key=env.store.secret_key,
-        region=env.store.region,
-        sts_endpoint_url=env.store.sts_endpoint_url,
-        signing_key=env.store.signing_key,
-    )
+    store = build_object_store()
     mounts_service = MountsService(
         mounts_dao=MountsDAO(engine=engine),
         mounts_store=store,

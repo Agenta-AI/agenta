@@ -128,6 +128,7 @@ def _make_service(namespace=None):
     service = MountsService(
         mounts_dao=dao,
         mounts_store=storage,
+        credential_signer=storage,
         bucket=_BUCKET,
         namespace=namespace,
     )
@@ -188,6 +189,19 @@ class TestGetOrCreateSessionCwd:
 
 @pytest.mark.asyncio
 class TestSignMountCredentials:
+    async def test_file_store_alone_cannot_issue_credentials(self):
+        storage = _FakeStorage()
+        service = MountsService(
+            mounts_dao=_UpsertDAO(), mounts_store=storage, bucket=_BUCKET
+        )
+        pid = uuid4()
+        mount = await service.get_or_create_session_cwd(
+            project_id=pid, user_id=uuid4(), session_id="sess-1"
+        )
+        with pytest.raises(MountStorageUnavailable):
+            await service.sign_mount_credentials(project_id=pid, mount_id=mount.id)
+        assert storage.signed_with is None
+
     async def test_scopes_policy_to_mount_prefix(self):
         service, _, storage = _make_service()
         pid, uid = uuid4(), uuid4()

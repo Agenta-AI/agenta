@@ -42,7 +42,7 @@ from oss.src.core.mounts.agent_drives import agent_drive_slug
 from oss.src.core.mounts.interfaces import MountsDAOInterface
 from oss.src.core.sharing.dtos import OWNERLESS_PROJECT_POLICY, AccessPolicy
 from oss.src.core.store.dtos import StoreObject
-from oss.src.core.store.storage import ObjectStore
+from oss.src.core.store.interfaces import FileStore, StoreCredentialSigner
 from oss.src.core.store.types import StoreObjectTooLarge, StorePreconditionFailed
 from oss.src.core.mounts.types import (
     ATTACHMENTS_MOUNT_NAME,
@@ -446,7 +446,8 @@ class MountsService:
         self,
         *,
         mounts_dao: MountsDAOInterface,
-        mounts_store: Optional[ObjectStore] = None,
+        mounts_store: Optional[FileStore] = None,
+        credential_signer: Optional[StoreCredentialSigner] = None,
         bucket: Optional[str] = None,
         namespace: Optional[str] = None,
         workflows_service: Optional["WorkflowsService"] = None,
@@ -454,6 +455,7 @@ class MountsService:
     ):
         self.mounts_dao = mounts_dao
         self.mounts_store = mounts_store
+        self.credential_signer = credential_signer
         self.bucket = bucket
         self.namespace = namespace
         self.workflows_service = workflows_service
@@ -1136,7 +1138,7 @@ class MountsService:
         geesefs holds the credentials without refresh, so a turn outliving the TTL hits
         ExpiredToken. `read_only` signs credentials that can read and list but not write.
         """
-        if self.mounts_store is None:
+        if self.credential_signer is None:
             raise MountStorageUnavailable()
 
         mount = await self._resolve_mount(project_id=project_id, mount_id=mount_id)
@@ -1144,15 +1146,15 @@ class MountsService:
         # `[<namespace>/]<storage_prefix>` — the durable prefix, slug-independent (no trailing slash).
         prefix = self._storage_key(mount=mount).rstrip("/")
 
-        creds = await self.mounts_store.sign_temp_credentials(
+        creds = await self.credential_signer.sign_temp_credentials(
             bucket=bucket,
             prefix=prefix,
             duration_seconds=env.mounts.credentials_ttl_seconds,
             read_only=read_only,
         )
         return MountCredentials(
-            endpoint=self.mounts_store.endpoint_url,
-            region=self.mounts_store.region,
+            endpoint=self.credential_signer.endpoint_url,
+            region=self.credential_signer.region,
             bucket=bucket,
             prefix=prefix,
             access_key=creds.access_key,

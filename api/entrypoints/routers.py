@@ -286,8 +286,8 @@ from oss.src.tasks.taskiq.channels.inbox_worker import ChannelsInboxWorker
 
 from oss.src.dbs.postgres.mounts.dao import MountsDAO
 from oss.src.core.mounts.service import MountsService
-from oss.src.core.store.storage import ObjectStore
 from oss.src.core.sessions.mounts.service import SessionMountsService
+from entrypoints.store import build_object_store
 from entrypoints.session_attachments import attachment_limits
 from oss.src.core.sessions.attachments.service import SessionAttachmentsService
 from oss.src.dbs.postgres.sessions.attachments.dao import SessionAttachmentsDAO
@@ -1283,18 +1283,12 @@ _triggers_worker = TriggersWorker(
 
 triggers_service.schedule_dispatch_task = _triggers_worker.dispatch_schedule
 
-store = ObjectStore(
-    endpoint_url=env.store.endpoint_url,
-    access_key=env.store.access_key,
-    secret_key=env.store.secret_key,
-    region=env.store.region,
-    sts_endpoint_url=env.store.sts_endpoint_url,
-    signing_key=env.store.signing_key,
-)
+store = build_object_store()
 
 mounts_service = MountsService(
     mounts_dao=mounts_dao,
     mounts_store=store,
+    credential_signer=store,
     bucket=env.store.bucket,
     namespace=env.store.namespace,
     workflows_service=workflows_service,

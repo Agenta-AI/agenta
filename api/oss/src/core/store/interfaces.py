@@ -1,5 +1,7 @@
 from typing import Protocol
 
+from miniopy_async.credentials import Credentials
+
 from oss.src.core.store.dtos import StoreObject, StorePutResult
 
 
@@ -87,3 +89,20 @@ class FileStore(Protocol):
         bucket: str,
         prefix: str,
     ) -> int: ...
+
+
+class StoreCredentialSigner(Protocol):
+    @property
+    def endpoint_url(self) -> str | None: ...
+
+    @property
+    def region(self) -> str: ...
+
+    async def sign_temp_credentials(
+        self,
+        *,
+        bucket: str,
+        prefix: str,
+        duration_seconds: int = 900,
+        read_only: bool = False,
+    ) -> Credentials: ...
