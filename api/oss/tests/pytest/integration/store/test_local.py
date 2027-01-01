@@ -4,6 +4,8 @@ import os
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -13,13 +15,28 @@ from oss.src.core.mounts.service import MountsService
 from oss.src.core.mounts.types import MountFileNotFound, MountStorageUnavailable
 from oss.src.core.sessions.attachments.service import SessionAttachmentsService
 from oss.src.core.sessions.attachments.types import AttachmentQuotaExceeded
+from oss.src.core.store import local
 from oss.src.core.store.local import LocalFileStore
 from oss.src.core.store.types import StoreObjectTooLarge, StorePreconditionFailed
+from oss.src.utils.context import (
+    ApiKeyCredentials,
+    AuthContext,
+    AuthScope,
+    reset_auth_context,
+    set_auth_context,
+)
 from oss.tests.pytest.integration.store.contract import FileStoreContract
 from oss.tests.pytest.unit.sessions.test_attachment_state_machine import (
     FakeAttachmentsDAO,
 )
 from oss.tests.pytest.unit.test_mounts_file_ops import _make_mount
+
+
+def caller():
+    return AuthContext(
+        credentials=ApiKeyCredentials(value="private-value"),
+        scope=AuthScope(user_id=uuid4(), project_id=uuid4(), organization_id=uuid4()),
+    )
 
 
 @pytest.fixture
@@ -107,6 +124,7 @@ class TestLocalStore(FileStoreContract):
         code = """
 import asyncio, os, sys
 from pathlib import Path
+from oss.src.core.store import local
 from oss.src.core.store.local import LocalFileStore
 store = LocalFileStore(root=Path(sys.argv[1]))
 os.fsync = lambda fd: os._exit(17)
@@ -177,8 +195,8 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         (content,) = root.glob("*.blob")
         assert content.read_bytes() == b"old"
 
-    async def test_bounded_read(self, file_store, bucket, monkeypatch):
-        target = {"bucket": bucket, "key": "large"}
+    async def test_bounded_read(self, file_store, bucket, monkeypatch, storage_log):
+        target = {"bucket": bucket, "key": "large-private-note"}
         await file_store.put_object(**target, body=b"x" * 1000000)
 
         def unexpected(*args, **kwargs):
@@ -187,6 +205,25 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         monkeypatch.setattr(Path, "open", unexpected)
         with pytest.raises(StoreObjectTooLarge):
             await file_store.get_object_with_etag(**target, max_bytes=8)
+
+        assert "local_storage_refused" in storage_log.text
+        assert "read_limit" in storage_log.text
+        assert target["key"] not in storage_log.text
+        assert "xxxxxxxx" not in storage_log.text
+
+    @pytest.mark.parametrize("changed", [b"short", b"unexpected extension"])
+    async def test_inconsistent_size(
+        self, root, bucket, file_store, storage_log, changed
+    ):
+        target = {"bucket": bucket, "key": "private-note"}
+        await file_store.put_object(**target, body=b"original")
+        (content,) = root.glob("*.blob")
+        content.write_bytes(changed)
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.get_object_with_etag(**target, max_bytes=8)
+        assert "local_storage_refused" in storage_log.text
+        assert target["key"] not in storage_log.text
+        assert changed.decode() not in storage_log.text
 
     async def test_services(self, root, bucket):
         mount = _make_mount()
@@ -339,8 +376,8 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
     async def test_store_workers_are_bounded(
         self, file_store, bucket, monkeypatch, storage_log
     ):
-        from oss.src.core.store import local
 
+        monkeypatch.setattr(local, "_ADMISSION_TIMEOUT", 0)
         monkeypatch.setattr(local, "_TOTAL_LIMIT", 0)
         with pytest.raises(MountStorageUnavailable):
             await file_store.list_objects_v2(bucket=bucket, prefix="")
@@ -349,25 +386,8 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         assert await file_store.list_objects_v2(bucket=bucket, prefix="") == []
 
     async def test_project_capacity(self, file_store, bucket, monkeypatch):
-        import threading
 
-        from oss.src.core.store import local
-        from oss.src.utils.context import (
-            ApiKeyCredentials,
-            AuthContext,
-            AuthScope,
-            reset_auth_context,
-            set_auth_context,
-        )
-
-        def caller():
-            return AuthContext(
-                credentials=ApiKeyCredentials(value="test"),
-                scope=AuthScope(
-                    user_id=uuid4(), project_id=uuid4(), organization_id=uuid4()
-                ),
-            )
-
+        monkeypatch.setattr(local, "_ADMISSION_TIMEOUT", 0)
         monkeypatch.setattr(local, "_PROJECT_LIMIT", 1)
         loop = asyncio.get_running_loop()
         blocked = asyncio.Event()
@@ -402,9 +422,6 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
             await task
 
     async def test_worker_isolation(self, file_store, bucket, monkeypatch):
-        import threading
-
-        from oss.src.core.store import local
 
         loop = asyncio.get_running_loop()
         blocked = asyncio.Queue()
@@ -425,6 +442,15 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         try:
             workers = {await asyncio.wait_for(blocked.get(), 5) for _ in jobs}
             assert len(workers) == 4
+            queued = asyncio.create_task(
+                file_store.list_objects_v2(bucket=bucket, prefix="")
+            )
+            await asyncio.sleep(0)
+            assert local._active.total() == 5
+            queued.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await queued
+            assert local._active.total() == 4
             assert (
                 await asyncio.wait_for(asyncio.to_thread(threading.get_ident), 2)
                 not in workers
@@ -439,20 +465,9 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
             await asyncio.gather(*jobs)
 
     async def test_io_error_event(self, file_store, bucket, monkeypatch, storage_log):
-        from oss.src.utils.context import (
-            ApiKeyCredentials,
-            AuthContext,
-            AuthScope,
-            reset_auth_context,
-            set_auth_context,
-        )
-
-        scope = AuthScope(user_id=uuid4(), project_id=uuid4(), organization_id=uuid4())
-        token = set_auth_context(
-            AuthContext(
-                credentials=ApiKeyCredentials(value="private-value"), scope=scope
-            )
-        )
+        context = caller()
+        scope = context.scope
+        token = set_auth_context(context)
 
         def fail(fd):
             raise OSError("private-error")
@@ -470,3 +485,43 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         assert str(scope.project_id) in storage_log.text
         assert str(scope.user_id) in storage_log.text
         assert "private-" not in storage_log.text
+
+    async def test_stopped_executor(self, file_store, bucket, monkeypatch, storage_log):
+        def stopped(*args, **kwargs):
+            raise RuntimeError()
+
+        monkeypatch.setattr(local._workers, "submit", stopped)
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.list_objects_v2(bucket=bucket, prefix="")
+        assert not local._active
+        assert "executor unavailable" in storage_log.text
+
+    async def test_large_ignore_batch(self, file_store, bucket, monkeypatch):
+        mounts = MountsService(
+            mounts_dao=AsyncMock(), mounts_store=file_store, bucket=bucket
+        )
+        reads = [(str(i), f"{i}/.gitignore") for i in range(25)]
+        for _, key in reads:
+            await file_store.put_object(bucket=bucket, key=key, body=b"ignored.txt")
+        read = file_store._read
+
+        def slow_read(*args):
+            time.sleep(0.15)
+            return read(*args)
+
+        monkeypatch.setattr(file_store, "_read", slow_read)
+        specs = await mounts._read_gitignore_specs(reads, [])
+        assert len(specs) == len(reads)
+
+    async def test_prefix_cleanup_waits_for_capacity(
+        self, file_store, bucket, monkeypatch
+    ):
+        await file_store.put_object(bucket=bucket, key="session/note", body=b"data")
+        monkeypatch.setattr(local, "_ADMISSION_TIMEOUT", 0)
+        monkeypatch.setattr(local, "_TOTAL_LIMIT", 0)
+        cleanup = asyncio.create_task(
+            file_store.delete_prefix(bucket=bucket, prefix="session/")
+        )
+        await asyncio.sleep(0.2)
+        monkeypatch.setattr(local, "_TOTAL_LIMIT", 32)
+        assert await asyncio.wait_for(cleanup, 2) == 1

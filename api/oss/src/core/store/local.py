@@ -25,7 +25,8 @@ log = get_module_logger(__name__)
 # Lock waits must not occupy the API's default executor.
 _workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="local-store")
 _TOTAL_LIMIT = 32
-_PROJECT_LIMIT = 24  # One full listing in MountsService.
+_PROJECT_LIMIT = 24  # Matches the concurrent folder counts in MountsService.
+_ADMISSION_TIMEOUT = 5.0
 _active = Counter()
 _lock = Lock()
 
@@ -37,7 +38,7 @@ def _warn(event, **details):
     log.warning(event, **details)
 
 
-async def _run(fn, *args, **kwargs):
+async def _run(fn, *args, wait_for_cleanup=False, **kwargs):
     project = None
     with suppress(AuthContextMissing):
         project = get_auth_scope().project_id
@@ -48,16 +49,17 @@ async def _run(fn, *args, **kwargs):
             if not _active[project]:
                 del _active[project]
 
-    for attempt in range(6):
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _ADMISSION_TIMEOUT
+    while True:
         with _lock:
             if _active.total() < _TOTAL_LIMIT and _active[project] < _PROJECT_LIMIT:
                 _active[project] += 1
                 break
-        if attempt < 5:
-            await asyncio.sleep(0.02)
-    else:
-        _warn("local_storage_refused", operation=fn.__name__, reason="busy")
-        raise MountStorageUnavailable("Local storage is busy.")
+        if not wait_for_cleanup and loop.time() >= deadline:
+            _warn("local_storage_refused", operation=fn.__name__, reason="busy")
+            raise MountStorageUnavailable("Local storage is busy.")
+        await asyncio.sleep(0.02)
     try:
         job = _workers.submit(copy_context().run, fn, *args, **kwargs)
     except RuntimeError as exc:
@@ -174,6 +176,7 @@ class LocalFileStore:
             if metadata_only:
                 return item
             if max_bytes is not None and item.size > max_bytes:
+                _warn("local_storage_refused", operation="read", reason="read_limit")
                 raise StoreObjectTooLarge(max_bytes)
             path = self._content(item.etag)
             _check_file(path)
@@ -356,4 +359,7 @@ class LocalFileStore:
         return await _run(self._delete, bucket, keys)
 
     async def delete_prefix(self, *, bucket: str, prefix: str) -> int:
-        return await _run(self._delete, bucket, [], prefix=prefix)
+        # Session deletion has already removed the rows needed to retry cleanup.
+        return await _run(
+            self._delete, bucket, [], prefix=prefix, wait_for_cleanup=True
+        )
