@@ -44,7 +44,9 @@ read stored schedules and deliveries again. Never replay an in-memory list.
 
 The API claims the current UTC minute in Redis for 120 seconds. A duplicate
 claim returns `skipped`. A failed refresh keeps its claim. If Redis cannot
-confirm a claim, the API stops before matching. The core service matches
+confirm a claim, the API stops before matching. A recurring run that was matched
+and saved before the queue failed is not a missed tick. A later refresh submits
+it again with the same event ID. The core service matches
 recurring expressions inside the active window and limits one-time eligibility
 to the earlier of the tick and the server clock. The timer never evaluates
 expressions or submits jobs directly.
@@ -67,7 +69,8 @@ run and a paused schedule.
 
 While disconnected from the internet, keep checking if the local services
 are available. Report unavailable remote dependencies separately. Reconnecting
-does not replay recurring work. If the local services are stopped, show the
+does not replay missed ticks. It can submit saved recurring runs that the queue
+has not accepted. If the local services are stopped, show the
 last known state and mark it stale until refresh succeeds.
 
 Before running work, check the stored identity against current permissions.

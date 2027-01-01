@@ -35,6 +35,8 @@ def clock(monkeypatch):
     project = uuid4()
     dao = AsyncMock()
     dao.dedup_seen_schedule.return_value = False
+    dao.fetch_schedule_submissions.return_value = []
+    dao.store_schedule_submission.return_value = True
     dao.fetch_due_one_time_schedules.return_value = []
     dao.purge_stale_hidden_schedules.return_value = []
     dao.complete_delivered_stale_wakeups.return_value = []
@@ -65,7 +67,7 @@ def clock(monkeypatch):
                 connections_service=MagicMock(),
                 workflows_service=MagicMock(),
             )
-            triggers.schedule_dispatch_task = MagicMock(kiq=submit)
+            triggers.schedule_enqueuer = MagicMock(enqueue=submit)
             app = FastAPI()
             app.include_router(
                 TriggersRouter(triggers_service=triggers).maintenance_router
@@ -81,7 +83,9 @@ def clock(monkeypatch):
 
         @staticmethod
         def events():
-            return [call.kwargs["event_id"] for call in submit.await_args_list]
+            return [
+                call.kwargs["submission"].event_id for call in submit.await_args_list
+            ]
 
     monkeypatch.setattr(refresh_window, "acquire_lock", claim)
     monkeypatch.setattr(refresh_window, "_now", lambda: Clock.now(UTC))
