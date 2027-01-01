@@ -10,5 +10,13 @@
     "lastUsed": "前回使用",
     "noMethodsConfigured": "認証方法が設定されていません",
     "redirectingTo": "{{provider}} にリダイレクトしています…",
-    "securityCheckFailed": "セキュリティチェックに失敗しました。もう一度お試しください。"
+    "securityCheckChecking": "ブラウザーを確認しています。数秒かかる場合があります。",
+    "securityCheckClock": "このデバイスの日付または時刻が正しくありません。日付と時刻を自動設定にしてから、「再試行」を選択してください。",
+    "securityCheckErrorCode": "エラーコード: {{code}}",
+    "securityCheckNotLoaded": "セキュリティチェックを読み込めませんでした。ネットワークまたはブラウザーの拡張機能が challenges.cloudflare.com をブロックしています。許可してから、「再試行」を選択してください。",
+    "securityCheckRejected": "このブラウザーを人が使用していることを確認できませんでした。広告ブロッカーと VPN をオフにするか、別のブラウザーでこのページを開いてください。その後、「再試行」を選択してください。",
+    "securityCheckRetrying": "通常より時間がかかっています。再試行しています。",
+    "securityCheckTimeout": "セキュリティチェックの待ち時間が長すぎました。「再試行」を選択して、チェックを完了してください。",
+    "securityCheckTryAgain": "再試行",
+    "securityCheckUnavailable": "現在、セキュリティチェックを利用できません。しばらくしてからもう一度お試しください。"
 }

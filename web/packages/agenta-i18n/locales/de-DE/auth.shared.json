@@ -10,5 +10,13 @@
     "lastUsed": "Zuletzt verwendet",
     "noMethodsConfigured": "Es sind keine Authentifizierungsmethoden konfiguriert",
     "redirectingTo": "Weiterleitung zu {{provider}}…",
-    "securityCheckFailed": "Die Sicherheitsprüfung ist fehlgeschlagen. Bitte versuchen Sie es erneut."
+    "securityCheckChecking": "Ihr Browser wird geprüft. Das kann einige Sekunden dauern.",
+    "securityCheckClock": "Datum oder Uhrzeit dieses Geräts sind falsch. Stellen Sie Datum und Uhrzeit auf automatisch und wählen Sie dann „Erneut versuchen“.",
+    "securityCheckErrorCode": "Fehlercode: {{code}}",
+    "securityCheckNotLoaded": "Die Sicherheitsprüfung wurde nicht geladen. Ihr Netzwerk oder eine Browsererweiterung blockiert challenges.cloudflare.com. Lassen Sie die Adresse zu und wählen Sie dann „Erneut versuchen“.",
+    "securityCheckRejected": "Wir konnten nicht bestätigen, dass ein Mensch diesen Browser verwendet. Deaktivieren Sie Werbeblocker und VPN oder öffnen Sie diese Seite in einem anderen Browser. Wählen Sie dann „Erneut versuchen“.",
+    "securityCheckRetrying": "Das dauert länger als üblich. Wir versuchen es erneut.",
+    "securityCheckTimeout": "Die Sicherheitsprüfung hat zu lange gewartet. Wählen Sie „Erneut versuchen“ und schließen Sie die Prüfung ab.",
+    "securityCheckTryAgain": "Erneut versuchen",
+    "securityCheckUnavailable": "Die Sicherheitsprüfung ist derzeit nicht verfügbar. Versuchen Sie es später erneut."
 }

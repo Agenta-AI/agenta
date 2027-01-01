@@ -4,6 +4,7 @@ import {
     clearPendingTurnstileToken,
     isTurnstileEnabled,
     setPendingTurnstileToken,
+    type SecurityCheckFailure,
 } from "@agenta/auth"
 import {createT} from "@agenta/i18n"
 import sharedCatalog from "@agenta/i18n/catalogs/auth.shared"
@@ -18,9 +19,13 @@ const tNow = createT(sharedCatalog)
  * the API middleware reads) to the neutral AuthSecurityAdapter the forms take. Returns undefined
  * when the deployment has no Turnstile — the forms then skip the whole dance. Shared by the
  * desktop and /m so both send the token the API insists on.
+ *
+ * The widget shows its own progress and failure text, so a failure sets no form message.
+ * `onFailure` is for the app's own record of it.
  */
 export const useTurnstileSecurity = (
     setMessage: (message: AuthMessage) => void,
+    onFailure?: (failure: SecurityCheckFailure) => void,
 ): AuthSecurityAdapter | undefined => {
     const enabled = isTurnstileEnabled()
     const [token, setToken] = useState<string | null>(null)
@@ -55,14 +60,9 @@ export const useTurnstileSecurity = (
                     ref={widgetRef}
                     className="flex justify-center"
                     onTokenChange={handleTokenChange}
-                    onError={() =>
-                        setMessage({
-                            message: tNow("auth.shared.securityCheckFailed"),
-                            type: "error",
-                        })
-                    }
+                    onFailure={onFailure}
                 />
             ),
         }
-    }, [enabled, token, handleTokenChange, setMessage])
+    }, [enabled, token, handleTokenChange, setMessage, onFailure])
 }
