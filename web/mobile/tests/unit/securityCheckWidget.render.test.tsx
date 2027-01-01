@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import {act} from "react"
+import {act, createRef} from "react"
 
 import {
     configureAuth,
     SECURITY_CHECK_RETRY_WINDOW_MS,
     SECURITY_CHECK_SCRIPT_RETRY_MS,
 } from "@agenta/auth"
-import {TurnstileWidget} from "@agenta/auth-ui"
+import {TurnstileWidget, type TurnstileWidgetHandle} from "@agenta/auth-ui"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
@@ -17,6 +17,7 @@ interface RenderOptions {
     "error-callback": (code?: string | number) => void
     "expired-callback": () => void
     "timeout-callback": () => void
+    "before-interactive-callback": () => void
 }
 
 /** What the Cloudflare script gives the page, with the callbacks of each rendered widget. */
@@ -40,10 +41,13 @@ let turnstile: ReturnType<typeof fakeTurnstile>
 const onTokenChange = vi.fn()
 const onFailure = vi.fn()
 
+const handle = createRef<TurnstileWidgetHandle>()
+
 const mount = () =>
     act(async () =>
         root.render(
             <TurnstileWidget
+                ref={handle}
                 onTokenChange={onTokenChange}
                 onFailure={onFailure}
                 showProgress
@@ -201,5 +205,68 @@ describe("the security check widget", () => {
 
         expect(alertText()).toContain("did not load")
         expect(onFailure).toHaveBeenCalledExactlyOnceWith({kind: "notLoaded", code: null})
+    })
+
+    it("says that the check did not load when the script gives the page nothing", async () => {
+        vi.unstubAllGlobals()
+        await mount()
+        await act(async () => {
+            document.getElementById("agenta-turnstile-script")!.dispatchEvent(new Event("load"))
+        })
+
+        expect(alertText()).toContain("did not load")
+        expect(onFailure).toHaveBeenCalledExactlyOnceWith({kind: "notLoaded", code: null})
+    })
+
+    it("leaves no widget behind when the check fails inside its render", async () => {
+        turnstile.render.mockImplementationOnce((_container, options) => {
+            options["error-callback"]("200100")
+            return "widget-dead"
+        })
+        await mount()
+
+        expect(alertText()).toContain("date or time")
+        expect(turnstile.remove).toHaveBeenCalledExactlyOnceWith("widget-dead")
+        await expect(handle.current!.refreshToken()).resolves.toBeNull()
+    })
+
+    it("drops the token of a form when an error follows it", async () => {
+        await mount()
+        await act(async () => turnstile.latest().callback("token-1"))
+        await fireError("300030")
+
+        expect(onTokenChange).toHaveBeenLastCalledWith(null)
+    })
+
+    it("keeps a requested new token pending through one error", async () => {
+        await mount()
+        await act(async () => turnstile.latest().callback("token-1"))
+        const next = handle.current!.refreshToken()
+        await fireError("300030")
+        await act(async () => turnstile.latest().callback("token-2"))
+
+        await expect(next).resolves.toBe("token-2")
+        expect(turnstile.reset).toHaveBeenCalledExactlyOnceWith("widget-1")
+    })
+
+    it("ends a requested new token with an error when the check fails", async () => {
+        await mount()
+        const next = handle.current!.refreshToken()
+        next.catch(() => undefined)
+        await fireError("200100")
+
+        await expect(next).rejects.toThrow()
+        await expect(handle.current!.refreshToken()).resolves.toBeNull()
+    })
+
+    it("does not end the check while the person answers a challenge", async () => {
+        await mount()
+        await fireError("300030")
+        await act(async () => turnstile.latest()["before-interactive-callback"]())
+        await act(async () => vi.advanceTimersByTime(SECURITY_CHECK_RETRY_WINDOW_MS * 2))
+        expect(alertText()).toBeNull()
+
+        await act(async () => turnstile.latest().callback("token-1"))
+        expect(tokens()).toEqual(["token-1"])
     })
 })

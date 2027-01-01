@@ -48,8 +48,8 @@ export const SECURITY_CHECK_SCRIPT_RETRY_MS = 1_500
 const UNAVAILABLE_CODES = new Set(["110100", "110110", "110200", "400020", "400021", "400070"])
 const CLOCK_CODE = "200100"
 const FRAME_LOAD_CODE = "200500"
-// The challenge, or the person's answer to it, took too long.
-const TIMEOUT_CODES = new Set(["110600", "110620"])
+// The challenge (11060x), or the person's answer to it (11062x), took too long.
+const TIMEOUT_CODE = /^1106[02]\d$/
 
 const toCode = (value: unknown): string | null => {
     if (typeof value !== "string" && typeof value !== "number") return null
@@ -63,7 +63,7 @@ export const classifyTurnstileError = (value: unknown): SecurityCheckError => {
     if (code && UNAVAILABLE_CODES.has(code)) return {kind: "unavailable", code, retryable: false}
     if (code === CLOCK_CODE) return {kind: "clock", code, retryable: false}
     if (code === FRAME_LOAD_CODE) return {kind: "notLoaded", code, retryable: true}
-    if (code && TIMEOUT_CODES.has(code)) return {kind: "timeout", code, retryable: true}
+    if (code && TIMEOUT_CODE.test(code)) return {kind: "timeout", code, retryable: true}
     return {kind: "rejected", code, retryable: true}
 }
 

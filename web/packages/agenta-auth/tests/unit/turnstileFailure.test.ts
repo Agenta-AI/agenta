@@ -15,6 +15,7 @@ describe("classifyTurnstileError", () => {
         ["200500", "notLoaded", true],
         ["110600", "timeout", true],
         ["110620", "timeout", true],
+        ["110601", "timeout", true],
         ["200100", "clock", false],
         ["110200", "unavailable", false],
         ["400070", "unavailable", false],

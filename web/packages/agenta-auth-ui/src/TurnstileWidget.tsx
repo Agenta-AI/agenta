@@ -36,6 +36,7 @@ interface TurnstileRenderOptions {
     "error-callback"?: (code?: string | number) => void
     "expired-callback"?: () => void
     "timeout-callback"?: () => void
+    "before-interactive-callback"?: () => void
 }
 
 interface TurnstileApi {
@@ -274,12 +275,25 @@ const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidgetProps>(
                 show(CHECKING)
             }
 
+            // A challenge that the person must answer has Cloudflare's own time limit. The
+            // time for the automatic tries must not end the check while the person answers.
+            const handleInteractive = () => {
+                if (!live) return
+                clearTimeout(windowTimer)
+                windowTimer = undefined
+            }
+
             const render = () => {
-                if (!live || !containerRef.current || !window.turnstile || widgetIdRef.current) {
+                if (!live || !containerRef.current || widgetIdRef.current) {
+                    return
+                }
+                // The script loaded but gave the page nothing, as a blocker's empty copy does.
+                if (!window.turnstile) {
+                    fail({kind: "notLoaded", code: null})
                     return
                 }
                 try {
-                    widgetIdRef.current = window.turnstile.render(containerRef.current, {
+                    const widgetId = window.turnstile.render(containerRef.current, {
                         sitekey: siteKey,
                         theme: "auto",
                         callback: handleToken,
@@ -287,7 +301,14 @@ const TurnstileWidget = forwardRef<TurnstileWidgetHandle, TurnstileWidgetProps>(
                         "error-callback": (code) => handleError(code),
                         "expired-callback": handleExpired,
                         "timeout-callback": () => fail({kind: "timeout", code: null}),
+                        "before-interactive-callback": handleInteractive,
                     })
+                    // The check can fail inside `render`. Its widget must not stay behind.
+                    if (!live) {
+                        window.turnstile.remove(widgetId)
+                        return
+                    }
+                    widgetIdRef.current = widgetId
                     restartRunRef.current = () => {
                         restartRun()
                         show(CHECKING)
