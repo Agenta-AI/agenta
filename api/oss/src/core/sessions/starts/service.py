@@ -3,7 +3,8 @@ from copy import deepcopy
 from contextlib import asynccontextmanager
 from time import monotonic
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
-from uuid import UUID, uuid4
+from uuid import UUID
+
 
 from agenta.sdk.agents import Message
 from agenta.sdk.decorators.running import WorkflowServiceRequest
@@ -12,6 +13,7 @@ from agenta.sdk.models.workflows import WorkflowRequestData
 from oss.src.core.access.dtos import RunEnvelope, RunOrigin
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.service import get_access_service
+from oss.src.core.sessions.coordination.interfaces import SessionCoordinationInterface
 from oss.src.core.sessions.executions.interfaces import SessionExecutionsDAOInterface
 from oss.src.core.sessions.executions.senders import server_input_waits
 from oss.src.core.sessions.inputs.dtos import (
@@ -69,13 +71,6 @@ from oss.src.utils.logging import get_module_logger
 log = get_module_logger(__name__)
 
 
-_RELEASE_START_LOCK = """
-if redis.call('get', KEYS[1]) == ARGV[1] then
-  return redis.call('del', KEYS[1])
-else
-  return 0
-end
-"""
 _START_NAMESPACE = "session-start"
 _INPUT_NAMESPACE = "session-input"
 # The child admissions of one calling session wait up to 10 seconds for each other,
@@ -90,7 +85,7 @@ class SessionStartsService:
         inputs_service: SessionInputsService,
         executions_dao: SessionExecutionsDAOInterface,
         workflows_service: WorkflowsService,
-        lock_engine: Any,
+        coordination: SessionCoordinationInterface,
         run_admission: RunAdmission,
         streams_dao: SessionStreamsDAOInterface | None = None,
         inputs_dao: SessionInputsDAOInterface | None = None,
@@ -107,7 +102,7 @@ class SessionStartsService:
         self._cancelled_by_steer = cancelled_by_steer
         self._workflows = workflows_service
         self._run_admission = run_admission
-        self._lock_engine = lock_engine
+        self._coordination = coordination
         self._poll_timeout_seconds = poll_timeout_seconds
         self._sleep = sleep
 
@@ -122,29 +117,26 @@ class SessionStartsService:
         """`lock_id` names what the lock serializes: one start's execution, one
         session for `enqueue_session_input`, or the child admissions of one calling
         session. One attempt waits 50 ms."""
-        key = f"agenta:session-start:{project_id}:{lock_id}"
-        token = uuid4().hex
-        acquired = False
+        token = None
         try:
             for _ in range(attempts):
-                acquired = bool(await self._lock_engine.set(key, token, nx=True, ex=60))
-                if acquired:
+                token = await self._coordination.acquire_start_lock(
+                    project_id=project_id, lock_id=lock_id
+                )
+                if token is not None:
                     break
                 await self._sleep(0.05)
         except Exception as exc:
             raise SessionStartNotDurable() from exc
-        if not acquired:
+        if token is None:
             raise SessionStartNotDurable()
 
         try:
             yield
         finally:
             try:
-                await self._lock_engine.eval(
-                    _RELEASE_START_LOCK,
-                    1,
-                    key,
-                    token,
+                await self._coordination.release_start_lock(
+                    project_id=project_id, lock_id=lock_id, token=token
                 )
             except Exception:
                 # The lock has a TTL. A release failure cannot make a durable start

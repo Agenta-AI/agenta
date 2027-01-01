@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
     SessionStream,
@@ -69,7 +70,9 @@ async def lock_engine():
 @pytest.mark.asyncio
 async def test_heartbeat_survives_losing_the_first_touch_race(lock_engine):
     dao = _RacingDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     # The turn is healthy; only the row INSERT collided. The heartbeat must not raise.
     result = await svc.heartbeat(

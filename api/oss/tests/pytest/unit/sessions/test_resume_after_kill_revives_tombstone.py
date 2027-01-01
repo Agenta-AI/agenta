@@ -22,6 +22,7 @@ import pytest_asyncio
 
 from agenta.sdk.models.workflows import WorkflowServiceRequestData
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     CommandMode,
     SessionStream,
@@ -85,7 +86,9 @@ async def lock_engine():
 @pytest.mark.asyncio
 async def test_resume_after_kill_revives_the_tombstone_row(lock_engine):
     dao = _TombstoneDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     result = await svc.command(
         envelope=None,
@@ -153,7 +156,9 @@ class _ArchivedDAO:
 @pytest.mark.asyncio
 async def test_new_activity_on_archived_session_clears_archived_at(lock_engine):
     dao = _ArchivedDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     result = await svc.command(
         envelope=None,

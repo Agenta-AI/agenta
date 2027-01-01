@@ -767,7 +767,7 @@ def _commands_service(scope, *, executions=None):
         commands_dao=SessionCommandsDAO(engine=scope["engine"]),
         streams_service=None,
         interactions_service=SessionInteractionsService(interactions_dao=interactions),
-        lock_engine=None,
+        coordination=AsyncMock(get_routable_turn_binding=AsyncMock(return_value=None)),
         delivery=_UnreachableDelivery(),
         executions_dao=executions or SessionExecutionsDAO(engine=scope["engine"]),
     )
@@ -1580,12 +1580,12 @@ async def test_execution_conflict_rolls_back_the_command_transition(command_scop
         commands_dao=commands,
         streams_service=SessionStreamsService(
             streams_dao=streams,
-            lock_engine=None,
+            coordination=None,
         ),
         interactions_service=SessionInteractionsService(
             interactions_dao=interactions,
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=None,
         executions_dao=executions,
     )

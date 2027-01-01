@@ -30,6 +30,7 @@ import oss.src.core.sharing.service as sharing_service_module
 import oss.src.core.workflows.service as workflows_service_module
 import oss.src.dbs.postgres.folders.dbes  # noqa: F401  (workflow_artifacts.folder_id)
 import oss.src.models.db_models  # noqa: F401  (the ORM tables)
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions.models import SessionQueryRequest
 from oss.src.apis.fastapi.sessions.utils import normalize_session_query_request
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
@@ -382,7 +383,8 @@ def _sharing() -> SharingService:
 def _session_services():
     engine = get_transactions_engine()
     streams = SessionStreamsService(
-        streams_dao=SessionStreamsDAO(engine=engine), lock_engine=AsyncMock()
+        streams_dao=SessionStreamsDAO(engine=engine),
+        coordination=RedisSessionCoordination(AsyncMock()),
     )
     sessions = SessionsService(
         streams_service=streams,

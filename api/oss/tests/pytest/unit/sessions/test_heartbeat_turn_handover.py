@@ -21,6 +21,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
     SessionStream,
@@ -89,7 +90,8 @@ async def lock_engine():
 
 def _service(lock_engine, dao=None):
     return SessionStreamsService(
-        streams_dao=dao or _FakeStreamsDAO(), lock_engine=lock_engine
+        streams_dao=dao or _FakeStreamsDAO(),
+        coordination=RedisSessionCoordination(lock_engine),
     )
 
 
@@ -229,7 +231,7 @@ async def test_overlapping_beats_of_the_same_turn_stay_current(lock_engine):
     # refresh_alive returning False while the key holds OUR id is exactly the interleaving:
     # the GET raced the concurrent beat's write.
     with patch(
-        "oss.src.core.sessions.streams.service.refresh_alive",
+        "oss.src.dbs.redis.sessions.locks.refresh_alive",
         new=AsyncMock(return_value=False),
     ):
         result = await svc.heartbeat(

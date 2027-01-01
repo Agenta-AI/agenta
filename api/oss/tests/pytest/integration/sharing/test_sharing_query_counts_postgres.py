@@ -40,6 +40,7 @@ import oss.src.core.access.service as access_module
 import oss.src.core.memberships.service as memberships_module
 import oss.src.core.sharing.service as sharing_module
 import oss.src.models.db_models  # noqa: F401  (the mapper registry, as the app has it)
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.context import reset_request_access, set_request_access
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef, ResourceKind
 from oss.src.core.access.dtos import ResourceRef
@@ -350,7 +351,7 @@ async def world(redis_commands, monkeypatch) -> World:
     publisher = SessionsWatchPublisher()
     streams = SessionStreamsService(
         streams_dao=SessionStreamsDAO(engine=engine),
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
         watch_publisher=publisher,
     )
     # Interactions, mounts and records are not on the `{}` list path.

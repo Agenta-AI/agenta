@@ -36,8 +36,17 @@ that omits it.
 The nest: alive ⊇ running ⊇ attached. attached ⟹ running ⟹ alive.
 """
 
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, Dict, List, Optional
 
+from oss.src.core.sessions.coordination.types import (
+    CONCURRENCY_LIMIT,  # noqa: F401 — re-exported for callers that import from contract
+    HEARTBEAT_INTERVAL_SECONDS,  # noqa: F401
+    SESSION_ID_MAX_LEN,  # noqa: F401
+    WATCH_LIFECYCLE_ENDED,  # noqa: F401
+    WATCH_LIFECYCLE_RUNNING,  # noqa: F401
+    TurnBinding,
+    validate_session_id,  # noqa: F401
+)
 from oss.src.utils.env import env
 
 # ---------------------------------------------------------------------------
@@ -49,7 +58,6 @@ from oss.src.utils.env import env
 ALIVE_TTL_SECONDS: int = env.sessions.alive_ttl_seconds
 RUNNING_TTL_SECONDS: int = env.sessions.running_ttl_seconds
 ATTACHED_TTL_SECONDS: int = env.sessions.attached_ttl_seconds
-HEARTBEAT_INTERVAL_SECONDS: int = env.sessions.heartbeat_interval_seconds
 HEARTBEAT_WRITE_THRESHOLD_SECONDS: int = env.sessions.heartbeat_write_threshold_seconds
 
 # API-side only — the runner never reads the tombstone key, so this constant is
@@ -69,18 +77,6 @@ TURN_BOUND_TTL_SECONDS: int = ALIVE_TTL_SECONDS
 # The heartbeat refuses a replica id that holds a control character, so the first Unit
 # Separator always ends the id and the split is unambiguous.
 TURN_BINDING_SEPARATOR = "\x1f"
-
-
-class TurnBinding(NamedTuple):
-    """The runner pod that holds a turn.
-
-    `replica_id` is the pod's identity. `replica_address` is the URL that reaches that pod, or
-    empty when the pod reported none or could not prove it is runner infrastructure; empty means
-    "use the Service URL".
-    """
-
-    replica_id: str
-    replica_address: str
 
 
 def make_turn_binding_value(*, replica_id: str, replica_address: str) -> str:
@@ -186,9 +182,6 @@ WATCH_EVENT_INTERACTION = "interaction"
 # subscription is live, so a client can revalidate without racing the events it is about to
 # start receiving.
 WATCH_EVENT_READY = "ready"
-
-WATCH_LIFECYCLE_RUNNING = "running"
-WATCH_LIFECYCLE_ENDED = "ended"
 
 WATCH_INTERACTION_PENDING = "pending"
 WATCH_INTERACTION_RESOLVED = "resolved"
@@ -431,28 +424,3 @@ if mine and ARGV[5] ~= '' then
 end
 return {written, current}
 """.strip()
-
-# ---------------------------------------------------------------------------
-# Concurrency cap
-# ---------------------------------------------------------------------------
-
-CONCURRENCY_LIMIT: int = (
-    env.sessions.concurrency_limit
-)  # per replica; over-limit → HTTP 429
-
-# ---------------------------------------------------------------------------
-# Session id validation
-# Simple length cap + character allowlist to guard against path/key injection.
-# ---------------------------------------------------------------------------
-
-SESSION_ID_MAX_LEN: int = 128
-SESSION_ID_PATTERN: str = r"^[a-zA-Z0-9_\-]{1,128}$"
-
-
-def validate_session_id(session_id: str) -> bool:
-    """Return True if session_id matches the contract's allowlist pattern."""
-    import re
-
-    if not session_id or len(session_id) > SESSION_ID_MAX_LEN:
-        return False
-    return bool(re.match(SESSION_ID_PATTERN, session_id))

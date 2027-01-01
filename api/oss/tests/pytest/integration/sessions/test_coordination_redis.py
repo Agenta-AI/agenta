@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from agenta.sdk.models.workflows import WorkflowServiceRequestData
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.sessions.starts.service import SessionStartsService
 from oss.src.core.sessions.starts.types import SessionStartNotDurable
@@ -51,7 +52,7 @@ async def test_expired_request_holder_cannot_release_a_retry(redis, project_id):
         executions_dao=AsyncMock(),
         workflows_service=AsyncMock(),
         run_admission=NoopRunAdmission(),
-        lock_engine=redis,
+        coordination=RedisSessionCoordination(redis),
     )
 
     def claim():
@@ -80,7 +81,9 @@ def streams(redis, project_id):
     row = SessionStream(id=uuid4(), project_id=project_id, session_id="test")
     dao.get_by_session_id.return_value = row
     dao.update.return_value = row
-    return SessionStreamsService(streams_dao=dao, lock_engine=redis)
+    return SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(redis)
+    )
 
 
 @pytest.fixture
@@ -130,7 +133,7 @@ async def test_competing_starts_then_recovery_and_delayed_stop(
         interactions_service=AsyncMock(),
         delivery=AsyncMock(),
         executions_dao=executions,
-        lock_engine=redis,
+        coordination=RedisSessionCoordination(redis),
     )
     assert await commands.repair_terminal_redis() == 1
     executions.mark_redis_reconciled.assert_awaited_once_with(**stale)

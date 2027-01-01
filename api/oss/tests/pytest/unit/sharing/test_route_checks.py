@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 import oss.src.core.access.service as access_module
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions.router import (
     RecordsRouter,
     SessionMountsRouter,
@@ -587,7 +588,9 @@ async def test_session_delete_invalidates_policy_and_grantee_caches(world, monke
         id=state.stream_id, project_id=world.project_id, session_id=state.session_id
     )
     dao.hard_delete_by_session_id.return_value = True
-    service = SessionStreamsService(streams_dao=dao, lock_engine=AsyncMock())
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(AsyncMock())
+    )
 
     await service.hard_delete(project_id=world.project_id, session_id=state.session_id)
 

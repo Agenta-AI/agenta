@@ -21,7 +21,6 @@ from oss.src.core.sessions.commands.dtos import (
     SessionCommandState,
 )
 from oss.src.core.sessions.commands.interfaces import DeliveryReceipt
-from oss.src.core.sessions.commands import service as commands_service_module
 from oss.src.core.sessions.commands.service import SessionCommandsService
 from oss.src.core.sessions.commands.types import ExecutionExpectationFailed
 from oss.src.core.sessions.executions.dtos import SessionExecutionState
@@ -219,7 +218,10 @@ def _settlement_service(scope, inputs, *, commands=None, executions=None):
         commands_dao=commands or SessionCommandsDAO(engine=scope["engine"]),
         streams_service=streams,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=SimpleNamespace(
+            get_running_owner=AsyncMock(return_value=None),
+            get_routable_turn_binding=AsyncMock(return_value=None),
+        ),
         delivery=_UnreachableDelivery(),
         executions_dao=executions or SessionExecutionsDAO(engine=scope["engine"]),
         inputs_dao=inputs,
@@ -236,7 +238,10 @@ def _cancel_service(scope, inputs, *, executions):
             cancel_session_pending=AsyncMock(return_value=0),
             publish_session_pending_cancelled=AsyncMock(),
         ),
-        lock_engine=None,
+        coordination=SimpleNamespace(
+            get_running_owner=AsyncMock(return_value="source-turn"),
+            get_routable_turn_binding=AsyncMock(return_value=None),
+        ),
         delivery=_UnreachableDelivery(),
         executions_dao=executions,
         inputs_dao=inputs,
@@ -734,11 +739,6 @@ async def test_steer_stop_promotes_only_the_bound_input(input_scope, monkeypatch
 
 
 async def test_steer_bind_wins_before_stop_settlement(input_scope, monkeypatch):
-    monkeypatch.setattr(
-        commands_service_module,
-        "get_running_owner",
-        AsyncMock(return_value="source-turn"),
-    )
     inputs = SessionInputsDAO(engine=input_scope["engine"])
     steer = await inputs.create_input(
         user_id=input_scope["user_id"],
@@ -797,11 +797,6 @@ async def test_steer_bind_wins_before_stop_settlement(input_scope, monkeypatch):
 
 
 async def test_stop_settlement_wins_before_steer_bind(input_scope, monkeypatch):
-    monkeypatch.setattr(
-        commands_service_module,
-        "get_running_owner",
-        AsyncMock(return_value="source-turn"),
-    )
     inputs = SessionInputsDAO(engine=input_scope["engine"])
     steer = await inputs.create_input(
         user_id=input_scope["user_id"],
@@ -1197,9 +1192,6 @@ async def test_send_now_route_rejects_cross_session_and_removed_rows(
 async def test_send_now_parked_input_continuation_advances_when_runner_not_held(
     input_scope, monkeypatch
 ):
-    monkeypatch.setattr(
-        commands_service_module, "get_running_owner", AsyncMock(return_value=None)
-    )
     inputs = SessionInputsDAO(engine=input_scope["engine"])
     executions = SessionExecutionsDAO(engine=input_scope["engine"])
     async with input_scope["engine"].session() as transaction:

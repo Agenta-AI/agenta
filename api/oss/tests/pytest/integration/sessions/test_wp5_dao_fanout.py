@@ -834,7 +834,7 @@ async def test_trigger_expansion_isolates_project_and_kind_for_live_and_deleted_
         await session.commit()
 
     options = SessionStreamReadOptions(include_trigger_details=True)
-    service = SessionStreamsService(streams_dao=streams_dao, lock_engine=object())
+    service = SessionStreamsService(streams_dao=streams_dao, coordination=object())
     try:
         unexpanded = await service.query_streams(
             read_scope=PROJECT_SESSION_SCOPE,
@@ -935,7 +935,7 @@ async def test_trigger_expansion_guards_malformed_uuid_and_keeps_delivery(
         )
         await session.commit()
 
-    service = SessionStreamsService(streams_dao=streams_dao, lock_engine=object())
+    service = SessionStreamsService(streams_dao=streams_dao, coordination=object())
     rows = await service.query_streams(
         read_scope=PROJECT_SESSION_SCOPE,
         project_id=project_id,
@@ -971,7 +971,7 @@ async def test_missing_trigger_configuration_keeps_typed_identity(streams_dao, p
         )
         await session.commit()
 
-    service = SessionStreamsService(streams_dao=streams_dao, lock_engine=object())
+    service = SessionStreamsService(streams_dao=streams_dao, coordination=object())
     rows = await service.query_streams(
         read_scope=PROJECT_SESSION_SCOPE,
         project_id=project_id,

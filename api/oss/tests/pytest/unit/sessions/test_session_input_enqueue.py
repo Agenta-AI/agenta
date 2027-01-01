@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.dtos import RunContext, RunOrigin
 from oss.src.core.sessions.executions.dtos import (
     SessionExecutionSettlement,
@@ -305,7 +306,7 @@ class _Harness:
             turns_dao=self.turns,
             cancelled_by_steer=AsyncMock(return_value=steer),
             workflows_service=self.workflows,
-            lock_engine=_MemoryLock(),
+            coordination=RedisSessionCoordination(_MemoryLock()),
             run_admission=self.admission,
             poll_timeout_seconds=0,
         )
@@ -1052,7 +1053,7 @@ def _commands_service(harness, *, steer=False):
         commands_dao=_CommandsDAO(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=None,
         executions_dao=harness.executions,
         inputs_dao=harness.inputs_dao,

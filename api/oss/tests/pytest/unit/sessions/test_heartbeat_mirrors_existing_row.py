@@ -23,6 +23,7 @@ import pytest_asyncio
 
 from agenta.sdk.models.workflows import WorkflowServiceRequestData
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
     SessionStream,
@@ -110,7 +111,9 @@ def _beat(turn_id: str, *, is_running: bool = True) -> SessionHeartbeatRequest:
 @pytest.mark.asyncio
 async def test_heartbeat_writes_flags_onto_a_pre_existing_row(lock_engine):
     dao = _FakeStreamsDAO(_named_row())
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     result = await svc.heartbeat(
         project_id=_PROJECT,
@@ -136,7 +139,9 @@ async def test_heartbeat_writes_flags_onto_a_pre_existing_row(lock_engine):
 @pytest.mark.asyncio
 async def test_turn_end_heartbeat_clears_running_on_the_row(lock_engine):
     dao = _FakeStreamsDAO(_named_row())
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     await svc.heartbeat(
         project_id=_PROJECT,
@@ -165,7 +170,9 @@ async def test_turn_end_heartbeat_clears_running_on_the_row(lock_engine):
 @pytest.mark.asyncio
 async def test_first_beat_creates_then_later_beats_update(lock_engine):
     dao = _FakeStreamsDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     await svc.heartbeat(
         project_id=_PROJECT,
@@ -199,7 +206,9 @@ async def test_a_stale_beat_does_not_restamp_the_row_with_its_dead_turn(lock_eng
     it stamps its dead id on the way out, the LIVE turn's next beat reads a foreign prior turn,
     concludes its locks were never established, and re-arms them."""
     dao = _FakeStreamsDAO()
-    svc = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    svc = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
     await svc.heartbeat(
         project_id=_PROJECT,

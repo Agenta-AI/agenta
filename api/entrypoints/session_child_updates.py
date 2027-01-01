@@ -10,6 +10,7 @@ the result file.
 from typing import Optional, Tuple
 from uuid import UUID
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.service import get_access_service
 from oss.src.core.embeds.service import EmbedsService
 from oss.src.core.environments.service import EnvironmentsService
@@ -110,7 +111,7 @@ def _workflows_service(
         make_session_context_resolver(
             streams_service=SessionStreamsService(
                 streams_dao=SessionStreamsDAO(engine=transactions_engine),
-                lock_engine=get_lock_engine(),
+                coordination=RedisSessionCoordination(get_lock_engine()),
             ),
             turns_service=SessionTurnsService(
                 turns_dao=SessionTurnsDAO(engine=transactions_engine),
@@ -154,7 +155,7 @@ def build_session_child_updates_service() -> SessionChildUpdatesService:
 
     streams_dao = SessionStreamsDAO(engine=transactions_engine)
     streams_service = SessionStreamsService(
-        streams_dao=streams_dao, lock_engine=lock_engine
+        streams_dao=streams_dao, coordination=RedisSessionCoordination(lock_engine)
     )
     executions_dao = SessionExecutionsDAO(engine=transactions_engine)
     inputs_dao = SessionInputsDAO(engine=transactions_engine)
@@ -180,7 +181,7 @@ def build_session_child_updates_service() -> SessionChildUpdatesService:
         commands_dao=SessionCommandsDAO(engine=transactions_engine),
         streams_service=streams_service,
         interactions_service=interactions_dispatcher.interactions_service,
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
         delivery=DirectControlDelivery(
             continue_interaction=lambda command: deliver_continue_interaction(
                 command=command,
@@ -211,7 +212,7 @@ def build_session_child_updates_service() -> SessionChildUpdatesService:
         turns_dao=turns_dao,
         cancelled_by_steer=commands_service.cancelled_by_steer,
         workflows_service=workflows_service,
-        lock_engine=lock_engine,
+        coordination=RedisSessionCoordination(lock_engine),
     )
 
     async def _agent_lookup(

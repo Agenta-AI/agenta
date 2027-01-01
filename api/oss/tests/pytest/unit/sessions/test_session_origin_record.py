@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.context import _request_memo
 from oss.src.core.access.dtos import RunOrigin
 from oss.src.core.sessions.streams.dtos import (
@@ -342,7 +343,9 @@ async def test_the_heartbeat_that_creates_the_row_records_its_origin_and_keeps_i
     lock_engine, run_origin, origin
 ):
     dao = _MappingDAO()
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     envelope = make_envelope(origin=run_origin)
 
     async def beat(turn_id, run_envelope):
@@ -389,7 +392,9 @@ def request_memo():
 
 
 def _request_service(dao, lock_engine) -> SessionStreamsService:
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     service._publish_changed = AsyncMock()
     service._publish_lifecycle = AsyncMock()
     return service
@@ -560,7 +565,9 @@ async def test_a_heartbeat_from_a_calling_session_run_creates_no_row(lock_engine
     )
 
     dao = _MappingDAO()
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     envelope = make_envelope(origin="calling_session")
 
     with pytest.raises(SessionCreationRequiresCallingSessionRecord):

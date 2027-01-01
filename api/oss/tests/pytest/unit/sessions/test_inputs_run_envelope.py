@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 import oss.src.core.access.service as access_module
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.types import AccessDenied, MissingEnvelope
 from oss.src.core.sessions.commands.delivery import deliver_continue_input
@@ -161,7 +162,7 @@ async def test_expired_parent_settles_queued_child_on_first_delivery():
         executions_dao=executions,
         streams_service=None,
         interactions_service=AsyncMock(),
-        lock_engine=AsyncMock(),
+        coordination=RedisSessionCoordination(AsyncMock()),
         delivery=DirectControlDelivery(continue_input=invoke),
     )
 

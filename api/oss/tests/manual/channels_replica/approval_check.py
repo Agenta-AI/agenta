@@ -76,7 +76,7 @@ async def answer(args, approved):
             interactions_dao=SessionInteractionsDAO(engine=e)
         ),
         streams_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=Delivery(),
     )
     try:

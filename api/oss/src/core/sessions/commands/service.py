@@ -94,19 +94,11 @@ from oss.src.core.sessions.inputs.types import (
 from oss.src.core.sessions.streams.interfaces import SessionStreamsDAOInterface
 from oss.src.core.sessions.streams.service import SessionStreamsService
 from oss.src.core.sessions.streams.types import SessionIdInvalid
-from oss.src.dbs.redis.shared.engine import LockEngine
-from oss.src.dbs.redis.sessions.contract import (
+from oss.src.core.sessions.coordination.interfaces import SessionCoordinationInterface
+from oss.src.core.sessions.coordination.types import (
     HEARTBEAT_INTERVAL_SECONDS,
     TurnBinding,
     validate_session_id,
-)
-from oss.src.dbs.redis.sessions.locks import (
-    get_alive_owner,
-    get_running_owner,
-    get_routable_turn_binding,
-    get_turn_binding,
-    forget_turn_admissions,
-    reconcile_stopped_turn,
 )
 from oss.src.core.sessions.turns.interfaces import SessionTurnsDAOInterface
 from oss.src.utils.env import env
@@ -236,7 +228,7 @@ class SessionCommandsService:
         commands_dao: SessionCommandsDAOInterface,
         streams_service: SessionStreamsService,
         interactions_service: SessionInteractionsService,
-        lock_engine: LockEngine,
+        coordination: SessionCoordinationInterface,
         delivery: ControlDeliveryPort,
         executions_dao: Optional[SessionExecutionsDAOInterface] = None,
         inputs_dao: Optional[SessionInputsDAOInterface] = None,
@@ -246,7 +238,7 @@ class SessionCommandsService:
         self._dao = commands_dao
         self._streams = streams_service
         self._interactions = interactions_service
-        self._lock = lock_engine
+        self._coordination = coordination
         self._delivery = delivery
         self._executions = executions_dao
         self._inputs = inputs_dao
@@ -1595,12 +1587,12 @@ class SessionCommandsService:
         An unfenced Stop targets only `running`. A named Stop may fall back to `alive` so it can
         still reach the parked approval the caller observed.
         """
-        turn_id = await get_running_owner(
-            self._lock, project_id=str(project_id), session_id=session_id
+        turn_id = await self._coordination.get_running_owner(
+            project_id=str(project_id), session_id=session_id
         )
         if turn_id is None and expected_turn_id is not None:
-            turn_id = await get_alive_owner(
-                self._lock, project_id=str(project_id), session_id=session_id
+            turn_id = await self._coordination.get_alive_owner(
+                project_id=str(project_id), session_id=session_id
             )
         if turn_id is None:
             return None, None
@@ -1811,8 +1803,7 @@ class SessionCommandsService:
         """
         if command.kind != SessionCommandKind.cancel or not command.target_turn_id:
             return None
-        return await get_routable_turn_binding(
-            self._lock,
+        return await self._coordination.get_routable_turn_binding(
             project_id=str(command.project_id),
             session_id=command.session_id,
             turn_id=command.target_turn_id,
@@ -1890,8 +1881,7 @@ class SessionCommandsService:
         the watchdog sweeps the turn as lost, so a missing `running` means the rest of the
         system has already called the turn over.
         """
-        running_owner = await get_running_owner(
-            self._lock,
+        running_owner = await self._coordination.get_running_owner(
             project_id=str(command.project_id),
             session_id=command.session_id,
         )
@@ -1926,8 +1916,7 @@ class SessionCommandsService:
         does.
         """
         outcome = SessionCommandOutcome.not_running
-        running_owner = await get_running_owner(
-            self._lock,
+        running_owner = await self._coordination.get_running_owner(
             project_id=str(command.project_id),
             session_id=command.session_id,
         )
@@ -1937,8 +1926,7 @@ class SessionCommandsService:
             outcome = SessionCommandOutcome.lost
             # Name the pod the running turn is bound to, so the log says where the Stop should
             # have gone rather than only that it did not arrive.
-            binding = await get_turn_binding(
-                self._lock,
+            binding = await self._coordination.get_turn_binding(
                 project_id=str(command.project_id),
                 session_id=command.session_id,
                 turn_id=running_owner,
@@ -2375,14 +2363,12 @@ class SessionCommandsService:
         session_id: str,
         execution_id: str,
     ) -> None:
-        await reconcile_stopped_turn(
-            self._lock,
+        await self._coordination.reconcile_stopped_turn(
             project_id=str(project_id),
             session_id=session_id,
             turn_id=execution_id,
         )
-        await forget_turn_admissions(
-            self._lock,
+        await self._coordination.forget_turn_admissions(
             project_id=str(project_id),
             session_id=session_id,
             turn_ids=[execution_id],

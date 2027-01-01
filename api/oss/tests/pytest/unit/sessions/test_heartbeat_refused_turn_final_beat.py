@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions import router as router_module
 from oss.src.apis.fastapi.sessions.router import SessionStreamsRouter
 from oss.src.core.sessions.streams.dtos import (
@@ -130,7 +131,7 @@ class _Harness:
         self.lock = lock_engine
         self.dao = _FakeDAO()
         self.service = SessionStreamsService(
-            streams_dao=self.dao, lock_engine=lock_engine
+            streams_dao=self.dao, coordination=RedisSessionCoordination(lock_engine)
         )
         self.router = SessionStreamsRouter(
             service=self.service,
