@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import sqlite3
 import subprocess
@@ -19,6 +20,17 @@ from oss.tests.pytest.unit.sessions.test_attachment_state_machine import (
     FakeAttachmentsDAO,
 )
 from oss.tests.pytest.unit.test_mounts_file_ops import _make_mount
+
+
+@pytest.fixture
+def storage_log(caplog, monkeypatch):
+    console = logging.getLogger("agenta_console")
+    monkeypatch.setattr(console, "propagate", False)
+    console.addHandler(caplog.handler)
+    try:
+        yield caplog
+    finally:
+        console.removeHandler(caplog.handler)
 
 
 @pytest.fixture
@@ -233,7 +245,9 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         assert content.read_bytes() == b"old"
 
     @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
-    async def test_private_root(self, root, file_store, bucket, monkeypatch, caplog):
+    async def test_private_root(
+        self, root, file_store, bucket, monkeypatch, storage_log
+    ):
         root.chmod(0o755)
         with pytest.raises(MountStorageUnavailable):
             LocalFileStore(root=root)
@@ -241,9 +255,10 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
             await file_store.put_object(
                 bucket=bucket, key="secret-key", body=b"secret-body"
             )
-        assert "local_storage_refused" in caplog.text
+        assert "local_storage_refused" in storage_log.text
         assert not any(
-            value in caplog.text for value in (str(root), "secret-key", "secret-body")
+            value in storage_log.text
+            for value in (str(root), "secret-key", "secret-body")
         )
         root.chmod(0o700)
         with monkeypatch.context() as patch:
@@ -286,7 +301,7 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         )
 
     async def test_cleanup_retries_on_reopen(
-        self, file_store, root, bucket, monkeypatch, caplog
+        self, file_store, root, bucket, monkeypatch, storage_log
     ):
         await file_store.put_object(bucket=bucket, key="note", body=b"old")
 
@@ -296,7 +311,7 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         with monkeypatch.context() as patch:
             patch.setattr(Path, "unlink", fail)
             assert await file_store.delete_keys(bucket=bucket, keys=["note"]) == 1
-        assert "local_storage_cleanup_failed" in caplog.text
+        assert "local_storage_cleanup_failed" in storage_log.text
         assert list(root.glob("*.blob"))
         LocalFileStore(root=root)
         assert not list(root.glob("*.blob"))
@@ -306,7 +321,9 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         await file_store.put_object(bucket=bucket, key="a", body=b"data")
         assert all(path.stat().st_mode & 0o077 == 0 for path in root.iterdir())
 
-    async def test_store_workers_are_bounded(self, file_store, bucket, monkeypatch):
+    async def test_store_workers_are_bounded(
+        self, file_store, bucket, monkeypatch, storage_log
+    ):
         from threading import BoundedSemaphore
 
         from oss.src.core.store import local
@@ -316,5 +333,76 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         monkeypatch.setattr(local, "_slots", slots)
         with pytest.raises(MountStorageUnavailable):
             await file_store.list_objects_v2(bucket=bucket, prefix="")
+        assert "local_storage_refused" in storage_log.text
         slots.release()
         assert await file_store.list_objects_v2(bucket=bucket, prefix="") == []
+
+    async def test_worker_isolation(self, file_store, bucket, monkeypatch):
+        import threading
+
+        from oss.src.core.store import local
+
+        loop = asyncio.get_running_loop()
+        blocked = asyncio.Queue()
+        release = threading.Event()
+        check = local._check_file
+
+        def wait_on_index(path):
+            if path.name == "index.sqlite":
+                loop.call_soon_threadsafe(blocked.put_nowait, threading.get_ident())
+                assert release.wait(10)
+            check(path)
+
+        monkeypatch.setattr(local, "_check_file", wait_on_index)
+        jobs = [
+            asyncio.create_task(file_store.list_objects_v2(bucket=bucket, prefix=""))
+            for _ in range(4)
+        ]
+        try:
+            workers = {await asyncio.wait_for(blocked.get(), 5) for _ in jobs}
+            assert len(workers) == 4
+            assert (
+                await asyncio.wait_for(asyncio.to_thread(threading.get_ident), 2)
+                not in workers
+            )
+            assert all(
+                t.name.startswith("local-store")
+                for t in threading.enumerate()
+                if t.ident in workers
+            )
+        finally:
+            release.set()
+            await asyncio.gather(*jobs)
+
+    async def test_io_error_event(self, file_store, bucket, monkeypatch, storage_log):
+        from oss.src.utils.context import (
+            ApiKeyCredentials,
+            AuthContext,
+            AuthScope,
+            reset_auth_context,
+            set_auth_context,
+        )
+
+        scope = AuthScope(user_id=uuid4(), project_id=uuid4(), organization_id=uuid4())
+        token = set_auth_context(
+            AuthContext(
+                credentials=ApiKeyCredentials(value="private-value"), scope=scope
+            )
+        )
+
+        def fail(fd):
+            raise OSError("private-error")
+
+        monkeypatch.setattr(os, "fsync", fail)
+        try:
+            with pytest.raises(MountStorageUnavailable):
+                await file_store.put_object(
+                    bucket=bucket, key="private-key", body=b"private-body"
+                )
+        finally:
+            reset_auth_context(token)
+        assert "local_storage_refused" in storage_log.text
+        assert "OSError" in storage_log.text
+        assert str(scope.project_id) in storage_log.text
+        assert str(scope.user_id) in storage_log.text
+        assert "private-" not in storage_log.text

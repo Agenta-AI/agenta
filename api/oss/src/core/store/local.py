@@ -1,13 +1,13 @@
 """Private, single-machine storage for managed objects. See local.md."""
 
 import asyncio
-import logging
 import os
 import re
 import sqlite3
 import stat
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager, suppress
+from contextvars import copy_context
 from pathlib import Path
 from threading import BoundedSemaphore
 from time import time_ns
@@ -16,19 +16,36 @@ from uuid import uuid4
 from oss.src.core.mounts.types import MountFileNotFound, MountStorageUnavailable
 from oss.src.core.store.dtos import StoreObject, StorePutResult
 from oss.src.core.store.types import StoreObjectTooLarge, StorePreconditionFailed
+from oss.src.utils.context import AuthContextMissing, get_auth_scope
+from oss.src.utils.logging import get_module_logger
+
+log = get_module_logger(__name__)
 
 # Lock waits must not occupy the API's default executor.
 _workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="local-store")
 _slots = BoundedSemaphore(32)
 
 
+def _warn(event, **details):
+    with suppress(AuthContextMissing):
+        scope = get_auth_scope()
+        details.update(project_id=str(scope.project_id), user_id=str(scope.user_id))
+    log.warning(event, **details)
+
+
 async def _run(fn, *args, **kwargs):
     if not _slots.acquire(blocking=False):
+        _warn("local_storage_refused", operation=fn.__name__, reason="busy")
         raise MountStorageUnavailable("Local storage is busy.")
     try:
-        job = _workers.submit(fn, *args, **kwargs)
+        job = _workers.submit(copy_context().run, fn, *args, **kwargs)
     except RuntimeError as exc:
         _slots.release()
+        _warn(
+            "local_storage_refused",
+            operation=fn.__name__,
+            reason="executor unavailable",
+        )
         raise MountStorageUnavailable("Local storage is unavailable.") from exc
     job.add_done_callback(lambda _: _slots.release())
     return await asyncio.wrap_future(job)
@@ -38,9 +55,7 @@ def _remove(path: Path):
     try:
         path.unlink(missing_ok=True)
     except OSError as exc:
-        logging.getLogger(__name__).warning(
-            "local_storage_cleanup_failed", extra={"errno": exc.errno}
-        )
+        _warn("local_storage_cleanup_failed", errno=exc.errno)
 
 
 def _check_file(path: Path):
@@ -85,6 +100,7 @@ class LocalFileStore:
 
     @contextmanager
     def _transaction(self, *, write=False, initialize=False):
+        operation = "initialize" if initialize else "write" if write else "read"
         try:
             if initialize:
                 self.root.mkdir(mode=0o700, exist_ok=True)
@@ -112,13 +128,12 @@ class LocalFileStore:
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 yield db
         except MountStorageUnavailable as exc:
-            operation = "initialize" if initialize else "write" if write else "read"
-            logging.getLogger(__name__).warning(
-                "local_storage_refused",
-                extra={"operation": operation, "reason": exc.message},
-            )
+            _warn("local_storage_refused", operation=operation, reason=exc.message)
             raise
         except (sqlite3.Error, OSError) as exc:
+            _warn(
+                "local_storage_refused", operation=operation, reason=type(exc).__name__
+            )
             raise MountStorageUnavailable("Local storage operation failed.") from exc
 
     def _content(self, etag: str) -> Path:

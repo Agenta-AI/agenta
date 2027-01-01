@@ -1,7 +1,7 @@
-<!-- review-loop: design=9b1bb9305fdc lenses=simplify,naming -->
+<!-- review-loop: design=3b527dd01a78 lenses=simplify,naming -->
 ## Design review
 
-Base commit 850a67245b. Three rounds.
+Base commit 0b6f89e3d9. Four rounds.
 
 | Review | Final risk |
 | --- | --- |
