@@ -67,9 +67,9 @@ Project membership and access:
 - Membership is decided only by `MembershipsService.resolve` (`oss/src/core/memberships/`) and its uncached form `read_membership` (same policy and DAO read; use it only where another cache keeps the outcome, today the Bearer workspace-only and no-parameter branches). No other membership reader or policy.
   A member needs an organization row and a `project_members` row; the project row's
   role applies (`MembershipPolicy.PROJECT_ROWS`, set only in `entrypoints/access.py`).
-- When creating an organization, `services/commoners.py:_insert_organization` inserts
-  its first owner and default project together. Signup, existing-user organization creation
-  and trusted local setup clear access caches after that transaction commits.
+- For signup, `POST /organizations/` and trusted local setup, `services/commoners.py:_insert_organization` inserts
+  the first owner and default project together. Callers clear access caches after commit.
+  The admin accounts service has separate membership writers.
 - Subsequent membership writes go only through the four `MembershipsService` writers:
   `set_member_role`, `remove_member`, `create_project` (seeds every organization member in
   the same transaction) and `transfer_ownership`. Each writer clears the access caches with

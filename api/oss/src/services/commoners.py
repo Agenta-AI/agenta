@@ -125,6 +125,10 @@ async def create_local_owner() -> SecretStr:
         )
         for model in (UserDB, OrganizationDB, ProjectDB):
             if await session.scalar(select(model.id).limit(1)) is not None:
+                log.warning(
+                    "[scopes] local owner setup refused",
+                    reason="installation_not_empty",
+                )
                 raise LocalInstallationNotEmptyError()
         user_id = uuid.uuid7()
         # SuperTokens resolves users by email. This cannot be a login address.
@@ -132,10 +136,19 @@ async def create_local_owner() -> SecretStr:
         user = UserDB(id=user_id, uid=identifier, email=identifier)
         session.add(user)
         await session.flush()
-        _, project = await _insert_organization(session, user=user, name=None)
+        organization, project = await _insert_organization(
+            session, user=user, name=None
+        )
         _, key = await insert_api_key(
             session, project_id=project.id, created_by_id=user_id
         )
+    log.info(
+        "[scopes] local owner created",
+        user_id=user_id,
+        organization_id=organization.id,
+        project_id=project.id,
+        role="owner",
+    )
     await invalidate_access_caches(user_ids=[user_id], project_ids=[project.id])
     return SecretStr(key)
 
@@ -158,6 +171,13 @@ async def create_organization(
             session, user=user, name=name, description=description
         )
 
+    log.info(
+        "[scopes] organization created",
+        user_id=user.id,
+        organization_id=organization_db.id,
+        project_id=project_db.id,
+        role="owner",
+    )
     await invalidate_access_caches(user_ids=[user.id], project_ids=[project_db.id])
     await db_manager.add_default_simple_testsets(
         project_id=str(project_db.id),
