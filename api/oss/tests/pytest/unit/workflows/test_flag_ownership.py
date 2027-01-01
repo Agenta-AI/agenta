@@ -460,7 +460,7 @@ async def test_fetch_workflow_uses_cached_artifact_by_id(monkeypatch):
 
     get_cache = AsyncMock(
         return_value=workflows_service_module._CachedWorkflow(
-            cache_project_id=project_id, **cached_workflow.model_dump()
+            project_id=project_id, **cached_workflow.model_dump()
         )
     )
     monkeypatch.setattr(workflows_service_module, "get_cache", get_cache)
@@ -526,8 +526,8 @@ async def test_edit_workflow_refreshes_artifact_cache(monkeypatch):
     assert set_cache.await_args.kwargs["project_id"] == str(project_id)
     assert set_cache.await_args.kwargs["key"] == str(workflow_id)
     cached = set_cache.await_args.kwargs["value"]
-    assert cached.cache_project_id == project_id
-    assert cached.model_dump(exclude={"cache_project_id"}) == workflow.model_dump()
+    assert cached.project_id == project_id
+    assert cached.model_dump(exclude={"project_id"}) == workflow.model_dump()
     assert set_cache.await_args.kwargs["ttl"] == 60
 
 

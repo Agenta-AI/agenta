@@ -996,7 +996,7 @@ async def _require_edit_workflows_for_agent_config(*, envelope: RunEnvelope) -> 
 class _CachedWorkflow(Workflow):
     # Older processes invalidate the same artifact key. Their writes omit this
     # field and require a scoped database read before use by a newer process.
-    cache_project_id: Optional[UUID] = None
+    project_id: Optional[UUID] = None
 
 
 class WorkflowsService:
@@ -1530,13 +1530,13 @@ class WorkflowsService:
             model=_CachedWorkflow,
         )
 
-        if workflow is None or workflow.cache_project_id != project_id:
+        if workflow is None or workflow.project_id != project_id:
             return None
 
         if include_archived is not True and workflow.deleted_at is not None:
             return None
 
-        return Workflow(**workflow.model_dump(exclude={"cache_project_id", "access"}))
+        return Workflow(**workflow.model_dump(exclude={"project_id", "access"}))
 
     async def _refresh_workflow_cache(
         self,
@@ -1562,7 +1562,7 @@ class WorkflowsService:
             project_id=str(project_id),
             key=cache_key,
             value=_CachedWorkflow(
-                cache_project_id=project_id, **workflow.model_dump(exclude={"access"})
+                project_id=project_id, **workflow.model_dump(exclude={"access"})
             ),
             ttl=self.WORKFLOW_ARTIFACT_CACHE_TTL,
         )
