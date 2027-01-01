@@ -118,7 +118,7 @@ import {
   uploadSystemPromptToSandbox,
   writeSystemPromptLocal,
 } from "./pi-assets.ts";
-import { isPiModelRegistrationPlan, piModelsJsonProviderId } from "./pi-model-config.ts";
+import { isPiBuiltinProviderPlan, piModelsJsonProviderId } from "./pi-model-config.ts";
 import {
   agentMountAppendix,
   agentMountUnavailableAppendix,
@@ -949,7 +949,7 @@ async function acquireEnvironmentOnce(
       const sessionDriveRoot = environment.mountCreds ? plan.workspace.cwd : undefined;
       const network = daytonaNetworkFields(plan.sandboxPermission);
       const customProvider =
-        piModelConfig && !isPiModelRegistrationPlan(piModelConfig)
+        piModelConfig && !isPiBuiltinProviderPlan(piModelConfig)
           ? { providerId: piModelConfig.providerId, keyEnv: piModelConfig.apiKeyEnv }
           : undefined;
       const usage = sandboxUsageContext(request, sessionForMount, environment.projectScopeId);
@@ -1845,10 +1845,9 @@ async function acquireEnvironmentOnce(
     // DERIVED by splitting the wire model on its provider prefix, so re-joining reproduces
     // `request.model` with the prefix in Pi's naming (`gemini/x` becomes `google/x`). Going
     // through the plan either way keeps one rule — ask for the id that was registered.
-    const wantedModel =
-      piModelConfig && piModelConfig.models.length > 0
-        ? `${piModelsJsonProviderId(piModelConfig)}/${piModelConfig.models[0].id}`
-        : request.model;
+    const wantedModel = piModelConfig?.models[0]
+      ? `${piModelsJsonProviderId(piModelConfig)}/${piModelConfig.models[0].id}`
+      : request.model;
     // A Codex run whose config DECLARES the model has already selected it: codex-acp took the
     // config's id as the thread's model and advertised it as the session's first option, so the
     // change `applyModel` would ask for is a no-op against a catalogue check that used to refuse

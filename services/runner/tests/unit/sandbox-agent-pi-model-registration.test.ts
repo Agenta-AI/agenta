@@ -28,7 +28,7 @@ import {
   generatedPiModel,
   piProviderId,
   describePiModelsJsonPlan,
-  isPiModelRegistrationPlan,
+  isPiBuiltinProviderPlan,
   piModelsJsonProviderId,
   serializePiModelsJson,
   type PiModelEntry,
@@ -412,7 +412,7 @@ describe("serializePiModelsJson (registration document)", () => {
   });
 
   it("reports its identity for logs and for the model the run asks the harness to select", () => {
-    assert.equal(isPiModelRegistrationPlan(plan), true);
+    assert.equal(isPiBuiltinProviderPlan(plan), true);
     assert.equal(piModelsJsonProviderId(plan), "openrouter");
     assert.equal(
       `${piModelsJsonProviderId(plan)}/${plan.models[0].id}`,

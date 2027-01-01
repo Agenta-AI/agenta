@@ -33,6 +33,7 @@ import {
   resolvePiSkillSnapshot,
 } from "./pi-assets.ts";
 import {
+  buildPiGatewayOverridePlan,
   buildPiModelConfigPlan,
   buildPiModelRegistrationPlan,
   describePiModelsJsonPlan,
@@ -278,7 +279,8 @@ export async function prepareEnvironmentSetup(
   }
   // No custom provider to register, but the requested model may still be one Pi's static registry
   // does not carry — a hand-entered id such as an OpenRouter routing variant. Pi refuses to select
-  // an unregistered model, so merge it into its built-in provider for this run only.
+  // an unregistered model, so merge it into its built-in provider for this run only. A gateway run
+  // on a model Pi does carry may instead need that model's fallback list emptied.
   //
   // Skipped for a local subscription run: its Pi agent dir is the operator's own mounted login,
   // which `prepareLocalPiAssets` uses in place and must not be rewritten per run. A Daytona run
@@ -294,7 +296,9 @@ export async function prepareEnvironmentSetup(
     const registry = await loadPiBuiltinRegistry(logger);
     if (registry) {
       try {
-        piModelConfig = buildPiModelRegistrationPlan(request, registry);
+        piModelConfig =
+          buildPiModelRegistrationPlan(request, registry) ??
+          buildPiGatewayOverridePlan(request, registry);
       } catch (err) {
         piModelConfigError = err as Error;
       }

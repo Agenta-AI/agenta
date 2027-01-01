@@ -345,9 +345,9 @@ export interface PrepareDaytonaPiAssetsInput {
     >;
   };
   /**
-   * The run's Pi `models.json` plan (a custom provider, or one model merged into a built-in
-   * provider). When set, the file is uploaded before the ACP session starts; when absent, any
-   * stale `models.json` on a reused sandbox is removed so no earlier configuration survives.
+   * The run's Pi `models.json` plan (a custom provider, or a merge into a built-in provider). When
+   * set, the file is uploaded before the ACP session starts; when absent, any stale `models.json`
+   * on a reused sandbox is removed so no earlier configuration survives.
    */
   piModelConfig?: PiModelsJsonPlan;
   log?: Log;
@@ -409,10 +409,10 @@ export async function prepareDaytonaPiAssets({
     plan.credentials.throughGateway,
     log,
   );
-  // A models.json plan (a custom provider, or a hand-entered model merged into a built-in one):
-  // upload the exact file (overwriting stale) before the session starts. No plan: remove any stale
-  // file so a reused sandbox keeps no earlier configuration. Upload failure THROWS here and is
-  // terminal in the engine's acquire try.
+  // A models.json plan (a custom provider, or a merge into a built-in one): upload the exact file
+  // (overwriting stale) before the session starts. No plan: remove any stale file so a reused
+  // sandbox keeps no earlier configuration. Upload failure THROWS here and is terminal in the
+  // engine's acquire try.
   if (piModelConfig) {
     await uploadPiModelsConfigToSandbox(sandbox, agentDir, piModelConfig, log);
   } else {
