@@ -21,8 +21,6 @@
 @import "@agenta/ui/touch.css";
 /* The right pane's rules that must win over a utility. */
 @import "@agenta/ui/pane.css";
-/* The pane on a phone: bigger text and icons, 32px controls. */
-@import "@agenta/ui/pane-phone.css";
 /* The page and the pane as cards, a choice in Settings > Preferences. */
 @import "@agenta/ui/inset-layout.css";
 /* The Lexical editor's own theme + Prism code tokens. Mobile renders the SAME editor (the chat
@@ -32,6 +30,8 @@
 @import "@agenta/editor/code-editor-styles.css";
 /* Streamdown token-animation keyframes — the streaming "typing" effect. */
 @import "streamdown/styles.css";
+/* The pane on a phone: bigger text and icons, 32px controls. After pane.css. */
+@import "@agenta/ui/pane-phone.css";
 
 /* Streamdown (assistant markdown) ships its styling as Tailwind utility classes inside its
    own bundle, which Tailwind does not scan by default. Without this the markdown renders
