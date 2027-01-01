@@ -14,7 +14,7 @@ Outcome of a try:
   - refused address       → "failed", no new try
   - address not resolved  → "failed", no new try. A lookup that times out, or that fails
                             while connecting, is first repeated inside the task
-  - deleted               → no record, nothing is sent, no new try
+  - deleted               → no record, nothing is sent. Also ends a try planned before
   - stopped, or the event type was removed → "skipped", nothing is sent
   - secret not readable   → "failed", or as an error when it is temporary
   - 5xx / timeout / error → "retrying" and a new try later, or "failed" on the last try

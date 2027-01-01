@@ -892,15 +892,17 @@ async def test_a_delete_that_fails_keeps_the_subscription_and_the_secret(
     pipeline, monkeypatch
 ):
     subscription = await pipeline.subscribe(secret="stored-secret")
-    commit = AsyncSession.commit
+    execute = AsyncSession.execute
 
-    async def _fails(self):
-        raise ConnectionResetError()
+    async def _fails_on_the_secret(self, statement, *args, **kwargs):
+        if str(statement).startswith("DELETE FROM secrets"):
+            raise ConnectionResetError()
+        return await execute(self, statement, *args, **kwargs)
 
-    monkeypatch.setattr(AsyncSession, "commit", _fails)
-    with pytest.raises(ConnectionResetError):
-        await pipeline.delete(subscription)
-    monkeypatch.setattr(AsyncSession, "commit", commit)
+    with monkeypatch.context() as patched:
+        patched.setattr(AsyncSession, "execute", _fails_on_the_secret)
+        with pytest.raises(ConnectionResetError):
+            await pipeline.delete(subscription)
 
     assert await pipeline.stored_secrets() == {subscription.secret_id}
     assert await pipeline.dao.fetch_subscription(

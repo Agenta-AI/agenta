@@ -474,9 +474,9 @@ class WebhooksDAO(WebhooksDAOInterface):
                     "updated_at": datetime.now(timezone.utc),
                     "updated_by_id": stmt.excluded.created_by_id,
                 },
-            )
+            ).returning(WebhookDeliveryDBE)
             try:
-                await session.execute(stmt)
+                delivery_dbe = (await session.execute(stmt)).scalar_one()
             except IntegrityError as error:
                 if "webhook_deliveries_subscription_id_fkey" not in str(error.orig):
                     raise
@@ -485,19 +485,6 @@ class WebhooksDAO(WebhooksDAOInterface):
                     subscription_id=str(delivery.subscription_id),
                 ) from None
             await session.commit()
-
-            refreshed_stmt = select(WebhookDeliveryDBE).where(
-                WebhookDeliveryDBE.project_id == project_id,
-                WebhookDeliveryDBE.subscription_id == delivery.subscription_id,
-                WebhookDeliveryDBE.event_id == delivery.event_id,
-            )
-            delivery_dbe = (await session.execute(refreshed_stmt)).scalar_one_or_none()
-
-        if delivery_dbe is None:
-            # Deleted with its subscription, since the commit above.
-            raise WebhookSubscriptionNotFoundError(
-                subscription_id=str(delivery.subscription_id),
-            )
 
         return map_delivery_dbe_to_dto(
             delivery_dbe=delivery_dbe,
