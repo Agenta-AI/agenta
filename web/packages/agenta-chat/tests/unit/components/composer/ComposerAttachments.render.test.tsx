@@ -33,7 +33,10 @@ describe("the file cards", () => {
     it("truncates the name and shows kind and size", () => {
         stubWindow()
         draw()
-        expect(screen.getByText("quarterly-financial-r….pdf")).toBeTruthy()
+        // Two parts, so a wide name keeps its extension.
+        expect(screen.getByText("quarterly-financial-r…").parentElement?.textContent).toBe(
+            "quarterly-financial-r….pdf",
+        )
         // The board sets kind and size apart with a gap, not a dot.
         expect(screen.getByText("PDF")).toBeTruthy()
         expect(screen.getByText(/^2\.\d MB$/)).toBeTruthy()

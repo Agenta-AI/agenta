@@ -201,7 +201,7 @@ const RunningElsewhereAdmissionHarness = ({
         ),
         freshAdmissionReleased ? createElement("span", null, "Fresh admission released") : null,
         queue.failedSends.map(({id, text, reason}) =>
-            createElement("p", {key: id}, `${text}: ${reason}`),
+            createElement("p", {key: id}, `${text}: ${reason.text}`),
         ),
         createElement(QueuedMessagesDock, {
             queued: queue.queued,

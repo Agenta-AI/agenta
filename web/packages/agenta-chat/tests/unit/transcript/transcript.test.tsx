@@ -241,7 +241,13 @@ describe("a run's one signal", () => {
                 messages: [user(ASK), agent([reading])],
                 run: {
                     kind: "stop_failed",
-                    failure: {what: "stop", reason: "The server did not answer."},
+                    failure: {
+                        what: "stop",
+                        reason: {
+                            text: "The server did not answer.",
+                            brief: "The server did not answer.",
+                        },
+                    },
                 },
             },
             {line: "Reading CHANGELOG.md", slot: "The server did not answer."},
@@ -623,7 +629,11 @@ describe("how a turn ends", () => {
 
     it("sm-not-sent offers both ways out; sm-refused only the one that can help", () => {
         const onEdit = vi.fn()
-        const failure = {what: "send" as const, reason: "This agent was deleted.", onEdit}
+        const failure = {
+            what: "send" as const,
+            reason: {text: "This agent was deleted.", brief: "This agent was deleted."},
+            onEdit,
+        }
         const outgoing = {id: "o", text: ASK, files: [], failure}
         const {rerender} = show({messages: [], outgoing: [outgoing]})
         expect(lastSlot().textContent).toContain("This agent was deleted.")
@@ -636,7 +646,10 @@ describe("how a turn ends", () => {
     })
 
     it("sm-busy: a message not sent stays under the run that blocked it", () => {
-        const failure = {what: "send" as const, reason: "The chat is busy."}
+        const failure = {
+            what: "send" as const,
+            reason: {text: "The chat is busy.", brief: "The chat is busy."},
+        }
         show({
             messages: [user("Their question"), agent([read])],
             run: {kind: "running", elsewhere: true},

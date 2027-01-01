@@ -105,6 +105,7 @@ describe("sendFailureReason", () => {
         ["a lost connection", new TypeError("Failed to fetch"), TRANSPORT_ERROR_MESSAGE],
         ["a lost agent, whatever the body says", readSendRefusal(403, "Forbidden"), lostAgent],
     ])("says %s", (_, error, reason) => {
-        expect(sendFailureReason(error)).toBe(reason)
+        expect(sendFailureReason(error).text).toBe(reason)
+        expect(sendFailureReason(error).brief).toBeTruthy()
     })
 })
