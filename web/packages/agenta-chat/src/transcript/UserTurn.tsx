@@ -1,6 +1,8 @@
 import {useMemo, type ReactNode} from "react"
 
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
+import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
@@ -15,6 +17,7 @@ import {AttachmentChips, type MessageFile} from "./AttachmentChips"
 import {ChildUpdateLine} from "./ChildUpdateLine"
 import {useTranscriptFeatures} from "./features"
 import {useChildSessions, useTranscriptHost} from "./host"
+import {MessageActions} from "./MessageActions"
 import {messageFiles} from "./messageFiles"
 import type {MetaLineProps} from "./MetaLine"
 import {quotedMessageParts} from "./quotedMessageParts"
@@ -44,10 +47,14 @@ const UserMessage = ({
 }) => {
     const {parts: slots, compact} = useTranscriptHost()
     const {UserText, Files = AttachmentChips} = slots
+    const phone = useIsPhone()
+    const touch = useIsTouch()
     // Read in order: each quote, its note, then the message.
     const parts = useMemo(() => quotedMessageParts(text), [text])
-    return (
-        <TurnFrame from="user" arrives={arrives} live={last}>
+    // A phone has no row of icons under a message: a hold on it opens them.
+    const byHold = phone && touch
+    const content = (
+        <>
             {files.length ? <Files files={files} align="end" /> : null}
             {parts.length ? (
                 <div
@@ -73,7 +80,21 @@ const UserMessage = ({
                     </CollapsibleMessageBody>
                 </div>
             ) : null}
-            <TurnSlot signal={signal} align="end" meta={meta} />
+        </>
+    )
+    return (
+        <TurnFrame from="user" arrives={arrives} live={last}>
+            {byHold && (meta.copyText || meta.onRewind) ? (
+                <MessageActions meta={meta}>{content}</MessageActions>
+            ) : (
+                content
+            )}
+            {byHold && signal.kind !== "error" ? (
+                // The gap to the answer, in place of the row.
+                <div className="h-2" />
+            ) : (
+                <TurnSlot signal={signal} align="end" meta={meta} />
+            )}
         </TurnFrame>
     )
 }

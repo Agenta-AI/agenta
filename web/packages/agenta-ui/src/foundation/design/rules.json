@@ -627,7 +627,7 @@
                     "rule": "No action only on hover",
                     "why": "Touch has no hover.",
                     "avoid": "Actions shown only on hover",
-                    "do": "Shown on focus too, and always under `pointer: coarse`",
+                    "do": "Shown on focus too, and always under `pointer: coarse`. Exception: on a phone, the actions of the user's own message open in a sheet, by a hold on it or by its hidden button",
                     "checkedBy": ["review"]
                 }
             ]

@@ -7,6 +7,8 @@
     "saveFailed": "未保存",
     "send": "发送",
     "skip": "跳过",
+    "messageActions": "消息操作",
+    "yourMessage": "你的消息",
     "runAgain": "重新运行",
     "viewTrace": "查看追踪",
     "whyPrompt": "想说说原因吗？（可选）",

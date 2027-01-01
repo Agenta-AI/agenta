@@ -7,6 +7,8 @@
     "saveFailed": "No guardado",
     "send": "Enviar",
     "skip": "Omitir",
+    "messageActions": "Acciones del mensaje",
+    "yourMessage": "Tu mensaje",
     "runAgain": "Ejecutar de nuevo",
     "viewTrace": "Ver traza",
     "whyPrompt": "¿Quieres decir por qué? (opcional)",
