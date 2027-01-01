@@ -1131,13 +1131,15 @@ async def _member_fallback_project(*, user_id, default) -> Optional[UUID]:
     return await db_manager.pick_fallback_project(project_ids=project_ids)
 
 
-async def _set_bearer_request_state(request: Request, state: dict) -> None:
+async def _set_bearer_request_state(
+    request: Request, state: dict, *, user_email: Optional[str]
+) -> None:
     user_id = state["user_id"]
     project_id = state["project_id"]
     organization_id = state["organization_id"]
     secret_token = await sign_secret_token(
         user_id=user_id,
-        user_email=state.get("user_email"),
+        user_email=user_email,
         project_id=project_id,
         organization_id=organization_id,
         organization_name=state.get("organization_name"),
@@ -1149,7 +1151,7 @@ async def _set_bearer_request_state(request: Request, state: dict) -> None:
         run_deadline=None,
     )
     request.state.user_id = user_id
-    request.state.user_email = state.get("user_email")
+    request.state.user_email = user_email
     request.state.project_id = project_id
     request.state.workspace_id = organization_id
     request.state.organization_id = organization_id
@@ -1358,7 +1360,7 @@ async def verify_bearer_token(
                 _deny("state_cache", "cached deny for user+project")
                 raise UnauthorizedException()
 
-            await _set_bearer_request_state(request, state)
+            await _set_bearer_request_state(request, state, user_email=user_email)
             return
 
         if query_project_id and query_workspace_id:
@@ -1586,14 +1588,13 @@ async def verify_bearer_token(
 
         state = {
             "user_id": user_id,
-            "user_email": user_email,
             "project_id": project_id,
             "organization_id": organization_id,
             "organization_name": organization_name,
             "principal": {"kind": PrincipalKind.HUMAN.value, "id": str(user_id)},
         }
 
-        await _set_bearer_request_state(request, state)
+        await _set_bearer_request_state(request, state, user_email=user_email)
         if not is_invite_accept_route:
             await set_cache(
                 project_id=query_project_id,

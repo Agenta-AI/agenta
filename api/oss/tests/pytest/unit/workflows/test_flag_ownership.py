@@ -473,7 +473,7 @@ async def test_fetch_workflow_uses_cached_artifact_by_id(monkeypatch):
     get_cache.assert_awaited_once_with(
         namespace="artifact",
         project_id=str(project_id),
-        key=str(workflow_id),
+        key=f"{project_id}:{workflow_id}",
         model=Workflow,
         ttl=60,
     )
@@ -516,12 +516,12 @@ async def test_edit_workflow_refreshes_artifact_cache(monkeypatch):
     invalidate_cache.assert_awaited_once_with(
         namespace="artifact",
         project_id=str(project_id),
-        key=str(workflow_id),
+        key=f"{project_id}:{workflow_id}",
     )
     set_cache.assert_awaited_once()
     assert set_cache.await_args.kwargs["namespace"] == "artifact"
     assert set_cache.await_args.kwargs["project_id"] == str(project_id)
-    assert set_cache.await_args.kwargs["key"] == str(workflow_id)
+    assert set_cache.await_args.kwargs["key"] == f"{project_id}:{workflow_id}"
     assert set_cache.await_args.kwargs["value"] == workflow
 
 
@@ -583,3 +583,25 @@ class TestTheVersionZeroReadPath:
         )
 
         assert read.flags is None, "the seed is not configured and carries no flags"
+
+
+@pytest.mark.asyncio
+async def test_cached_workflow_uses_complete_project_id(monkeypatch):
+    from oss.tests.pytest.utils.cache import FakeCache
+
+    FakeCache().install(monkeypatch, workflows_service_module)
+    service = WorkflowsService(workflows_dao=AsyncMock())
+    project = uuid4()
+    other = type(project)(int=project.int ^ (1 << 120))
+    workflow = Workflow(
+        id=uuid4(), slug="wf", flags=WorkflowArtifactFlags(is_application=True)
+    )
+    await service._refresh_workflow_cache(project_id=project, workflow=workflow)
+    assert (
+        await service._get_cached_workflow(project_id=other, artifact_id=workflow.id)
+        is None
+    )
+    assert (
+        await service._get_cached_workflow(project_id=project, artifact_id=workflow.id)
+        == workflow
+    )

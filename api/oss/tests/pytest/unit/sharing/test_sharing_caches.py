@@ -329,11 +329,13 @@ async def test_sharing_policy_requires_matching_project(fake_cache, prefetched, 
     state = world.add_session(policy=_private(ALICE))
     artifact = world.dao.add_agent(project_id=world.project_id, policy=_private(ALICE))
     other = UUID(int=world.project_id.int ^ (1 << 120))
+    mount = world.dao.add_mount(project_id=world.project_id, policy=_private(ALICE))
     scope = {} if old else {"project_id": str(other)}
     entries = [
         sharing_module.agent_access_entry(world.project_id, artifact),
         sharing_module.session_access_entry(world.project_id, state.session_id),
         sharing_module.user_grants_entry(world.project_id, BOB),
+        sharing_module.mount_visibility_entry(world.project_id, str(mount.mount_id)),
     ]
     values = [
         dict(scope, policy=None),
@@ -348,6 +350,13 @@ async def test_sharing_policy_requires_matching_project(fake_cache, prefetched, 
             scope,
             grants=[dict(stream_id=str(state.stream_id), owner_user_id=str(ALICE))],
             **({} if old else {"user_id": str(BOB)}),
+        ),
+        dict(
+            scope,
+            mount=dict(
+                mount_id=str(mount.mount_id),
+                policy=OWNERLESS_PROJECT_POLICY.model_dump(mode="json"),
+            ),
         ),
     ]
     for entry, value in zip(entries, values):
@@ -371,3 +380,13 @@ async def test_sharing_policy_requires_matching_project(fake_cache, prefetched, 
         )
         assert not result.granted_stream_ids
         assert "list_user_grants" in world.dao.reads
+        assert (
+            await world.service.evaluate(
+                principal=_human(BOB),
+                action=Permission.USE_MOUNTS,
+                project_id=world.project_id,
+                resource=ResourceRef(kind=ResourceKind.MOUNT, id=str(mount.mount_id)),
+            )
+            == DecisionReason.RESOURCE_DENIED
+        )
+        assert "fetch_mount_visibility" in world.dao.reads

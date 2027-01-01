@@ -1382,8 +1382,8 @@ class WorkflowsService:
         )
 
     @staticmethod
-    def _artifact_cache_key(artifact_id: UUID) -> str:
-        return str(artifact_id)
+    def _artifact_cache_key(project_id: UUID, artifact_id: UUID) -> str:
+        return f"{project_id}:{artifact_id}"
 
     def _reject_static_slug(self, slug: Optional[str]) -> None:
         """Reject a user-supplied slug in the reserved static namespace.
@@ -1520,7 +1520,7 @@ class WorkflowsService:
         workflow = await get_cache(
             namespace="artifact",
             project_id=str(project_id),
-            key=self._artifact_cache_key(artifact_id),
+            key=self._artifact_cache_key(project_id, artifact_id),
             model=Workflow,
             ttl=self.WORKFLOW_ARTIFACT_CACHE_TTL,
         )
@@ -1542,7 +1542,7 @@ class WorkflowsService:
         if not workflow.id:
             return
 
-        cache_key = self._artifact_cache_key(workflow.id)
+        cache_key = self._artifact_cache_key(project_id, workflow.id)
 
         await invalidate_cache(
             namespace="artifact",

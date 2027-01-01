@@ -548,8 +548,9 @@ async def test_bearer_without_organization_reads_the_profile_and_lists(world, pa
     assert not _denied(world)
 
 
+@pytest.mark.parametrize("other_profile", [True, False])
 async def test_a_person_without_organization_reads_their_own_profile(
-    world, monkeypatch
+    world, monkeypatch, other_profile
 ):
     # The invitation screen reads the profile before it accepts, so a 403 here kept an
     # invited person out.
@@ -570,7 +571,9 @@ async def test_a_person_without_organization_reads_their_own_profile(
             updated_at="2026-01-01",
         )
 
-    monkeypatch.setattr(user_profile, "get_cache", _no_cache)
+    other = UUID(int=world.user.int ^ (1 << 120))
+    cached = await _user(user_id=str(other)) if other_profile else None
+    monkeypatch.setattr(user_profile, "get_cache", AsyncMock(return_value=cached))
     monkeypatch.setattr(user_profile, "set_cache", _no_cache)
     monkeypatch.setattr(user_profile.db_manager, "get_user_with_id", _user)
 

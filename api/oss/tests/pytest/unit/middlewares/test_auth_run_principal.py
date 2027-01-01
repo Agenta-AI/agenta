@@ -162,10 +162,18 @@ async def test_bearer_sets_human_state(bearer_world, cache, monkeypatch):
     stored = caching._deserialize(cache.store[name])
     assert stored["principal"] == {"kind": "human", "id": str(user)}
     assert "credentials" not in stored
+    assert "user_email" not in stored
+    stored["user_email"] = "previous@test.agenta.ai"
+    cache.store[name] = caching._serialize(stored)
     monkeypatch.setattr(auth, "sign_secret_token", AsyncMock(return_value="fresh"))
     cached = _request()
     await auth.verify_bearer_token(request=cached, bearer_token="t")
     assert cached.state.credentials == "Secret fresh"
+    assert cached.state.user_email == "m@test.agenta.ai"
+    assert (
+        auth.sign_secret_token.await_args.kwargs["user_email"]
+        == cached.state.user_email
+    )
     assert cached.state.authority == request.state.authority
 
 
