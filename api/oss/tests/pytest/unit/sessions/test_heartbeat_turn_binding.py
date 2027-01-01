@@ -402,7 +402,7 @@ async def test_an_api_minted_turn_is_current_on_the_pod_that_first_beats_it(
         "replica_mismatch",
         "unverified_address",
         "session_in_use",
-        "ownership_lost",
+        "turn_not_running",
     ],
 )
 async def test_heartbeat_warning_identifies_the_caller_without_the_address(
@@ -422,7 +422,7 @@ async def test_heartbeat_warning_identifies_the_caller_without_the_address(
         await service.heartbeat(
             project_id=_PROJECT,
             request=_beat(
-                _POD_B, turn, running=reason != "ownership_lost", address=_ADDRESS_B
+                _POD_B, turn, running=reason != "turn_not_running", address=_ADDRESS_B
             ),
             runner_verified=verified,
             envelope=make_envelope(),
@@ -437,3 +437,34 @@ async def test_heartbeat_warning_identifies_the_caller_without_the_address(
     assert fields["session_id"] == _SESSION
     assert fields["turn_id"] == turn
     assert _ADDRESS_B not in str(logger.warning.call_args)
+
+
+@pytest.mark.asyncio
+async def test_established_turn_losing_the_guarded_row_update_logs_refusal(lock_engine):
+    dao = _FakeDAO()
+    service = _service(lock_engine, dao)
+    beat = _beat(_POD_A, "first", address=_ADDRESS_A)
+    assert (await _beat_as_runner(service, beat)).is_current_turn
+    caller = make_envelope()
+    with (
+        patch.object(dao, "update", return_value=None) as update,
+        patch.object(streams_service_module, "log") as logger,
+    ):
+        result = await service.heartbeat(
+            project_id=_PROJECT,
+            request=beat,
+            runner_verified=True,
+            envelope=caller,
+            access=OWNERLESS_PROJECT_POLICY,
+            run_admission=NoopRunAdmission(),
+            admission_envelope=caller,
+        )
+    assert update.await_args.kwargs["stream"].expected_turn_id == "first"
+    assert not result.is_current_turn
+    logger.warning.assert_called_once()
+    fields = logger.warning.call_args.kwargs
+    assert fields["reason"] == "ownership_lost"
+    assert fields["principal_id"] == str(caller.authority.principal.id)
+    assert fields["project_id"] == _PID
+    assert fields["turn_id"] == "first"
+    assert _ADDRESS_A not in str(logger.warning.call_args)

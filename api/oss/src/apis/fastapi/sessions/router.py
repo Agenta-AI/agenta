@@ -80,7 +80,10 @@ from oss.src.utils.env import env
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 
-from oss.src.core.sessions.coordination.types import validate_session_id
+from oss.src.core.sessions.coordination.types import (
+    SESSION_ID_PATTERN,
+    validate_session_id,
+)
 from oss.src.dbs.redis.sessions.contract import (
     live_events_channel,
     project_watch_channel,
@@ -285,8 +288,7 @@ log = get_module_logger(__name__)
 _ATTACHMENT_MULTIPART_OVERHEAD_BYTES = 64 * 1024
 _MAX_IDEMPOTENCY_KEY_CHARACTERS = 255
 
-# Keep the session ID pattern in sync with core/sessions/coordination/types.py.
-_SESSION_ID_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,128}$")
+_SESSION_ID_RE = re.compile(SESSION_ID_PATTERN)
 
 
 def _session_capabilities() -> SessionCapabilities:

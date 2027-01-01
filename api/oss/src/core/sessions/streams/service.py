@@ -904,15 +904,6 @@ class SessionStreamsService:
                 # follow-up to its pod and show the live turn's next beat a foreign `turn_id`.
                 is_current_turn = False
 
-        if not is_current_turn:
-            log.warning(
-                "sessions: refused a heartbeat without turn ownership",
-                reason="ownership_lost"
-                if turn_was_established or not request.is_running
-                else "session_in_use",
-                **_heartbeat_fields(project_id, request, admission_envelope),
-            )
-
         liveness = await self._coordination.get_session_liveness(
             project_id=str(project_id), session_id=request.session_id
         )
@@ -986,6 +977,19 @@ class SessionStreamsService:
                     project_id=project_id,
                     session_id=request.session_id,
                 )
+
+        if not is_current_turn:
+            if turn_was_established:
+                reason = "ownership_lost"
+            elif request.is_running:
+                reason = "session_in_use"
+            else:
+                reason = "turn_not_running"
+            log.warning(
+                "sessions: refused a heartbeat without turn ownership",
+                reason=reason,
+                **_heartbeat_fields(project_id, request, admission_envelope),
+            )
 
         # `running` lifecycle for the path that actually runs turns. `_start_turn` publishes it
         # for send/steer, but the runner mints its own turn id and only ever heartbeats, so

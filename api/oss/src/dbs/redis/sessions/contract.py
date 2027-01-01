@@ -1,10 +1,11 @@
 """Redis coordination plane contract — canonical source of truth.
 
 Key names, TTLs, payload shapes, and the release-if-owner Lua script.
-The TypeScript runner implementation must mirror every constant here exactly.
+The TypeScript runner mirrors the shared keys and constants in the golden fixture.
 The golden-fixture contract test asserts both sides agree on wire shapes.
 
 Key namespace — every key is project-scoped:
+  agenta:session-start:<project_id>:<lock_id>  — API start lock
   alive:<project_id>:session:<session_id>      — session claimed; runner owns it
   running:<project_id>:session:<session_id>    — a turn is actively executing right now
   attached:<project_id>:session:<session_id>   — attach lock (client watching live view)
