@@ -369,7 +369,9 @@ const QueuedMessagesDock = ({
                 </div>
                 {editingMissingRow ? (
                     <div className="flex items-center gap-2 px-3 pb-2 text-meta text-muted-foreground">
-                        <span className="flex-1">{t("chat.queuedMessagesDock.noLongerQueued")}</span>
+                        <span className="flex-1">
+                            {t("chat.queuedMessagesDock.noLongerQueued")}
+                        </span>
                         <Button size="sm" variant="ghost" onClick={onCancelEdit}>
                             {t("chat.queuedMessagesDock.cancelEditing")}
                         </Button>

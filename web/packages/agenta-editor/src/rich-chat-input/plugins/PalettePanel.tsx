@@ -372,10 +372,7 @@ function PaletteRow({
                 </span>
             ) : null}
             <span
-                className={cn(
-                    "flex min-w-0 flex-1 flex-col",
-                    oneLine ? LIFT.label : TWO_LINE_LIFT,
-                )}
+                className={cn("flex min-w-0 flex-1 flex-col", oneLine ? LIFT.label : TWO_LINE_LIFT)}
             >
                 <span className="truncate font-medium text-foreground">
                     {parts?.match ? (

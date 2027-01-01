@@ -235,7 +235,9 @@ export const HomeTaskComposer = ({
                     the whole thing: it marks the box you are typing in, and sweeping the dock too made
                     it read as a border on the pair. */}
                 <div
-                    className={ringed ? "relative z-10 box-border rounded-[9px] p-px" : "relative z-10"}
+                    className={
+                        ringed ? "relative z-10 box-border rounded-[9px] p-px" : "relative z-10"
+                    }
                 >
                     {ringed ? (
                         // A conic sweep behind the composer's own border, clipped to its radius.
@@ -276,7 +278,10 @@ export const HomeTaskComposer = ({
                                     if (!effectiveAgentId) return
                                     await onStart({agentId: effectiveAgentId, text})
                                 } catch (error) {
-                                    console.error("[HomeTaskComposer] the send did not complete", error)
+                                    console.error(
+                                        "[HomeTaskComposer] the send did not complete",
+                                        error,
+                                    )
                                 }
                             }}
                             attachments={attachments}

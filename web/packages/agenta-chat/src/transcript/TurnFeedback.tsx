@@ -94,7 +94,10 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
             />
             <div className="flex items-center justify-end gap-2">
                 {failed ? (
-                    <span role="alert" className={cn("mr-auto text-meta text-destructive", LIFT.meta)}>
+                    <span
+                        role="alert"
+                        className={cn("mr-auto text-meta text-destructive", LIFT.meta)}
+                    >
                         {t("chat.turnFooter.saveFailed")}
                     </span>
                 ) : null}

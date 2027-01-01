@@ -37,7 +37,9 @@ export const ChildUpdateLine = ({
                 {...(link ? {role: "img", "aria-label": from} : {"aria-hidden": true})}
                 className="shrink-0"
             />
-            <span className={cn("min-w-0 truncate text-foreground", LIFT.meta)}>{link ?? from}</span>
+            <span className={cn("min-w-0 truncate text-foreground", LIFT.meta)}>
+                {link ?? from}
+            </span>
             {update?.status ? (
                 <span className={cn("shrink-0", LIFT.meta)}>
                     {t(CHILD_UPDATE_STATUS_KEYS[update.status])}

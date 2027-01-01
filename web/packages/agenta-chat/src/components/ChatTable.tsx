@@ -126,7 +126,12 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
                 <TableScroller>{table}</TableScroller>
                 {/* A filled footer, with no line over it. */}
                 <div className="flex items-center justify-between gap-2 border-0 bg-muted py-0.5 pl-3.5 pr-1.5">
-                    <span className={cn("min-w-0 truncate text-meta text-muted-foreground", LIFT.meta)}>
+                    <span
+                        className={cn(
+                            "min-w-0 truncate text-meta text-muted-foreground",
+                            LIFT.meta,
+                        )}
+                    >
                         {summary}
                     </span>
                     <div className="flex shrink-0 items-center gap-0.5">

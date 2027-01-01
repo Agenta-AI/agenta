@@ -292,7 +292,9 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                     <SkeletonBlock active className="h-3 w-56 rounded-control-sm" />
                                 </div>
                             ) : silent ? (
-                                <p className={`m-0 text-body text-muted-foreground ${PHONE_MESSAGE}`}>
+                                <p
+                                    className={`m-0 text-body text-muted-foreground ${PHONE_MESSAGE}`}
+                                >
                                     {t("chat.transcript.noReply")}
                                 </p>
                             ) : null}

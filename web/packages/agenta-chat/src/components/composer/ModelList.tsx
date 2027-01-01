@@ -37,8 +37,7 @@ const rowKey = (option: ProviderOption) => option.key ?? option.value
 const isCurrent = (
     {selectedKey, value}: Pick<ComposerModel, "selectedKey" | "value">,
     option: ProviderOption,
-) =>
-    selectedKey ? rowKey(option) === selectedKey : option.value === value
+) => (selectedKey ? rowKey(option) === selectedKey : option.value === value)
 
 /** The name and the logo of the current model, for the button and the + sheet's row. */
 export const currentModel = (model: ComposerModel) => {

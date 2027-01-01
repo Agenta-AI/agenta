@@ -80,7 +80,9 @@ export const SuggestedReplies = ({
                                 }}
                             >
                                 <ArrowBendDownRight className="size-4 in-data-[phone-scale]:size-4.5" />
-                                <span className={cn("min-w-0 break-words", LIFT.label)}>{reply}</span>
+                                <span className={cn("min-w-0 break-words", LIFT.label)}>
+                                    {reply}
+                                </span>
                             </AnswerRow>
                         ))}
                         {/* Last in the DOM so Tab reaches the replies first. */}

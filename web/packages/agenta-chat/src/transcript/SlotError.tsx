@@ -2,11 +2,11 @@ import {useId, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {ChatActionIconButton} from "@agenta/ui/components/presentational"
 import {PencilSimpleIcon as PencilSimple} from "@agenta/ui/icons"
 import {useIsPhone} from "@agenta/ui/phone"
-import {ChatActionIconButton} from "@agenta/ui/components/presentational"
-import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {cn, LIFT} from "@agenta/ui/styles"
+import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {ArrowUp, Stop, WarningCircle} from "@phosphor-icons/react"
 
 import type {TurnFailure} from "../model/turnSignal"

@@ -74,7 +74,10 @@ export const FloatingRunBar = ({
                         {signal.kind === "words" ? <LiveWords signal={signal} /> : null}
                         {signal.kind === "failed" ? (
                             <>
-                                <WarningCircle aria-hidden className="size-3.5 text-muted-foreground" />
+                                <WarningCircle
+                                    aria-hidden
+                                    className="size-3.5 text-muted-foreground"
+                                />
                                 <span className={LIFT.label}>{t("chat.transcript.runFailed")}</span>
                             </>
                         ) : null}
