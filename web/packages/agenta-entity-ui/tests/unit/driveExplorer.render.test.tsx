@@ -308,4 +308,28 @@ describe("keys and focus", () => {
         await press(row("notes.py"), "Delete")
         expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("notes.py")
     })
+
+    it("gives the focus to a file that is left after a delete", async () => {
+        await open()
+        await click(row("notes.py"))
+        await press(row("notes.py"), "Delete")
+        await click(
+            [...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button')].find(
+                (el) => el.textContent?.trim() === "Delete",
+            ),
+        )
+        await settle(400)
+        expect(disk.entries.has("notes.py")).toBe(false)
+        expect(document.activeElement).toBe(row("reports"))
+    })
+
+    it("gives the focus back to the file when its delete is cancelled", async () => {
+        await open()
+        await click(row("notes.py"))
+        await act(async () => row("notes.py")?.focus())
+        await press(row("notes.py"), "Delete")
+        await press(document.activeElement, "Escape")
+        await settle(300)
+        expect(document.activeElement).toBe(row("notes.py"))
+    })
 })

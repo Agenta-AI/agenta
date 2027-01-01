@@ -1,4 +1,12 @@
-import {type FocusEvent, type KeyboardEvent, type RefObject, useCallback, useState} from "react"
+import {
+    type FocusEvent,
+    type KeyboardEvent,
+    type RefObject,
+    useCallback,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react"
 
 const ENTRY = "[data-drive-entry]"
 
@@ -23,6 +31,7 @@ export function useEntryKeys({
     paths,
     columns,
     selected,
+    drafting,
     scrollTo,
 }: {
     root: RefObject<HTMLElement | null>
@@ -30,11 +39,32 @@ export function useEntryKeys({
     /** 1 for a list: Left and Right stay free. */
     columns: number
     selected: string | null
+    /** A new entry's name field shows before the first entry. */
+    drafting: boolean
     scrollTo: (index: number) => void
 }): EntryKeys {
     const [last, setLast] = useState<string | null>(null)
     const current =
         [last, selected].find((path) => path !== null && paths.includes(path)) ?? paths[0] ?? null
+
+    // What was just selected shows: the entry a Back came from, or a new one. Once, so a later
+    // scroll is the person's own.
+    const shown = useRef<string | null>(null)
+    useLayoutEffect(() => {
+        if (shown.current === selected) return
+        if (selected === null) shown.current = null
+        else if (paths.includes(selected)) {
+            // The list measures itself first when it just mounted.
+            const frame = requestAnimationFrame(() => {
+                shown.current = selected
+                scrollTo(paths.indexOf(selected))
+            })
+            return () => cancelAnimationFrame(frame)
+        }
+    }, [selected, paths, scrollTo])
+    useLayoutEffect(() => {
+        if (drafting && root.current) root.current.scrollTop = 0
+    }, [drafting, root])
 
     const focusAt = useCallback(
         (index: number) => {

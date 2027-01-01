@@ -149,18 +149,18 @@ export function PaneFrame({
         return () => window.clearTimeout(timer)
     }, [phase])
 
-    // Back from the full page it fades: the open motion would grow the width from zero.
+    // To and from the full page it fades: the open motion would grow the width from zero.
     const [lastKind, setLastKind] = useState(kind)
-    const [unfull, setUnfull] = useState(false)
+    const [fullSwap, setFullSwap] = useState(false)
     if (kind !== lastKind) {
         setLastKind(kind)
-        setUnfull(lastKind === "page" && open)
+        setFullSwap(open && (lastKind === "page" || kind === "page"))
     }
     useEffect(() => {
-        if (!unfull) return
-        const timer = window.setTimeout(() => setUnfull(false), PANE_CLOSE_MS)
+        if (!fullSwap) return
+        const timer = window.setTimeout(() => setFullSwap(false), PANE_CLOSE_MS)
         return () => window.clearTimeout(timer)
-    }, [unfull])
+    }, [fullSwap])
 
     const bodyInert = open && covers
 
@@ -268,7 +268,7 @@ export function PaneFrame({
                 data-mode={kind}
                 data-state={state}
                 data-moving={moving || undefined}
-                data-unfull={unfull || undefined}
+                data-full-swap={fullSwap || undefined}
                 onKeyDown={escapeCloses ? closeOnEscape : undefined}
                 style={
                     covers

@@ -89,7 +89,8 @@ export function DriveNameField({
                 // Once the click has its focus: a field that goes away during a blur takes it back.
                 onBlur={() => setTimeout(() => void commit("blur"))}
                 className={cn(
-                    "h-control-xs rounded-md bg-background px-2 py-0 text-label font-normal",
+                    // 24px in a thin pane too: its rows are 30px. A phone is read only.
+                    "h-control-xs !min-h-0 rounded-md bg-background px-2 py-0 !text-label font-normal",
                     tile && "min-w-full max-w-45 text-center [field-sizing:content]",
                     place === "title" && "max-w-80",
                 )}

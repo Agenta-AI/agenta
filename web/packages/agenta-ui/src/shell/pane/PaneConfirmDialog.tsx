@@ -22,6 +22,8 @@ export interface PaneConfirmDialogProps {
     /** Resolve false, or reject, to keep the dialog open with `errorText`. */
     onConfirm: () => boolean | void | Promise<boolean | void>
     errorText?: string
+    /** Prevent it to place the focus yourself (the row that opened it was deleted). */
+    onCloseAutoFocus?: (event: Event) => void
     /** What stays under the description and the error (a warning). */
     children?: ReactNode
 }
@@ -38,6 +40,7 @@ export function PaneConfirmDialog({
     tone = "default",
     onConfirm,
     errorText,
+    onCloseAutoFocus,
     children,
 }: PaneConfirmDialogProps) {
     const t = useT(commonCatalog)
@@ -60,6 +63,7 @@ export function PaneConfirmDialog({
         <PaneDialog
             open={open}
             onClose={close}
+            onCloseAutoFocus={onCloseAutoFocus}
             title={title}
             description={description}
             failure={state === "failed" ? (errorText ?? t("common.thatDidNotWork")) : undefined}

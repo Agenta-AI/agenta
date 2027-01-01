@@ -15,7 +15,7 @@ import {
     PaneViewHeader,
     usePaneLayout,
 } from "@agenta/ui/pane"
-import {DropdownMenuItem} from "@agenta/ui/ui"
+import {cn, DropdownMenuItem} from "@agenta/ui/ui"
 import {ChatCircleDotsIcon, CircleNotchIcon, FolderIcon} from "@phosphor-icons/react"
 
 import type {DriveBodyChrome} from "../openFile"
@@ -189,7 +189,12 @@ const useCrumbs = ({
 
 function SearchField({search, failed}: DriveExplorerHeaderProps) {
     const layout = usePaneLayout()
-    const place = {phone: "w-full", docked: "w-40", page: "mr-1 w-60"}[layout.kind]
+    const place = {
+        phone: "w-full",
+        // The kit's size in a thin pane too, where a field is 44px high.
+        docked: "w-40 !min-h-0 [&_input]:!text-label",
+        page: "mr-1 w-60",
+    }[layout.kind]
     return (
         <DriveSearchField
             ref={search.fieldRef}
@@ -200,7 +205,8 @@ function SearchField({search, failed}: DriveExplorerHeaderProps) {
             disabled={failed}
             // The page's field is always there; the others open on a press.
             autoFocus={layout.kind !== "page"}
-            className={place}
+            // The field takes the title's place; the page's is always there.
+            className={cn(place, layout.kind !== "page" && "ag-pane-swap")}
         />
     )
 }

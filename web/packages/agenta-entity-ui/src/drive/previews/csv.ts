@@ -30,7 +30,7 @@ export function parseCsv(text: string, maxRows: number, delimiter = ","): CsvRow
                 cell += '"'
                 i++
             } else inQuotes = false
-        } else if (ch === '"') inQuotes = true
+        } else if (ch === '"' && cell === "") inQuotes = true
         else if (ch === delimiter) {
             row.push(cell)
             cell = ""

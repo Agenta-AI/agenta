@@ -52,19 +52,14 @@ const NUMBERS = {
 }
 
 export function DriveCodeEditor({file, onSave}: {file: DriveOpenFile; onSave: () => void}) {
-    // Mounted on the seed only: `initialValue` per keystroke would re-read the whole document.
-    const {seed, value, onChange} = useDriveFileDraft(file.mount, file.path)
+    // Mounted on the given text: `initialValue` per keystroke would re-read the whole document.
+    const {given, value, onChange} = useDriveFileDraft(file.mount, file.path)
     const onKeyDown = useDriveSaveKey(onSave)
     // The quote reads the live draft, so its line range matches what is on screen.
     const rootRef = useRef<HTMLDivElement>(null)
-    const quotable = useQuotableFile(
-        file.mount,
-        file.path,
-        file.displayPath,
-        value ?? seed ?? undefined,
-    )
-    const long = useMemo(() => (seed?.split("\n").length ?? 0) > 999, [seed])
-    if (seed === null) return <LinesSkeleton />
+    const quotable = useQuotableFile(file.mount, file.path, file.displayPath, value ?? undefined)
+    const long = useMemo(() => (given?.text.split("\n").length ?? 0) > 999, [given])
+    if (given === null) return <LinesSkeleton />
     const language = editorLanguage(file.path)
     const editorId = `drive-code-${file.mount?.id ?? ""}-${file.path}`
     return (
@@ -79,22 +74,24 @@ export function DriveCodeEditor({file, onSave}: {file: DriveOpenFile; onSave: ()
         >
             <DriveQuoteLayer rootRef={rootRef} />
             <EditorProvider
-                key={editorId}
+                key={`${editorId}:${given.round}`}
                 id={editorId}
-                initialValue={seed}
+                initialValue={given.text}
                 showToolbar={false}
                 codeOnly
                 language={language}
             >
                 <SharedEditor
                     id={editorId}
-                    initialValue={seed}
+                    initialValue={given.text}
                     handleChange={onChange}
                     editorType="borderless"
                     disableDebounce
                     noProvider
                     editorProps={{
                         codeOnly: true,
+                        // Else JSON and YAML are written again: no comments, other numbers.
+                        exactText: true,
                         language,
                         showLineNumbers: true,
                         disableLongText: true,

@@ -1,7 +1,10 @@
 /** Naming rules for the Files pane's inline create / rename (pure). */
 
 /** Why a name cannot be used; the UI says it in words. */
-export type DriveNameProblem = "empty" | "slash" | "reserved" | "taken"
+export type DriveNameProblem = "empty" | "slash" | "reserved" | "long" | "taken"
+
+/** What a file system takes. */
+const MAX_NAME_BYTES = 255
 
 /** `current` is the name being renamed: it may stay itself. */
 export const validateDriveName = (
@@ -13,6 +16,7 @@ export const validateDriveName = (
     if (!name) return "empty"
     if (name.includes("/")) return "slash"
     if (name === "." || name === "..") return "reserved"
+    if (new TextEncoder().encode(name).length > MAX_NAME_BYTES) return "long"
     if (name !== current && siblings.includes(name)) return "taken"
     return null
 }

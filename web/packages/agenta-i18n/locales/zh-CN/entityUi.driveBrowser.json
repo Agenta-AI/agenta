@@ -70,6 +70,7 @@
     "nameEmpty": "请输入名称。",
     "nameSlash": "名称不能包含“/”。",
     "nameReserved": "不允许使用此名称。",
+    "nameLong": "此名称过长。",
     "nameTaken": "此名称已被使用。",
     "renameFilesOnly": "只能重命名文件",
     "onlyInThisConversation": "仅在此对话中",

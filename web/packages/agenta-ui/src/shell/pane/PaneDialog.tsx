@@ -37,6 +37,7 @@ export function PaneDialog({
     children,
     toastOnTop,
     footer,
+    onCloseAutoFocus,
     testId,
 }: {
     open: boolean
@@ -56,6 +57,8 @@ export function PaneDialog({
     toastOnTop?: boolean
     /** Buttons in reading order; the primary last. A sheet shows the primary first. */
     footer: ReactNode
+    /** Prevent it to place the focus yourself (what opened the dialog is gone). */
+    onCloseAutoFocus?: (event: Event) => void
     testId?: string
 }) {
     const layout = usePaneLayout()
@@ -77,6 +80,7 @@ export function PaneDialog({
                 onOutsideClick={onClose}
                 showCloseButton={false}
                 onFocusLost={keeper?.restore}
+                onCloseAutoFocus={onCloseAutoFocus}
                 // No × in a sheet, and Discard is the first button: the focus waits on the sheet.
                 onOpenAutoFocus={(event) => {
                     if (!dismiss || !phone) return

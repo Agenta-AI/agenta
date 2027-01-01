@@ -25,6 +25,7 @@
     "tooLargeToPreview": "文件过大，无法预览。",
     "couldNotPreview": "无法预览此文件。",
     "tooLargeToEdit": "文件过大，无法编辑",
+    "notTextToEdit": "不是 UTF-8 文本，无法在此编辑",
     "couldNotSave": "无法保存 {{name}}。",
     "changedByAgent": "智能体更改了此文件。",
     "reload": "重新加载",

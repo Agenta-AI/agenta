@@ -14,11 +14,11 @@ import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 
 import type {DriveWrites} from "../useDriveWrites"
 
-import type {DriveNaming} from "./driveView"
+import type {DriveNaming, RenamePlace} from "./driveView"
 
 type Edit =
     | {kind: "new"; item: "folder" | "file"; folder: string}
-    | {kind: "rename"; path: string; isFolder: boolean}
+    | {kind: "rename"; path: string; isFolder: boolean; place: RenamePlace}
 
 const tNow = createT(driveBrowserCatalog)
 
@@ -32,6 +32,8 @@ const problemText = (problem: DriveNameProblem | null): string | null => {
             return tNow("entityUi.driveBrowser.nameSlash")
         case "reserved":
             return tNow("entityUi.driveBrowser.nameReserved")
+        case "long":
+            return tNow("entityUi.driveBrowser.nameLong")
         case "taken":
             return tNow("entityUi.driveBrowser.nameTaken")
     }
@@ -58,6 +60,7 @@ export function useDriveNaming({
     onCancelled: (renamed: string | null) => void
 }) {
     const [edit, setEdit] = useState<Edit | null>(null)
+    const [moving, setMoving] = useState<string | null>(null)
     if (edit && !enabled) setEdit(null)
 
     const startNew = useCallback(
@@ -65,8 +68,8 @@ export function useDriveNaming({
         [],
     )
     const startRename = useCallback(
-        (path: string, isFolder: boolean) => {
-            if (writes.canChange(path)) setEdit({kind: "rename", path, isFolder})
+        (path: string, isFolder: boolean, place: RenamePlace) => {
+            if (writes.canChange(path)) setEdit({kind: "rename", path, isFolder, place})
         },
         [writes],
     )
@@ -99,12 +102,13 @@ export function useDriveNaming({
                 },
             }
         }
-        const {path, isFolder} = edit
+        const {path, isFolder, place} = edit
         const current = nameOf(path)
         const siblings = siblingsOf(parentOf(path))
         return {
             kind: "rename",
             path,
+            place,
             field: {
                 initial: current,
                 problemOf: (name) => problemText(validateDriveName(name, siblings, current)),
@@ -114,19 +118,30 @@ export function useDriveNaming({
                         cancel()
                         return true
                     }
-                    if (!(await beforeRename(path))) return false
-                    const landed = await (isFolder
-                        ? writes.renameEmptyFolder(path, name)
-                        : writes.renameFile(path, name))
-                    if (landed) {
-                        setEdit(null)
-                        onRenamed(path, joinPath(parentOf(path), name))
+                    setMoving(path)
+                    try {
+                        if (!(await beforeRename(path))) return false
+                        const landed = await (isFolder
+                            ? writes.renameEmptyFolder(path, name)
+                            : writes.renameFile(path, name))
+                        if (landed) {
+                            setEdit(null)
+                            onRenamed(path, joinPath(parentOf(path), name))
+                        }
+                        return landed
+                    } finally {
+                        setMoving(null)
                     }
-                    return landed
                 },
             },
         }
     }, [edit, siblingsOf, writes, beforeRename, onCreated, onRenamed, cancel])
 
-    return {naming, startNew, startRename}
+    return {
+        naming,
+        /** The path whose rename is written now: text typed there would go to the old name. */
+        moving,
+        startNew,
+        startRename,
+    }
 }

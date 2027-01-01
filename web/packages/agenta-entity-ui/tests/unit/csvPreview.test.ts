@@ -21,6 +21,14 @@ describe("parseCsv", () => {
             ],
         ],
         ["a delimiter in quotes", 'a,"x, y"', [["a", "x, y"]]],
+        [
+            "a quote inside a cell as text",
+            '5" pipe,b\nc,d',
+            [
+                ['5" pipe', "b"],
+                ["c", "d"],
+            ],
+        ],
         ["an escaped quote", '"say ""hi""",b', [['say "hi"', "b"]]],
         [
             "a new line in quotes",

@@ -8,7 +8,7 @@ import {FileIcon} from "@phosphor-icons/react"
 export const DropFrame = () => (
     <span
         aria-hidden
-        className="pointer-events-none absolute inset-2 rounded-md bg-accent/60 shadow-[inset_0_0_0_1px_var(--border-strong)]"
+        className="ag-drop pointer-events-none absolute inset-2 rounded-md bg-accent/60 shadow-[inset_0_0_0_1px_var(--border-strong)]"
     />
 )
 

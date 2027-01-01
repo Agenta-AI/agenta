@@ -25,6 +25,7 @@
     "tooLargeToPreview": "Trop volumineux pour l’aperçu.",
     "couldNotPreview": "Impossible d’afficher l’aperçu de ce fichier.",
     "tooLargeToEdit": "Trop volumineux pour être modifié",
+    "notTextToEdit": "Ce n’est pas du texte UTF-8, il ne peut donc pas être modifié ici",
     "couldNotSave": "Impossible d’enregistrer {{name}}.",
     "changedByAgent": "L’agent a modifié ce fichier.",
     "reload": "Recharger",

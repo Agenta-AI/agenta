@@ -26,7 +26,7 @@ import {PreviewLoadError} from "./previews/PreviewLoadError"
 import {LinesSkeleton} from "./previews/PreviewSkeleton"
 import {usePreviewText} from "./previews/usePreviewText"
 import {useRetryDriveFile} from "./previews/useRetryDriveFile"
-import {useDriveSaveToasts} from "./useDriveSaveToasts"
+import {useDriveSaveToasts, useLeftUnsavedToast} from "./useDriveSaveToasts"
 
 // The Lexical graph loads only when an editable file opens.
 const DriveMarkdownEditor = dynamic(
@@ -61,7 +61,19 @@ export function DriveTextFile(props: DriveTextFileProps) {
     if (access === "read" || !file.mount) return <ReadText {...props} />
     if (size > (isProse(file.path) ? DRIVE_MARKDOWN_EDIT_CAP : DRIVE_CODE_EDIT_CAP))
         return <ReadText {...props} tooLargeToEdit />
-    return <EditText {...props} fileKey={fileKey} />
+    return <EditableText key={fileKey} {...props} fileKey={fileKey} />
+}
+
+/** What the API puts in place of bytes that are not UTF-8. */
+const LOST_BYTES = "\uFFFD"
+
+/** An edit writes the whole file, so one that is not UTF-8 would lose its bytes: it is read only. */
+function EditableText(props: DriveTextFileProps & {fileKey: string}) {
+    const {text} = usePreviewText(props.file)
+    // The first text decides: later ones can hold the character because someone typed it.
+    const [lost, setLost] = useState<boolean | null>(null)
+    if (lost === null && text !== null) setLost(text.includes(LOST_BYTES))
+    return lost ? <ReadText {...props} notText /> : <EditText {...props} />
 }
 
 function TooLargeText({file, menu = NO_MENU}: DriveTextFileProps) {
@@ -75,12 +87,17 @@ function ReadText({
     onNavigate,
     linkExists,
     tooLargeToEdit = false,
-}: DriveTextFileProps & {tooLargeToEdit?: boolean}) {
+    notText = false,
+}: DriveTextFileProps & {tooLargeToEdit?: boolean; notText?: boolean}) {
     const t = useT(drivePreviewCatalog)
     const source = usePreviewText(file)
     const session = usePreviewCommentSession()
     const comment = session !== null && !source.failed && !tooLargeToEdit ? "on" : "off"
-    const readOnlyReason = tooLargeToEdit ? t("entityUi.drivePreview.tooLargeToEdit") : null
+    const readOnlyReason = tooLargeToEdit
+        ? t("entityUi.drivePreview.tooLargeToEdit")
+        : notText
+          ? t("entityUi.drivePreview.notTextToEdit")
+          : null
     useDriveBodyChrome(
         useMemo<DriveBodyChrome>(
             () => ({...PLAIN_CHROME, menu, comment, readOnlyReason}),
@@ -105,7 +122,8 @@ function EditText({
     onNavigate,
     linkExists,
 }: DriveTextFileProps & {fileKey: string}) {
-    const editor = useDriveFileEditor(file.mount, file.path)
+    const name = nameOf(file.path)
+    const editor = useDriveFileEditor(file.mount, file.path, useLeftUnsavedToast(name))
     const {retry, retrying} = useRetryDriveFile(file.mount, file.path)
     const session = usePreviewCommentSession()
     const {load, flush, discard} = editor
@@ -118,7 +136,7 @@ function EditText({
             [menu, comment, saving, flush, discard],
         ),
     )
-    useDriveSaveToasts(editor, fileKey, nameOf(file.path))
+    useDriveSaveToasts(editor, fileKey, name)
     const onSave = () => void flush()
 
     if (failed) return <PreviewLoadError retry={retry} retrying={retrying} />

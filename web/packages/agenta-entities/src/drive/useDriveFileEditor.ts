@@ -89,8 +89,8 @@ export function useDriveFileDraft(mount: Mount | null, path: string) {
     return {
         /** Null while the file is still loading. */
         value: draft?.value ?? null,
-        /** Changes only on a re-seed, never per edit. */
-        seed: draft?.seed ?? null,
+        /** Changes only when the file gets text from outside: no edit and no save does it. */
+        given: draft?.given ?? null,
         onChange,
     }
 }
@@ -106,7 +106,12 @@ export function useReadUnsavedText(mount: Mount | null, path: string): () => str
 }
 
 /** The file body's side: seeding, autosave and the save state (never subscribes to the text). */
-export function useDriveFileEditor(mount: Mount | null, path: string): DriveFileEditor {
+export function useDriveFileEditor(
+    mount: Mount | null,
+    path: string,
+    /** The write on leaving the file failed; the draft waits for the file to open again. */
+    onLeftUnsaved?: () => void,
+): DriveFileEditor {
     const mountId = mount?.id ?? ""
     const key = draftKey(mountId, path)
     const projectId = useAtomValue(projectIdAtom) ?? ""
@@ -141,9 +146,12 @@ export function useDriveFileEditor(mount: Mount | null, path: string): DriveFile
             setSave("saving")
             try {
                 await saveMountText({mount, path, projectId, text})
+                // A read that started before the save would bring the old text back.
+                const contentKey = mountFileContentQueryKey(projectId, mount.id, path)
+                await queryClient.cancelQueries({queryKey: contentKey})
                 setDraft((draft) => (draft ? commitDriveDraft(draft, text) : draft))
                 // Previews read the content query: hand it the saved text instead of refetching.
-                queryClient.setQueryData(mountFileContentQueryKey(projectId, mount.id, path), text)
+                queryClient.setQueryData(contentKey, text)
                 refreshMountListing(queryClient, projectId, {contents: false})
                 setConflict(false)
                 setSave("idle")
@@ -162,7 +170,7 @@ export function useDriveFileEditor(mount: Mount | null, path: string): DriveFile
     flushRef.current = flush
 
     const discard = useCallback(() => {
-        setDraft(fileText === null ? null : seedDriveDraft(fileText))
+        setDraft((draft) => (fileText === null ? null : seedDriveDraft(fileText, draft)))
         setConflict(false)
         setSave("idle")
     }, [fileText, setDraft])
@@ -193,17 +201,25 @@ export function useDriveFileEditor(mount: Mount | null, path: string): DriveFile
         }
     }, [store, draftAtom, dirty, save, conflict])
 
+    const onLeftUnsavedRef = useRef(onLeftUnsaved)
+    onLeftUnsavedRef.current = onLeftUnsaved
+
     // Leaving the file writes a pending edit, then releases the draft. `flush` is taken at setup:
     // by cleanup time the ref already holds the next file's.
     useEffect(() => {
         const flushFile = flushRef.current
+        const leftUnsaved = onLeftUnsavedRef.current
         draftHolders.set(key, (draftHolders.get(key) ?? 0) + 1)
         return () => {
             draftHolders.set(key, (draftHolders.get(key) ?? 1) - 1)
             const release = () => {
                 if (!isDriveDraftDirty(store.get(draftAtom))) releaseDraft(store, key)
             }
-            if (isDriveDraftDirty(store.get(draftAtom))) void flushFile().then(release)
+            if (isDriveDraftDirty(store.get(draftAtom)))
+                void flushFile().then((saved) => {
+                    if (!saved) leftUnsaved?.()
+                    release()
+                })
             else release()
         }
     }, [store, draftAtom, key])

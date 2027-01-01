@@ -25,6 +25,7 @@
     "tooLargeToPreview": "Too large to preview.",
     "couldNotPreview": "Could not preview this file.",
     "tooLargeToEdit": "Too large to edit",
+    "notTextToEdit": "Not UTF-8 text, so it cannot be edited here",
     "couldNotSave": "Could not save {{name}}.",
     "changedByAgent": "The agent changed this file.",
     "reload": "Reload",

@@ -25,6 +25,7 @@
     "tooLargeToPreview": "Demasiado grande para la vista previa.",
     "couldNotPreview": "No se ha podido previsualizar este archivo.",
     "tooLargeToEdit": "Demasiado grande para editar",
+    "notTextToEdit": "No es texto UTF-8, así que no se puede editar aquí",
     "couldNotSave": "No se ha podido guardar {{name}}.",
     "changedByAgent": "El agente ha cambiado este archivo.",
     "reload": "Volver a cargar",

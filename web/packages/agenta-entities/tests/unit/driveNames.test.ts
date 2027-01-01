@@ -9,6 +9,11 @@ describe("validateDriveName", () => {
         expect(validateDriveName("..", [])).toBe("reserved")
         expect(validateDriveName("a.md", ["a.md"])).toBe("taken")
     })
+    it("counts a name's length in bytes, as the disk does", () => {
+        expect(validateDriveName("a".repeat(255), [])).toBeNull()
+        expect(validateDriveName("a".repeat(256), [])).toBe("long")
+        expect(validateDriveName("é".repeat(128), [])).toBe("long")
+    })
     it("lets a rename keep its own name", () => {
         expect(validateDriveName("a.md", ["a.md", "b.md"], "a.md")).toBeNull()
         expect(validateDriveName("b.md", ["a.md", "b.md"], "a.md")).toBe("taken")

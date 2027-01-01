@@ -27,6 +27,7 @@ interface PictureProps {
     /** Mount-relative. */
     path: string
     size: number
+    modifiedAt?: number
 }
 
 /** The picture of a file on its tile: a thumbnail, its first lines, or the mark of its type. */
@@ -57,8 +58,14 @@ export const DriveTilePicture = memo(function DriveTilePicture(props: PicturePro
     }
 })
 
-function ImagePicture({mount, path, mark}: PictureProps & {mark: ReactNode}) {
-    const query = useAtomValue(mountFileThumbnailQueryFamily({mountId: mount?.id ?? "", path}))
+function ImagePicture({mount, path, size, modifiedAt, mark}: PictureProps & {mark: ReactNode}) {
+    const query = useAtomValue(
+        mountFileThumbnailQueryFamily({
+            mountId: mount?.id ?? "",
+            path,
+            version: `${modifiedAt ?? ""}-${size}`,
+        }),
+    )
     const [failed, setFailed] = useState(false)
     if (failed || (!query.isPending && !query.data?.src)) return mark
     const src = query.data?.src

@@ -82,6 +82,7 @@
     "nameEmpty": "Saisissez un nom.",
     "nameSlash": "Un nom ne peut pas contenir « / ».",
     "nameReserved": "Ce nom n’est pas autorisé.",
+    "nameLong": "Ce nom est trop long.",
     "nameTaken": "Ce nom est déjà utilisé.",
     "renameFilesOnly": "Seuls les fichiers peuvent être renommés",
     "onlyInThisConversation": "Uniquement dans cette conversation",

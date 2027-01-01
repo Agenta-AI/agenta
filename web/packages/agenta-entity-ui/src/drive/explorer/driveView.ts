@@ -12,11 +12,14 @@ export interface DriveMenuPoint {
     align: "start" | "end"
 }
 
+/** Where a rename started: on the entry, or on the title of the open file. */
+export type RenamePlace = "entry" | "title"
+
 /** The one name field that is open. */
 export type DriveNaming =
     /** An entry that does not exist yet, drawn first in the open folder. */
     | {kind: "new"; item: "folder" | "file"; field: DriveNameFieldProps}
-    | {kind: "rename"; path: string; field: DriveNameFieldProps}
+    | {kind: "rename"; path: string; place: RenamePlace; field: DriveNameFieldProps}
 
 export interface DriveView {
     /** A phone: one tap opens, rows are 44px. */

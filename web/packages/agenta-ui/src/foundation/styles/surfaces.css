@@ -779,7 +779,7 @@
     animation: ag-pane-cover-out var(--duration-fast) var(--ease-in) forwards;
 }
 
-.ag-pane[data-unfull][data-state="open"] {
+.ag-pane[data-full-swap][data-state="open"] {
     animation: ag-fade-in var(--duration-fast) var(--ease-out);
 }
 

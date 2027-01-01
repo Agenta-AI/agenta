@@ -76,6 +76,7 @@
     "nameEmpty": "Enter a name.",
     "nameSlash": "A name cannot contain “/”.",
     "nameReserved": "This name is not allowed.",
+    "nameLong": "This name is too long.",
     "nameTaken": "This name is already used.",
     "renameFilesOnly": "Only files can be renamed",
     "onlyInThisConversation": "Only in this conversation",

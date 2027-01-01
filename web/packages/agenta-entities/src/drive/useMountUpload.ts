@@ -168,6 +168,14 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
         [patch, enqueue],
     )
 
+    const dismiss = useCallback((id: string) => {
+        controllers.current.get(id)?.abort()
+        controllers.current.delete(id)
+        sources.current.delete(id)
+        failed.current.delete(id)
+        setItems((prev) => prev.filter((it) => it.id !== id))
+    }, [])
+
     const upload = useCallback(
         (files: DroppedFile[], target: MountUploadTarget) => {
             // A file and its folder are one upload; dropped again after a failure, it retries.
@@ -185,6 +193,13 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
                 else if (failed.current.has(id)) retry(id)
             }
             if (!fresh.length) return
+            // A new version of a file that failed takes its place.
+            const places = new Set(fresh.map((f) => `${target.presentedFolder}::${f.relativePath}`))
+            for (const id of [...failed.current]) {
+                const source = sources.current.get(id)
+                const at = `${source?.target.presentedFolder}::${source?.dropped.relativePath}`
+                if (places.has(at)) dismiss(id)
+            }
             const started: MountUploadItem[] = []
             fresh.forEach((dropped, i) => {
                 const {file, relativePath} = dropped
@@ -202,16 +217,8 @@ export function useMountUpload(onUploaded?: (paths: string[]) => void): MountUpl
             setItems((prev) => [...prev, ...started])
             started.forEach((it) => enqueue(it.id))
         },
-        [enqueue, retry],
+        [enqueue, retry, dismiss],
     )
-
-    const dismiss = useCallback((id: string) => {
-        controllers.current.get(id)?.abort()
-        controllers.current.delete(id)
-        sources.current.delete(id)
-        failed.current.delete(id)
-        setItems((prev) => prev.filter((it) => it.id !== id))
-    }, [])
 
     useEffect(() => {
         const map = controllers.current

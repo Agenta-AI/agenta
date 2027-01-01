@@ -46,5 +46,5 @@ export function DriveEmpty({reason, canAdd}: {reason: DriveEmptyReason; canAdd: 
 
 /** A banner above, or in place of, the entries. */
 export const DriveBannerRow = ({children}: {children: ReactNode}) => (
-    <div className="shrink-0 px-4 pt-2">{children}</div>
+    <div className="ag-pane-swap shrink-0 px-4 pt-2">{children}</div>
 )

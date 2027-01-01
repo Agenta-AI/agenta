@@ -25,6 +25,7 @@
     "tooLargeToPreview": "Zu groß für die Vorschau.",
     "couldNotPreview": "Für diese Datei konnte keine Vorschau angezeigt werden.",
     "tooLargeToEdit": "Zu groß zum Bearbeiten",
+    "notTextToEdit": "Kein UTF-8-Text, daher hier nicht bearbeitbar",
     "couldNotSave": "{{name}} konnte nicht gespeichert werden.",
     "changedByAgent": "Der Agent hat diese Datei geändert.",
     "reload": "Neu laden",

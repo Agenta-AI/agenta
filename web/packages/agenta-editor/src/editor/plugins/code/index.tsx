@@ -5,7 +5,7 @@ import {type ComponentProps, type FC, memo, useEffect, useRef} from "react"
 
 import {tryParsePartialJson, safeJson5Parse, createLogger} from "@agenta/shared/utils"
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"
-import {mergeRegister} from "@lexical/utils"
+import {$findMatchingParent, mergeRegister} from "@lexical/utils"
 import isEqual from "fast-deep-equal"
 import {createStore, atom} from "jotai"
 import yaml from "js-yaml"
@@ -35,9 +35,9 @@ export const store = createStore()
 
 import PropertyClickPlugin from "./extensions/propertyClick"
 import {$createBase64Node, isBase64String, parseBase64String} from "./nodes/Base64Node"
-import {$createCodeBlockNode, $isCodeBlockNode} from "./nodes/CodeBlockNode"
+import {$createCodeBlockNode, $isCodeBlockNode, type CodeBlockNode} from "./nodes/CodeBlockNode"
 import {$createCodeHighlightNode} from "./nodes/CodeHighlightNode"
-import {$createCodeLineNode, CodeLineNode} from "./nodes/CodeLineNode"
+import {$createCodeLineNode, $isCodeLineNode, CodeLineNode} from "./nodes/CodeLineNode"
 import {$createCodeTabNode, $isCodeTabNode} from "./nodes/CodeTabNode"
 import {$createLongTextNode, isLongTextString, parseLongTextString} from "./nodes/LongTextNode"
 import type {CodeLanguage} from "./types"
@@ -106,6 +106,14 @@ function getTokenValidation(
         }
     }
     return {shouldHaveError: false, expectedMessage: null}
+}
+
+/** The line the caret is in; -1 with none. */
+const $caretLineIndex = (block: CodeBlockNode): number => {
+    const selection = $getSelection()
+    if (!$isRangeSelection(selection)) return -1
+    const line = $findMatchingParent(selection.anchor.getNode(), $isCodeLineNode)
+    return line ? $getAllCodeLines(block).findIndex((each) => each.is(line)) : -1
 }
 
 /**
@@ -399,6 +407,9 @@ function InsertInitialCodeBlockPlugin({
                                     : Boolean(payload.content)
 
                             if (currentTextValue || hasIncomingContent || payload.forceUpdate) {
+                                // Someone can have the caret here while the text changes from outside.
+                                const wasEditable = editor.isEditable()
+                                const caretLine = hasFocus ? $caretLineIndex(existingCodeBlock) : -1
                                 editor.setEditable(false)
                                 log("INITIAL VALUE CHANGED - CHANGE CONTENT", {currentTextValue})
                                 // TODO: Instead of clearing and re-adding, we should do a diff check and edit updated nodes only
@@ -457,7 +468,7 @@ function InsertInitialCodeBlockPlugin({
                                         existingCodeBlock.append(placeholder)
                                         $setSelection(null)
 
-                                        if (!store.get(editorStateAtom)?.focused) {
+                                        if (wasEditable || !store.get(editorStateAtom)?.focused) {
                                             editor.setEditable(true)
                                         }
 
@@ -518,12 +529,11 @@ function InsertInitialCodeBlockPlugin({
                                         existingCodeBlock.append(node)
                                     })
 
-                                    const hasFocus = store.get(editorStateAtom)?.focused
-
-                                    if (!hasFocus) {
-                                        editor.setEditable(true)
-                                        $setSelection(null)
-                                    }
+                                    if (wasEditable || !hasFocus) editor.setEditable(true)
+                                    const lines = $getAllCodeLines(existingCodeBlock)
+                                    const line = lines[Math.min(caretLine, lines.length - 1)]
+                                    if (line) line.selectEnd()
+                                    else $setSelection(null)
                                 } catch (err) {
                                     log("failed values", {
                                         existingCodeBlock,

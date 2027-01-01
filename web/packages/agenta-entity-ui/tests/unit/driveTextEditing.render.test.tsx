@@ -119,6 +119,13 @@ describe("a code file and the edit limit", () => {
         expect(container.textContent).toContain("Too large to edit")
     })
 
+    it("opens text that is not UTF-8 to read only, so a save cannot damage it", async () => {
+        disk.reset({"run.py": "caf\uFFFD = 1"})
+        await open()
+        expect(editor()).toBeNull()
+        expect(container.textContent).toContain("caf")
+    })
+
     it("goes by the first size it learns, when the listing comes after the text", async () => {
         await open(undefined)
         await open(97 * KB)

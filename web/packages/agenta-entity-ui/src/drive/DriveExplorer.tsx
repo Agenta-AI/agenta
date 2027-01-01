@@ -2,6 +2,7 @@
 import {
     type KeyboardEvent,
     type MouseEvent,
+    type ReactNode,
     useCallback,
     useEffect,
     useMemo,
@@ -270,13 +271,24 @@ function Explorer({
         (at: string) => !readOnly && writes.canChange(at),
         [readOnly, writes],
     )
+    /** The entry, else the first one, else the explorer, so its keys always work. */
     const focusEntry = useCallback((at: string | null) => {
-        if (at === null) return
-        requestAnimationFrame(() =>
-            root.current
-                ?.querySelector<HTMLElement>(`[data-drive-entry="${CSS.escape(at)}"]`)
-                ?.focus({preventScroll: true}),
-        )
+        const explorer = root.current
+        const before = document.activeElement
+        // A row can mount some frames later: a listing that refreshes, a scroll, a search that ends.
+        let frames = 15
+        const focus = () => {
+            // The person went somewhere else in the meantime.
+            if (!explorer?.isConnected || takenBy(document.activeElement, before)) return
+            const entry =
+                at === null
+                    ? null
+                    : explorer.querySelector<HTMLElement>(`[data-drive-entry="${CSS.escape(at)}"]`)
+            if (at !== null && !entry && frames-- > 0) return void requestAnimationFrame(focus)
+            const first = explorer.querySelector<HTMLElement>("[data-drive-entry]")
+            ;(entry ?? first ?? explorer).focus({preventScroll: true})
+        }
+        requestAnimationFrame(focus)
     }, [])
     // After a name field: a person who clicked into other text keeps the focus there.
     const returnFocus = useCallback(
@@ -293,7 +305,10 @@ function Explorer({
     const {draft} = chrome
     // Folders made here and still empty can take another name.
     const madeFolders = useRef(new Set<string>())
-    const {naming, startNew, startRename} = useDriveNaming({
+    // A rename can land after the person left the file.
+    const openRef = useRef(path)
+    openRef.current = path
+    const {naming, moving, startNew, startRename} = useDriveNaming({
         writes,
         enabled: !readOnly,
         siblingsOf: useCallback(
@@ -302,7 +317,11 @@ function Explorer({
             [tree, nodeByPath],
         ),
         beforeRename: useCallback(
-            async (at: string) => (at === path && draft ? draft.flush() : true),
+            async (at: string) => {
+                if (at !== path || !draft) return true
+                // Twice: for what was typed while the first write ran. Then the text takes no more.
+                return (await draft.flush()) && draft.flush()
+            },
             [path, draft],
         ),
         onCreated: useCallback(
@@ -316,12 +335,12 @@ function Explorer({
         ),
         onRenamed: useCallback(
             (from: string, to: string) => {
-                if (from === path) return replace(to)
+                if (from === openRef.current) return replace(to)
                 if (madeFolders.current.delete(from)) madeFolders.current.add(to)
                 setSelected(to)
                 returnFocus(to)
             },
-            [path, replace, setSelected, returnFocus],
+            [replace, setSelected, returnFocus],
         ),
         onCancelled: useCallback(
             (renamed: string | null) => {
@@ -352,6 +371,7 @@ function Explorer({
         setDeleting(node ?? {name: nameOf(at), path: at, isFolder: false, children: []})
         setDeleteOpen(true)
     }
+    const removed = useRef(false)
     const confirmDelete = async (): Promise<boolean> => {
         if (!deleting) return true
         const {path: gone} = deleting
@@ -361,15 +381,14 @@ function Explorer({
         const holdsOpen = path === gone || path.startsWith(`${gone}/`)
         // Saved first, so a delete that fails loses no text and no autosave runs after it.
         if (holdsOpen) await draft?.flush()
-        const removed = await writes.remove(gone)
+        removed.current = await writes.remove(gone)
         // The toast said why; the dialog has nothing to add.
-        if (!removed) return true
+        if (!removed.current) return true
         if (holdsOpen) {
             draft?.discard()
             replace(parentOf(gone))
         } else {
             setSelected(next)
-            focusEntry(next)
         }
         return true
     }
@@ -399,6 +418,8 @@ function Explorer({
         madeFolders.current.has(node.path) && !node.children.length && !node.itemCount
 
     // --- Verbs ------------------------------------------------------------------------------
+    const rename = (at: string, folder: boolean) =>
+        startRename(at, folder, isFolder ? "entry" : "title")
     const download = useDriveItemDownload(drive)
     const copyPath = useCopyDrivePath()
     const copyText = useCopyText()
@@ -408,7 +429,7 @@ function Explorer({
         copyPath,
         canChange,
         canRenameFolder,
-        rename: startRename,
+        rename,
         remove: askDelete,
         retryUpload: uploads.retryUpload,
         removeUpload: uploads.dismissUpload,
@@ -434,7 +455,7 @@ function Explorer({
             searching,
             sort,
             selected,
-            naming,
+            naming: naming?.kind === "rename" && naming.place === "title" ? null : naming,
             drop,
             uploadOf: (at) => uploadByPath.get(at),
             retryUpload: uploads.retryUpload,
@@ -471,24 +492,39 @@ function Explorer({
         ],
     )
 
-    // The list gives the keyboard its place again after a move.
+    // The list gives the keyboard its place again after a move, and after a search.
+    const searchRow = useRef<string | null>(null)
     const moved = useRef(false)
     useEffect(() => {
         if (!moved.current) {
             moved.current = true
             return
         }
+        if (searching) return
         const active = document.activeElement
-        const lost = active === document.body || active === null
-        if (isFolder && (lost || root.current?.contains(active))) focusEntry(selected)
+        // The page or the pane around the explorer takes the focus of a row that left.
+        if (active && !active.contains(root.current) && !root.current?.contains(active)) return
+        if (isFolder) focusEntry(searchRow.current ?? selected)
+        else if (!isEditableTarget(active)) root.current?.focus({preventScroll: true})
         // Only a move: a click that selects must not pull the focus.
-    }, [path, isFolder])
+        searchRow.current = null
+    }, [path, isFolder, searching])
 
+    const leaveSearchTo = (at: string | null) => {
+        leaveSearch()
+        // The results leave first when there are some.
+        if (searching) searchRow.current = at
+        else focusEntry(at ?? selected)
+    }
     const canComment = chrome.comment === "on"
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         // A menu or a dialog of the explorer is outside it in the page.
         if (event.defaultPrevented || !(event.target instanceof Node)) return
         if (!event.currentTarget.contains(event.target)) return
+        if (event.target === root.current && isFolder && event.key === "ArrowDown") {
+            event.preventDefault()
+            return focusEntry(null)
+        }
         const action = driveNavAction({
             key: event.key,
             code: event.code,
@@ -517,7 +553,7 @@ function Explorer({
                     return true
                 case "close":
                     if (comments.enabled) comments.setEnabled(false)
-                    else if (searching || searchOpen) leaveSearch()
+                    else if (searching || searchOpen) leaveSearchTo(target)
                     else if (!isFolder) goUp()
                     else if (page && selected) setSelected(null)
                     else return false
@@ -531,7 +567,7 @@ function Explorer({
                     if (!target || !changeable) return false
                     const node = nodeByPath.get(target)
                     if (node?.isFolder && !canRenameFolder(node)) return false
-                    startRename(target, node?.isFolder ?? false)
+                    rename(target, node?.isFolder ?? false)
                     return true
                 }
                 case "delete":
@@ -582,57 +618,79 @@ function Explorer({
               ? retried.text
               : null
 
-    const entries = (() => {
+    const body = ((): {state: string; node: ReactNode} => {
         if (driveFailed)
-            return (
-                <DriveBannerRow>
-                    <LoadErrorBanner
-                        text={t("entityUi.driveBrowser.couldNotLoadFiles")}
-                        onRetry={() => retry({kind: "drive"})}
-                        retrying={retried !== null}
-                    />
-                </DriveBannerRow>
-            )
-        if (driveLoading) return <DriveSkeleton view={view} page={page} touch={touch} />
+            return {
+                state: "failed",
+                node: (
+                    <DriveBannerRow>
+                        <LoadErrorBanner
+                            text={t("entityUi.driveBrowser.couldNotLoadFiles")}
+                            onRetry={() => retry({kind: "drive"})}
+                            retrying={retried !== null}
+                        />
+                    </DriveBannerRow>
+                ),
+            }
+        if (driveLoading)
+            return {state: "loading", node: <DriveSkeleton view={view} page={page} touch={touch} />}
         if (searching && lazy.search.kind === "failed")
-            return (
-                <DriveBannerRow>
-                    <LoadErrorBanner
-                        text={t("entityUi.driveBrowser.couldNotSearch")}
-                        onRetry={lazy.retrySearch}
-                        retrying={lazy.search.retrying}
-                    />
-                </DriveBannerRow>
-            )
+            return {
+                state: "failed",
+                node: (
+                    <DriveBannerRow>
+                        <LoadErrorBanner
+                            text={t("entityUi.driveBrowser.couldNotSearch")}
+                            onRetry={lazy.retrySearch}
+                            retrying={lazy.search.retrying}
+                        />
+                    </DriveBannerRow>
+                ),
+            }
         if (searching && lazy.search.kind === "searching" && !nodes.length)
-            return <DriveSkeleton view={view} page={page} touch={touch} rows={4} />
+            return {
+                state: "loading",
+                node: <DriveSkeleton view={view} page={page} touch={touch} rows={4} />,
+            }
         if (!searching && levelFailed)
-            return (
-                <DriveBannerRow>
-                    <LoadErrorBanner
-                        text={t("entityUi.driveBrowser.nameCouldNotLoad", {name: nameOf(folder)})}
-                        onRetry={() => retry({kind: "folder", at: folder})}
-                        retrying={retried !== null || lazy.fetchingDirs.has(folder)}
-                    />
-                </DriveBannerRow>
-            )
+            return {
+                state: "failed",
+                node: (
+                    <DriveBannerRow>
+                        <LoadErrorBanner
+                            text={t("entityUi.driveBrowser.nameCouldNotLoad", {
+                                name: nameOf(folder),
+                            })}
+                            onRetry={() => retry({kind: "folder", at: folder})}
+                            retrying={retried !== null || lazy.fetchingDirs.has(folder)}
+                        />
+                    </DriveBannerRow>
+                ),
+            }
         if (!searching && level === "loading")
-            return <DriveSkeleton view={view} page={page} touch={touch} />
+            return {state: "loading", node: <DriveSkeleton view={view} page={page} touch={touch} />}
         if (!nodes.length && naming?.kind !== "new")
-            return (
-                // At the top of the body, as every other state.
-                <div className="shrink-0 pt-2">
-                    <DriveEmpty reason={emptyReason} canAdd={canAdd} />
-                </div>
-            )
+            return {
+                state: "empty",
+                node: (
+                    // At the top of the body, as every other state.
+                    <div className="shrink-0 pt-2">
+                        <DriveEmpty reason={emptyReason} canAdd={canAdd} />
+                    </div>
+                ),
+            }
         const label = searching
             ? t("entityUi.driveBrowser.searchResults")
             : nameOf(folder) || t("entityUi.driveExplorer.allFiles")
-        return view === "grid" ? (
-            <DriveGrid label={label} nodes={nodes} drive={drive} />
-        ) : (
-            <DriveList label={label} rows={rows} />
-        )
+        return {
+            state: view,
+            node:
+                view === "grid" ? (
+                    <DriveGrid label={label} nodes={nodes} drive={drive} />
+                ) : (
+                    <DriveList label={label} rows={rows} />
+                ),
+        }
     })()
 
     const fileAt = (at: string): DriveOpenFile => {
@@ -653,7 +711,7 @@ function Explorer({
     const deletedCount = deleting?.isFolder ? (deleting.itemCount ?? deleting.children.length) : 0
     const options: DriveViewOptions = filters
     const depth = path ? ancestorPaths(path).length + 1 : 0
-    const push = usePush(depth, path)
+    const push = usePush({depth, path, searching: searching && search !== ""})
     const menuNode = menu?.kind === "entry" ? nodeByPath.get(menu.path) : undefined
     const onBlankMenu = (event: MouseEvent) => {
         if (touch || !isFolder || driveLoading || driveFailed || isEditableTarget(event.target))
@@ -667,7 +725,8 @@ function Explorer({
         <div
             ref={root}
             data-pane-view={path ? "" : undefined}
-            className="relative flex h-full min-h-0 w-full min-w-0 flex-col"
+            tabIndex={-1}
+            className="relative flex h-full min-h-0 w-full min-w-0 flex-col outline-none"
             onKeyDown={onKeyDown}
         >
             {/* They run in every state, so the root loads while the skeleton shows. */}
@@ -685,10 +744,7 @@ function Explorer({
                     fieldRef: searchField,
                     onChange: setSearch,
                     onOpen: () => setSearchOpen(true),
-                    onLeave: () => {
-                        leaveSearch()
-                        focusEntry(selected ?? nodes[0]?.path ?? null)
-                    },
+                    onLeave: () => leaveSearchTo(null),
                     onEnterResults: () => focusEntry(nodes[0]?.path ?? null),
                 }}
                 loading={driveLoading}
@@ -712,7 +768,7 @@ function Explorer({
                 chrome={chrome}
                 fileMenu={isFolder ? [] : itemRows(path, null)}
                 titleField={naming?.kind === "rename" && naming.path === path ? naming.field : null}
-                onRenameTitle={canChange(path) ? () => startRename(path, false) : undefined}
+                onRenameTitle={canChange(path) ? () => rename(path, false) : undefined}
             />
             <input
                 ref={filePicker}
@@ -759,9 +815,9 @@ function Explorer({
                             ) : null}
                             <div
                                 key={searching ? "search" : path}
-                                className={cn("flex min-h-0 flex-1 flex-col", !searching && push)}
+                                className={cn("flex min-h-0 flex-1 flex-col", push)}
                             >
-                                {entries}
+                                <BodySwap state={body.state}>{body.node}</BodySwap>
                             </div>
                             {drop.target === folder && drop.target !== null ? <DropFrame /> : null}
                             <span role="status" className="sr-only">
@@ -787,7 +843,12 @@ function Explorer({
             ) : (
                 <DriveBodyChromeProvider onChange={setChrome}>
                     {/* Another file is another body: no editor, app or preview state is kept. */}
-                    <div key={fileKey} className={cn("flex min-h-0 flex-1 flex-col", push)}>
+                    <div
+                        key={fileKey}
+                        // Text typed while its rename is written would go to the old name.
+                        inert={moving === path}
+                        className={cn("flex min-h-0 flex-1 flex-col", push)}
+                    >
                         <DriveFileView
                             file={fileAt(path)}
                             access={readOnly || !canWriteAt(drive, folder) ? "read" : "edit"}
@@ -801,7 +862,7 @@ function Explorer({
                 at={menuOpen && menu && (menu.kind === "blank" || menuNode) ? menu.at : null}
                 onClose={() => setMenuOpen(false)}
                 onClosed={() => {
-                    if (!deleteOpen) focusEntry(selected)
+                    if (!deleteOpen && !naming) focusEntry(selected)
                 }}
             >
                 {menuNode ? (
@@ -828,19 +889,46 @@ function Explorer({
                 confirmLabel={t("entityUi.driveExplorer.delete")}
                 busyLabel={t("entityUi.driveBrowser.deleting")}
                 onConfirm={confirmDelete}
+                onCloseAutoFocus={(event) => {
+                    // Cancelled: the focus goes back to what asked.
+                    if (!removed.current) return
+                    removed.current = false
+                    event.preventDefault()
+                    focusEntry(selected)
+                }}
             />
         </div>
     )
 }
 
-/** The enter motion of a level: from the right going in, from the left coming back. */
-const usePush = (depth: number, path: string): string => {
-    const [last, setLast] = useState({depth, path, motion: ""})
-    if (last.path !== path)
+/** Another control has the focus now: not `before`, and not the page that gets it when a row leaves. */
+const takenBy = (active: Element | null, before: Element | null) =>
+    active !== before && active instanceof HTMLElement && active.tabIndex >= 0
+
+/** The enter motion: from the right going in, from the left coming back, a fade in and out of a search. */
+const usePush = (now: {depth: number; path: string; searching: boolean}): string => {
+    const [last, setLast] = useState({...now, motion: ""})
+    if (last.path !== now.path || last.searching !== now.searching) {
+        const back = now.depth < last.depth
+        const moved = last.path !== now.path
         setLast({
-            depth,
-            path,
-            motion: depth < last.depth ? "ag-view-enter-back" : "ag-view-enter",
+            ...now,
+            motion: moved ? (back ? "ag-view-enter-back" : "ag-view-enter") : "ag-pane-swap",
         })
+    }
     return last.motion
+}
+
+/** Fades when the body changes what it shows (a load that ends, List and Grid), not on a move. */
+function BodySwap({state, children}: {state: string; children: ReactNode}) {
+    const [last, setLast] = useState({state, swapped: false})
+    if (last.state !== state) setLast({state, swapped: true})
+    return (
+        <div
+            key={state}
+            className={cn("flex min-h-0 flex-1 flex-col", last.swapped && "ag-pane-swap")}
+        >
+            {children}
+        </div>
+    )
 }

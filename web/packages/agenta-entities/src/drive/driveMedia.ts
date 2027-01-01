@@ -215,11 +215,11 @@ async function downscaleImage(blob: Blob, px: number): Promise<DriveImageThumb |
 // Keyed by one string: an object key with a comparator is a linear scan on every lookup.
 const mountFileThumbnailByKey = atomFamily((key: string) =>
     atomWithQuery<DriveImageThumb | null>((get) => {
-        const [mountId, path, pxText] = key.split("\0")
+        const [mountId, path, pxText, version] = key.split("\0")
         const px = Number(pxText)
         const projectId = get(projectIdAtom) ?? ""
         return {
-            queryKey: ["mounts", "thumb", projectId, mountId, path, px],
+            queryKey: ["mounts", "thumb", projectId, mountId, path, px, version],
             queryFn: ({signal}) =>
                 withThumbnailSlot(async () => {
                     if (signal.aborted) return null
@@ -239,11 +239,14 @@ export const mountFileThumbnailQueryFamily = ({
     mountId,
     path,
     px = THUMB_PX,
+    version = "",
 }: {
     mountId: string
     path: string
     px?: number
-}) => mountFileThumbnailByKey(`${mountId}\0${path}\0${px}`)
+    /** Another one reads the file again. */
+    version?: string
+}) => mountFileThumbnailByKey(`${mountId}\0${path}\0${px}\0${version}`)
 
 /** Download one drive file (any type) via the bytes endpoint. */
 /**

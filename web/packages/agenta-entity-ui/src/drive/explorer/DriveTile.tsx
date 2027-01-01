@@ -78,7 +78,12 @@ export function DriveTile({
                     {isFolder ? (
                         <DriveFolderIcon size={48} />
                     ) : at ? (
-                        <DriveTilePicture mount={at.mount} path={at.path} size={node.size ?? 0} />
+                        <DriveTilePicture
+                            mount={at.mount}
+                            path={at.path}
+                            size={node.size ?? 0}
+                            modifiedAt={node.modifiedAt}
+                        />
                     ) : (
                         driveFileIcon(path, 40)
                     )}

@@ -70,6 +70,7 @@
     "nameEmpty": "名前を入力してください。",
     "nameSlash": "名前に「/」は使えません。",
     "nameReserved": "この名前は使えません。",
+    "nameLong": "この名前は長すぎます。",
     "nameTaken": "この名前はすでに使われています。",
     "renameFilesOnly": "名前を変更できるのはファイルだけです",
     "onlyInThisConversation": "この会話のみ",

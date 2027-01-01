@@ -1,4 +1,4 @@
-import {useEffect, useRef} from "react"
+import {useCallback, useEffect, useRef} from "react"
 
 import type {DriveFileEditor} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
@@ -8,6 +8,14 @@ import {usePaneToast} from "@agenta/ui/pane"
 
 const SAVE_TOAST = "drive-save"
 const CONFLICT_TOAST = "drive-conflict"
+
+/** The write on leaving a file failed, after its own toast is gone. */
+export const useLeftUnsavedToast = (name: string) => {
+    const t = useT(drivePreviewCatalog)
+    const {show} = usePaneToast()
+    const text = t("entityUi.drivePreview.couldNotSave", {name})
+    return useCallback(() => void show({kind: "error", text}), [show, text])
+}
 
 /** What a draft asks the person: try a failed save again, or take the agent's text. */
 export const useDriveSaveToasts = (editor: DriveFileEditor, fileKey: string, name: string) => {

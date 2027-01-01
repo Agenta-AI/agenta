@@ -3,15 +3,18 @@ import {type KeyboardEvent, useCallback, useMemo, useRef} from "react"
 import type {DriveListRow as Row} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
-import {GlideList} from "@agenta/ui/ui"
+import {cn, GlideList} from "@agenta/ui/ui"
 import {useVirtualizer} from "@tanstack/react-virtual"
 
 import {DriveDraftRow, DriveListRow} from "./DriveListRow"
 import {RowSkeleton} from "./DriveSkeleton"
 import {useDriveView} from "./driveView"
+import {ENTRY_GLIDE, useEntryGlide} from "./useEntryGlide"
 import {focusedEntry, useEntryKeys} from "./useEntryKeys"
+import {usePinnedRow} from "./usePinnedRow"
 
 const GAP = 2
+const DRAFT = "draft"
 const rowKey = (row: Row): string =>
     row.kind === "entry" ? row.node.path : `${row.kind}:${row.folder}`
 
@@ -23,15 +26,17 @@ export function DriveList({label, rows}: {label: string; rows: readonly Row[]}) 
     const draft = view.naming?.kind === "new" ? view.naming : null
     const first = draft ? 1 : 0
     const height = view.touch ? 44 : 30
+    const pinned = usePinnedRow()
     const virtual = useVirtualizer({
         count: rows.length + first,
         getScrollElement: () => scroller.current,
         estimateSize: () => height,
         gap: GAP,
         overscan: 12,
+        rangeExtractor: pinned.rangeExtractor,
         getItemKey: (index) => {
             const row = rows[index - first]
-            return row ? rowKey(row) : "draft"
+            return row ? rowKey(row) : DRAFT
         },
     })
     const entries = useMemo(
@@ -43,13 +48,21 @@ export function DriveList({label, rows}: {label: string; rows: readonly Row[]}) 
         (at: number) => virtual.scrollToIndex((entries[at]?.index ?? 0) + first),
         [virtual, entries, first],
     )
+    // A search narrows at once.
+    const {gliding, added} = useEntryGlide(
+        useMemo(() => [...(draft ? [DRAFT] : []), ...rows.map(rowKey)], [draft, rows]),
+        view.searching,
+    )
     const keys = useEntryKeys({
         root: scroller,
         paths,
         columns: 1,
         selected: view.selected,
+        drafting: draft !== null,
         scrollTo,
     })
+    const current = entries.find(({row}) => row.node.path === keys.current)
+    pinned.row.current = current ? current.index + first : -1
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.defaultPrevented || keys.move(event)) return
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
@@ -83,7 +96,11 @@ export function DriveList({label, rows}: {label: string; rows: readonly Row[]}) 
                         <div
                             key={item.key}
                             role="presentation"
-                            className="absolute left-0 w-full has-[[data-slot=input]]:z-10"
+                            className={cn(
+                                "absolute left-0 w-full has-[[data-slot=input]]:z-10",
+                                gliding && ENTRY_GLIDE,
+                                added.has(String(item.key)) && "ag-pane-swap",
+                            )}
                             style={{top: item.start, height}}
                         >
                             {!row && draft ? (

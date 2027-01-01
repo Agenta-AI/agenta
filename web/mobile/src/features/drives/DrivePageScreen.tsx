@@ -1,6 +1,6 @@
 import {useCallback, useMemo, useState} from "react"
 
-import {driveMountsQueryFamily, useMountDrive} from "@agenta/entities/drive"
+import {driveMountsQueryFamily, useDriveDirtyGuard, useMountDrive} from "@agenta/entities/drive"
 import {sessionMountsQueryFamily} from "@agenta/entities/session"
 import {DriveExplorerFallback, type DriveLinkItem} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
@@ -57,6 +57,7 @@ export const DrivePageScreen = ({
 }) => {
     const t = useT(navigationCatalog, settingsDrivesCatalog)
     useBindProjectContext(projectId)
+    useDriveDirtyGuard()
     const router = useRouter()
     const phone = useIsPhone()
     const canEdit = useProjectPermission(projectId, "edit_mounts")

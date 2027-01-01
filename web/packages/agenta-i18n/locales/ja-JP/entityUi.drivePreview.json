@@ -25,6 +25,7 @@
     "tooLargeToPreview": "サイズが大きすぎてプレビューできません。",
     "couldNotPreview": "このファイルをプレビューできませんでした。",
     "tooLargeToEdit": "サイズが大きすぎて編集できません",
+    "notTextToEdit": "UTF-8テキストではないため、ここでは編集できません",
     "couldNotSave": "{{name}} を保存できませんでした。",
     "changedByAgent": "エージェントがこのファイルを変更しました。",
     "reload": "再読み込み",

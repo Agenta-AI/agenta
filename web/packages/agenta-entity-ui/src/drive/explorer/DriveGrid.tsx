@@ -15,10 +15,13 @@ import {useVirtualizer} from "@tanstack/react-virtual"
 import {DriveDraftTile, DriveTile} from "./DriveTile"
 import {useDriveView} from "./driveView"
 import {GRID_COLUMNS, GRID_GAP, TILE_PROGRESS_HEIGHT, tileHeight} from "./tileMetrics"
+import {ENTRY_GLIDE, useEntryGlide} from "./useEntryGlide"
 import {useEntryKeys} from "./useEntryKeys"
+import {usePinnedRow} from "./usePinnedRow"
 
 /** `duration-base`: tiles glide to new places when the column count changes. */
 const GLIDE_MS = 200
+const DRAFT = "draft"
 
 const useWidth = () => {
     const ref = useRef<HTMLDivElement>(null)
@@ -78,16 +81,22 @@ export function DriveGrid({
     const tall = Array.from({length: Math.min(8, Math.ceil(count / columns))}, (_, row) =>
         uploading(row),
     ).join()
+    const pinned = usePinnedRow()
     const virtual = useVirtualizer({
         count: Math.ceil(count / columns),
         getScrollElement: () => scroller.current,
         estimateSize: (row) => tileHeight(view.touch) + (uploading(row) ? TILE_PROGRESS_HEIGHT : 0),
         gap: GRID_GAP,
         overscan: 3,
+        rangeExtractor: pinned.rangeExtractor,
     })
     useEffect(() => virtual.measure(), [virtual, tall, columns, view.touch])
 
     const paths = useMemo(() => nodes.map((node) => node.path), [nodes])
+    const {gliding: moving, added} = useEntryGlide(
+        useMemo(() => [...(draft ? [DRAFT] : []), ...paths], [draft, paths]),
+        view.searching,
+    )
     const scrollTo = useCallback(
         (index: number) => virtual.scrollToIndex(Math.floor((index + first) / columns)),
         [virtual, columns, first],
@@ -97,8 +106,11 @@ export function DriveGrid({
         paths,
         columns,
         selected: view.selected,
+        drafting: draft !== null,
         scrollTo,
     })
+    const currentAt = paths.indexOf(keys.current ?? "")
+    pinned.row.current = currentAt < 0 ? -1 : Math.floor((currentAt + first) / columns)
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (!event.defaultPrevented) keys.move(event)
     }
@@ -127,10 +139,12 @@ export function DriveGrid({
                                   if (!node && !(draft && at === -1)) return null
                                   return (
                                       <div
-                                          key={node?.path ?? "draft"}
+                                          key={node?.path ?? DRAFT}
                                           role="presentation"
                                           className={cn(
                                               "absolute has-[[data-slot=input]]:z-10",
+                                              moving && ENTRY_GLIDE,
+                                              added.has(node?.path ?? DRAFT) && "ag-pane-swap",
                                               gliding &&
                                                   "transition-[left,top,width] duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none",
                                           )}
