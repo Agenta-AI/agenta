@@ -40,8 +40,8 @@ async def test_submission_cannot_cross_projects(scope):  # noqa: F811
         await dao.delete_schedule_submission(
             project_id=other, schedule_id=item.schedule_id, event_id=item.event_id
         )
-        assert await dao.take_schedule_submissions(project_id=other, limit=1) == []
-        assert await dao.take_schedule_submissions(
+        assert await dao.fetch_schedule_submissions(project_id=other, limit=1) == []
+        assert await dao.fetch_schedule_submissions(
             project_id=item.project_id, limit=1
         ) == [item]
     finally:
@@ -68,7 +68,12 @@ async def test_failed_attempt_moves_behind_older_submissions(scope):  # noqa: F8
     for item in items:
         assert await dao.store_schedule_submission(submission=item)
 
-    for item in [*items, items[0]]:
-        assert await dao.take_schedule_submissions(
-            project_id=scope["project"], limit=1
-        ) == [item]
+    assert (
+        await dao.fetch_schedule_submissions(project_id=scope["project"], limit=2)
+        == items
+    )
+    await dao.defer_schedule_submission(submission=items[0])
+    assert (
+        await dao.fetch_schedule_submissions(project_id=scope["project"], limit=2)
+        == items[::-1]
+    )

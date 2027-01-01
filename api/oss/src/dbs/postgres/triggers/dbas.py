@@ -77,7 +77,7 @@ class TriggerScheduleSubmissionDBA(ProjectScopeDBA):
     schedule_id = Column(UUID(as_uuid=True), nullable=False)
     event_id = Column(String, nullable=False)
     event = Column(JSONB, nullable=False)
-    last_attempted_at = Column(
+    queued_at = Column(
         TIMESTAMP(timezone=True),
         server_default=func.current_timestamp(),
         nullable=False,

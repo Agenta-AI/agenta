@@ -47,9 +47,10 @@ def _make_schedule(*, expr="* * * * *", is_active=True, start_time=None, end_tim
 
 def _service(*, schedules=None, seen=False, with_task=True):
     dao = MagicMock()
-    dao.take_schedule_submissions = AsyncMock(return_value=[])
+    dao.fetch_schedule_submissions = AsyncMock(return_value=[])
     dao.store_schedule_submission = AsyncMock(return_value=True)
     dao.delete_schedule_submission = AsyncMock()
+    dao.defer_schedule_submission = AsyncMock()
     dao.fetch_active_recurring_schedules_with_project = AsyncMock(
         return_value=[(uuid4(), s) for s in (schedules or [])]
     )

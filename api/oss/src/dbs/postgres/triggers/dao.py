@@ -11,7 +11,6 @@ from sqlalchemy import (
     func,
     literal,
     select,
-    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSON, JSONB, insert
@@ -1475,7 +1474,7 @@ class TriggersDAO(TriggersDAOInterface):
             await session.commit()
             return inserted is not None
 
-    async def take_schedule_submissions(
+    async def fetch_schedule_submissions(
         self,
         *,
         limit: int,
@@ -1483,29 +1482,29 @@ class TriggersDAO(TriggersDAOInterface):
     ) -> List[TriggerScheduleSubmission]:
         async with self.engine.session() as session:
             table = TriggerScheduleSubmissionDBE
-            key = (table.project_id, table.schedule_id, table.event_id)
-            oldest = select(*key)
+            stmt = select(table).order_by(table.queued_at, table.event_id).limit(limit)
             if project_id is not None:
-                oldest = oldest.where(table.project_id == project_id)
-            oldest = (
-                oldest.order_by(table.last_attempted_at)
-                .limit(limit)
-                .with_for_update(skip_locked=True)
-            )
-            stmt = (
-                update(table)
-                .where(tuple_(*key).in_(oldest))
-                .values(last_attempted_at=func.current_timestamp())
-                .returning(table)
-                .execution_options(synchronize_session=False)
-            )
-            submission_dbes = (await session.execute(stmt)).scalars().all()
-            submissions = [
-                map_schedule_submission_dbe_to_dto(submission_dbe=submission_dbe)
-                for submission_dbe in submission_dbes
+                stmt = stmt.where(table.project_id == project_id)
+            rows = (await session.execute(stmt)).scalars().all()
+            return [
+                map_schedule_submission_dbe_to_dto(submission_dbe=row) for row in rows
             ]
+
+    async def defer_schedule_submission(
+        self, *, submission: TriggerScheduleSubmission
+    ) -> None:
+        table = TriggerScheduleSubmissionDBE
+        async with self.engine.session() as session:
+            await session.execute(
+                update(table)
+                .where(
+                    table.project_id == submission.project_id,
+                    table.schedule_id == submission.schedule_id,
+                    table.event_id == submission.event_id,
+                )
+                .values(queued_at=func.current_timestamp())
+            )
             await session.commit()
-            return submissions
 
     async def delete_schedule_submission(
         self,

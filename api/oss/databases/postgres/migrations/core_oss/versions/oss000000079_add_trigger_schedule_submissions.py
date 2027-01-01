@@ -30,7 +30,7 @@ def upgrade() -> None:
         sa.Column("event_id", sa.String(), nullable=False),
         sa.Column("event", postgresql.JSONB(), nullable=False),
         sa.Column(
-            "last_attempted_at",
+            "queued_at",
             sa.TIMESTAMP(timezone=True),
             server_default=sa.text("CURRENT_TIMESTAMP"),
             nullable=False,
@@ -48,9 +48,9 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        "ix_trigger_schedule_submissions_last_attempted_at",
+        "ix_trigger_schedule_submissions_queued_at",
         "trigger_schedule_submissions",
-        ["last_attempted_at"],
+        ["queued_at"],
     )
 
 

@@ -1,11 +1,11 @@
 """An accepted approval is one durable submission, whatever happens to its delivery."""
 
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
-
-import oss.src.core.access.service as access_module
+from oss.src.core.access.dtos import PrincipalKind, PrincipalRef, RunApproval
+from oss.src.core.memberships.service import get_memberships_service
 from oss.src.core.sessions.commands.delivery import deliver_continue_interaction
 from oss.src.core.sessions.commands.dtos import (
     SessionCommandOutcome,
@@ -14,48 +14,67 @@ from oss.src.core.sessions.commands.dtos import (
 from oss.src.core.sessions.executions.dtos import SessionExecutionState
 from oss.src.dbs.postgres.sessions.commands.dao import SessionCommandsDAO
 from oss.src.dbs.postgres.sessions.executions.dao import SessionExecutionsDAO
+from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.tests.pytest.integration.sessions.test_refused_continuations_postgres import (  # noqa: F401
     _fresh_engine_per_test,
     _interaction,
     _service_with,
 )
-from oss.tests.pytest.utils.principals import (
-    DenyingAccessService,
-    any_approval,
-    make_envelope,
-    register_allowing_access_service,
+from oss.tests.pytest.integration.sharing.test_sharing_query_counts_postgres import (  # noqa: F401
+    redis_commands,
+    world,
 )
-from unit.sessions.test_session_commands_dao import command_scope  # noqa: F401
+from oss.tests.pytest.utils.membership_seed import execute, user_email
+from oss.tests.pytest.utils.principals import make_envelope
+from sqlalchemy import text
 
 pytestmark = pytest.mark.integration
 
 
 async def test_approval_keeps_one_submission_until_its_authority_is_revoked(
-    command_scope,  # noqa: F811
-    monkeypatch,
+    world,  # noqa: F811
 ):
-    project_id = command_scope["project_id"]
-    session_id = command_scope["session_id"]
-    engine = command_scope["engine"]
+    """Alice's run asks and Bob approves, under the production access service."""
+    project_id = world.project_id
+    session_id = f"approval-{uuid4().hex[:12]}"
+    engine = get_transactions_engine()
+    rows = {
+        "engine": engine,
+        "project_id": project_id,
+        "session_id": session_id,
+        "user_id": world.bob,
+    }
+    await execute(
+        "INSERT INTO session_streams (id, project_id, session_id, turn_id) "
+        "VALUES (:id, :p, :s, 'turn-A')",
+        {"id": uuid4(), "p": project_id, "s": session_id},
+    )
     commands = SessionCommandsDAO(engine=engine)
-    register_allowing_access_service(monkeypatch)
     dispatcher = AsyncMock()
     dispatcher.respond_many.side_effect = TimeoutError("acknowledgment lost")
     service = _service_with(
-        command_scope,
+        rows,
         continue_input=None,
         continue_interaction=lambda command: deliver_continue_interaction(
             command=command, interactions_dispatcher=dispatcher
         ),
     )
-    asked = make_envelope(run_id="turn-A", project_id=project_id)
-    approval = any_approval()
-    interaction_id = await _interaction(command_scope, envelope=asked, token="submit")
+    asked = make_envelope(
+        principal_id=world.alice,
+        run_id="turn-A",
+        project_id=project_id,
+        organization_id=world.organization_id,
+    )
+    approval = RunApproval(
+        principal=PrincipalRef(kind=PrincipalKind.HUMAN, id=world.bob),
+        user_id=world.bob,
+    )
+    interaction_id = await _interaction(rows, envelope=asked, token="submit")
 
     async def answer():
         return await service.respond_interaction(
             project_id=project_id,
-            user_id=command_scope["user_id"],
+            user_id=world.bob,
             interaction_id=interaction_id,
             answer={"approved": True},
             expected_execution_id="turn-A",
@@ -84,15 +103,17 @@ async def test_approval_keeps_one_submission_until_its_authority_is_revoked(
     assert original.kwargs["control_command_id"] == first.command.id
     assert original.kwargs["continuation_execution_id"] == first.execution_id
 
-    denying = DenyingAccessService()
-    monkeypatch.setattr(access_module, "_access_service", denying)
-    receipt = await service._deliver(await stored_command())
+    # The check is on the run that asked: Bob, who approved it, stays a member.
+    removed = await get_memberships_service().remove_member(
+        organization_id=world.organization_id, email=await user_email(world.alice)
+    )
+    assert removed == world.alice
+    pending = await stored_command()
+    assert pending.run_envelope.authority == asked.authority
+    assert pending.run_envelope.approved_by == approval
+    receipt = await service._deliver(pending)
 
     assert receipt.status == "refused"
-    # The check is on the run that asked, not on the person who approved it.
-    checked = denying.required[0]["envelope"]
-    assert checked.authority == asked.authority
-    assert checked.approved_by == approval
 
     replay = await answer()
     assert replay.replayed is True
@@ -108,6 +129,7 @@ async def test_approval_keeps_one_submission_until_its_authority_is_revoked(
     )
     assert execution.state == SessionExecutionState.terminal
     assert execution.error["code"] == "access_denied"
+    assert execution.error["details"]["reason"] == "not_member"
 
     async with engine.session() as session:
         for table, extra in (

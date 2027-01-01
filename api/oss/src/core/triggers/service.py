@@ -2698,7 +2698,7 @@ class TriggersService:
 
         failures = 0
         try:
-            pending = await self.dao.take_schedule_submissions(
+            pending = await self.dao.fetch_schedule_submissions(
                 limit=_MAX_SCHEDULE_RETRIES_PER_REFRESH
             )
         except Exception:
@@ -2827,6 +2827,8 @@ class TriggersService:
                 event_id=submission.event_id,
                 error_type=type(error).__name__,
             )
+            if recurring:
+                await self.dao.defer_schedule_submission(submission=submission)
             raise
 
     async def _refresh_one_time_schedules(self, *, timestamp: datetime) -> bool:

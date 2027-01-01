@@ -124,10 +124,17 @@ class TriggersDAOInterface(ABC):
         ...
 
     @abstractmethod
-    async def take_schedule_submissions(
+    async def fetch_schedule_submissions(
         self, *, limit: int, project_id: Optional[UUID] = None
     ) -> List[TriggerScheduleSubmission]:
-        """Rotate the oldest attempts to the back without removing them."""
+        """Read oldest first across projects, or restrict to one project for isolation."""
+        ...
+
+    @abstractmethod
+    async def defer_schedule_submission(
+        self, *, submission: TriggerScheduleSubmission
+    ) -> None:
+        """Move a failed enqueue behind the other pending events."""
         ...
 
     @abstractmethod

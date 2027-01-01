@@ -104,8 +104,8 @@ class TriggerScheduleSubmissionDBE(Base, TriggerScheduleSubmissionDBA):
         ),
         PrimaryKeyConstraint("project_id", "schedule_id", "event_id"),
         Index(
-            "ix_trigger_schedule_submissions_last_attempted_at",
-            "last_attempted_at",
+            "ix_trigger_schedule_submissions_queued_at",
+            "queued_at",
         ),
     )
 

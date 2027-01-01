@@ -58,9 +58,10 @@ def _one_time(*, run_at=_RUN_AT, is_active=True):
 
 def _service(*, recurring=None, due=None):
     dao = MagicMock()
-    dao.take_schedule_submissions = AsyncMock(return_value=[])
+    dao.fetch_schedule_submissions = AsyncMock(return_value=[])
     dao.store_schedule_submission = AsyncMock(return_value=True)
     dao.delete_schedule_submission = AsyncMock()
+    dao.defer_schedule_submission = AsyncMock()
     dao.fetch_active_recurring_schedules_with_project = AsyncMock(
         return_value=[(uuid4(), s) for s in (recurring or [])]
     )

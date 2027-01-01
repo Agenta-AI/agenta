@@ -35,8 +35,8 @@ def _service(job, enqueuer, *, matching):
     dao.fetch_active_recurring_schedules_with_project = AsyncMock(
         return_value=[(job.project_id, job.schedule)] if matching else []
     )
-    dao.take_schedule_submissions = partial(
-        dao.take_schedule_submissions, project_id=job.project_id
+    dao.fetch_schedule_submissions = partial(
+        dao.fetch_schedule_submissions, project_id=job.project_id
     )
     service = TriggersService(
         adapter_registry=MagicMock(),
@@ -72,7 +72,7 @@ async def test_recover_recurring_submission(automation, failure):  # noqa: F811
     assert await restarted.refresh_schedules(
         timestamp=TICK + timedelta(minutes=1), interval=1
     )
-    assert not await restarted.dao.take_schedule_submissions(limit=1)
+    assert not await restarted.dao.fetch_schedule_submissions(limit=1)
     assert await job.unfinished() == (2 if failure == "crash" else 1)
     await job.drain()
 
@@ -84,11 +84,11 @@ async def test_recover_recurring_submission(automation, failure):  # noqa: F811
 
 @pytest.fixture
 async def member_automation(world):  # noqa: F811
-    """Bob's schedule of a shared agent, admitted by the production access services."""
+    """Alice's schedule of her shared agent, admitted by the production access services."""
     schedule = await TriggersDAO(engine=get_transactions_engine()).create_schedule(
         project_id=world.project_id,
-        user_id=world.bob,
-        principal=PrincipalRef(kind=PrincipalKind.HUMAN, id=world.bob),
+        user_id=world.alice,
+        principal=PrincipalRef(kind=PrincipalKind.HUMAN, id=world.alice),
         artifact_id=world.shared_agent,
         schedule=TriggerScheduleCreate(
             name="revoked",
@@ -111,11 +111,14 @@ async def member_automation(world):  # noqa: F811
         await redis.delete(queue_name, job.worker.retries.key)
 
 
-async def test_recovered_submission_is_refused_after_membership_revoked(
+@pytest.mark.parametrize("revoked", [False, True])
+async def test_recovered_submission_checks_current_membership(
+    revoked,
     world,  # noqa: F811
     member_automation,
 ):
     job = member_automation
+    job.start.return_value = "run-1"
     job.broker.is_worker_process = True
     await job.broker.startup()
     outage = AsyncMock()
@@ -125,29 +128,37 @@ async def test_recovered_submission_is_refused_after_membership_revoked(
     )
     assert await job.unfinished() == 0
 
-    # Bob may run the agent until the removal. This also fills the access caches.
+    # Alice may run the agent until the removal. This also fills the access caches.
     await world.admission.admit(
-        envelope=world.envelope(world.bob),
+        envelope=world.envelope(world.alice),
         session_id=None,
         agent_artifact_id=world.shared_agent,
         boundary=TRIGGER_DISPATCH_BOUNDARY,
     )
-    [bob] = await fetch_all("SELECT email FROM users WHERE id = :id", {"id": world.bob})
-    removed = await get_memberships_service().remove_member(
-        organization_id=world.organization_id, email=bob["email"]
-    )
-    assert removed == world.bob
+    if revoked:
+        [alice] = await fetch_all(
+            "SELECT email FROM users WHERE id = :id", {"id": world.alice}
+        )
+        removed = await get_memberships_service().remove_member(
+            organization_id=world.organization_id, email=alice["email"]
+        )
+        assert removed == world.alice
 
     restarted = _service(job, job.worker, matching=False)
     assert await restarted.refresh_schedules(
         timestamp=TICK + timedelta(minutes=1), interval=1
     )
-    assert not await restarted.dao.take_schedule_submissions(limit=1)
+    assert not await restarted.dao.fetch_schedule_submissions(limit=1)
     assert await job.unfinished() == 1
     await job.drain()
 
     delivery = await job.delivery()
     assert delivery.event_id == f"{job.schedule.id}:{TICK.isoformat()}"
+    if not revoked:
+        assert delivery.status.code == "202"
+        job.start.assert_awaited_once()
+        return
+
     assert delivery.status.code == "403"
     assert delivery.data.error_details.code == "access_denied"
     assert delivery.data.error_details.details["reason"] == "not_member"
