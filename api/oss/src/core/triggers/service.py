@@ -67,6 +67,7 @@ from oss.src.core.triggers.dtos import (
     TriggerDeliveryCreate,
     TriggerDeliveryQuery,
     TriggerSchedule,
+    TriggerScheduleSubmission,
     TriggerScheduleCreate,
     TriggerScheduleData,
     TriggerScheduleEdit,
@@ -90,7 +91,10 @@ from oss.src.core.triggers.exceptions import (
     TriggerScheduleInvalid,
     WebhookAddressError,
 )
-from oss.src.core.triggers.interfaces import TriggersDAOInterface
+from oss.src.core.triggers.interfaces import (
+    ScheduleEnqueuerInterface,
+    TriggersDAOInterface,
+)
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
 from oss.src.core.triggers.utils import (
     WebhookSecretResolver,
@@ -513,7 +517,7 @@ class TriggersService:
         # None in test compositions that do not read deliveries.
         executions_dao: Optional[SessionExecutionsDAOInterface] = None,
         # Assigned post-construction in the composition root (worker wiring); guarded at use.
-        schedule_dispatch_task: Optional[Any] = None,
+        schedule_enqueuer: Optional[ScheduleEnqueuerInterface] = None,
         # Each organization's own Composio project, for its webhook. None: one shared
         # project only.
         composio_projects: Optional[ComposioProjects] = None,
@@ -524,7 +528,7 @@ class TriggersService:
         self.dao = triggers_dao
         self.connections_service = connections_service
         self.workflows_service = workflows_service
-        self.schedule_dispatch_task = schedule_dispatch_task
+        self.schedule_enqueuer = schedule_enqueuer
         # Refuses a turn-on while the agent's model needs setup. Set at wiring.
         self.needs_setup_guard: Optional[Any] = None
         self.webhook_secret_resolver = WebhookSecretResolver(
@@ -2683,13 +2687,20 @@ class TriggersService:
             log.error(f"[SCHEDULE] Error fetching active schedules: {e}", exc_info=True)
             return False
 
-        if self.schedule_dispatch_task is None:
+        if self.schedule_enqueuer is None:
             log.warning(
-                "[SCHEDULE] Taskiq client is not configured; skipping schedule dispatch"
+                "[SCHEDULE] Schedule queue is not configured; skipping schedule dispatch"
             )
             return False
 
         failures = 0
+        try:
+            pending = await self.dao.take_schedule_submissions(limit=10)
+        except Exception:
+            log.exception("[SCHEDULE] Failed to load pending schedule submissions")
+            pending = []
+            failures += 1
+
         for project_id, schedule in schedules:
             try:
                 end = schedule.data.end_time
@@ -2753,8 +2764,14 @@ class TriggersService:
             timestamp=timestamp + timedelta(minutes=interval)
         )
 
-        # Report failure if any schedule dropped, so the cron/admin caller can
-        # surface a non-200 instead of seeing a false success.
+        # Retry the bounded batch concurrently so timeouts do not add up.
+        results = await asyncio.gather(
+            *(self._enqueue_submission(item) for item in pending),
+            return_exceptions=True,
+        )
+        failures += sum(isinstance(result, BaseException) for result in results)
+
+        # Keep reporting enqueue failures even when a later refresh can recover them.
         return failures == 0 and one_time_ok
 
     async def _enqueue_schedule_event(
@@ -2773,15 +2790,41 @@ class TriggersService:
             },
             "payload": {"timestamp": timestamp},
         }
-        await asyncio.wait_for(
-            self.schedule_dispatch_task.kiq(
-                project_id=str(project_id),
-                event_id=event_id,
-                event=event,
-                schedule_id=str(schedule.id),
-            ),
-            timeout=_ENQUEUE_TIMEOUT_SECONDS,
+        submission = TriggerScheduleSubmission(
+            project_id=project_id,
+            schedule_id=schedule.id,
+            event_id=event_id,
+            event=event,
         )
+        # One-time schedules stay due until delivery. Only a recurring tick can disappear.
+        recurring = schedule.data.run_at is None
+        if recurring and not await self.dao.store_schedule_submission(
+            submission=submission
+        ):
+            return
+        await self._enqueue_submission(submission, recurring=recurring)
+
+    async def _enqueue_submission(
+        self, submission: TriggerScheduleSubmission, *, recurring: bool = True
+    ) -> None:
+        assert self.schedule_enqueuer is not None
+        try:
+            await asyncio.wait_for(
+                self.schedule_enqueuer.enqueue(submission=submission),
+                timeout=_ENQUEUE_TIMEOUT_SECONDS,
+            )
+            if recurring:
+                await self.dao.delete_schedule_submission(
+                    project_id=submission.project_id,
+                    schedule_id=submission.schedule_id,
+                    event_id=submission.event_id,
+                )
+        except Exception:
+            log.warning(
+                "[SCHEDULE] Enqueue or acknowledgment failed. A retry may duplicate the message.",
+                event_id=submission.event_id,
+            )
+            raise
 
     async def _refresh_one_time_schedules(self, *, timestamp: datetime) -> bool:
         """Fire every due one-time schedule once: late rather than never.

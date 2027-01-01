@@ -1,0 +1,31 @@
+from unittest.mock import AsyncMock
+
+from .test_triggers_schedules_refresh import _make_schedule, _service, _TICK
+
+
+async def test_failed_commit_never_enqueues():
+    service, dao = _service(schedules=[_make_schedule()])
+    dao.store_schedule_submission.side_effect = ConnectionError()
+
+    assert not await service.refresh_schedules(timestamp=_TICK, interval=1)
+    service.schedule_enqueuer.enqueue.assert_not_awaited()
+    dao.delete_schedule_submission.assert_not_awaited()
+
+
+async def test_pending_submission_keeps_original_payload_on_duplicate_tick():
+    service, dao = _service(schedules=[_make_schedule()])
+    service.schedule_enqueuer.enqueue.side_effect = TimeoutError()
+    assert not await service.refresh_schedules(timestamp=_TICK, interval=1)
+    dao.delete_schedule_submission.assert_not_awaited()
+    original = dao.store_schedule_submission.await_args.kwargs["submission"]
+
+    dao.take_schedule_submissions.return_value = [original]
+    dao.store_schedule_submission.return_value = False
+    service.schedule_enqueuer.enqueue = AsyncMock()
+    assert await service.refresh_schedules(timestamp=_TICK, interval=1)
+    service.schedule_enqueuer.enqueue.assert_awaited_once_with(submission=original)
+    dao.delete_schedule_submission.assert_awaited_once_with(
+        project_id=original.project_id,
+        schedule_id=original.schedule_id,
+        event_id=original.event_id,
+    )

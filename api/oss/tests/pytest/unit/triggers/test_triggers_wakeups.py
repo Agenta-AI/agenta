@@ -590,10 +590,10 @@ class TestStalePass:
         due = _wakeup(uuid4())
         dao.fetch_due_one_time_schedules = AsyncMock(return_value=[(uuid4(), due)])
         service = _service(dao)
-        service.schedule_dispatch_task = MagicMock(kiq=AsyncMock())
+        service.schedule_enqueuer = MagicMock(enqueue=AsyncMock())
 
         assert not await service._refresh_one_time_schedules(timestamp=_RUN_AT)
-        service.schedule_dispatch_task.kiq.assert_awaited_once()
+        service.schedule_enqueuer.enqueue.assert_awaited_once()
 
 
 # -- the DAO statements ---------------------------------------------------------------

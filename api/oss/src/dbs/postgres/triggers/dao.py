@@ -3,7 +3,16 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import Boolean, String, cast, delete, func, literal, select, update
+from sqlalchemy import (
+    Boolean,
+    String,
+    cast,
+    delete,
+    func,
+    literal,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSON, JSONB, insert
 from sqlalchemy.exc import IntegrityError
 
@@ -22,6 +31,7 @@ from oss.src.core.triggers.dtos import (
     TriggerScheduleCreate,
     TriggerScheduleEdit,
     TriggerScheduleQuery,
+    TriggerScheduleSubmission,
     TriggerSubscription,
     TriggerSubscriptionCreate,
     TriggerSubscriptionEdit,
@@ -44,6 +54,7 @@ from oss.src.dbs.postgres.shared.utils import apply_windowing
 from oss.src.dbs.postgres.triggers.dbes import (
     TriggerDeliveryDBE,
     TriggerScheduleDBE,
+    TriggerScheduleSubmissionDBE,
     TriggerSubscriptionDBE,
 )
 from oss.src.dbs.postgres.triggers.mappings import (
@@ -52,6 +63,7 @@ from oss.src.dbs.postgres.triggers.mappings import (
     map_schedule_dbe_to_dto,
     map_schedule_dto_to_dbe_create,
     map_schedule_dto_to_dbe_edit,
+    map_schedule_submission_dbe_to_dto,
     map_subscription_dbe_to_dto,
     map_subscription_dto_to_dbe_create,
     map_subscription_dto_to_dbe_edit,
@@ -1436,6 +1448,73 @@ class TriggersDAO(TriggersDAOInterface):
             result = await session.execute(stmt)
 
             return _map_schedule_rows(result.scalars().all())
+
+    # --- SCHEDULE SUBMISSIONS ------------------------------------------------ #
+
+    async def store_schedule_submission(
+        self,
+        *,
+        submission: TriggerScheduleSubmission,
+    ) -> bool:
+        async with self.engine.session() as session:
+            stmt = (
+                insert(TriggerScheduleSubmissionDBE)
+                .values(
+                    project_id=submission.project_id,
+                    schedule_id=submission.schedule_id,
+                    event_id=submission.event_id,
+                    event=submission.event,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["project_id", "schedule_id", "event_id"]
+                )
+                .returning(TriggerScheduleSubmissionDBE.event_id)
+            )
+            inserted = (await session.execute(stmt)).scalar_one_or_none()
+            await session.commit()
+            return inserted is not None
+
+    async def take_schedule_submissions(
+        self,
+        *,
+        limit: int,
+        project_id: Optional[UUID] = None,
+    ) -> List[TriggerScheduleSubmission]:
+        async with self.engine.session() as session:
+            stmt = select(TriggerScheduleSubmissionDBE)
+            if project_id is not None:
+                stmt = stmt.where(TriggerScheduleSubmissionDBE.project_id == project_id)
+            stmt = (
+                stmt.order_by(TriggerScheduleSubmissionDBE.last_attempted_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            )
+            submission_dbes = (await session.execute(stmt)).scalars().all()
+            submissions = [
+                map_schedule_submission_dbe_to_dto(submission_dbe=submission_dbe)
+                for submission_dbe in submission_dbes
+            ]
+            for row in submission_dbes:
+                row.last_attempted_at = func.current_timestamp()
+            await session.commit()
+            return submissions
+
+    async def delete_schedule_submission(
+        self,
+        *,
+        project_id: UUID,
+        schedule_id: UUID,
+        event_id: str,
+    ) -> None:
+        async with self.engine.session() as session:
+            await session.execute(
+                delete(TriggerScheduleSubmissionDBE).where(
+                    TriggerScheduleSubmissionDBE.project_id == project_id,
+                    TriggerScheduleSubmissionDBE.schedule_id == schedule_id,
+                    TriggerScheduleSubmissionDBE.event_id == event_id,
+                )
+            )
+            await session.commit()
 
     # --- SCHEDULES THAT SERVER CODE CREATES ---------------------------------- #
 
