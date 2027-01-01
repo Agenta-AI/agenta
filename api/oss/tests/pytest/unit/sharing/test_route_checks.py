@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 import oss.src.core.access.service as access_module
+from oss.src.core.sessions.coordination.types import TurnAdmission
 from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions.router import (
     RecordsRouter,
@@ -638,7 +639,7 @@ from oss.src.core.sessions.turns.types import (  # noqa: E402
     SessionTurnStreamMismatch,
 )
 from oss.src.dbs.redis.sessions.contract import running_key  # noqa: E402
-from oss.src.dbs.redis.sessions.locks import TurnAdmission, record_turn_admission  # noqa: E402
+from oss.src.dbs.redis.sessions.locks import record_turn_admission  # noqa: E402
 
 _TURN = str(uuid4())
 _OLD_TURN = str(uuid4())

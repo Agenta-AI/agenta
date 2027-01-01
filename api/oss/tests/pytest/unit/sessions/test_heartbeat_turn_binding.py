@@ -396,24 +396,34 @@ async def test_an_api_minted_turn_is_current_on_the_pod_that_first_beats_it(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "reason", ["superseded_turn", "replica_mismatch", "unverified_address"]
+    "reason",
+    [
+        "superseded_turn",
+        "replica_mismatch",
+        "unverified_address",
+        "session_in_use",
+        "ownership_lost",
+    ],
 )
 async def test_heartbeat_warning_identifies_the_caller_without_the_address(
     lock_engine, reason
 ):
     service = _service(lock_engine)
-    await _beat_as_runner(service, _beat(_POD_A, "first"))
+    if reason != "unverified_address":
+        await _beat_as_runner(service, _beat(_POD_A, "first"))
     if reason == "superseded_turn":
         await mark_turn_superseded(
             lock_engine, project_id=_PID, session_id=_SESSION, turn_id="first"
         )
     verified = reason != "unverified_address"
-    turn = "first" if verified else "next"
+    turn = "first" if reason in {"superseded_turn", "replica_mismatch"} else "next"
     caller = make_envelope()
     with patch.object(streams_service_module, "log") as logger:
         await service.heartbeat(
             project_id=_PROJECT,
-            request=_beat(_POD_B, turn, address=_ADDRESS_B),
+            request=_beat(
+                _POD_B, turn, running=reason != "ownership_lost", address=_ADDRESS_B
+            ),
             runner_verified=verified,
             envelope=make_envelope(),
             access=OWNERLESS_PROJECT_POLICY,

@@ -738,7 +738,7 @@ async def test_steer_stop_promotes_only_the_bound_input(input_scope, monkeypatch
     assert continuation.state == SessionExecutionState.recoverable
 
 
-async def test_steer_bind_wins_before_stop_settlement(input_scope, monkeypatch):
+async def test_steer_bind_wins_before_stop_settlement(input_scope):
     inputs = SessionInputsDAO(engine=input_scope["engine"])
     steer = await inputs.create_input(
         user_id=input_scope["user_id"],
@@ -796,7 +796,7 @@ async def test_steer_bind_wins_before_stop_settlement(input_scope, monkeypatch):
     ).state == PendingInputState.promoted
 
 
-async def test_stop_settlement_wins_before_steer_bind(input_scope, monkeypatch):
+async def test_stop_settlement_wins_before_steer_bind(input_scope):
     inputs = SessionInputsDAO(engine=input_scope["engine"])
     steer = await inputs.create_input(
         user_id=input_scope["user_id"],
@@ -1190,7 +1190,7 @@ async def test_send_now_route_rejects_cross_session_and_removed_rows(
 
 
 async def test_send_now_parked_input_continuation_advances_when_runner_not_held(
-    input_scope, monkeypatch
+    input_scope,
 ):
     inputs = SessionInputsDAO(engine=input_scope["engine"])
     executions = SessionExecutionsDAO(engine=input_scope["engine"])

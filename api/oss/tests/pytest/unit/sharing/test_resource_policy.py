@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 
+from oss.src.core.sessions.coordination.types import TurnAdmission
 from oss.src.core.access.dtos import (
     DecisionReason,
     PrincipalKind,
@@ -629,7 +630,6 @@ async def test_manage_agent_ownership_is_admin_only():
 
 def test_a_turn_admission_admits_only_the_same_principal_and_origin():
     from oss.src.dbs.redis.sessions.locks import (  # noqa: PLC0415
-        TurnAdmission,
         _admission_value,
         _parse_admission_value,
     )

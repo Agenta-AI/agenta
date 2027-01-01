@@ -1,6 +1,6 @@
 ## Context
 
-Paths below start in api/oss/src. SessionStartsService serializes starts and input writes with a 60 second lease and token checked release (core/sessions/starts/service.py:115-152). PostgreSQL separately claims dispatch with a boolean (dbs/postgres/sessions/inputs/dao.py:35-65). AGE-4434 tracks fencing that claim by attempt. We add no new releaser or retry policy.
+Line references describe the baseline at 14d8d22405 and start in api/oss/src. SessionStartsService serializes starts and input writes with a 60 second lease and token checked release (core/sessions/starts/service.py:115-152). PostgreSQL separately claims dispatch with a boolean (dbs/postgres/sessions/inputs/dao.py:35-65). AGE-4434 tracks fencing that claim by attempt. We add no new releaser or retry policy.
 
 A competing start sees the existing owner's liveness (core/sessions/streams/service.py:1574-1599). Redis checks the owner during cleanup (dbs/redis/sessions/locks.py:309-339,413-431). The database transaction promotes queued input. The command service releases the old turn before delivering that input (core/sessions/commands/service.py:2338-2356). Watch publishers signal changes (core/sessions/watch/interfaces.py:15-28). A reconnect reads committed sequences (api/oss/tests/pytest/integration/sessions/test_records_replay_postgres.py:106-117).
 

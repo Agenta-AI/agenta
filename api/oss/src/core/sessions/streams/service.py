@@ -199,6 +199,20 @@ def derive_command_mode(request: SessionStreamCommandRequest) -> CommandMode:
     return CommandMode.attach
 
 
+def _heartbeat_fields(
+    project_id: UUID, request: SessionHeartbeatRequest, admission_envelope: RunEnvelope
+) -> dict[str, Optional[str]]:
+    principal = admission_envelope.authority.principal
+    return {
+        "project_id": str(project_id),
+        "principal_id": str(principal.id),
+        "principal_kind": principal.kind.value,
+        "session_id": request.session_id,
+        "turn_id": request.turn_id,
+        "replica_id": request.replica_id,
+    }
+
+
 class SessionStreamsService:
     def __init__(
         self,
@@ -692,12 +706,7 @@ class SessionStreamsService:
                 log.warning(
                     "sessions: refused a heartbeat for a superseded turn",
                     reason="superseded_turn",
-                    project_id=str(project_id),
-                    principal_id=str(admission_envelope.authority.principal.id),
-                    principal_kind=admission_envelope.authority.principal.kind.value,
-                    session_id=request.session_id,
-                    turn_id=request.turn_id,
-                    replica_id=request.replica_id,
+                    **_heartbeat_fields(project_id, request, admission_envelope),
                 )
                 if created_stream is not None:
                     # A displaced turn's late beat inserted the row of a session that
@@ -726,23 +735,13 @@ class SessionStreamsService:
                     "sessions: bound a turn without a valid runner token, so its address "
                     "was not stored and its Stop goes to the Service URL",
                     reason="unverified_address",
-                    project_id=str(project_id),
-                    principal_id=str(admission_envelope.authority.principal.id),
-                    principal_kind=admission_envelope.authority.principal.kind.value,
-                    session_id=request.session_id,
-                    turn_id=request.turn_id,
-                    replica_id=request.replica_id,
+                    **_heartbeat_fields(project_id, request, admission_envelope),
                 )
             if binding.replica_id != request.replica_id:
                 log.warning(
                     "sessions: refused a beat for a turn bound to another replica",
                     reason="replica_mismatch",
-                    project_id=str(project_id),
-                    principal_id=str(admission_envelope.authority.principal.id),
-                    principal_kind=admission_envelope.authority.principal.kind.value,
-                    session_id=request.session_id,
-                    turn_id=request.turn_id,
-                    replica_id=request.replica_id,
+                    **_heartbeat_fields(project_id, request, admission_envelope),
                     bound_replica_id=binding.replica_id,
                 )
                 return SessionHeartbeatResult(
@@ -904,6 +903,15 @@ class SessionStreamsService:
                 # admission still sends this beat, and its id on the row would route the next
                 # follow-up to its pod and show the live turn's next beat a foreign `turn_id`.
                 is_current_turn = False
+
+        if not is_current_turn:
+            log.warning(
+                "sessions: refused a heartbeat without turn ownership",
+                reason="ownership_lost"
+                if turn_was_established or not request.is_running
+                else "session_in_use",
+                **_heartbeat_fields(project_id, request, admission_envelope),
+            )
 
         liveness = await self._coordination.get_session_liveness(
             project_id=str(project_id), session_id=request.session_id

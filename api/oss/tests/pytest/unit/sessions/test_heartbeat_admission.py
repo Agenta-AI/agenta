@@ -17,6 +17,7 @@ import pytest_asyncio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
+from oss.src.core.sessions.coordination.types import TurnAdmission
 from oss.src.dbs.redis.sessions import locks
 from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions.router import SessionStreamsRouter
@@ -914,7 +915,6 @@ async def test_admission_record_counts_only_for_the_running_turn(lock_engine, re
     renewal) for a turn that does not."""
     from oss.src.dbs.redis.sessions.contract import running_key
     from oss.src.dbs.redis.sessions.locks import (
-        TurnAdmission,
         get_turn_admission,
         record_turn_admission,
     )
@@ -948,7 +948,7 @@ async def test_admission_record_counts_only_for_the_running_turn(lock_engine, re
 
 
 async def test_admission_record_write_error_is_swallowed(lock_engine, redis):
-    from oss.src.dbs.redis.sessions.locks import TurnAdmission, record_turn_admission
+    from oss.src.dbs.redis.sessions.locks import record_turn_admission
 
     async def _broken(*_args, **_kwargs):
         raise ConnectionError("redis down")

@@ -285,7 +285,7 @@ log = get_module_logger(__name__)
 _ATTACHMENT_MULTIPART_OVERHEAD_BYTES = 64 * 1024
 _MAX_IDEMPOTENCY_KEY_CHARACTERS = 255
 
-# matches the streams contract allowlist (dbs/redis/sessions/contract.py)
+# Keep the session ID pattern in sync with core/sessions/coordination/types.py.
 _SESSION_ID_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,128}$")
 
 

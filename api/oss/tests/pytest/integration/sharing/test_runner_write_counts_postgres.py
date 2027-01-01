@@ -38,6 +38,7 @@ import oss.src.core.access.service as access_module
 import oss.src.core.memberships.service as memberships_module
 import oss.src.core.sharing.service as sharing_module
 import oss.src.dbs.postgres.access.dao as principals_module
+from oss.src.core.sessions.coordination.types import TurnAdmission
 from oss.src.apis.fastapi.sessions.models import SessionRecordIngestRequest
 from oss.src.apis.fastapi.sessions.router import RecordsRouter
 from oss.src.apis.fastapi.sharing.utils import check_resource, session_resource
@@ -64,7 +65,7 @@ from oss.src.dbs.postgres.memberships.dao import MembershipsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.dbs.postgres.sharing.dao import SharingDAO
 from oss.src.dbs.redis.sessions.contract import running_key
-from oss.src.dbs.redis.sessions.locks import TurnAdmission, record_turn_admission
+from oss.src.dbs.redis.sessions.locks import record_turn_admission
 from oss.src.dbs.redis.shared.engine import get_lock_engine
 from oss.src.utils.common import is_ee
 from oss.src.utils.env import env
