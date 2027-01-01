@@ -62,12 +62,14 @@ class FileStoreContract:
         assert await file_store.delete_keys(bucket=bucket, keys=[keys[-1]]) == 1
         assert [f.key for f in await file_store.list_objects_v2(**scope)] == [keys[2]]
 
-    @pytest.mark.parametrize("boolean", [True, False])
-    async def test_competing_creates(self, file_store, bucket, prefix, boolean):
+    @pytest.mark.parametrize("use_put_if_absent", [True, False])
+    async def test_competing_creates(
+        self, file_store, bucket, prefix, use_put_if_absent
+    ):
         target = {"bucket": bucket, "key": prefix + "file"}
 
         async def create(body):
-            if boolean:
+            if use_put_if_absent:
                 return await file_store.put_object_if_absent(**target, body=body)
             try:
                 await file_store.put_object(**target, body=body, if_none_match_any=True)
@@ -101,3 +103,14 @@ class FileStoreContract:
             await file_store.delete_object_if_match(**target, if_match=second.etag) == 1
         )
         await check_rejected(None)
+
+    async def test_folder_marker_does_not_consume_limit(
+        self, file_store, bucket, prefix
+    ):
+        await file_store.put_object(bucket=bucket, key=prefix, body=b"")
+        await file_store.put_object(bucket=bucket, key=prefix + "file", body=b"x")
+        files, folders = await file_store.list_objects_shallow(
+            bucket=bucket, prefix=prefix, max_keys=1
+        )
+        assert [obj.key for obj in files] == [prefix + "file"]
+        assert not folders

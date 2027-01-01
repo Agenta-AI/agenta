@@ -244,3 +244,22 @@ class TestShallowEntriesAndBoundedRead:
             )
             == b"x" * 11
         )
+
+
+@pytest.mark.asyncio
+async def test_page_reads_only_one_extra_entry():
+    class Client:
+        pulled = 0
+
+        async def list_objects(self, bucket, prefix, recursive, start_after):
+            assert recursive and start_after == "p/0"
+            for index in range(1, 5):
+                self.pulled += 1
+                yield SimpleNamespace(object_name=f"{prefix}{index}", size=1)
+
+    client = Client()
+    page, more = await _store(client).list_objects_page(
+        bucket=_BUCKET, prefix="p/", start_after="p/0", max_keys=2
+    )
+    assert [obj.key for obj in page] == ["p/1", "p/2"]
+    assert more and client.pulled == 3

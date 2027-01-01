@@ -189,7 +189,7 @@ class TestGetOrCreateSessionCwd:
 
 @pytest.mark.asyncio
 class TestSignMountCredentials:
-    async def test_file_store_alone_cannot_issue_credentials(self):
+    async def test_file_store_alone_cannot_sign_credentials(self):
         storage = _FakeStorage()
         service = MountsService(
             mounts_dao=_UpsertDAO(), mounts_store=storage, bucket=_BUCKET
