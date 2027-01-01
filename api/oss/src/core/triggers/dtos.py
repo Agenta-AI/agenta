@@ -348,6 +348,13 @@ class TriggerSubscriptionQuery(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class TriggerScheduleSubmission(BaseModel):
+    project_id: UUID
+    schedule_id: UUID
+    event_id: str
+    event: Dict[str, Any]
+
+
 class TriggerScheduleFlags(BaseModel):
     # No is_valid: a schedule has no external connection to invalidate.
     is_active: bool = True
