@@ -31,12 +31,27 @@ async def test_submission_cannot_cross_projects(scope):  # noqa: F811
             event_id="event",
             event={},
         )
+        wrong_project = item.model_copy(update={"project_id": other})
         with pytest.raises(IntegrityError):
-            await dao.store_schedule_submission(
-                submission=item.model_copy(update={"project_id": other})
-            )
+            await dao.store_schedule_submission(submission=wrong_project)
         assert await dao.store_schedule_submission(submission=item)
         assert not await dao.store_schedule_submission(submission=item)
+
+        async def queued_at():
+            async with dao.engine.session() as session:
+                return (
+                    await session.execute(
+                        text(
+                            "SELECT queued_at FROM trigger_schedule_submissions "
+                            "WHERE project_id = :project_id AND schedule_id = :schedule_id AND event_id = :event_id"
+                        ),
+                        item.model_dump(exclude={"event"}),
+                    )
+                ).scalar_one()
+
+        original = await queued_at()
+        await dao.defer_schedule_submission(submission=wrong_project)
+        assert await queued_at() == original
         await dao.delete_schedule_submission(
             project_id=other, schedule_id=item.schedule_id, event_id=item.event_id
         )
