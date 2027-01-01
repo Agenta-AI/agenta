@@ -698,10 +698,10 @@ def _install_real_user_auth_stubs(monkeypatch):
                 "workspace_id": str(ORGANIZATION_ID),
                 "organization_id": str(ORGANIZATION_ID),
                 "organization_name": "Test Org",
-                "credentials": f"ApiKey {apikey_token}",
                 "api_key_id": api_key_id,
-                "principal": {"kind": "human", "id": str(USER_ID)},
+                "principal_ref": {"kind": "human", "id": str(USER_ID)},
             },
+            apikey_token=apikey_token,
         )
 
     async def _fake_verify_bearer_token(

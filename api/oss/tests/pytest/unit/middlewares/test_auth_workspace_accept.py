@@ -7,6 +7,7 @@ organization membership. No branch reads a workspace.
 """
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -52,7 +53,11 @@ class _Cache:
     ):
         self.calls.append(("get", namespace))
         if namespace == "get_supertokens_user_by_id":
-            return {"user_id": str(self.user), "user_email": "member@test.agenta.ai"}
+            return {
+                "user_id": str(self.user),
+                "session_user_id": "supertokens-user",
+                "user_email": "member@test.agenta.ai",
+            }
         return self.store.get(
             _pack(namespace=namespace, project_id=project_id, user_id=user_id, key=key)
         )
@@ -293,7 +298,7 @@ async def test_bearer_ignores_a_workspace_only_state_cached_by_old_code(world):
     assert error.value.status_code == 401
 
 
-async def test_bearer_project_state_cached_by_old_code_still_serves(world):
+async def test_previous_project_state_is_rebuilt(world):
     old_key = {
         "u_id": str(world.user)[-12:],
         "p_id": str(world.project.project_id)[-12:],
@@ -313,10 +318,10 @@ async def test_bearer_project_state_cached_by_old_code_still_serves(world):
             "principal": {"kind": "human", "id": str(world.user)},
         },
     )
-    state = await _bearer(world, project_id=world.project.project_id)
-    assert state.project_id == str(world.project.project_id)
-    assert world.reads == []
-    assert world.dao.reads == []
+    with pytest.raises(HTTPException) as error:
+        await _bearer(world, project_id=world.project.project_id)
+    assert error.value.status_code == 401
+    assert world.dao.reads == ["fetch_membership_row"]
 
 
 # --- project without a workspace --------------------------------------------- #
@@ -543,8 +548,9 @@ async def test_bearer_without_organization_reads_the_profile_and_lists(world, pa
     assert not _denied(world)
 
 
+@pytest.mark.parametrize("other_profile", [True, False])
 async def test_a_person_without_organization_reads_their_own_profile(
-    world, monkeypatch
+    world, monkeypatch, other_profile
 ):
     # The invitation screen reads the profile before it accepts, so a 403 here kept an
     # invited person out.
@@ -565,7 +571,9 @@ async def test_a_person_without_organization_reads_their_own_profile(
             updated_at="2026-01-01",
         )
 
-    monkeypatch.setattr(user_profile, "get_cache", _no_cache)
+    other = UUID(int=world.user.int ^ (1 << 120))
+    cached = await _user(user_id=str(other)) if other_profile else None
+    monkeypatch.setattr(user_profile, "get_cache", AsyncMock(return_value=cached))
     monkeypatch.setattr(user_profile, "set_cache", _no_cache)
     monkeypatch.setattr(user_profile.db_manager, "get_user_with_id", _user)
 
@@ -630,3 +638,108 @@ def test_invitation_policy_skip_matches_whole_routes_only():
         "/organizations/x/workspaces/y/invite/other",
     ):
         assert not auth._INVITATION_POLICY_ROUTE_RE.match(path), path
+
+
+async def test_scope_entries_use_complete_organization_id(world):
+    world.member()
+    project = world.project.project_id
+    organization = str(world.organization_id)
+    other = str(uuid4())[:-12] + organization[-12:]
+    await _bearer(world, project_id=project, workspace_id=organization)
+    with pytest.raises(UnauthorizedException):
+        await _bearer(world, project_id=project, workspace_id=other)
+    state = await _bearer(world, project_id=project, workspace_id=organization)
+    assert state.organization_id == organization
+
+
+@pytest.mark.parametrize(
+    "field", ["user_id", "principal", "project_id", "organization_id"]
+)
+@pytest.mark.parametrize("member", [True, False])
+async def test_inconsistent_cached_scope_is_rechecked(
+    world, field, member, monkeypatch
+):
+    project = world.project.project_id
+    organization = world.organization_id
+    if member:
+        world.member()
+
+    async def submit():
+        return await _bearer(world, project_id=project, workspace_id=organization)
+
+    real_get = world.cache.get
+    state = {
+        "user_id": str(world.user),
+        "principal": {"kind": "human", "id": str(world.user)},
+        "project_id": str(project),
+        "organization_id": str(organization),
+    }
+    state[field] = (
+        {"kind": "human", "id": str(uuid4())} if field == "principal" else str(uuid4())
+    )
+
+    async def inconsistent_entry(*, namespace, **kwargs):
+        if namespace == "verify_bearer_token":
+            return state
+        return await real_get(namespace=namespace, **kwargs)
+
+    monkeypatch.setattr(auth, "get_cache", inconsistent_entry)
+    if member:
+        await submit()
+        (signed,) = world.signed
+        assert signed["user_id"] == str(world.user)
+        assert signed["project_id"] == str(project)
+        assert signed["organization_id"] == str(organization)
+    else:
+        with pytest.raises(HTTPException) as error:
+            await submit()
+        assert error.value.status_code == 401
+        assert not world.signed
+    assert world.dao.reads == ["fetch_membership_row"]
+
+
+@pytest.mark.parametrize("field", ["project_id", "workspace_id"])
+async def test_invalid_scope_never_reaches_cache(world, field):
+    with pytest.raises(UnauthorizedException):
+        await _bearer(world, **{field: "a" * 8192})
+    assert world.cache.calls == []
+
+
+@pytest.mark.parametrize("field", ["query_project_id", "query_workspace_id"])
+async def test_empty_scope_uses_default_project(world, field):
+    world.member()
+    request = _request("/profile")
+    await auth.verify_bearer_token(request=request, bearer_token="token", **{field: ""})
+    assert request.state.project_id == str(world.project.project_id)
+
+
+async def test_refusal_log_keeps_only_identity_suffixes(world, monkeypatch):
+    events = []
+    monkeypatch.setattr(
+        auth.log, "debug", lambda message, **fields: events.append(fields)
+    )
+    with pytest.raises(HTTPException):
+        await _bearer(world, project_id=world.project.project_id)
+    assert any(event.get("user_id_tail") == str(world.user)[-12:] for event in events)
+    assert str(world.user) not in str(events)
+    assert "supertokens-user" not in str(events)
+
+
+async def test_organization_name_cache_uses_complete_project_id(world, monkeypatch):
+    world.member()
+    first = world.project.project_id
+    second = UUID(int=first.int ^ (1 << 120))
+    names = {first: "First", second: "Second"}
+
+    async def project(project_id):
+        return SimpleNamespace(
+            id=UUID(str(project_id)),
+            organization_id=world.organization_id,
+            organization=SimpleNamespace(name=names[UUID(str(project_id))]),
+        )
+
+    monkeypatch.setattr(auth.db_manager, "get_project_by_id", project)
+    monkeypatch.setattr(world.service, "is_member", AsyncMock(return_value=True))
+    for project_id, name in names.items():
+        await _bearer(world, project_id=project_id)
+        assert world.signed[-1]["organization_name"] == name

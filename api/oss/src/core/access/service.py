@@ -620,7 +620,12 @@ class AccessService:
             values = await get_cache_many(entries + extra)
             if values[0] is not None:
                 record = self._principals.record_from_cache(values[0])
-            if hint is not None and values[1:] and values[1] is not None:
+            if (
+                hint is not None
+                and values[1:]
+                and values[1] is not None
+                and values[1].matches(user_id=hint, project_id=project_id)
+            ):
                 memo[("membership", hint, project_id)] = values[1].membership
             if extra:
                 prefetch.store(extra, values[len(entries) :])

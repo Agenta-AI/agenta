@@ -48,7 +48,7 @@ async def user_profile(request: Request):
         model=User,
     )
 
-    if user is not None:
+    if user is not None and str(user.id) == str(request.state.user_id):
         return user
 
     user = await db_manager.get_user_with_id(user_id=request.state.user_id)

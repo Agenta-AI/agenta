@@ -4,7 +4,7 @@
 cached membership and a cached absence read back as hits.
 """
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -85,7 +85,7 @@ async def test_absence_is_cached_as_a_tagged_entry(fake_cache):
 
     name = caching._pack(
         namespace="resolve_membership",
-        key="membership",
+        key=world.service.cache_entry(user_id=user, project_id=world.project_id)["key"],
         project_id=str(world.project_id),
         user_id=str(user),
     )
@@ -196,3 +196,19 @@ async def test_resolve_with_cache_errors_reads_the_dao(monkeypatch):
     assert await world.service.resolve(user_id=user, project_id=world.project_id)
     assert await world.service.resolve(user_id=user, project_id=world.project_id)
     assert world.dao.reads == ["fetch_membership_row", "fetch_membership_row"]
+
+
+@pytest.mark.parametrize("field", ["user_id", "project_id"])
+async def test_membership_entries_use_complete_ids(fake_cache, field):
+    world = _World()
+    user = uuid4()
+    world.add(user)
+    scope = dict(user_id=user, project_id=world.project_id)
+    assert await world.service.resolve(**scope)
+    other = {**scope, field: UUID(int=scope[field].int ^ (1 << 120))}
+    entries = [world.service.cache_entry(**item) for item in (scope, other)]
+    first, second = await caching.get_cache_many(entries)
+    assert first.membership.user_id == user
+    assert second is None
+    assert await world.service.resolve(**other) is None
+    assert await world.service.resolve(**scope)

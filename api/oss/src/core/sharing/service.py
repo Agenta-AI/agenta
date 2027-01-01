@@ -568,7 +568,9 @@ class SharingService(ResourcePolicyInterface):
                 ]
             )
         for owner, value in zip(unread, values):
-            if value is not None:
+            if value is not None and value.matches(
+                user_id=owner, project_id=project_id
+            ):
                 membership = value.membership
             else:
                 membership = await self._memberships.resolve(
@@ -668,9 +670,10 @@ class SharingService(ResourcePolicyInterface):
         )
         if cached is None:
             cached = CachedAgentAccess(
+                project_id=project_id,
                 policy=await self._dao.fetch_agent_policy(
                     project_id=project_id, artifact_id=artifact_id
-                )
+                ),
             )
             await _set(
                 namespace=AGENT_ACCESS_NAMESPACE,
@@ -706,7 +709,7 @@ class SharingService(ResourcePolicyInterface):
                 namespace=MOUNT_VISIBILITY_NAMESPACE,
                 project_id=project_id,
                 key=key,
-                value=CachedMountVisibility(mount=mount),
+                value=CachedMountVisibility(project_id=project_id, mount=mount),
             )
         return mount
 
@@ -805,6 +808,7 @@ class SharingService(ResourcePolicyInterface):
             return None, tombstone
 
         entry = CachedSessionAccess(
+            project_id=project_id,
             stream_id=state.stream_id,
             policy=state.policy,
             is_channel=state.is_channel,
@@ -838,7 +842,7 @@ class SharingService(ResourcePolicyInterface):
             key=_USER_GRANTS_KEY,
             model=CachedUserGrants,
         )
-        if cached is not None:
+        if cached is not None and cached.user_id == user_id:
             return cached.grants
 
         grants = await self._dao.list_user_grants(
@@ -849,7 +853,9 @@ class SharingService(ResourcePolicyInterface):
             project_id=project_id,
             user_id=user_id,
             key=_USER_GRANTS_KEY,
-            value=CachedUserGrants(grants=grants),
+            value=CachedUserGrants(
+                project_id=project_id, user_id=user_id, grants=grants
+            ),
         )
         return grants
 
@@ -1694,6 +1700,7 @@ async def cache_created_session_access(
         if stream_id is None:
             raise ValueError("no stream id")
         value = CachedSessionAccess(
+            project_id=project_id,
             stream_id=stream_id,
             policy=policy,
             grants=list(grants),
@@ -1789,20 +1796,22 @@ async def _get(
         user_id=user_id,
     )
     found, value = await prefetch.read(entry)
-    if found:
-        return value
-    try:
-        value = await get_cache(
-            namespace=namespace,
-            project_id=str(project_id),
-            user_id=str(user_id) if user_id is not None else None,
-            key=key,
-            model=model,
-            retry=False,
-        )
-    except Exception:  # pylint: disable=broad-exception-caught
-        value = None
-    prefetch.remember(entry, value)
+    if not found:
+        try:
+            value = await get_cache(
+                namespace=namespace,
+                project_id=str(project_id),
+                user_id=str(user_id) if user_id is not None else None,
+                key=key,
+                model=model,
+                retry=False,
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            value = None
+        prefetch.remember(entry, value)
+    # Keep the exact keys older processes invalidate. Their prefixes shorten UUIDs.
+    if value is not None and value.project_id != project_id:
+        return None
     return value
 
 

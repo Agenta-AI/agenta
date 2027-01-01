@@ -100,8 +100,9 @@ async def cache_client():
     await get_cache_engine().close()
 
 
+@pytest.mark.parametrize("old_field", ["principal", "principal_ref"])
 async def test_a_state_read_before_a_delete_cannot_replace_the_refusal(
-    redis, cache_client, monkeypatch
+    redis, cache_client, monkeypatch, old_field
 ):
     from oss.src.core.access.api_keys import (
         API_KEY_STATE_NAMESPACE,
@@ -113,11 +114,18 @@ async def test_a_state_read_before_a_delete_cannot_replace_the_refusal(
     monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
     hashed_key = "test" + uuid4().hex + ".hash"
     key = api_key_state_cache_key(hashed_key)
-    valid = {"principal": {"kind": "human", "id": str(uuid4())}}
+    valid = {old_field: {"kind": "human", "id": str(uuid4())}}
     try:
-        # A request reads the key before the delete; the delete writes its refusal;
-        # then the request writes the state it read, as the auth middleware does.
+        assert await caching.set_cache(
+            namespace=API_KEY_STATE_NAMESPACE, key=key, value=valid
+        )
+        stale = await caching.get_cache(namespace=API_KEY_STATE_NAMESPACE, key=key)
+        assert stale == valid
         assert await deny_api_key_states(hashed_keys=[hashed_key])
+        # A concurrent reader discards an incompatible entry after revocation.
+        await caching.delete_cache_many_if_equal(
+            namespace=API_KEY_STATE_NAMESPACE, keys=[key], value=stale
+        )
         written = await caching.set_cache(
             namespace=API_KEY_STATE_NAMESPACE, key=key, value=valid, nx=True
         )
@@ -166,7 +174,7 @@ async def test_the_rewrite_after_the_commit_renews_an_aged_refusal(
         written = await caching.set_cache(
             namespace=API_KEY_STATE_NAMESPACE,
             key=key,
-            value={"principal": {"kind": "human", "id": str(uuid4())}},
+            value={"principal_ref": {"kind": "human", "id": str(uuid4())}},
             nx=True,
         )
         assert written is False

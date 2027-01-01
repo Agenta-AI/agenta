@@ -3,6 +3,7 @@
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -80,6 +81,7 @@ def bearer_world(monkeypatch, cache):
         return SimpleNamespace(
             get_user_id=lambda: "supertokens-user",
             get_handle=lambda: "session-handle",
+            get_access_token_payload=lambda: {},
         )
 
     async def _project(project_id):
@@ -115,7 +117,11 @@ def bearer_world(monkeypatch, cache):
     )
     # The SuperTokens user lookup is cached; prefill it.
     cache.store[_supertokens_name()] = auth_serialize(
-        {"user_id": str(user), "user_email": "m@test.agenta.ai"}
+        {
+            "user_id": str(user),
+            "session_user_id": "supertokens-user",
+            "user_email": "m@test.agenta.ai",
+        }
     )
     return SimpleNamespace(user=user, project=project)
 
@@ -124,7 +130,9 @@ def _supertokens_name():
     from oss.src.utils import caching
 
     return caching._pack(
-        namespace="get_supertokens_user_by_id", user_id="supertokens-user", key={}
+        namespace="get_supertokens_user_by_id",
+        user_id="supertokens-user",
+        key={"session_user_id": "supertokens-user"},
     )
 
 
@@ -134,7 +142,7 @@ def auth_serialize(value):
     return caching._serialize(value)
 
 
-async def test_bearer_sets_human_state(bearer_world, cache):
+async def test_bearer_sets_human_state(bearer_world, cache, monkeypatch):
     request = _request()
     await auth.verify_bearer_token(request=request, bearer_token="t")
 
@@ -153,6 +161,20 @@ async def test_bearer_sets_human_state(bearer_world, cache):
 
     stored = caching._deserialize(cache.store[name])
     assert stored["principal"] == {"kind": "human", "id": str(user)}
+    assert "credentials" not in stored
+    assert "user_email" not in stored
+    stored["user_email"] = "previous@test.agenta.ai"
+    cache.store[name] = caching._serialize(stored)
+    monkeypatch.setattr(auth, "sign_secret_token", AsyncMock(return_value="fresh"))
+    cached = _request()
+    await auth.verify_bearer_token(request=cached, bearer_token="t")
+    assert cached.state.credentials == "Secret fresh"
+    assert cached.state.user_email == "m@test.agenta.ai"
+    assert (
+        auth.sign_secret_token.await_args.kwargs["user_email"]
+        == cached.state.user_email
+    )
+    assert cached.state.authority == request.state.authority
 
 
 async def test_cached_bearer_state_without_principal_is_a_miss(bearer_world, cache):
@@ -289,7 +311,13 @@ async def test_key_state_is_cached_under_the_stored_hash(monkeypatch, cache):
     name = caching._pack(
         namespace=API_KEY_STATE_NAMESPACE, key=api_key_state_cache_key(hashed)
     )
-    assert name in cache.store
+    state = caching._deserialize(cache.store[name])
+    assert "credentials" not in state
+    assert "k.secret" not in repr(state)
+    assert "principal" not in state
+    cached = _request()
+    await auth.verify_apikey_token(request=cached, apikey_token="k.secret")
+    assert cached.state.credentials == "ApiKey k.secret"
     # The old namespace keyed by the raw token is not written any more.
     assert cache.names("verify_apikey_token") == []
 
@@ -319,7 +347,9 @@ async def test_cached_state_of_an_expired_key_is_refused(monkeypatch, cache):
         await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
 
 
-async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cache):
+async def test_cached_api_key_state_with_legacy_credentials_is_a_miss(
+    monkeypatch, cache
+):
     from oss.src.core.access.api_keys import (
         API_KEY_STATE_NAMESPACE,
     )
@@ -331,12 +361,15 @@ async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cac
     from oss.src.utils import caching
 
     old = caching._deserialize(cache.store[name])
-    old.pop("principal")
+    old["principal"] = old.pop("principal_ref")
+    old["credentials"] = "ApiKey stale"
     cache.store[name] = caching._serialize(old)
 
     again = _request()
     await auth.verify_apikey_token(request=again, apikey_token="k.secret")
     assert again.state.principal.id == creator
+    assert again.state.credentials == "ApiKey k.secret"
+    assert "credentials" not in caching._deserialize(cache.store[name])
     assert len(world.calls) == 2
 
     await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
@@ -467,6 +500,123 @@ async def test_secret_with_bad_claims_is_invalid_token(case, cache):
 # -- RequestAccess and request_run_envelope -------------------------------------------
 
 
+def _submit_request(host="localhost", **headers):
+    request = _request("/api/sessions/streams/", headers={"Host": host, **headers})
+    request.scope.update(method="POST", server=(host, 80))
+    if host == "localhost":
+        request.scope["client"] = ("127.0.0.1", 50000)
+    return request
+
+
+async def _deny_submit(request):
+    async def _next(request):
+        pytest.fail("Unauthenticated submission reached the handler")
+
+    response = await auth.auth_middleware(request, _next)
+    assert response.status_code == 401
+
+
+async def _check_submit(request, *, user, project_id):
+    async def _next(request):
+        envelope = auth.request_run_envelope(request)
+        assert envelope.authority.principal == PrincipalRef(
+            kind=PrincipalKind.HUMAN, id=user
+        )
+        assert envelope.sender.user_id == user
+        assert envelope.authority.project_id == project_id
+        return JSONResponse({"ok": True})
+
+    response = await auth.auth_middleware(request, _next)
+    assert response.status_code == 200
+
+
+async def test_localhost_submit_requires_credentials():
+    await _deny_submit(_submit_request())
+
+
+async def test_personal_key_submit_is_independent_of_remote_session_expiry(
+    bearer_world, monkeypatch, cache
+):
+    flags = AsyncMock(return_value={})
+    monkeypatch.setattr(auth.AuthService, "_get_organization_flags", flags)
+
+    get_remote_session = auth.get_session
+
+    async def session_for_origin(request):
+        if request.url.hostname == "remote.example":
+            return await get_remote_session(request)
+        raise auth.TryRefreshTokenError("no local session")
+
+    monkeypatch.setattr(auth, "get_session", session_for_origin)
+
+    def remote():
+        return _submit_request("remote.example", Cookie="sAccessToken=session")
+
+    await _check_submit(
+        remote(), user=bearer_world.user, project_id=bearer_world.project.project_id
+    )
+    assert cache.names("verify_bearer_token")
+
+    creator = uuid4()
+    key = _api_key_world(monkeypatch, user=creator)
+
+    async def submit_with_key():
+        await _check_submit(
+            _submit_request(Authorization="ApiKey k.secret"),
+            user=creator,
+            project_id=key.project_id,
+        )
+
+    await submit_with_key()
+    flags.return_value = {
+        "allow_email": False,
+        "allow_social": False,
+        "allow_sso": False,
+    }
+    monkeypatch.setattr(
+        auth.AuthService, "_is_organization_owner", AsyncMock(return_value=False)
+    )
+    blocked = await auth.auth_middleware(remote(), AsyncMock())
+    assert blocked.status_code == 403
+    assert b"AUTH_UPGRADE_REQUIRED" in blocked.body
+    await submit_with_key()
+    expired = AsyncMock(side_effect=auth.TryRefreshTokenError("expired"))
+    monkeypatch.setattr(auth, "get_session", expired)
+    request = remote()
+    await _deny_submit(request)
+    await submit_with_key()
+    expired.assert_any_await(request)
+
+
+async def test_revoked_personal_key_submit_cannot_fall_back_to_valid_session(
+    bearer_world, monkeypatch, cache
+):
+    monkeypatch.setattr(
+        auth.AuthService, "_get_organization_flags", AsyncMock(return_value={})
+    )
+    monkeypatch.setattr(
+        "oss.src.core.auth.api_key_refusals.count_api_key_refusal",
+        AsyncMock(return_value=None),
+    )
+    cookie = "sAccessToken=session"
+    await _check_submit(
+        _submit_request(Cookie=cookie),
+        user=bearer_world.user,
+        project_id=bearer_world.project.project_id,
+    )
+    creator = uuid4()
+    key = _api_key_world(monkeypatch, user=creator)
+    await _check_submit(
+        _submit_request(Authorization="ApiKey k.secret"),
+        user=creator,
+        project_id=key.project_id,
+    )
+    await api_keys_module.deny_api_key_states(
+        hashed_keys=[api_keys_module.hashed_key_of_token("k.secret")]
+    )
+    await _deny_submit(_submit_request(Authorization="ApiKey k.secret", Cookie=cookie))
+
+
 async def test_request_access_reset_after_request(monkeypatch, cache):
     project_id, organization_id = uuid4(), uuid4()
     envelope = make_envelope(project_id=project_id, organization_id=organization_id)
@@ -565,3 +715,64 @@ async def test_a_renewed_run_credential_is_named_by_its_envelope_run(cache):
 
     assert fields["credential_kind"] == "run_credential"
     assert fields["credential_id"] == "turn-7"
+
+
+async def test_session_identity_with_same_suffix_is_a_miss(bearer_world, monkeypatch):
+    other = "other-" + "supertokens-user"[-12:]
+    session = SimpleNamespace(get_user_id=lambda: other, get_handle=lambda: "handle")
+    monkeypatch.setattr(auth, "get_session", AsyncMock(return_value=session))
+    lookup = AsyncMock(return_value=None)
+    monkeypatch.setattr(auth, "get_supertokens_user_by_id", lookup)
+    with pytest.raises(auth.UnauthorizedException):
+        await auth.verify_bearer_token(request=_request(), bearer_token="t")
+    lookup.assert_awaited_once_with(user_id=other)
+
+
+async def test_wrong_identity_under_session_key_is_rechecked(
+    bearer_world, cache, monkeypatch
+):
+    cache.store[_supertokens_name()] = auth_serialize(
+        {
+            "session_user_id": "different-user",
+            "user_id": str(bearer_world.user),
+            "user_email": "m@test.agenta.ai",
+        }
+    )
+    lookup = AsyncMock(return_value=None)
+    sign = AsyncMock()
+    monkeypatch.setattr(auth, "get_supertokens_user_by_id", lookup)
+    monkeypatch.setattr(auth, "sign_secret_token", sign)
+    with pytest.raises(auth.UnauthorizedException):
+        await auth.verify_bearer_token(request=_request(), bearer_token="t")
+    lookup.assert_awaited_once_with(user_id="supertokens-user")
+    sign.assert_not_awaited()
+
+
+async def test_legacy_state_cleanup_preserves_concurrent_key_refusal(
+    monkeypatch, cache
+):
+    from oss.src.utils import caching
+
+    world = _api_key_world(monkeypatch, user=uuid4())
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    [name] = cache.names(api_keys_module.API_KEY_STATE_NAMESPACE)
+    old = caching._deserialize(cache.store[name])
+    old["principal"] = old.pop("principal_ref")
+    cache.store[name] = caching._serialize(old)
+
+    async def revoke_before_cleanup(**kwargs):
+        assert kwargs["value"] == old
+        await api_keys_module.deny_api_key_states(
+            hashed_keys=[api_keys_module.hashed_key_of_token("k.secret")]
+        )
+        await cache.delete_cache_many_if_equal(**kwargs)
+
+    monkeypatch.setattr(auth, "delete_cache_many_if_equal", revoke_before_cleanup)
+    # Simulate the in-flight database lookup still returning its earlier snapshot.
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert caching._deserialize(cache.store[name]) == {"deny": True}
+    assert len(world.calls) == 2
+    with pytest.raises(HTTPException) as refused:
+        await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert refused.value.status_code == 401
+    assert len(world.calls) == 2

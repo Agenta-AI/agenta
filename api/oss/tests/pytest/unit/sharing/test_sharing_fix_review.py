@@ -208,3 +208,20 @@ async def test_a_channel_entry_without_its_binding_is_read_again(fake_cache, mem
 
     assert access.channel_binding_id == binding
     assert world.dao.reads != []  # the row was read
+
+
+async def test_active_owners_rechecks_membership_identity(fake_cache, memo):
+    world = SharingWorld()
+    member = world.add_member(uuid4())
+    other = uuid4()
+    memberships = world.service._memberships
+    membership = await memberships.resolve(user_id=member, project_id=world.project_id)
+    entry = memberships.cache_entry(user_id=other, project_id=world.project_id)
+    model = entry.pop("model")
+    await fake_cache.set_cache(**entry, value=model(membership=membership))
+    world.memberships_dao.reads.clear()
+    active = await world.service._active_owners(
+        owners=[member, other], project_id=world.project_id
+    )
+    assert active == {member}
+    assert world.memberships_dao.reads == ["fetch_membership_row"]

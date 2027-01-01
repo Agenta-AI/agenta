@@ -5,13 +5,14 @@
 """
 
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import orjson
 import pytest
 
 import oss.src.core.memberships.service as memberships_module
 import oss.src.core.sharing.service as sharing_module
+from oss.src.core.access import prefetch
 from oss.src.core.access.dtos import (
     DecisionReason,
     PrincipalKind,
@@ -128,7 +129,9 @@ async def test_agent_without_row_is_cached(fake_cache):
         project_id=world.project_id, artifact_id=artifact_id
     )
 
-    assert first == second == CachedAgentAccess(policy=None)
+    assert (
+        first == second == CachedAgentAccess(project_id=world.project_id, policy=None)
+    )
     assert world.dao.reads == ["fetch_agent_policy"]
     assert len(fake_cache.names("sharing_agent_access")) == 1
 
@@ -290,15 +293,100 @@ async def test_cache_errors_read_the_dao_and_still_deny(fake_cache, monkeypatch)
             stream_id=uuid4(), policy=OWNERLESS_PROJECT_POLICY, grants=[]
         ),
         CachedUserGrants(
+            project_id=uuid4(),
+            user_id=BOB,
             grants=[
                 UserSessionGrant(stream_id=uuid4(), owner_user_id=None),
                 UserSessionGrant(stream_id=uuid4(), owner_user_id=ALICE),
-            ]
+            ],
         ),
-        CachedUserGrants(grants=[]),
+        CachedUserGrants(project_id=uuid4(), user_id=BOB, grants=[]),
     ],
 )
 def test_cache_entries_round_trip_the_real_serializer(entry):
     raw = caching._serialize(entry)
     assert type(entry).model_validate(orjson.loads(raw)) == entry
     assert caching._deserialize(raw, model=type(entry)) == entry
+
+
+@pytest.mark.parametrize("field", ["user_id", "project_id"])
+async def test_session_grants_check_complete_ids(fake_cache, field):
+    world = _world()
+    state = world.add_session(policy=_private(ALICE))
+    world.add_grant(state=state, user_id=BOB, role=SessionRole.VIEWER)
+    scope = dict(project_id=world.project_id, user_id=BOB)
+    assert await world.service._user_grants(**scope)
+    other = {**scope, field: UUID(int=scope[field].int ^ (1 << 120))}
+    assert not await world.service._user_grants(**other)
+    assert await world.service._user_grants(**scope)
+    assert world.dao.reads == ["list_user_grants"] * 3
+
+
+@pytest.mark.parametrize("prefetched", [True, False])
+@pytest.mark.parametrize("old", [True, False])
+async def test_sharing_policy_requires_matching_project(fake_cache, prefetched, old):
+    world = _world()
+    state = world.add_session(policy=_private(ALICE))
+    artifact = world.dao.add_agent(project_id=world.project_id, policy=_private(ALICE))
+    other = UUID(int=world.project_id.int ^ (1 << 120))
+    mount = world.dao.add_mount(project_id=world.project_id, policy=_private(ALICE))
+    scope = {} if old else {"project_id": str(other)}
+    entries = [
+        sharing_module.agent_access_entry(world.project_id, artifact),
+        sharing_module.session_access_entry(world.project_id, state.session_id),
+        sharing_module.user_grants_entry(world.project_id, BOB),
+        sharing_module.mount_visibility_entry(world.project_id, str(mount.mount_id)),
+    ]
+    values = [
+        dict(scope, policy=None),
+        dict(
+            scope,
+            stream_id=str(state.stream_id),
+            policy=OWNERLESS_PROJECT_POLICY.model_dump(mode="json"),
+            grants=[],
+            is_channel=False,
+        ),
+        dict(
+            scope,
+            grants=[dict(stream_id=str(state.stream_id), owner_user_id=str(ALICE))],
+            **({} if old else {"user_id": str(BOB)}),
+        ),
+        dict(
+            scope,
+            mount=dict(
+                mount_id=str(mount.mount_id),
+                policy=OWNERLESS_PROJECT_POLICY.model_dump(mode="json"),
+            ),
+        ),
+    ]
+    for entry, value in zip(entries, values):
+        await fake_cache.set_cache(
+            **{k: v for k, v in entry.items() if k != "model"}, value=value
+        )
+    with prefetch.request_memo_scope():
+        if prefetched:
+            batch = await caching.get_cache_many(entries)
+            assert all(item is not None for item in batch)
+            prefetch.store(entries, batch)
+        assert (
+            await _agent(world, _human(BOB), artifact) == DecisionReason.RESOURCE_DENIED
+        )
+        assert (
+            await _session(world, _human(BOB), state.session_id)
+            == DecisionReason.RESOURCE_DENIED
+        )
+        result = await world.service.session_read_scope(
+            project_id=world.project_id, principal=_human(BOB)
+        )
+        assert not result.granted_stream_ids
+        assert "list_user_grants" in world.dao.reads
+        assert (
+            await world.service.evaluate(
+                principal=_human(BOB),
+                action=Permission.USE_MOUNTS,
+                project_id=world.project_id,
+                resource=ResourceRef(kind=ResourceKind.MOUNT, id=str(mount.mount_id)),
+            )
+            == DecisionReason.RESOURCE_DENIED
+        )
+        assert "fetch_mount_visibility" in world.dao.reads

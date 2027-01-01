@@ -573,3 +573,37 @@ async def test_deny_logs_ids_without_credentials(fake_cache, monkeypatch):
     assert fields["organization_id"] == str(world.organization_id)
     for value in fields.values():
         assert "Secret " not in str(value) and "ApiKey " not in str(value)
+
+
+@pytest.mark.parametrize("field", ["user_id", "project_id"])
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_mismatched_cached_membership_requires_database_check(
+    fake_cache, monkeypatch, field, bulk
+):
+    world = _World()
+    world.member(world.owner, role="owner")
+    memberships = world.service.memberships
+    owner = await memberships.resolve(user_id=world.owner, project_id=world.project_id)
+    scope = dict(user_id=world.owner, project_id=world.project_id)
+    scope[field] = uuid4()
+    entry = memberships.cache_entry(**scope)
+    model = entry.pop("model")
+    await fake_cache.set_cache(**entry, value=model(membership=owner))
+    world.memberships_dao.reads.clear()
+    if bulk:
+        monkeypatch.setattr(
+            world.principals,
+            "cache_entry",
+            lambda *, principal: {"namespace": "principal", "key": str(principal.id)},
+        )
+        human = world.principals.human(scope["user_id"])
+        decision = await world.service.decide(
+            authority=world.authority(human, project_id=scope["project_id"]),
+            principal=human,
+            action=Permission.VIEW_APPLICATIONS,
+        )
+        _assert(decision, False, DecisionReason.NOT_MEMBER)
+        assert fake_cache.gets[-2:] == [fake_cache.sets[-1]] * 2
+    else:
+        assert await memberships.resolve(**scope) is None
+    assert world.memberships_dao.reads == ["fetch_membership_row"]

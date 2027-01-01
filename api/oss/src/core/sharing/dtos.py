@@ -229,21 +229,26 @@ class SessionSharingState(BaseModel):
 # -- cache entries (never returned to callers) --------------------------------------------
 
 
-class CachedAgentAccess(BaseModel):
+class _ProjectCacheEntry(BaseModel):
+    # Older values deserialize in a batch but cannot satisfy a scoped read.
+    project_id: Optional[UUID] = None
+
+
+class CachedAgentAccess(_ProjectCacheEntry):
     """Namespace `sharing_agent_access`, key (project_id, artifact_id)."""
 
     # None = "no agent_access row" (project-visible, ownerless): a hit, not a miss.
     policy: Optional[AccessPolicy] = None
 
 
-class CachedMountVisibility(BaseModel):
+class CachedMountVisibility(_ProjectCacheEntry):
     """Namespace `sharing_mount_visibility`, key (project_id, mount_id). Only a row is
     cached, never "no row"."""
 
     mount: Optional[MountVisibility] = None
 
 
-class CachedSessionAccess(BaseModel):
+class CachedSessionAccess(_ProjectCacheEntry):
     """Namespace `sharing_session_access`, key (project_id, session_id). Only a row is
     cached, never "no row"."""
 
@@ -259,8 +264,9 @@ class CachedSessionAccess(BaseModel):
     schedule_binding_id: Optional[UUID] = None
 
 
-class CachedUserGrants(BaseModel):
+class CachedUserGrants(_ProjectCacheEntry):
     """Namespace `sharing_user_grants`, key (project_id, user_id). Written also when
     empty."""
 
+    user_id: Optional[UUID] = None
     grants: List[UserSessionGrant]
