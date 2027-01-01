@@ -1,4 +1,6 @@
 import asyncio
+import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -229,3 +231,90 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
             LocalFileStore(root=root)
         (content,) = root.glob("*.blob")
         assert content.read_bytes() == b"old"
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+    async def test_private_root(self, root, file_store, bucket, monkeypatch, caplog):
+        root.chmod(0o755)
+        with pytest.raises(MountStorageUnavailable):
+            LocalFileStore(root=root)
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.put_object(
+                bucket=bucket, key="secret-key", body=b"secret-body"
+            )
+        assert "local_storage_refused" in caplog.text
+        assert not any(
+            value in caplog.text for value in (str(root), "secret-key", "secret-body")
+        )
+        root.chmod(0o700)
+        with monkeypatch.context() as patch:
+            owner = root.stat().st_uid
+            patch.setattr(os, "geteuid", lambda: owner + 1)
+            with pytest.raises(MountStorageUnavailable):
+                LocalFileStore(root=root)
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX FIFO")
+    async def test_special_file(self, root, file_store):
+        os.mkfifo(root / ("a" * 32 + ".blob"))
+        with pytest.raises(MountStorageUnavailable):
+            LocalFileStore(root=root)
+
+    async def test_invalid_version(self, root, file_store, bucket):
+        await file_store.put_object(bucket=bucket, key="a", body=b"original")
+        with sqlite3.connect(root / "index.sqlite") as db:
+            db.execute("UPDATE objects SET etag='../outside'")
+        db.close()
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.get_object(bucket=bucket, key="a")
+
+    async def test_failed_sync_discards_new_file(
+        self, file_store, root, bucket, monkeypatch
+    ):
+        target = {"bucket": bucket, "key": "note"}
+        previous = await file_store.put_object(**target, body=b"old")
+        before = set(root.iterdir())
+
+        def fail(fd):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(os, "fsync", fail)
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.put_object(**target, body=b"new")
+        assert set(root.iterdir()) == before
+        assert await file_store.get_object_with_etag(**target) == (
+            b"old",
+            previous.etag,
+        )
+
+    async def test_cleanup_retries_on_reopen(
+        self, file_store, root, bucket, monkeypatch, caplog
+    ):
+        await file_store.put_object(bucket=bucket, key="note", body=b"old")
+
+        def fail(path, **kwargs):
+            raise PermissionError()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "unlink", fail)
+            assert await file_store.delete_keys(bucket=bucket, keys=["note"]) == 1
+        assert "local_storage_cleanup_failed" in caplog.text
+        assert list(root.glob("*.blob"))
+        LocalFileStore(root=root)
+        assert not list(root.glob("*.blob"))
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+    async def test_private_modes(self, file_store, root, bucket):
+        await file_store.put_object(bucket=bucket, key="a", body=b"data")
+        assert all(path.stat().st_mode & 0o077 == 0 for path in root.iterdir())
+
+    async def test_store_workers_are_bounded(self, file_store, bucket, monkeypatch):
+        from threading import BoundedSemaphore
+
+        from oss.src.core.store import local
+
+        slots = BoundedSemaphore(1)
+        slots.acquire()
+        monkeypatch.setattr(local, "_slots", slots)
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.list_objects_v2(bucket=bucket, prefix="")
+        slots.release()
+        assert await file_store.list_objects_v2(bucket=bucket, prefix="") == []

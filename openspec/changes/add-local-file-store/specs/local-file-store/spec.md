@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Explicit service injection
-The API SHALL use local storage only when explicitly injected without a credential issuer.
+The API SHALL use local storage only when explicitly injected without a credential signer.
 
 #### Scenario: Local attachments
 - **WHEN** a caller uploads an original and reopens the store

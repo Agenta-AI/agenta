@@ -1,18 +1,46 @@
 """Private, single-machine storage for managed objects. See local.md."""
 
 import asyncio
+import logging
 import os
 import re
 import sqlite3
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager, suppress
 from pathlib import Path
+from threading import BoundedSemaphore
 from time import time_ns
 from uuid import uuid4
 
 from oss.src.core.mounts.types import MountFileNotFound, MountStorageUnavailable
 from oss.src.core.store.dtos import StoreObject, StorePutResult
 from oss.src.core.store.types import StoreObjectTooLarge, StorePreconditionFailed
+
+# Lock waits must not occupy the API's default executor.
+_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="local-store")
+_slots = BoundedSemaphore(32)
+
+
+async def _run(fn, *args, **kwargs):
+    if not _slots.acquire(blocking=False):
+        raise MountStorageUnavailable("Local storage is busy.")
+    try:
+        job = _workers.submit(fn, *args, **kwargs)
+    except RuntimeError as exc:
+        _slots.release()
+        raise MountStorageUnavailable("Local storage is unavailable.") from exc
+    job.add_done_callback(lambda _: _slots.release())
+    return await asyncio.wrap_future(job)
+
+
+def _remove(path: Path):
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        logging.getLogger(__name__).warning(
+            "local_storage_cleanup_failed", extra={"errno": exc.errno}
+        )
 
 
 def _check_file(path: Path):
@@ -77,11 +105,19 @@ class LocalFileStore:
                     raise MountStorageUnavailable(
                         "Local storage index is missing."
                     ) from None
+                self.index.touch(mode=0o600, exist_ok=False)
             with closing(sqlite3.connect(self.index)) as db, db:
                 db.row_factory = sqlite3.Row
                 db.execute("PRAGMA trusted_schema=OFF")
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 yield db
+        except MountStorageUnavailable as exc:
+            operation = "initialize" if initialize else "write" if write else "read"
+            logging.getLogger(__name__).warning(
+                "local_storage_refused",
+                extra={"operation": operation, "reason": exc.message},
+            )
+            raise
         except (sqlite3.Error, OSError) as exc:
             raise MountStorageUnavailable("Local storage operation failed.") from exc
 
@@ -112,12 +148,12 @@ class LocalFileStore:
             return data, item.etag
 
     async def stat_object(self, *, bucket: str, key: str) -> StoreObject:
-        return await asyncio.to_thread(self._read, bucket, key, None, True)
+        return await _run(self._read, bucket, key, None, True)
 
     async def get_object_with_etag(
         self, *, bucket: str, key: str, max_bytes: int | None = None
     ) -> tuple[bytes, str]:
-        return await asyncio.to_thread(self._read, bucket, key, max_bytes, False)
+        return await _run(self._read, bucket, key, max_bytes, False)
 
     async def get_object(self, *, bucket: str, key: str) -> bytes:
         return (await self.get_object_with_etag(bucket=bucket, key=key))[0]
@@ -146,7 +182,7 @@ class LocalFileStore:
             ]
 
     async def list_objects_v2(self, *, bucket: str, prefix: str) -> list[StoreObject]:
-        return await asyncio.to_thread(self._list, bucket, prefix)
+        return await _run(self._list, bucket, prefix)
 
     async def list_objects_page(
         self,
@@ -157,9 +193,7 @@ class LocalFileStore:
         max_keys: int = 500,
     ) -> tuple[list[StoreObject], bool]:
         limit = max(0, max_keys)
-        items = await asyncio.to_thread(
-            self._list, bucket, prefix, start_after, limit + 1
-        )
+        items = await _run(self._list, bucket, prefix, start_after, limit + 1)
         return items[:limit], len(items) > limit
 
     def _shallow(self, bucket, prefix, max_keys):
@@ -178,7 +212,7 @@ class LocalFileStore:
                 if slash >= 0:
                     directory = key[: slash + 1]
                     dirs.append(directory)
-                    lower = directory[:-1] + "0"  # Next code point after slash.
+                    lower = _upper(directory)
                 elif key.endswith("/"):
                     dirs.append(key)
                     lower = key + "\0"
@@ -190,56 +224,64 @@ class LocalFileStore:
     async def list_objects_shallow(
         self, *, bucket: str, prefix: str, max_keys: int | None = None
     ) -> tuple[list[StoreObject], list[str]]:
-        return await asyncio.to_thread(self._shallow, bucket, prefix, max_keys)
+        return await _run(self._shallow, bucket, prefix, max_keys)
 
-    def _mutate(
-        self,
-        bucket,
-        keys,
-        *,
-        body=None,
-        if_match=None,
-        if_none_match_any=False,
-        prefix=None,
-    ):
+    def _previous(self, db, bucket, key, if_match, if_none_match_any=False):
+        row = db.execute(
+            "SELECT etag FROM objects WHERE bucket=? AND key=?", (bucket, key)
+        ).fetchone()
+        current = row["etag"] if row else None
+        if (if_none_match_any and row) or (
+            if_match is not None
+            and current != if_match.strip().removeprefix("W/").strip('"')
+        ):
+            raise StorePreconditionFailed(current)
+        if current is None:
+            return None
+        path = self._content(current)
+        _check_file(path)
+        return path
+
+    def _put(self, bucket, key, body, if_match, if_none_match_any):
+        etag = uuid4().hex
+        path = self._content(etag)
+        created = False
+        try:
+            with self._transaction(write=True) as db:
+                previous = self._previous(db, bucket, key, if_match, if_none_match_any)
+                with os.fdopen(
+                    os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
+                ) as stream:
+                    created = True
+                    stream.write(body)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                db.execute(
+                    "INSERT OR REPLACE INTO objects VALUES(?,?,?,?,?)",
+                    (bucket, key, etag, len(body), time_ns() // 1000000),
+                )
+        except MountStorageUnavailable:
+            if created:
+                _remove(path)
+            raise
+        if previous:
+            _remove(previous)
+        return StorePutResult(size=len(body), etag=etag)
+
+    def _delete(self, bucket, keys, *, if_match=None, prefix=None):
         retired = []
         with self._transaction(write=True) as db:
             if prefix is not None:
                 keys = [row["key"] for row in self._rows(db, bucket, prefix)]
             for key in keys:
-                row = db.execute(
-                    "SELECT etag FROM objects WHERE bucket=? AND key=?", (bucket, key)
-                ).fetchone()
-                current = row["etag"] if row else None
-                if (if_none_match_any and row) or (
-                    if_match is not None
-                    and current != if_match.strip().removeprefix("W/").strip('"')
-                ):
-                    raise StorePreconditionFailed(current)
-                if current:
-                    path = self._content(current)
-                    _check_file(path)
-                    retired.append(path)
-                if body is None:
+                previous = self._previous(db, bucket, key, if_match)
+                if previous:
+                    retired.append(previous)
                     db.execute(
                         "DELETE FROM objects WHERE bucket=? AND key=?", (bucket, key)
                     )
-                else:
-                    etag = uuid4().hex
-                    with self._content(etag).open("xb") as stream:
-                        stream.write(body)
-                        stream.flush()
-                        os.fsync(stream.fileno())
-                    db.execute(
-                        "INSERT OR REPLACE INTO objects VALUES(?,?,?,?,?)",
-                        (bucket, key, etag, len(body), time_ns() // 1000000),
-                    )
-        # A cleanup error cannot undo a committed write. Reopen retries cleanup.
         for path in retired:
-            with suppress(OSError):
-                path.unlink()
-        if body is not None:
-            return StorePutResult(size=len(body), etag=etag)
+            _remove(path)
         return len(keys)
 
     async def put_object(
@@ -251,10 +293,10 @@ class LocalFileStore:
         if_match: str | None = None,
         if_none_match_any: bool = False,
     ) -> StorePutResult:
-        return await asyncio.to_thread(
-            self._mutate,
+        return await _run(
+            self._put,
             bucket,
-            [key],
+            key,
             body=body,
             if_match=if_match,
             if_none_match_any=if_none_match_any,
@@ -272,10 +314,10 @@ class LocalFileStore:
     async def delete_object_if_match(
         self, *, bucket: str, key: str, if_match: str
     ) -> int:
-        return await asyncio.to_thread(self._mutate, bucket, [key], if_match=if_match)
+        return await _run(self._delete, bucket, [key], if_match=if_match)
 
     async def delete_keys(self, *, bucket: str, keys: list[str]) -> int:
-        return await asyncio.to_thread(self._mutate, bucket, keys)
+        return await _run(self._delete, bucket, keys)
 
     async def delete_prefix(self, *, bucket: str, prefix: str) -> int:
-        return await asyncio.to_thread(self._mutate, bucket, [], prefix=prefix)
+        return await _run(self._delete, bucket, [], prefix=prefix)

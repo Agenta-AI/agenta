@@ -8,5 +8,5 @@
 ## 2. Delivery
 
 - [x] 2.1 Implement only the local adapter against the reviewed parent.
-- [ ] 2.2 Verify the API build, default S3 and disabled startup regressions. Run Ubuntu integration checks and document native platform gaps.
+- [x] 2.2 Verify the API build, default S3 and disabled startup regressions. Run Ubuntu integration checks and document native platform gaps.
 - [ ] 2.3 Complete code and security reviews. Verify the stacked diff and record evidence and CI results.

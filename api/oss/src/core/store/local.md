@@ -13,7 +13,7 @@ Supply a Path under a trusted, existing parent. Use a new directory or a private
 
 Each write creates an immutable content file named with a random version identifier. The private SQLite index maps a bucket and a literal object key to that file. Keys never determine operating system paths. The index also holds the size and modification time. The mount service keeps its existing path checks.
 
-A writer checks conditions under a SQLite write lock, syncs the new content and commits the new mapping. Readers hold a transaction until they finish reading. A competing writer can time out while the lock is held. A version identifier changes even when a replacement has the same bytes. Each operation has its own transaction. Separate listing pages can observe intervening writes.
+A writer checks conditions under a SQLite write lock, syncs the new content and commits the new mapping. Readers hold a transaction until they finish reading. A competing writer can time out while the lock is held. Four dedicated threads serve up to 32 running and queued operations per process. Additional requests receive a storage unavailable error. A version identifier changes even when a replacement has the same bytes. Each operation has its own transaction. Separate listing pages can observe intervening writes.
 
 Reopening after a process exits recovers the committed index and removes unreferenced generated files. Opening scans the storage root synchronously. Construct the store before serving requests. Back up or restore the entire directory with all clients stopped. Keep the index and contents together. There is no version history, automatic migration, or guarantee against power loss, disk failure or manual edits.
 
