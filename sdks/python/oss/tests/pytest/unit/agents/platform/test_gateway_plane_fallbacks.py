@@ -14,11 +14,10 @@ stays a failed run, because taking a different path would answer a question nobo
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 import pytest
-
 from agenta.sdk.agents.connections import (
     ConnectionResolutionError,
     GatewayConnectionRefusedError,
@@ -39,7 +38,7 @@ CREDENTIALS_PATH = "/gateways/credentials"
 VAULT_KEY = "sk-from-the-vault"
 
 
-def _envelope(code: str, message: str = "off") -> Dict[str, Any]:
+def _envelope(code: str, message: str = "off") -> dict[str, Any]:
     """A refusal shaped the way `apis/fastapi/gateways/exceptions.py` sends one."""
     return {
         "detail": {
@@ -52,11 +51,20 @@ def _envelope(code: str, message: str = "off") -> Dict[str, Any]:
 
 
 class _Response:
-    def __init__(self, status_code: int, payload: Any) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        payload: Any = None,
+        *,
+        json_error: Exception | None = None,
+    ) -> None:
         self.status_code = status_code
         self._payload = payload
+        self._json_error = json_error
 
     def json(self) -> Any:
+        if self._json_error is not None:
+            raise self._json_error
         return self._payload
 
 
@@ -67,15 +75,15 @@ class _Routes:
     the case under test here: a refusal on one route and a success on another.
     """
 
-    def __init__(self, responses: Dict[str, _Response]) -> None:
+    def __init__(self, responses: dict[str, Any]) -> None:
         self.responses = responses
-        self.calls: List[Dict[str, Any]] = []
+        self.calls: list[dict[str, Any]] = []
 
-    def install(self, monkeypatch) -> "_Routes":
+    def install(self, monkeypatch) -> _Routes:
         monkeypatch.setattr(httpx, "AsyncClient", self._client())
         return self
 
-    def paths(self) -> List[str]:
+    def paths(self) -> list[str]:
         return [call["path"] for call in self.calls]
 
     def _answer(self, method: str, url: str, body: Any, headers: Any) -> _Response:
@@ -84,6 +92,8 @@ class _Routes:
                 self.calls.append(
                     {"method": method, "path": path, "json": body, "headers": headers}
                 )
+                if isinstance(response, Exception):
+                    raise response
                 return response
         raise AssertionError(f"unexpected request: {method} {url}")
 
@@ -109,7 +119,7 @@ class _Routes:
         return _Client
 
 
-def _vault() -> List[Dict[str, Any]]:
+def _vault() -> list[dict[str, Any]]:
     """One ordinary provider key, the record the pre-gateway path resolved from."""
     return [
         {
@@ -121,8 +131,8 @@ def _vault() -> List[Dict[str, Any]]:
     ]
 
 
-def _model(slug: Optional[str] = "openai") -> ModelRef:
-    connection: Dict[str, Any] = {"mode": "agenta"}
+def _model(slug: str | None = "openai") -> ModelRef:
+    connection: dict[str, Any] = {"mode": "agenta"}
     if slug is not None:
         connection["slug"] = slug
     return ModelRef(provider="openai", model="gpt-5.5", connection=connection)
@@ -291,6 +301,72 @@ async def test_any_other_refusal_still_fails_the_run(
     assert routes.paths() == [RESOLVE_PATH]
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param(
+            _Response(500, {"detail": "internal server error"}),
+            id="http 500 server error",
+        ),
+        pytest.param(
+            _Response(
+                502,
+                json_error=ValueError("<html>502 Bad Gateway</html>"),
+            ),
+            id="non-json reverse proxy body",
+        ),
+    ],
+)
+async def test_server_and_non_json_resolve_errors_fail_without_vault_fallback(
+    response, platform, monkeypatch
+):
+    # Only an explicit disabled refusal or unrouted 404 falls back to the vault.
+    # Server errors and malformed proxy responses must fail loudly instead of leaking
+    # a vault key on an ambiguous error.
+    routes = _Routes(
+        {
+            RESOLVE_PATH: response,
+            SECRETS_PATH: _Response(200, _vault()),
+        }
+    ).install(monkeypatch)
+
+    with pytest.raises(GatewayConnectionRefusedError):
+        await VaultConnectionResolver(platform).resolve(
+            model=_model(), context=_context()
+        )
+
+    assert routes.paths() == [RESOLVE_PATH]
+
+
+@pytest.mark.parametrize(
+    "transport_error",
+    [
+        pytest.param(
+            httpx.ConnectError("dns lookup failed"), id="dns or connect failure"
+        ),
+        pytest.param(httpx.ReadTimeout("timed out"), id="request timeout"),
+    ],
+)
+async def test_transport_error_on_resolve_fails_without_vault_fallback(
+    transport_error, platform, monkeypatch
+):
+    routes = _Routes(
+        {
+            RESOLVE_PATH: transport_error,
+            SECRETS_PATH: _Response(200, _vault()),
+        }
+    ).install(monkeypatch)
+
+    with pytest.raises(
+        ConnectionResolutionError, match="connection resolution request failed"
+    ):
+        await VaultConnectionResolver(platform).resolve(
+            model=_model(), context=_context()
+        )
+
+    assert routes.paths() == [RESOLVE_PATH]
+
+
 async def test_a_failing_vault_read_on_the_fallback_path_is_reported_as_itself(
     platform, monkeypatch
 ):
@@ -317,7 +393,7 @@ class _EmptySecrets:
         return {}
 
 
-def _server() -> Dict[str, Any]:
+def _server() -> dict[str, Any]:
     return {
         "name": "notion",
         "connection": {"type": "http", "url": "https://93.184.216.34/mcp"},
