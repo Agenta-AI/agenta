@@ -993,6 +993,12 @@ async def _require_edit_workflows_for_agent_config(*, envelope: RunEnvelope) -> 
     )
 
 
+class _CachedWorkflow(Workflow):
+    # Older processes invalidate the same artifact key. Their writes omit this
+    # field and require a scoped database read before use by a newer process.
+    cache_project_id: Optional[UUID] = None
+
+
 class WorkflowsService:
     WORKFLOW_ARTIFACT_CACHE_TTL = 60
     WORKFLOW_ARTIFACT_FLAG_KEYS = frozenset(
@@ -1382,8 +1388,8 @@ class WorkflowsService:
         )
 
     @staticmethod
-    def _artifact_cache_key(project_id: UUID, artifact_id: UUID) -> str:
-        return f"{project_id}:{artifact_id}"
+    def _artifact_cache_key(artifact_id: UUID) -> str:
+        return str(artifact_id)
 
     def _reject_static_slug(self, slug: Optional[str]) -> None:
         """Reject a user-supplied slug in the reserved static namespace.
@@ -1520,18 +1526,17 @@ class WorkflowsService:
         workflow = await get_cache(
             namespace="artifact",
             project_id=str(project_id),
-            key=self._artifact_cache_key(project_id, artifact_id),
-            model=Workflow,
-            ttl=self.WORKFLOW_ARTIFACT_CACHE_TTL,
+            key=self._artifact_cache_key(artifact_id),
+            model=_CachedWorkflow,
         )
 
-        if workflow is None:
+        if workflow is None or workflow.cache_project_id != project_id:
             return None
 
         if include_archived is not True and workflow.deleted_at is not None:
             return None
 
-        return workflow
+        return Workflow(**workflow.model_dump(exclude={"cache_project_id", "access"}))
 
     async def _refresh_workflow_cache(
         self,
@@ -1542,7 +1547,7 @@ class WorkflowsService:
         if not workflow.id:
             return
 
-        cache_key = self._artifact_cache_key(project_id, workflow.id)
+        cache_key = self._artifact_cache_key(workflow.id)
 
         await invalidate_cache(
             namespace="artifact",
@@ -1556,7 +1561,9 @@ class WorkflowsService:
             namespace="artifact",
             project_id=str(project_id),
             key=cache_key,
-            value=workflow.model_copy(update={"access": None}),
+            value=_CachedWorkflow(
+                cache_project_id=project_id, **workflow.model_dump(exclude={"access"})
+            ),
             ttl=self.WORKFLOW_ARTIFACT_CACHE_TTL,
         )
 

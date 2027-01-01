@@ -458,7 +458,11 @@ async def test_fetch_workflow_uses_cached_artifact_by_id(monkeypatch):
         flags=WorkflowArtifactFlags(is_application=True),
     )
 
-    get_cache = AsyncMock(return_value=cached_workflow)
+    get_cache = AsyncMock(
+        return_value=workflows_service_module._CachedWorkflow(
+            cache_project_id=project_id, **cached_workflow.model_dump()
+        )
+    )
     monkeypatch.setattr(workflows_service_module, "get_cache", get_cache)
     monkeypatch.setattr(workflows_service_module, "set_cache", AsyncMock())
     monkeypatch.setattr(workflows_service_module, "invalidate_cache", AsyncMock())
@@ -473,9 +477,8 @@ async def test_fetch_workflow_uses_cached_artifact_by_id(monkeypatch):
     get_cache.assert_awaited_once_with(
         namespace="artifact",
         project_id=str(project_id),
-        key=f"{project_id}:{workflow_id}",
-        model=Workflow,
-        ttl=60,
+        key=str(workflow_id),
+        model=workflows_service_module._CachedWorkflow,
     )
 
 
@@ -516,13 +519,16 @@ async def test_edit_workflow_refreshes_artifact_cache(monkeypatch):
     invalidate_cache.assert_awaited_once_with(
         namespace="artifact",
         project_id=str(project_id),
-        key=f"{project_id}:{workflow_id}",
+        key=str(workflow_id),
     )
     set_cache.assert_awaited_once()
     assert set_cache.await_args.kwargs["namespace"] == "artifact"
     assert set_cache.await_args.kwargs["project_id"] == str(project_id)
-    assert set_cache.await_args.kwargs["key"] == f"{project_id}:{workflow_id}"
-    assert set_cache.await_args.kwargs["value"] == workflow
+    assert set_cache.await_args.kwargs["key"] == str(workflow_id)
+    cached = set_cache.await_args.kwargs["value"]
+    assert cached.cache_project_id == project_id
+    assert cached.model_dump(exclude={"cache_project_id"}) == workflow.model_dump()
+    assert set_cache.await_args.kwargs["ttl"] == 60
 
 
 class TestTheVersionZeroReadPath:
@@ -605,3 +611,38 @@ async def test_cached_workflow_uses_complete_project_id(monkeypatch):
         await service._get_cached_workflow(project_id=project, artifact_id=workflow.id)
         == workflow
     )
+
+
+@pytest.mark.asyncio
+async def test_target_rechecks_workflow_after_older_process_archives_it(monkeypatch):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from oss.tests.pytest.utils.cache import FakeCache
+
+    cache = FakeCache().install(monkeypatch, workflows_service_module)
+    dao = AsyncMock()
+    service = WorkflowsService(workflows_dao=dao)
+    project = uuid4()
+    workflow = Workflow(id=uuid4(), slug="wf")
+    revision = SimpleNamespace(artifact_id=workflow.id, id=uuid4(), author=None)
+    monkeypatch.setattr(
+        service, "_ensure_request_revision", AsyncMock(return_value=revision)
+    )
+    await service._refresh_workflow_cache(project_id=project, workflow=workflow)
+    target = await service.resolve_request_target(
+        project_id=project, request=SimpleNamespace()
+    )
+    assert not target.archived
+    dao.fetch_artifact.assert_not_awaited()
+
+    archived = workflow.model_copy(update={"deleted_at": datetime.now(timezone.utc)})
+    dao.fetch_artifact.return_value = archived
+    old_key = dict(namespace="artifact", project_id=str(project), key=str(workflow.id))
+    await cache.invalidate_cache(**old_key)
+    await cache.set_cache(**old_key, value=archived)
+    for _ in range(2):
+        target = await service.resolve_request_target(
+            project_id=project, request=SimpleNamespace()
+        )
+        assert target.archived
+    dao.fetch_artifact.assert_awaited_once()
