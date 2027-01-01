@@ -113,7 +113,15 @@ export const OutgoingTurn = ({message, arrives}: {message: OutgoingMessage; arri
         text={message.text}
         files={message.files}
         signal={message.failure ? {kind: "error", failure: message.failure} : {kind: "empty"}}
-        meta={{messageId: message.id, timePending: false, always: false, isUser: true}}
+        meta={{
+            messageId: message.id,
+            timePending: false,
+            always: false,
+            isUser: true,
+            copyText: message.text.trim(),
+            // The red line on a phone has room for Retry only.
+            onRewind: message.failure?.onEdit,
+        }}
         last={false}
         arrives={arrives}
     />

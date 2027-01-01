@@ -28,6 +28,7 @@ import {
     type TranscriptFeatures,
     type TranscriptHost,
 } from "../../../src/transcript"
+import {stubWindow} from "../components/composer/media"
 
 vi.mock("@agenta/entities/gatewayTool", () => ({
     useToolIntegrationDetail: () => ({integration: null}),
@@ -643,6 +644,24 @@ describe("how a turn ends", () => {
         const both = {...outgoing, failure: {...failure, onRetry: vi.fn()}}
         rerender(<Chat messages={[]} outgoing={[both]} />)
         expect(within(lastSlot()).getByRole("button", {name: "Send again"})).toBeTruthy()
+    })
+
+    it("sm-not-sent on a phone: the line has Retry, and the message's own actions have Edit", () => {
+        const before = window.matchMedia
+        stubWindow({touch: true, compact: true})
+        const onEdit = vi.fn()
+        const failure = {
+            what: "send" as const,
+            reason: {text: "No connection.", brief: "No connection"},
+            onEdit,
+            onRetry: vi.fn(),
+        }
+        show({messages: [], outgoing: [{id: "o", text: ASK, files: [], failure}]})
+        expect(within(lastSlot()).getByRole("button", {name: "Retry"})).toBeTruthy()
+        fireEvent.click(screen.getByRole("button", {name: "Message actions"}))
+        fireEvent.click(screen.getByRole("menuitem", {name: "Edit message"}))
+        expect(onEdit).toHaveBeenCalledOnce()
+        window.matchMedia = before
     })
 
     it("sm-busy: a message not sent stays under the run that blocked it", () => {
