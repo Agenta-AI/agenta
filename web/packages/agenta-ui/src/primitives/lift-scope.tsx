@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import {Slot} from "@radix-ui/react-slot"
+
 interface LiftAttributes {
     "data-lift"?: ""
     "data-phone-scale"?: ""
@@ -28,4 +30,16 @@ function useLiftScope(): LiftAttributes {
     return React.useContext(LiftScopeContext)
 }
 
-export {LiftScope, useLiftScope}
+/**
+ * Makes its one child such a surface, and everything that opens from it. `phone`: on the phone
+ * scale too.
+ */
+function LiftSurface({phone = false, children}: {phone?: boolean; children: React.ReactElement}) {
+    return (
+        <LiftScope phone={phone}>
+            <Slot {...(phone ? PHONE : LIFT)}>{children}</Slot>
+        </LiftScope>
+    )
+}
+
+export {LiftScope, LiftSurface, useLiftScope}

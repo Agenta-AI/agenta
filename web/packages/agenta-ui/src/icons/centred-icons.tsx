@@ -2,10 +2,12 @@ import {forwardRef, type CSSProperties} from "react"
 
 import {
     BookOpenIcon as BookOpen,
+    BrainIcon as Brain,
     CaretDownIcon as CaretDown,
     CaretLeftIcon as CaretLeft,
     CaretRightIcon as CaretRight,
     CaretUpIcon as CaretUp,
+    ChatsIcon as Chats,
     CheckIcon as Check,
     CodeBlockIcon as CodeBlock,
     DownloadSimpleIcon as DownloadSimple,
@@ -15,7 +17,9 @@ import {
     HammerIcon as Hammer,
     KeyIcon as Key,
     ListNumbersIcon as ListNumbers,
+    MagicWandIcon as MagicWand,
     MagnifyingGlassIcon as MagnifyingGlass,
+    MicrophoneIcon as Microphone,
     MonitorIcon as Monitor,
     PaperPlaneTiltIcon as PaperPlaneTilt,
     PencilSimpleIcon as PencilSimple,
@@ -31,11 +35,14 @@ import {
     TextHOneIcon as TextHOne,
     TextHThreeIcon as TextHThree,
     TextHTwoIcon as TextHTwo,
+    ThumbsDownIcon as ThumbsDown,
+    ThumbsUpIcon as ThumbsUp,
     TrashIcon as Trash,
     UploadSimpleIcon as UploadSimple,
     UserIcon as User,
     UserListIcon as UserList,
     VaultIcon as Vault,
+    WalletIcon as Wallet,
     WarningIcon as Warning,
     WrenchIcon as Wrench,
     type Icon,
@@ -124,3 +131,28 @@ export const VaultIcon = centred(Vault, "0 var(--centre-vault, 1.45%)")
 export const WarningIcon = centred(Warning, "0 1.6%")
 /** The jaw is up and right, 0.25px at 14px. */
 export const WrenchIcon = centred(Wrench, "-1.8% 1.75%")
+/** The stem is 0.2px low at 16px. */
+export const MicrophoneIcon = centred(Microphone, "0 -1.2%")
+/** 0.2px high at 14px. */
+export const BrainIcon = centred(Brain, "0 1.4%")
+/** The sparks are at the right, 0.55px at 14px. */
+export const MagicWandIcon = centred(MagicWand, "-3.9% 0")
+/** 0.15px right at 14px. */
+export const ChatsIcon = centred(Chats, "-1.1% 0")
+/** The flap stands out at the top right, 0.45px at 14px. */
+export const WalletIcon = centred(Wallet, "-1.55% 3.1%")
+
+/** A thumb whose filled shape has its weight at the other side. */
+const centredThumb = (Glyph: Icon, line: string, fill: string): Icon => {
+    const Centred: Icon = forwardRef((props, ref) => (
+        <Glyph
+            ref={ref}
+            {...props}
+            style={{translate: props.weight === "fill" ? fill : line, ...props.style}}
+        />
+    ))
+    Centred.displayName = Glyph.displayName
+    return Centred
+}
+export const ThumbsUpIcon = centredThumb(ThumbsUp, "2.35% -2.85%", "-3.85% -2.8%")
+export const ThumbsDownIcon = centredThumb(ThumbsDown, "2.3% 2.95%", "-3.85% 2.8%")
