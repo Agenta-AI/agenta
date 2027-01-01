@@ -89,7 +89,9 @@ export function IconSegment<V extends string>({
                                 )}
                             >
                                 {option.icon}
-                                {option.label ? <span className={LIFT.meta}>{option.label}</span> : null}
+                                {option.label ? (
+                                    <span className={LIFT.meta}>{option.label}</span>
+                                ) : null}
                             </button>
                         </TooltipTrigger>
                         <TooltipContent>{option.tooltip}</TooltipContent>

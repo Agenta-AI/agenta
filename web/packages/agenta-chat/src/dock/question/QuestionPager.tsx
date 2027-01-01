@@ -2,8 +2,8 @@ import type {ReactElement, ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
-import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {CaretLeftIcon, CaretRightIcon} from "@agenta/ui/icons"
+import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {cn, LIFT} from "@agenta/ui/styles"
 import {Button, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
 

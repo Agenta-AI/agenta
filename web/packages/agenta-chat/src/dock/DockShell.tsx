@@ -283,13 +283,9 @@ export const DockShell = ({
                                     items={sheetItems}
                                     trigger={
                                         <Button
-                                            size="icon-xs"
+                                            size={touch ? "icon-phone" : "icon-xs"}
                                             variant="ghost"
                                             aria-label={t("chat.dock.more")}
-                                            className={cn(
-                                                touch &&
-                                                    "relative size-8 after:absolute after:-inset-1.5 after:content-[''] [&_svg]:size-[18px]",
-                                            )}
                                         >
                                             <DotsIcon />
                                         </Button>
@@ -303,9 +299,12 @@ export const DockShell = ({
                             ref={bodyRef}
                             data-dock-body
                             className={cn(
-                                "ag-scroll-fade box-border overflow-y-auto overflow-x-hidden px-3 pb-3",
+                                "ag-scroll-fade box-border overflow-y-auto overflow-x-hidden break-words px-3 pb-3",
                                 REQUEST_TEXT,
-                                phone ? "max-h-80" : "max-h-dock-body",
+                                // A short window (a keyboard, landscape, zoom) keeps the footer on screen.
+                                phone
+                                    ? "max-h-[min(20rem,max(5rem,calc(var(--ag-viewport-height,100dvh)-11.5rem)))]"
+                                    : "max-h-dock-body",
                                 ended && "opacity-60",
                             )}
                         >
@@ -382,7 +381,7 @@ export const DockShell = ({
                                         )}
                                     </div>
                                     {alert || actions.length > 0 ? (
-                                        <div className="ml-auto flex min-w-0 items-center gap-1">
+                                        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
                                             {alert ? (
                                                 <span
                                                     role="alert"

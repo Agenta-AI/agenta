@@ -455,7 +455,8 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         actions.push(skipAction)
     if (showPrimary) actions.push(primaryAction)
     const sheet: DockSheetItem[] = []
-    if (skipInSheet) sheet.push({
+    if (skipInSheet)
+        sheet.push({
             label: skipAction.label,
             sheetIcon: <ArrowBendDownRight />,
             onSelect: skipAction.onPress,

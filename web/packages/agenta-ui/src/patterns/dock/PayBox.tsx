@@ -52,10 +52,12 @@ export const PayBox = ({
         >
             <span className="flex items-center justify-between text-meta text-muted-foreground">
                 {label}
-                {opens ? <CollapseCaret
+                {opens ? (
+                    <CollapseCaret
                         open={shown}
                         className="in-data-[phone-scale]:[translate:0_0.85px]"
-                    /> : null}
+                    />
+                ) : null}
             </span>
             <span
                 className={cn(

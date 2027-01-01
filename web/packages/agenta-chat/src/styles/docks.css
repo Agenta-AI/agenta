@@ -33,7 +33,36 @@
     }
 }
 
+/* A field's text is lifted from the middle of its box, so the box has no padding above it. */
+[data-lift][data-dock-surface] input[data-slot="input"] {
+    padding-top: 0;
+}
+
 [data-phone-scale][data-dock-surface] {
+    /* A field: 32px as the buttons, with 16px text on a 22px line. */
+    :is(
+        [data-slot="input"],
+        [data-slot="input-affix"],
+        [data-slot="input-group"],
+        [data-slot="select-trigger"],
+        [data-slot="combobox-trigger"]
+    ):not(:has(textarea)) {
+        height: 32px;
+        min-height: 32px;
+    }
+    [data-slot="input"] {
+        padding-inline: 10px;
+    }
+    :is(input, textarea) {
+        font-size: 16px;
+        line-height: 22px;
+    }
+    :is(input, textarea).font-mono {
+        font-size: var(--text-code);
+    }
+    input[data-slot="input"]:not(.font-mono) {
+        padding-bottom: calc(2 * var(--lift-title));
+    }
     /* A banner keeps the small button. */
     [data-dock-banner] [data-variant][data-size]:not([data-size^="icon"]) {
         --lift: var(--lift-detail);

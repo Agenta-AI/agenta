@@ -159,7 +159,9 @@ export const OptionList = ({
                         onClick={() => press(index)}
                         className={cn(
                             "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-label text-foreground",
-                            twoLine ? "min-h-row-double py-1.5" : "min-h-row-single py-2 in-data-[phone-scale]:min-h-10",
+                            twoLine ? "min-h-row-double py-1.5" : "min-h-row-single py-2",
+                            // On a phone only a row that has two lines is taller.
+                            "in-data-[phone-scale]:min-h-10 in-data-[phone-scale]:py-1.5",
                             disabled ? "cursor-default opacity-60" : "cursor-pointer",
                             on && !multi && "bg-selected",
                         )}
@@ -194,14 +196,14 @@ export const OptionList = ({
                                 onFocus={() => onCursor(index)}
                                 onKeyDown={onOtherKeyDown}
                                 onChange={(event) => typeOther(event.target.value)}
-                                className="min-w-0 flex-1 border-none bg-transparent p-0 pb-[calc(2*var(--lift-label))] font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
+                                className="min-w-0 flex-1 border-none bg-transparent p-0 pb-[calc(2*var(--lift-label))] in-data-[phone-scale]:pb-[calc(2*var(--lift-title))] font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
                             />
                         ) : (
                             <span
                                 className={cn(
                                     "flex min-w-0 flex-1 flex-col",
                                     sub
-                                        ? "[translate:0_-0.25px] in-data-[phone-scale]:translate-none"
+                                        ? "[translate:0_-0.25px] in-data-[phone-scale]:translate-none in-data-[phone-scale]:gap-0.5"
                                         : LIFT.label,
                                 )}
                             >

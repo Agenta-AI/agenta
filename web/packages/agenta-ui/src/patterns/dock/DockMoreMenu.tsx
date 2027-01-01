@@ -59,7 +59,7 @@ const SheetRow = ({item, onClose}: {item: DockMenuItem; onClose: () => void}) =>
         item.onSelect()
     }
     const text = (
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col">
             <span
                 className={cn(
                     "text-label font-medium text-foreground",
@@ -79,10 +79,8 @@ const SheetRow = ({item, onClose}: {item: DockMenuItem; onClose: () => void}) =>
             {icon}
         </IconTile>
     ) : null
-    const row = cn(
-        "box-border flex w-full items-center gap-3 rounded-md border-0 bg-transparent p-2 text-left font-[inherit]",
-        item.description ? "min-h-14" : "min-h-8",
-    )
+    const row =
+        "box-border flex min-h-8 w-full items-center gap-3 rounded-md border-0 bg-transparent p-2 text-left font-[inherit]"
     if (item.toggle) {
         // The row is the switch's label: a tap anywhere on it turns it on or off.
         return (

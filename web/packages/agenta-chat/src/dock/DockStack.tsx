@@ -7,6 +7,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type MouseEvent,
 } from "react"
 
 import {useT} from "@agenta/i18n"
@@ -61,6 +62,9 @@ const IDLE: SlotState = {
 
 /** Matches `--duration-base` and `--ease-out`: the Web Animations API takes no CSS variables. */
 const SWAP_HEIGHT = {duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)"}
+
+/** A second tap on an answer lands on the dock that comes next: too soon to have read it. */
+const DOUBLE_TAP_MS = 500
 
 const reducedMotion = () =>
     typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -295,6 +299,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         if (foldingKey) patch(foldingKey, {phase: "folded"})
     }, [folded, foldingKey, patch])
 
+    const answeredAt = useRef(-DOUBLE_TAP_MS)
     const focusAfterAnswer = useRef(false)
     const answer = useCallback(
         (entry: DockEntry) =>
@@ -303,6 +308,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 focusAfterAnswer.current = Boolean(
                     frontRef.current?.contains(document.activeElement),
                 )
+                answeredAt.current = performance.now()
                 patch(entry.key, {
                     phase: reducedMotion() || foldedRef.current ? "folded" : "folding",
                     failure: null,
@@ -399,8 +405,19 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     const behind = at < 0 ? waiting : [...waiting.slice(at + 1), ...waiting.slice(0, at)]
     const edges = behind.slice(0, phone ? PHONE_EDGES : MAX_EDGES)
 
+    const dropSecondTap = (event: MouseEvent) => {
+        // `detail` is 0 for a press of a key.
+        if (event.detail === 0) return
+        if (performance.now() - answeredAt.current > DOUBLE_TAP_MS) return
+        event.preventDefault()
+        event.stopPropagation()
+    }
+
     /** What a sent message does to the docks; a message that skips none leaves the front one named. */
     const lineText = (entry: DockEntry) => {
+        // An answer that did not go through: its banner is folded away with the dock.
+        const {failure} = stateOf(entry.key)
+        if (failure) return failure
         if (skips === 0) return t("chat.dock.region", {status: entry.status, name: entry.name})
         if (skips > 1 || entry.kind === "session-approval")
             return t("chat.dock.skipsRequests", {count: skips})
@@ -429,7 +446,11 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                         </LiftSurface>
                     ) : null}
                     {/* Hidden, not gone: what the user filled in is there again on Show. */}
-                    <div hidden={folded}>
+                    <div
+                        hidden={folded}
+                        onMouseDownCapture={dropSecondTap}
+                        onClickCapture={dropSecondTap}
+                    >
                         {/* Before the front dock: Tab reaches the edges first (Spec, s-focus). */}
                         {leaving ? (
                             <div

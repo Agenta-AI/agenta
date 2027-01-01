@@ -81,7 +81,9 @@ export const DockRow = ({
             data-state={state}
             className={cn(
                 "ag-menu-row group/row relative box-border flex w-full min-w-0 items-center rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label text-foreground",
-                sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
+                sub
+                    ? "min-h-row-double py-1.5"
+                    : "min-h-row-single py-1 in-data-[phone-scale]:py-1.5",
                 sub && mark ? "gap-3" : "gap-2",
                 onClick && "cursor-pointer focus-ring-inset disabled:cursor-default",
                 state === "selected" && "bg-selected",
@@ -99,7 +101,9 @@ export const DockRow = ({
             ) : (
                 text
             )}
-            {value ? <span className={cn("ml-auto min-w-0 truncate", LIFT.label)}>{value}</span> : null}
+            {value ? (
+                <span className={cn("ml-auto min-w-0 truncate", LIFT.label)}>{value}</span>
+            ) : null}
             {end ? (
                 <span
                     className={cn(

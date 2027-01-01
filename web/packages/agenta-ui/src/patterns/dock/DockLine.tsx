@@ -32,7 +32,7 @@ export const DockLine = ({
         <span
             role="status"
             className={cn(
-                "min-w-0 flex-1 truncate text-label font-medium text-foreground",
+                "line-clamp-2 min-w-0 flex-1 text-label font-medium text-foreground",
                 LIFT.label,
             )}
         >
