@@ -10,6 +10,7 @@ from oss.src.dbs.postgres.shared.base import Base
 from oss.src.dbs.postgres.triggers.dbas import (
     TriggerDeliveryDBA,
     TriggerScheduleDBA,
+    TriggerScheduleSubmissionDBA,
     TriggerSubscriptionDBA,
 )
 
@@ -83,6 +84,28 @@ class TriggerScheduleDBE(Base, TriggerScheduleDBA):
             "ix_trigger_schedules_run_at",
             "run_at",
             postgresql_where=text("run_at IS NOT NULL AND deleted_at IS NULL"),
+        ),
+    )
+
+
+class TriggerScheduleSubmissionDBE(Base, TriggerScheduleSubmissionDBA):
+    __tablename__ = "trigger_schedule_submissions"
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id"],
+            ["projects.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "schedule_id"],
+            ["trigger_schedules.project_id", "trigger_schedules.id"],
+            ondelete="CASCADE",
+        ),
+        PrimaryKeyConstraint("project_id", "schedule_id", "event_id"),
+        Index(
+            "ix_trigger_schedule_submissions_queued_at",
+            "queued_at",
         ),
     )
 
