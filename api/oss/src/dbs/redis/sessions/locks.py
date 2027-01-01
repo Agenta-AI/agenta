@@ -16,7 +16,6 @@ from pydantic import ValidationError
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.core.sessions.coordination.types import (
     SessionHeartbeatGuardLease,
-    SessionHeartbeatGuardLost,  # noqa: F401 — re-exported for callers that import from locks
     TurnAdmission,
     TurnBinding,
 )
@@ -49,7 +48,6 @@ from oss.src.dbs.redis.sessions.contract import (
     turn_admitted_key,
     turn_bound_key,
     turn_started_key,
-    validate_session_id,  # noqa: F401 — re-exported for callers that import from locks
 )
 
 log = get_module_logger(__name__)

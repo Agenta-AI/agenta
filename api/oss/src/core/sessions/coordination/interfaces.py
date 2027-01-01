@@ -1,6 +1,5 @@
 from contextlib import AbstractAsyncContextManager
 from typing import List, Optional, Protocol, Tuple, runtime_checkable
-from uuid import UUID
 
 from oss.src.core.sessions.coordination.types import (
     SessionHeartbeatGuardLease,
@@ -11,7 +10,7 @@ from oss.src.core.sessions.coordination.types import (
 
 @runtime_checkable
 class SessionCoordinationInterface(Protocol):
-    """Ownership of a session's turn, watcher and request locks.
+    """Ownership of a session's turn, watcher and start locks.
 
     Project and session identify the resource. An operation documented as one step must stay
     atomic in every implementation, because a separate read and write could remove the claim
@@ -21,20 +20,23 @@ class SessionCoordinationInterface(Protocol):
     async def acquire_start_lock(
         self,
         *,
-        project_id: UUID,
+        project_id: str,
         lock_id: str,
     ) -> Optional[str]:
-        """Try once to take a request lock. Returns its release token, or None if held."""
+        """Try once to take a start lock. Return its token or None if held.
+
+        lock_id scopes an execution start, a session input or a calling session's child work.
+        """
         ...
 
     async def release_start_lock(
         self,
         *,
-        project_id: UUID,
+        project_id: str,
         lock_id: str,
         token: str,
     ) -> None:
-        """Release a request lock only if `token` still holds it."""
+        """Release a start lock only if `token` still holds it."""
         ...
 
     async def clock_ms(self) -> int:
@@ -146,7 +148,6 @@ class SessionCoordinationInterface(Protocol):
         project_id: str,
         session_id: str,
         turn_id: str,
-        started_at_ms: Optional[int] = None,
     ) -> int:
         """Record the first start of this turn and return the stored start."""
         ...
@@ -269,6 +270,6 @@ class SessionCoordinationInterface(Protocol):
         *,
         project_id: str,
         session_id: str,
-    ) -> dict:
+    ) -> dict[str, bool]:
         """Whether the session is `alive`, `running` and `attached`."""
         ...

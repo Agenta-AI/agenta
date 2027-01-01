@@ -38,15 +38,7 @@ The nest: alive ⊇ running ⊇ attached. attached ⟹ running ⟹ alive.
 
 from typing import Any, Dict, List, Optional
 
-from oss.src.core.sessions.coordination.types import (
-    CONCURRENCY_LIMIT,  # noqa: F401 — re-exported for callers that import from contract
-    HEARTBEAT_INTERVAL_SECONDS,  # noqa: F401
-    SESSION_ID_MAX_LEN,  # noqa: F401
-    WATCH_LIFECYCLE_ENDED,  # noqa: F401
-    WATCH_LIFECYCLE_RUNNING,  # noqa: F401
-    TurnBinding,
-    validate_session_id,  # noqa: F401
-)
+from oss.src.core.sessions.coordination.types import TurnBinding
 from oss.src.utils.env import env
 
 # ---------------------------------------------------------------------------
@@ -55,6 +47,7 @@ from oss.src.utils.env import env
 # Changing a default requires updating that fixture and the TS side too.
 # ---------------------------------------------------------------------------
 
+START_LOCK_TTL_SECONDS = 60  # API only
 ALIVE_TTL_SECONDS: int = env.sessions.alive_ttl_seconds
 RUNNING_TTL_SECONDS: int = env.sessions.running_ttl_seconds
 ATTACHED_TTL_SECONDS: int = env.sessions.attached_ttl_seconds
@@ -91,6 +84,10 @@ def parse_turn_binding_value(value: str) -> TurnBinding:
 # ---------------------------------------------------------------------------
 # Key builders
 # ---------------------------------------------------------------------------
+
+
+def start_lock_key(project_id: str, lock_id: str) -> str:
+    return f"agenta:session-start:{project_id}:{lock_id}"
 
 
 def alive_key(project_id: str, session_id: str) -> str:

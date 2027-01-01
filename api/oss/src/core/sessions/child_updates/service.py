@@ -60,7 +60,7 @@ from oss.src.core.sessions.turns.interfaces import SessionTurnsDAOInterface
 from oss.src.core.sharing.admission import QUEUED_DISPATCH_BOUNDARY
 from oss.src.core.triggers.dtos import SCHEDULE_INPUT_KEY_PREFIX
 from oss.src.core.shared.idempotency import resource_identity
-from oss.src.dbs.redis.sessions.contract import validate_session_id
+from oss.src.core.sessions.coordination.types import validate_session_id
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)

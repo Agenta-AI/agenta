@@ -26,7 +26,7 @@ from oss.tests.pytest.utils.principals import make_envelope
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 from redis.asyncio import Redis
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
 @pytest.fixture
@@ -36,8 +36,6 @@ def project_id():
 
 @pytest_asyncio.fixture
 async def redis(project_id):
-    if not env.redis.uri_volatile:
-        pytest.skip("Redis is not configured")
     async with Redis.from_url(env.redis.uri_volatile) as client:
         try:
             yield client

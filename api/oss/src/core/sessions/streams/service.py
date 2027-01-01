@@ -689,6 +689,16 @@ class SessionStreamsService:
                 admitted=admitted,
             )
             if bound is None:
+                log.warning(
+                    "sessions: refused a heartbeat for a superseded turn",
+                    reason="superseded_turn",
+                    project_id=str(project_id),
+                    principal_id=str(admission_envelope.authority.principal.id),
+                    principal_kind=admission_envelope.authority.principal.kind.value,
+                    session_id=request.session_id,
+                    turn_id=request.turn_id,
+                    replica_id=request.replica_id,
+                )
                 if created_stream is not None:
                     # A displaced turn's late beat inserted the row of a session that
                     # was deleted after it lost the nest (the supersession check rides in
@@ -715,21 +725,25 @@ class SessionStreamsService:
                 log.warning(
                     "sessions: bound a turn without a valid runner token, so its address "
                     "was not stored and its Stop goes to the Service URL",
-                    extra={
-                        "session_id": request.session_id,
-                        "turn_id": request.turn_id,
-                        "replica_id": request.replica_id,
-                    },
+                    reason="unverified_address",
+                    project_id=str(project_id),
+                    principal_id=str(admission_envelope.authority.principal.id),
+                    principal_kind=admission_envelope.authority.principal.kind.value,
+                    session_id=request.session_id,
+                    turn_id=request.turn_id,
+                    replica_id=request.replica_id,
                 )
             if binding.replica_id != request.replica_id:
                 log.warning(
                     "sessions: refused a beat for a turn bound to another replica",
-                    extra={
-                        "session_id": request.session_id,
-                        "turn_id": request.turn_id,
-                        "replica_id": request.replica_id,
-                        "bound_replica_id": binding.replica_id,
-                    },
+                    reason="replica_mismatch",
+                    project_id=str(project_id),
+                    principal_id=str(admission_envelope.authority.principal.id),
+                    principal_kind=admission_envelope.authority.principal.kind.value,
+                    session_id=request.session_id,
+                    turn_id=request.turn_id,
+                    replica_id=request.replica_id,
+                    bound_replica_id=binding.replica_id,
                 )
                 return SessionHeartbeatResult(
                     stream=created_stream or prior_stream,

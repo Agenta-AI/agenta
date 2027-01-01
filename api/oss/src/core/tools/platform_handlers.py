@@ -106,7 +106,7 @@ from oss.src.core.sessions.session_results import (
 )
 from oss.src.core.workflows.builder_agent import BUILDER_AGENT_NAME, BUILDER_AGENT_SLUG
 from oss.src.core.workflows.static_catalog import BUILDER_AGENT_ID, is_builder_agent
-from oss.src.dbs.redis.sessions.contract import validate_session_id
+from oss.src.core.sessions.coordination.types import validate_session_id
 from oss.src.core.apps.handlers import (
     CREATE_APP_CALL_REF,
     CREATE_APP_DEFAULT_TIMEOUT_MS,

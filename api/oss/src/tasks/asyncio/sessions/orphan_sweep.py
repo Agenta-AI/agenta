@@ -59,7 +59,7 @@ from oss.src.core.sessions.streams.dtos import (
     SessionStreamFlags,
 )
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
-from oss.src.dbs.redis.sessions.contract import WATCH_LIFECYCLE_ENDED
+from oss.src.core.sessions.coordination.types import WATCH_LIFECYCLE_ENDED
 from oss.src.dbs.redis.shared.engine import LockEngine
 from oss.src.dbs.redis.sessions.locks import (
     clear_running,

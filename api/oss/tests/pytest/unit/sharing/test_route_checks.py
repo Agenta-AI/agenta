@@ -1142,8 +1142,8 @@ async def test_viewer_write_is_403_access_denied(world, lock, route):
 # last beat that renewed them, so a turn may miss 119 beats in a row and keep its free path.
 # A runner write reads the two keys in its one cache read and renews neither.
 
+from oss.src.core.sessions.coordination.types import HEARTBEAT_INTERVAL_SECONDS  # noqa: E402
 from oss.src.dbs.redis.sessions.contract import (  # noqa: E402
-    HEARTBEAT_INTERVAL_SECONDS,
     RUNNING_TTL_SECONDS,
     TURN_BOUND_TTL_SECONDS,
 )

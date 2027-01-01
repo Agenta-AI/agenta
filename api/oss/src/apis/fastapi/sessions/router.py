@@ -80,10 +80,10 @@ from oss.src.utils.env import env
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 
+from oss.src.core.sessions.coordination.types import validate_session_id
 from oss.src.dbs.redis.sessions.contract import (
     live_events_channel,
     project_watch_channel,
-    validate_session_id,
     watch_channel,
 )
 from oss.src.dbs.redis.shared.engine import get_lock_engine, get_streams_engine

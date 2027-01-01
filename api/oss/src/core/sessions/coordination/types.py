@@ -5,6 +5,7 @@ from typing import NamedTuple, Optional
 from oss.src.core.access.dtos import PrincipalRef
 from oss.src.utils.env import env
 
+# Keep the heartbeat interval and limit in sync with services/runner/src/sessions/contract.ts and redis_contract.json.
 HEARTBEAT_INTERVAL_SECONDS: int = env.sessions.heartbeat_interval_seconds
 
 # Per replica. A request over the limit gets HTTP 429.

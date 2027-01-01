@@ -1,6 +1,6 @@
 from contextlib import AbstractAsyncContextManager
 from typing import List, Optional, Tuple
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from oss.src.core.sessions.coordination.interfaces import SessionCoordinationInterface
 from oss.src.core.sessions.coordination.types import (
@@ -9,21 +9,12 @@ from oss.src.core.sessions.coordination.types import (
     TurnBinding,
 )
 from oss.src.dbs.redis.sessions import locks
+from oss.src.dbs.redis.sessions.contract import (
+    RELEASE_IF_OWNER_LUA,
+    START_LOCK_TTL_SECONDS,
+    start_lock_key,
+)
 from oss.src.dbs.redis.shared.engine import LockEngine
-
-_START_LOCK_TTL_SECONDS = 60
-
-_RELEASE_START_LOCK = """
-if redis.call('get', KEYS[1]) == ARGV[1] then
-  return redis.call('del', KEYS[1])
-else
-  return 0
-end
-"""
-
-
-def _start_lock_key(*, project_id: UUID, lock_id: str) -> str:
-    return f"agenta:session-start:{project_id}:{lock_id}"
 
 
 class RedisSessionCoordination(SessionCoordinationInterface):
@@ -33,29 +24,29 @@ class RedisSessionCoordination(SessionCoordinationInterface):
     async def acquire_start_lock(
         self,
         *,
-        project_id: UUID,
+        project_id: str,
         lock_id: str,
     ) -> Optional[str]:
         token = uuid4().hex
         acquired = await self._engine.set(
-            _start_lock_key(project_id=project_id, lock_id=lock_id),
+            start_lock_key(project_id=project_id, lock_id=lock_id),
             token,
             nx=True,
-            ex=_START_LOCK_TTL_SECONDS,
+            ex=START_LOCK_TTL_SECONDS,
         )
         return token if acquired else None
 
     async def release_start_lock(
         self,
         *,
-        project_id: UUID,
+        project_id: str,
         lock_id: str,
         token: str,
     ) -> None:
         await self._engine.eval(
-            _RELEASE_START_LOCK,
+            RELEASE_IF_OWNER_LUA,
             1,
-            _start_lock_key(project_id=project_id, lock_id=lock_id),
+            start_lock_key(project_id=project_id, lock_id=lock_id),
             token,
         )
 
@@ -202,14 +193,12 @@ class RedisSessionCoordination(SessionCoordinationInterface):
         project_id: str,
         session_id: str,
         turn_id: str,
-        started_at_ms: Optional[int] = None,
     ) -> int:
         return await locks.record_turn_start(
             self._engine,
             project_id=project_id,
             session_id=session_id,
             turn_id=turn_id,
-            started_at_ms=started_at_ms,
         )
 
     async def get_turn_start(
@@ -367,7 +356,7 @@ class RedisSessionCoordination(SessionCoordinationInterface):
         *,
         project_id: str,
         session_id: str,
-    ) -> dict:
+    ) -> dict[str, bool]:
         return await locks.get_session_liveness(
             self._engine,
             project_id=project_id,

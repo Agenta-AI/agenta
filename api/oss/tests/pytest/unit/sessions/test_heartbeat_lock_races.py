@@ -21,8 +21,8 @@ from oss.src.core.sessions.streams.dtos import (
     SessionStreamCommandRequest,
 )
 from oss.src.core.sessions.streams.service import SessionStreamsService
+from oss.src.core.sessions.coordination.types import SessionHeartbeatGuardLost
 from oss.src.dbs.redis.sessions.locks import (
-    SessionHeartbeatGuardLost,
     get_alive_owner,
     get_running_owner,
     is_turn_superseded,

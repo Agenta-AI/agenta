@@ -5,7 +5,6 @@ from time import monotonic
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 from uuid import UUID
 
-
 from agenta.sdk.agents import Message
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 from agenta.sdk.models.workflows import WorkflowRequestData
@@ -121,7 +120,7 @@ class SessionStartsService:
         try:
             for _ in range(attempts):
                 token = await self._coordination.acquire_start_lock(
-                    project_id=project_id, lock_id=lock_id
+                    project_id=str(project_id), lock_id=lock_id
                 )
                 if token is not None:
                     break
@@ -136,7 +135,7 @@ class SessionStartsService:
         finally:
             try:
                 await self._coordination.release_start_lock(
-                    project_id=project_id, lock_id=lock_id, token=token
+                    project_id=str(project_id), lock_id=lock_id, token=token
                 )
             except Exception:
                 # The lock has a TTL. A release failure cannot make a durable start

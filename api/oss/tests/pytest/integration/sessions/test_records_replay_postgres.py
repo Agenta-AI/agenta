@@ -2,12 +2,15 @@ import asyncio
 import json
 import uuid
 from contextlib import aclosing
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
-import oss.src.dbs.postgres.shared.engine as engine_module
 import pytest
 import pytest_asyncio
+from redis.asyncio import Redis
+from sqlalchemy import delete
+
+import oss.src.dbs.postgres.shared.engine as engine_module
 from oss.src.apis.fastapi.sessions.live_events import live_event_stream
 from oss.src.core.sessions.records.dtos import SessionRecordEvent
 from oss.src.core.sessions.records.service import RecordsService
@@ -18,8 +21,7 @@ from oss.src.dbs.postgres.sessions.records.dbes import (
 )
 from oss.src.dbs.postgres.shared.engine import get_analytics_engine
 from oss.src.utils.env import env
-from redis.asyncio import Redis
-from sqlalchemy import delete
+
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -93,7 +95,7 @@ async def test_snapshot_n_followed_by_events_after_n_loses_no_commit():
                     session_id,
                     record_type="execution.stopped",
                     attributes={
-                        "stopped_at": datetime.now(UTC).isoformat(),
+                        "stopped_at": datetime.now(timezone.utc).isoformat(),
                         "reason": "completed",
                     },
                 ),
@@ -145,7 +147,7 @@ async def test_quarantined_records_are_absent_from_snapshot_pages_and_replay():
         await dao.append(event=_event(project_id, session_id, "visible-before"))
         await dao.append(
             event=_event(project_id, session_id, "refused-tail").model_copy(
-                update={"quarantined_at": datetime.now(UTC)}
+                update={"quarantined_at": datetime.now(timezone.utc)}
             )
         )
         await dao.append(event=_event(project_id, session_id, "visible-after"))
@@ -190,7 +192,7 @@ async def test_legacy_session_replays_ordered_history_and_is_incomplete():
     session_id = f"legacy-{uuid.uuid4()}"
     dao = RecordsDAO(engine=get_analytics_engine())
     service = RecordsService(records_dao=dao)
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
 
     try:
         async with get_analytics_engine().session() as session:
@@ -237,7 +239,7 @@ async def test_replay_stays_in_sequence_order_when_commit_order_differs_from_sen
     project_id = uuid.uuid4()
     session_id = f"replay-{uuid.uuid4()}"
     dao = RecordsDAO(engine=get_analytics_engine())
-    sent_at = datetime.now(UTC)
+    sent_at = datetime.now(timezone.utc)
 
     def tool_event(record_type, record_index, timestamp, attributes):
         return SessionRecordEvent(
@@ -294,8 +296,6 @@ async def test_replay_stays_in_sequence_order_when_commit_order_differs_from_sen
 
 
 async def test_live_notifications_only_trigger_committed_replay():
-    if not env.redis.uri_volatile:
-        pytest.skip("Redis is not configured")
     project_id = uuid.uuid4()
     session_id = f"replay-{uuid.uuid4()}"
     dao = RecordsDAO(engine=get_analytics_engine())

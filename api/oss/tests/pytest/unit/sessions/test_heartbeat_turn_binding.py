@@ -32,6 +32,7 @@ from oss.src.dbs.redis.sessions.locks import (
     get_alive_owner,
     get_running_owner,
     get_turn_binding,
+    mark_turn_superseded,
 )
 
 from unit.sessions.test_project_scoped_locks import _FakeRedis
@@ -391,3 +392,38 @@ async def test_an_api_minted_turn_is_current_on_the_pod_that_first_beats_it(
     binding = await _binding(lock_engine, "turn-api")
     assert binding is not None
     assert binding.replica_id == _POD_B
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reason", ["superseded_turn", "replica_mismatch", "unverified_address"]
+)
+async def test_heartbeat_warning_identifies_the_caller_without_the_address(
+    lock_engine, reason
+):
+    service = _service(lock_engine)
+    await _beat_as_runner(service, _beat(_POD_A, "first"))
+    if reason == "superseded_turn":
+        await mark_turn_superseded(
+            lock_engine, project_id=_PID, session_id=_SESSION, turn_id="first"
+        )
+    verified = reason != "unverified_address"
+    turn = "first" if verified else "next"
+    caller = make_envelope()
+    with patch.object(streams_service_module, "log") as logger:
+        await service.heartbeat(
+            project_id=_PROJECT,
+            request=_beat(_POD_B, turn, address=_ADDRESS_B),
+            runner_verified=verified,
+            envelope=make_envelope(),
+            access=OWNERLESS_PROJECT_POLICY,
+            run_admission=NoopRunAdmission(),
+            admission_envelope=caller,
+        )
+    fields = logger.warning.call_args.kwargs
+    assert fields["reason"] == reason
+    assert fields["project_id"] == _PID
+    assert fields["principal_id"] == str(caller.authority.principal.id)
+    assert fields["session_id"] == _SESSION
+    assert fields["turn_id"] == turn
+    assert _ADDRESS_B not in str(logger.warning.call_args)
