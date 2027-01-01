@@ -556,6 +556,7 @@ const CHANNELS = [
   ["whatsapp", "WhatsApp", "Answer messages to your WhatsApp Business number"],
   ["discord", "Discord", "Chat with the agent in your Discord server"],
   ["teams", "Microsoft Teams", "Chat with the agent in Microsoft Teams"],
+  ["linear", "Linear", "Mention it or delegate issues to it"],
 ];
 
 // Workspace connections that answer as another agent (Slack answers as Support triage).
@@ -1028,7 +1029,18 @@ function Flow({ k, agent, onDone }) {
               "It is on the same Bot page. Without it, the bot cannot read messages.",
             ],
           ]
-        : [["Your own app", "Your name and avatar. About 5 min."]];
+        : k === "linear"
+          ? [
+              [
+                "Create the app in Linear",
+                "Linear opens a form with the name, icon and webhook address filled in. Check them, then create the app.",
+              ],
+              [
+                "Copy three values",
+                "The client ID, the client secret, and the webhook signing secret.",
+              ],
+            ]
+          : [["Your own app", "Your name and avatar. About 5 min."]];
   return (
     <div className="col" style={{ gap: 16 }}>
       {steps.map(([t, d], i) => (
@@ -1050,7 +1062,9 @@ function Flow({ k, agent, onDone }) {
           ? "Connect to WhatsApp"
           : k === "discord"
             ? "Connect bot"
-            : "Connect app"}
+            : k === "linear"
+              ? "Connect Linear"
+              : "Connect app"}
       </button>
     </div>
   );

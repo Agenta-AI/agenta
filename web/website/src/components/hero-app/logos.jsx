@@ -1,6 +1,7 @@
 // Brand marks copied from the app: channel logos from
 // web/packages/agenta-settings-ui/src/channels/icons.tsx and the wordmark from
 // web/packages/agenta-navigation-ui/src/SidebarLogo.tsx (main).
+import { AppLogo } from "./Common.jsx";
 
 export const SlackLogo = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 127 127" aria-hidden="true">
@@ -77,6 +78,8 @@ export const platformLogo = (platform, size = 20) =>
     <DiscordLogo size={size} />
   ) : platform === "teams" ? (
     <TeamsLogo size={size} />
+  ) : platform === "linear" ? (
+    <AppLogo slug="linear" name="Linear" size={size} />
   ) : (
     <TelegramLogo size={size} />
   );

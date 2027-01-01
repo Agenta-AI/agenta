@@ -45,6 +45,7 @@ const channels = [
   ["whatsapp", "WhatsApp"],
   ["telegram", "Telegram"],
   ["discord", "Discord"],
+  ["linear", "Linear"],
 ] as const;
 ---
 
@@ -127,7 +128,7 @@ const channels = [
         <p>
           Stop keeping agents trapped on one laptop. Give colleagues or clients shared
           agents, shared conversations, and channels across Slack, Microsoft Teams,
-          WhatsApp, Telegram, Discord, and your website.
+          WhatsApp, Telegram, Discord, Linear, and your website.
         </p>
         <a class="pp-more" href="/product/channels">
           Explore Channels <Fragment set:html={arrow} />
@@ -144,7 +145,7 @@ const channels = [
               {shared.map(([t, s]) => <div class="fg-row"><div><b>{t}</b><span>{s}</span></div></div>)}
             </div>
           </div>
-          <div class="sh-tiles" aria-label="Agenta workspace, Slack, Microsoft Teams, WhatsApp, Telegram, Discord">
+          <div class="sh-tiles" aria-label="Agenta workspace, Slack, Microsoft Teams, WhatsApp, Telegram, Discord, Linear">
             {channels.map(([mark, name]) => <span class="fg-card" title={name}><Mark name={mark} size={20} /></span>)}
           </div>
         </div>

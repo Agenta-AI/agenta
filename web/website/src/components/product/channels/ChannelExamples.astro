@@ -1,5 +1,5 @@
 ---
-// S2 "Channels in action": 8 channel pills (every pill with its icon) over shared-cell
+// S2 "Channels in action": 9 channel pills (every pill with its icon) over shared-cell
 // panels (.pp-panels / .pp-panel) so switching never shifts page height.
 import Badge from "../../Badge.astro";
 import Mark from "../Mark.astro";
@@ -9,7 +9,7 @@ import { agentaMark, icon } from "./icons";
 const arrow = icon("arrow", 12);
 const check = icon("check", 12);
 
-const isBrandMark = (m: ChannelMark): m is "slack" | "telegram" | "teams" | "whatsapp" | "discord" | "agenta" =>
+const isBrandMark = (m: ChannelMark): m is "slack" | "telegram" | "teams" | "whatsapp" | "discord" | "linear" | "agenta" =>
   m !== "widget" && m !== "api";
 ---
 
@@ -18,7 +18,7 @@ const isBrandMark = (m: ChannelMark): m is "slack" | "telegram" | "teams" | "wha
     <Badge>Channels in action</Badge>
     <h2>What teams build on every channel</h2>
     <p class="pp-sub">
-      One agent can run across all seven channels and the API. Pick a channel to see a real example.
+      One agent can run across all eight channels and the API. Pick a channel to see a real example.
     </p>
   </header>
 

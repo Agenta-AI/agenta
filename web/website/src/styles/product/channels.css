@@ -155,7 +155,7 @@
   gap: 14px;
 }
 
-/* ── S2: 8 channel pills with icons + shared-cell panels ────── */
+/* ── S2: 9 channel pills with icons + shared-cell panels ────── */
 .pc .pc-pills-wrap {
   overflow-x: auto;
 }
@@ -164,6 +164,8 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+  max-width: 680px;
+  margin-inline: auto;
 }
 .pc .pc-pill {
   display: inline-flex;
@@ -226,6 +228,7 @@
 }
 .pc .pc-tiles {
   display: flex;
+  max-width: 100%;
   justify-content: center;
   gap: 10px;
   padding: 0 16px;
@@ -276,8 +279,9 @@
 }
 .pc .pc-logos-row {
   display: grid;
-  grid-template-columns: repeat(3, 34px);
+  grid-template-columns: repeat(auto-fill, 34px);
   gap: 8px;
+  max-width: 160px;
 }
 .pc .pc-logo-chip {
   display: grid;
@@ -316,6 +320,7 @@
   }
   .pc .pc-pills {
     flex-wrap: nowrap;
+    max-width: none;
     justify-content: flex-start;
   }
   .pc .pc-ch-panel {
@@ -325,6 +330,8 @@
     display: grid;
   }
   .pc .pc-tiles {
+    display: grid;
+    grid-template-columns: repeat(4, 38px);
     gap: 6px;
   }
   .pc .pc-tiles > .fg-card {

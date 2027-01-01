@@ -496,6 +496,7 @@
 }
 .pm .pm-tiles {
   display: flex;
+  max-width: 100%;
   gap: 10px;
 }
 .pm .pm-tiles > .fg-card {
@@ -594,6 +595,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .pm .pm-tiles {
+    display: grid;
+    grid-template-columns: repeat(4, 38px);
     gap: 6px;
   }
   .pm .pm-tiles > .fg-card {

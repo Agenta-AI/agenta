@@ -13,6 +13,7 @@ export type MarkName =
   | "whatsapp"
   | "teams"
   | "discord"
+  | "linear"
   | "claude"
   | "chatgpt"
   | "ollama"
@@ -65,10 +66,10 @@ export const LAYER_LABELS: Record<Layer, string> = {
 export const RUNTIME_NODES: DiagramNode[] = [
   {
     id: "channels",
-    label: "Channels (7)",
+    label: "Channels (8)",
     layer: "runtime",
     icon: "channels",
-    line: "Publish the same agent to the Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, or a website embed.",
+    line: "Publish the same agent to the Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, Linear, or a website embed.",
     config: {
       kind: "chips",
       chips: [
@@ -78,6 +79,7 @@ export const RUNTIME_NODES: DiagramNode[] = [
         { label: "WhatsApp", mark: "whatsapp" },
         { label: "Microsoft Teams", mark: "teams" },
         { label: "Discord", mark: "discord" },
+        { label: "Linear", mark: "linear" },
         { label: "web embed" },
       ],
     },
@@ -346,7 +348,7 @@ export const WITHOUT_WITH: [string, string][] = [
   ],
   [
     "One person, one machine, local files",
-    "Multi-user sharing, S3 volumes, Approve/Deny cards, and 7 channels",
+    "Multi-user sharing, S3 volumes, Approve/Deny cards, and 8 channels",
   ],
 ];
 
@@ -459,7 +461,7 @@ export const managedFaqs = (
     question:
       "How is Managed AI agents different from running Claude Code or Codex myself?",
     answer:
-      "Claude Code and Codex are great harnesses for one person at a terminal. Agenta runs those same harnesses (plus Pi) inside a managed runtime: durable sessions that stop, sleep, and wake, S3-backed volumes, isolated cloud sandboxes, human-in-the-loop approvals, 7 channels, schedules, and multi-user sharing.",
+      "Claude Code and Codex are great harnesses for one person at a terminal. Agenta runs those same harnesses (plus Pi) inside a managed runtime: durable sessions that stop, sleep, and wake, S3-backed volumes, isolated cloud sandboxes, human-in-the-loop approvals, 8 channels, schedules, and multi-user sharing.",
   },
   {
     question: "How is Agenta different from n8n or Dify?",

@@ -22,6 +22,7 @@ const channels = [
   ["whatsapp", "WhatsApp"],
   ["teams", "Microsoft Teams"],
   ["discord", "Discord"],
+  ["linear", "Linear"],
 ] as const;
 // The sandbox wakes only for commands: blocks on the "Hands" lane, as fractions of the run.
 const commands = [
@@ -106,18 +107,18 @@ const commands = [
 
       <div class="nc">
         <div class="ntx">
-          <b>Multi-tenant sharing, approvals, and 7 channels</b>
+          <b>Multi-tenant sharing, approvals, and 8 channels</b>
           <p>
             Share agents with teammates or clients using viewer and participant roles, per-person
             or shared app connections, and isolated sandboxes per user. Approve or deny sensitive
             actions from the Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams,
-            Discord, or a web embed.
+            Discord, Linear, or a web embed.
           </p>
           <a class="pp-more" href="/product/channels">See Channels <Fragment set:html={arrow} /></a>
         </div>
                 <div class="pp-vis">
           <div class="fg fg-stage fg-band pm-stack">
-            <div class="pm-tiles" aria-label="Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, web embed">
+            <div class="pm-tiles" aria-label="Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, Linear, web embed">
               {channels.map(([mark, name]) => <span class="fg-card" title={name}><Mark name={mark} size={20} /></span>)}
               <span class="fg-card" title="Web embed" set:html={icon("api", 20)} />
             </div>

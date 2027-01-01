@@ -7,13 +7,13 @@ export const POSITIONING = "The open-source agent platform";
 
 export const TAGLINE = `Agenta is the open-source agent platform. Build agents and automations by
 chatting with them, work with them in the Agenta workspace, or deploy them to
-Slack, Microsoft Teams, Discord, WhatsApp, Telegram or your website, for your
+Slack, Microsoft Teams, Discord, WhatsApp, Telegram, Linear or your website, for your
 team and your clients. Self-hosted or in the cloud.`;
 
 export const ABOUT: string[] = [
   "Do the work in chat, then automate it: ask an agent for a job in plain words, watch it work with your apps and files, and put it on a schedule with one more message.",
   "Work with your agents in a shared workspace: run several sessions side by side, share conversations and files, and work with the same agent together.",
-  "Deploy where people already are: publish an agent to Slack, Microsoft Teams, Discord, WhatsApp or Telegram, or embed it as a chat widget on a website.",
+  "Deploy where people already are: publish an agent to Slack, Microsoft Teams, Discord, WhatsApp, Telegram or Linear, or embed it as a chat widget on a website.",
   "Start from a template: ready-made agents for engineering, sales, marketing, support, knowledge and operations work, which you connect to your apps and change.",
   "Everything an agent needs: any model or your own ChatGPT or Claude subscription, 1,000+ integrations, an MCP gateway, a browser and files for each agent, schedules and triggers, a secret vault, and instructions that improve when you correct the agent.",
   "Stay in control: approvals before consequential actions, private or shared access per agent, and analytics per agent for runs and spend.",
@@ -24,7 +24,7 @@ export const ABOUT: string[] = [
 export const CAPABILITIES: string[] = [
   "Chat-built agents: describe the job in chat, and Agenta builds the agent: its instructions (AGENTS.md), skills, tools and connected apps.",
   "Automations: run an agent on a schedule (cron) or when a trigger happens in a connected app, for example a new Zendesk ticket or a Slack mention. Every run is logged.",
-  "Channels: Slack, Microsoft Teams, Discord, WhatsApp, Telegram, and a website chat widget (embed).",
+  "Channels: Slack, Microsoft Teams, Discord, WhatsApp, Telegram, Linear, and a website chat widget (embed).",
   "Shared workspace: sessions, shared conversations, agent files (drive), and several people working with one agent.",
   "Models: use the ChatGPT or Claude plan you already pay for, any API key (OpenAI, Anthropic, Google Gemini, xAI, OpenRouter), or self-hosted models through Ollama. Pick the model per agent.",
   "Integrations: 1,000+ apps (Slack, Notion, GitHub, HubSpot, Google Drive, Linear, Zendesk and more) and MCP servers through the MCP gateway, shared with the team or connected for one person.",
@@ -44,7 +44,7 @@ export const GLOSSARY: string[] = [
   "Automation: an agent run that starts on a schedule or from a trigger, without a person in chat.",
   "Trigger: an event in a connected app that runs an agent.",
   "Template: a ready-made agent you copy into your workspace and change.",
-  "Channel: where people talk to a deployed agent (Slack, Teams, Discord, WhatsApp, Telegram, website widget).",
+  "Channel: where people talk to a deployed agent (Slack, Teams, Discord, WhatsApp, Telegram, Linear, website widget).",
   "Session: one conversation with an agent; sessions can be shared.",
   "Revision: a saved version of an agent; you can roll back to any revision.",
 ];
@@ -100,7 +100,7 @@ export const HOSTING: string[] = [
 export const WHEN_TO_USE: string[] = [
   "Build an agent from a plain-language description, then improve it by correcting it in chat.",
   "Turn a job someone repeats every week into an automation that runs on a schedule or when an event happens in a connected app.",
-  "Give a team, or a client, an agent they reach in Slack, Teams, Discord, WhatsApp, Telegram or on a website.",
+  "Give a team, or a client, an agent they reach in Slack, Teams, Discord, WhatsApp, Telegram, Linear or on a website.",
   "Start from a template for a common job (PR review, lead qualification, support replies, SEO content and more) and adapt it.",
   "Put a human approval step in front of consequential actions, such as sending an email.",
   "Version an agent's instructions, skills and tools, and roll back to any earlier revision.",
