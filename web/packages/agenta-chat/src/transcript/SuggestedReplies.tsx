@@ -3,6 +3,7 @@ import {useMemo, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import chatSuggestedRepliesCatalog from "@agenta/i18n/catalogs/chat.suggestedReplies"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button, MenuGlide} from "@agenta/ui/ui"
 import {ArrowBendDownRight, X} from "@phosphor-icons/react"
 import {AnimatePresence, motion, MotionConfig} from "motion/react"
@@ -78,8 +79,8 @@ export const SuggestedReplies = ({
                                     onReply(reply)
                                 }}
                             >
-                                <ArrowBendDownRight />
-                                <span className="min-w-0 break-words">{reply}</span>
+                                <ArrowBendDownRight className="size-4 in-data-[phone-scale]:size-4.5" />
+                                <span className={cn("min-w-0 break-words", LIFT.label)}>{reply}</span>
                             </AnswerRow>
                         ))}
                         {/* Last in the DOM so Tab reaches the replies first. */}
@@ -87,7 +88,7 @@ export const SuggestedReplies = ({
                             <Button
                                 variant="ghost"
                                 size="icon-xs"
-                                className="absolute right-1 top-1 text-muted-foreground"
+                                className="absolute right-1 top-1 text-muted-foreground in-data-[phone-scale]:top-2"
                                 onClick={() => close(offer.toolCallId)}
                                 aria-label={t("chat.suggestedReplies.dismiss")}
                             >

@@ -238,7 +238,7 @@ const FollowUps = ({node}: {node?: unknown}) => {
     return <ResolvedFollowUps useResolver={useResolver} values={values} />
 }
 
-type BlockProps<T extends "p" | "li"> = ComponentProps<T> & {node?: unknown}
+type BlockProps<T extends "p" | "li" | "ol"> = ComponentProps<T> & {node?: unknown}
 
 interface Position {
     start?: {line?: number; column?: number}
@@ -312,6 +312,23 @@ const ListItem = memo(
 )
 ListItem.displayName = "ChatMarkdownListItem"
 
+/** Streamdown's ordered list (same classes). `data-digits` is how many its last number has, for the indent. */
+const OrderedList = memo(({node, children, className, ...rest}: BlockProps<"ol">) => {
+    const items = (node as HastNode | undefined)?.children?.filter(({tagName}) => tagName === "li")
+    const last = Number(rest.start ?? 1) + (items?.length ?? 1) - 1
+    return (
+        <ol
+            {...rest}
+            className={cn("list-inside list-decimal whitespace-normal [li_&]:pl-6", className)}
+            data-digits={Math.min(String(last).length, 3)}
+            data-streamdown="ordered-list"
+        >
+            {children}
+        </ol>
+    )
+}, sameBlock)
+OrderedList.displayName = "ChatMarkdownOrderedList"
+
 /** The hast property that keeps an anchor's href as the markdown wrote it. */
 const AUTHORED_HREF = "dataAuthoredHref"
 
@@ -365,6 +382,7 @@ export const chatMarkdownComponents: Components = {
     p: Paragraph,
     img: ({src, alt}) => <WebImage src={typeof src === "string" ? src : undefined} alt={alt} />,
     li: ListItem,
+    ol: OrderedList,
     table: ({node, children}) => (
         <ChatTable node={node as TableHastNode | undefined}>{children}</ChatTable>
     ),

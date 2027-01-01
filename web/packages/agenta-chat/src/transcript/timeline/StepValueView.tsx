@@ -7,7 +7,7 @@ import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import {cn} from "@agenta/ui/ui"
 
-import {CHAT_PROSE} from "../../assets/chatProse"
+import {STEP_PROSE} from "../../assets/chatProse"
 import ChatMarkdown from "../../components/ChatMarkdown"
 import {
     readNamedValue,
@@ -29,9 +29,9 @@ const withoutFileLinks = (text: string): string =>
     text.replace(/(?<!!)\[([^\]\n]+)\]\((?!https?:|mailto:)[^)\s]+\)/g, "$1")
 
 // The card is the code's box: its fences sit flush, with no fill, room for a button or side scroll.
-const STEP_PROSE = [
-    "space-y-2 text-body-sm [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1 [&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:text-label",
-    // The attribute twice outweighs CHAT_PROSE's own fence rules.
+const CARD_PROSE = [
+    "space-y-2 text-body-sm [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1 [&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:text-label in-data-[phone-scale]:[--text-label:13px]",
+    // The attribute twice outweighs STEP_PROSE's own fence rules.
     "[&_[data-streamdown=code-block][data-streamdown]]:bg-transparent",
     "[&_[data-streamdown=code-block][data-streamdown]]:mb-0",
     "[&_[data-streamdown=code-block-body][data-streamdown]]:m-0",
@@ -55,8 +55,8 @@ const LongText = ({text, markdown}: {text: string; markdown: boolean}) => (
             // The card copies the value, so a fence has no Copy, no box of its own, and wraps.
             <ChatMarkdown
                 content={withoutFileLinks(text)}
-                baseClassName={CHAT_PROSE}
-                className={STEP_PROSE}
+                baseClassName={STEP_PROSE}
+                className={CARD_PROSE}
                 codeControls={false}
             />
         ) : (

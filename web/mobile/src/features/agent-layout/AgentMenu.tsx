@@ -15,6 +15,7 @@ import {
     PencilSimpleIcon as PencilSimple,
 } from "@agenta/ui/icons"
 import {BottomSheetMenu} from "@agenta/ui/phone"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {
     Button,
     DropdownMenu,
@@ -220,7 +221,7 @@ export const AgentMenu = ({
                                     size="sm"
                                     className="min-w-0 shrink gap-1.5 px-2 text-foreground"
                                 >
-                                    <span className="truncate">{name}</span>
+                                    <span className={cn("truncate", LIFT.label)}>{name}</span>
                                     <CaretDown
                                         aria-hidden
                                         className="ag-caret size-3.5 shrink-0 text-muted-foreground"

@@ -1,5 +1,7 @@
 import type {FileUIPart, UIMessage} from "ai"
 
+import type {FailureReason} from "../model/turnSignal"
+
 import {getMessageTurnId} from "./agentTurn"
 
 /**
@@ -32,7 +34,7 @@ export interface PendingSendEcho {
     /** The text the model reads, when it differs from `text`. */
     executionText?: string
     /** Why the send failed. It then leaves the transcript's rows for `failedSends`. */
-    failure?: string
+    failure?: FailureReason
     /** Fallback user-row count, used only while this send has no identity of its own yet. */
     coveredAtUserCount: number
 }
@@ -45,7 +47,7 @@ export interface FailedSend {
     text: string
     executionText?: string
     fileParts?: FileUIPart[]
-    reason: string
+    reason: FailureReason
 }
 
 export const failedSendsOf = (pending: readonly PendingSendEcho[]): FailedSend[] =>

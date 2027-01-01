@@ -1,7 +1,8 @@
 import {AgentActivityDots, type AgentActivityFormat} from "@agenta/ui/components/presentational"
 import {IconTile} from "@agenta/ui/composed"
+import {VaultIcon as Vault} from "@agenta/ui/icons"
 import {Spinner} from "@agenta/ui/ui"
-import {Hourglass, Plugs, Question, ShieldCheck, Vault} from "@phosphor-icons/react"
+import {Hourglass, Plugs, Question, ShieldCheck} from "@phosphor-icons/react"
 
 import type {SignalMark as Mark, TurnWait} from "../model/turnSignal"
 

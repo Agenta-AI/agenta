@@ -265,7 +265,7 @@ const notSent = (reason: string, can: "try" | "nothing" = "try"): OutgoingMessag
         files: [],
         failure: {
             what: "send",
-            reason,
+            reason: {text: reason, brief: reason},
             ...(can === "try" ? {onEdit: () => undefined, onRetry: () => undefined} : {}),
         },
     },
@@ -747,7 +747,7 @@ export const STATES = {
                 kind: "stop_failed",
                 failure: {
                     what: "stop",
-                    reason: "The server did not answer. Try again.",
+                    reason: {text: "The server did not answer. Try again.", brief: "No answer"},
                     onRetry: () => undefined,
                 },
             },
@@ -758,7 +758,10 @@ export const STATES = {
                 kind: "stop_failed",
                 failure: {
                     what: "stop",
-                    reason: "That run had already finished. This is a newer one.",
+                    reason: {
+                        text: "That run had already finished. This is a newer one.",
+                        brief: "Already finished",
+                    },
                 },
             },
         }),

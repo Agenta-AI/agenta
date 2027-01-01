@@ -2,6 +2,7 @@ import {useMemo, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {LIFT} from "@agenta/ui/styles"
 import {ArrowsOutLineVertical} from "@phosphor-icons/react"
 
 import {foldDiff, type FileDiffLine} from "../../model"
@@ -29,7 +30,7 @@ export const DiffView = ({lines, label}: {lines: readonly FileDiffLine[]; label:
             role="region"
             aria-label={label}
             tabIndex={0}
-            className="focus-ring-inset overflow-x-auto border-0 border-t border-solid border-border-muted py-1 font-mono text-code-sm leading-5 text-foreground"
+            className="focus-ring-inset overflow-x-auto border-0 border-t border-solid border-border-muted py-1 font-mono text-code-sm leading-5 text-foreground in-data-[phone-scale]:text-code"
         >
             {rows.map((row, at) => {
                 if (row.kind !== "fold") return <FileLine key={at} line={row} numbered={numbered} />
@@ -50,7 +51,9 @@ export const DiffView = ({lines, label}: {lines: readonly FileDiffLine[]; label:
                         className="focus-ring-inset sticky left-0 flex h-7 w-full cursor-pointer items-center gap-2 border-0 bg-muted px-3 font-sans text-meta text-muted-foreground transition-colors hover:text-foreground"
                     >
                         <ArrowsOutLineVertical aria-hidden size={14} />
-                        {t("chat.transcript.moreLines", {count: row.lines.length})}
+                        <span className={LIFT.meta}>
+                            {t("chat.transcript.moreLines", {count: row.lines.length})}
+                        </span>
                     </button>
                 )
             })}

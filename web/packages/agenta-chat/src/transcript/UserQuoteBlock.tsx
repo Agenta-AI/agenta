@@ -36,7 +36,8 @@ export const UserQuoteBlock = ({quote}: {quote: QuotedExcerpt}) => {
     return (
         <div
             title={excerpt}
-            className="flex min-w-0 flex-col gap-0.5 border-0 border-l-2 border-solid border-border pl-3"
+            // At the top of the bubble it goes back to 8px from the edge.
+            className="flex min-w-0 flex-col gap-0.5 border-0 border-l-2 border-solid border-border pl-3 first:[translate:0_0.55px]"
         >
             <span className="truncate text-meta text-muted-foreground">
                 {quote.origin === AGENT_REPLY ? (
@@ -45,7 +46,9 @@ export const UserQuoteBlock = ({quote}: {quote: QuotedExcerpt}) => {
                     <span className="font-mono">{quote.origin.split("/").pop()}</span>
                 )}
             </span>
-            <span className="line-clamp-2 text-label text-muted-foreground">{excerpt}</span>
+            <span className="line-clamp-2 text-label text-muted-foreground in-data-[phone-scale]:text-body-lg">
+                {excerpt}
+            </span>
         </div>
     )
 }

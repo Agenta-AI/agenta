@@ -5,7 +5,7 @@ import {cn} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
 import {getMessageChildUpdate} from "../assets"
-import {COMPACT_MESSAGE} from "../assets/chatProse"
+import {PHONE_MESSAGE} from "../assets/chatProse"
 import {CollapsibleMessageBody} from "../components/CollapsibleMessageBody"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
 import type {SendFailure, SlotSignal, TurnViewModel} from "../model"
@@ -52,10 +52,12 @@ const UserMessage = ({
             {parts.length ? (
                 <div
                     className={cn(
-                        "min-w-0 max-w-[88%] bg-secondary px-3 outline outline-transparent -outline-offset-1 py-2 text-foreground wrap-anywhere @[608px]:max-w-[80%]",
+                        "min-w-0 max-w-[88%] bg-secondary px-3 outline outline-transparent -outline-offset-1 text-foreground wrap-anywhere @[608px]:max-w-[80%]",
+                        PHONE_MESSAGE,
+                        // 8px over and under, less what centres the words by eye.
                         compact
-                            ? cn("rounded-xl text-body-sm", COMPACT_MESSAGE)
-                            : "rounded-lg text-body",
+                            ? "rounded-xl pt-[7.15px] pb-[8.85px] text-body-sm"
+                            : "rounded-lg pt-[7.45px] pb-[8.55px] text-body",
                     )}
                 >
                     <CollapsibleMessageBody stateKey={messageBodyKey(id)}>

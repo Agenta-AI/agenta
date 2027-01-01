@@ -9,5 +9,7 @@
     "notUndone": "重新运行不会撤销代理已完成的操作：{{tools}}。",
     "tryAgain": "重试",
     "stopUnanswered": "服务器没有响应。请重试。",
-    "stopNewerRun": "你停止的回复已经完成。这是下一条。"
+    "stopNewerRun": "你停止的回复已经完成。这是下一条。",
+    "stopUnansweredBrief": "无响应",
+    "stopNewerRunBrief": "已结束"
 }

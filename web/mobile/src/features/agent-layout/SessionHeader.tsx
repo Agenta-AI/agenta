@@ -13,7 +13,7 @@ import {SimpleTooltip} from "@agenta/ui/composed"
 import {DotsIcon, SlidersHorizontalIcon as SlidersHorizontal} from "@agenta/ui/icons"
 import {PaneSaveIndicator, usePaneFeatures} from "@agenta/ui/pane"
 import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
-import {cn} from "@agenta/ui/styles"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import {Folder, LockSimpleIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -34,7 +34,7 @@ import {useAgentPanel} from "./agentPanelContext"
 import type {PanelContent} from "./agentPanelState"
 import {BackToCallingSession} from "./BackToCallingSession"
 import {MoreSheet} from "./MoreSheet"
-import {SessionMenu} from "./SessionMenu"
+import {PHONE_TITLE_LIFT, SessionMenu} from "./SessionMenu"
 import {useAgentSessionOrder} from "./useAgentSessionOrder"
 import {useCallingSession} from "./useCallingSession"
 import {useConfigSaveStatus} from "./useConfigSaveStatus"
@@ -224,7 +224,9 @@ export const SessionHeader = ({
                         onRetry={sessionOrder.retry}
                     />
                 ) : (
-                    <span className="truncate px-2 text-label">{sessionTitle}</span>
+                    <span className={cn("truncate px-2 text-title", PHONE_TITLE_LIFT)}>
+                        {sessionTitle}
+                    </span>
                 )}
                 {saveFailed}
                 <div className="min-w-0 flex-1" />
@@ -260,7 +262,7 @@ export const SessionHeader = ({
             {agentHidden ? (
                 <span className="flex min-w-0 items-center gap-1.5 text-label">
                     <LockSimpleIcon size={14} aria-hidden className="shrink-0" />
-                    {sharingCopy.privateAgent}
+                    <span className={cn("truncate", LIFT.label)}>{sharingCopy.privateAgent}</span>
                 </span>
             ) : agentId ? (
                 // shrink-[4]: the agent name gives way first; no gap, the name button's 8px padding spaces it from the tile.
@@ -274,7 +276,7 @@ export const SessionHeader = ({
                     />
                 </div>
             ) : (
-                <span className="truncate text-label">{name}</span>
+                <span className={cn("truncate text-label", LIFT.label)}>{name}</span>
             )}
             {saveFailed}
             <div className="flex-1" />

@@ -3,6 +3,7 @@ import {useMemo} from "react"
 import {DriveFileCard, useDriveHomeSlug} from "@agenta/entity-ui/drive"
 import {richText, useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {LIFT} from "@agenta/ui/styles"
 
 import type {FileChange} from "../../model"
 import {linkedFiles} from "../linkedFiles"
@@ -34,7 +35,7 @@ export const ChangedFiles = ({
         <div className="flex min-w-0 flex-col gap-2">
             {changes.length > 1 ? (
                 <div className="flex h-5 items-center gap-2 text-label text-muted-foreground">
-                    <span>
+                    <span className={LIFT.label}>
                         {richText(t("chat.transcript.filesChanged", {count: changes.length}), {
                             files: (words) => <span className="text-foreground">{words}</span>,
                         })}

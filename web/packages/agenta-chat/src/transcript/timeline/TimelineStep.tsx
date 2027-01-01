@@ -1,7 +1,8 @@
 import {useId, type ReactNode} from "react"
 
 import {HeightCollapse} from "@agenta/ui/layout"
-import {CollapseCaret, cn} from "@agenta/ui/ui"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {CollapseCaret} from "@agenta/ui/ui"
 
 export type DotState = "done" | "running" | "waiting"
 
@@ -52,6 +53,7 @@ export const TimelineStep = ({
                 className={cn(
                     wide && "mt-1",
                     "flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-colors duration-[var(--duration-fast)] [&_svg]:size-4",
+                    "in-data-[phone-scale]:size-4.5 in-data-[phone-scale]:[&_svg]:size-4.5",
                     toggle && "group-hover/step:text-foreground",
                 )}
             >
@@ -64,7 +66,7 @@ export const TimelineStep = ({
                 }}
                 className={cn(
                     "min-w-0",
-                    wide ? "flex flex-1" : "truncate",
+                    wide ? "flex flex-1" : cn("truncate", LIFT.label),
                     dot === "running" && "ag-tl-sweep",
                     tone === "danger" && "text-destructive",
                 )}
@@ -92,7 +94,12 @@ export const TimelineStep = ({
                     <div className={cn(ROW, wide && "h-auto flex-1 items-start")}>{row}</div>
                 )}
                 {end ? (
-                    <span className="ag-fade-in ml-auto flex shrink-0 items-center pl-2 text-meta tabular-nums text-muted-foreground">
+                    <span
+                        className={cn(
+                            "ag-fade-in ml-auto flex shrink-0 items-center pl-2 text-meta tabular-nums text-muted-foreground",
+                            LIFT.meta,
+                        )}
+                    >
                         {end}
                     </span>
                 ) : null}

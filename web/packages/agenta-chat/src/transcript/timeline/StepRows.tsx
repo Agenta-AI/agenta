@@ -3,15 +3,16 @@ import {useId, useRef, useState, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import {HeightCollapse} from "@agenta/ui/layout"
-import {Button, CollapseCaret, cn} from "@agenta/ui/ui"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {CollapseCaret} from "@agenta/ui/ui"
 import {flushSync} from "react-dom"
 
 /** A list shows this many rows; the last line shows the rest. */
 const ROWS_SHOWN = 5
 
-/** A button that is a line of the card: no padding and no fill. */
+/** A button that is a line of the card, so not the kit's: no padding, no fill, and no phone size. */
 const LINE_BUTTON =
-    "focus-ring-inset justify-start gap-1.5 rounded-sm border-0 p-0 [&_svg:not([class*='size-'])]:size-3 text-left font-normal hover:bg-transparent aria-expanded:bg-transparent"
+    "focus-ring-inset flex cursor-pointer items-center justify-start gap-1.5 rounded-sm border-0 bg-transparent p-0 text-left font-[inherit]"
 
 export interface StepRow {
     key: string
@@ -83,8 +84,8 @@ export const StepRows = ({
                 ) : null}
             </div>
             {rest.length && !all ? (
-                <Button
-                    variant="ghost"
+                <button
+                    type="button"
                     onClick={() => {
                         flushSync(() => setAll(true))
                         // The button goes away under the focus: the rows it showed take it.
@@ -92,12 +93,14 @@ export const StepRows = ({
                     }}
                     className={cn(
                         LINE_BUTTON,
-                        "flex h-7 w-full text-meta text-muted-foreground hover:text-foreground",
+                        "h-7 w-full text-meta text-muted-foreground transition-colors hover:text-foreground",
                     )}
                 >
                     <CollapseCaret open />
-                    {t("chat.activity.showMore", {count: rest.length})}
-                </Button>
+                    <span className={LIFT.meta}>
+                        {t("chat.activity.showMore", {count: rest.length})}
+                    </span>
+                </button>
             ) : null}
         </>
     )
@@ -109,16 +112,16 @@ export const StepLevel = ({label, children}: {label: string; children: () => Rea
     const regionId = useId()
     return (
         <>
-            <Button
-                variant="ghost"
+            <button
+                type="button"
                 aria-expanded={open}
                 aria-controls={regionId}
                 onClick={() => setOpen(!open)}
-                className={cn(LINE_BUTTON, "flex h-5 max-w-full min-w-0 text-body-sm")}
+                className={cn(LINE_BUTTON, "h-5 max-w-full min-w-0 text-body-sm text-foreground")}
             >
-                <span className="min-w-0 truncate">{label}</span>
+                <span className={cn("min-w-0 truncate", LIFT.detail)}>{label}</span>
                 <CollapseCaret open={open} />
-            </Button>
+            </button>
             <div id={regionId}>
                 <HeightCollapse open={open} fold lazy>
                     {() => <div className="-mb-1 pt-1">{children()}</div>}

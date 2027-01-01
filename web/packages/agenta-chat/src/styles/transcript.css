@@ -1,1 +1,13 @@
-/* The transcript on the phone scale (`data-phone-scale`, below 768px). Comes after pane-phone.css. */
+/* What a utility cannot say about the kit parts in the transcript. Comes after pane-phone.css, whose
+   phone scale (`data-phone-scale`) it adds to. */
+
+/* The icon in the 32px mark of a card: 18px beside 15px words. */
+[data-phone-scale] .ag-turn [data-slot="icon-tile"][data-size="32"] svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* A card's gap does not grow again between 640 and 768px. */
+[data-phone-scale] .ag-turn [data-slot="card-row"] > div:first-child {
+    gap: 8px;
+}

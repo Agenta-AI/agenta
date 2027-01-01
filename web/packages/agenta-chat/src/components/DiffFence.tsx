@@ -22,7 +22,7 @@ const DiffFence: CustomRenderer["component"] = ({code, language, isIncomplete}) 
             role="region"
             aria-label={language}
             tabIndex={0}
-            className="focus-ring-inset overflow-x-auto py-2 font-mono text-code-sm leading-5 text-foreground"
+            className="focus-ring-inset overflow-x-auto py-2 font-mono text-code-sm leading-5 text-foreground in-data-[phone-scale]:text-code"
         >
             {code
                 .replace(/\n$/, "")

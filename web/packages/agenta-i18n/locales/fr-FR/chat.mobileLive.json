@@ -11,5 +11,7 @@
     "notUndone": "Relancer n’annule pas ce que l’agent a déjà fait : {{tools}}.",
     "tryAgain": "Réessayer",
     "stopUnanswered": "Le serveur n’a pas répondu. Réessaie.",
-    "stopNewerRun": "La réponse que vous avez arrêtée était déjà terminée. Voici la suivante."
+    "stopNewerRun": "La réponse que vous avez arrêtée était déjà terminée. Voici la suivante.",
+    "stopUnansweredBrief": "Pas de réponse",
+    "stopNewerRunBrief": "Déjà terminé"
 }

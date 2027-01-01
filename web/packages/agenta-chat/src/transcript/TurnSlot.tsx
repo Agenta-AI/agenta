@@ -52,7 +52,7 @@ export const TurnSlot = ({
     return (
         <div
             data-slot="turn-slot"
-            className={`flex h-6 min-w-0 items-center ${align === "end" ? "justify-end" : ""}`}
+            className={`flex h-6 min-w-0 max-w-full items-center ${align === "end" ? "justify-end" : ""}`}
         >
             <div key={signal.kind} className="ag-slot-in min-w-0">
                 {body()}

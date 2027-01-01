@@ -4,9 +4,11 @@ import {useT} from "@agenta/i18n"
 import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {ChatActionIconButton} from "@agenta/ui/components/presentational"
 import {AutosizeTextarea} from "@agenta/ui/composed"
-import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
+import {useIsTouch} from "@agenta/ui/hooks"
+import {ThumbsDownIcon as ThumbsDown, ThumbsUpIcon as ThumbsUp} from "@agenta/ui/icons"
+import {useIsPhone} from "@agenta/ui/phone"
+import {LIFT} from "@agenta/ui/styles"
 import {Button, cn, MenuSheet, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
-import {ThumbsDown, ThumbsUp} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {
@@ -40,9 +42,9 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
     const rate = useSetAtom(rateTurnAtom)
     const saveComment = useSetAtom(commentTurnAtom)
     const reload = useSetAtom(refetchSessionChatFeedbackAtom)
-    const compact = useIsCompactWindow()
+    const phone = useIsPhone()
     const touch = useIsTouch()
-    const sheet = compact && touch
+    const sheet = phone && touch
     const fieldRef = useRef<HTMLTextAreaElement>(null)
     /** The thumb whose note is open. */
     const [noteFor, setNoteFor] = useState<ChatFeedbackRating | null>(null)
@@ -83,6 +85,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
             <span className="text-label text-foreground">{t("chat.turnFooter.whyPrompt")}</span>
             <AutosizeTextarea
                 ref={fieldRef}
+                className="in-data-[phone-scale]:text-body-lg"
                 autoSize={{minRows: 3, maxRows: 8}}
                 aria-label={t("chat.turnFooter.whyPrompt")}
                 placeholder={t(PROMPTS[noteFor])}
@@ -91,7 +94,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
             />
             <div className="flex items-center justify-end gap-2">
                 {failed ? (
-                    <span role="alert" className="mr-auto text-meta text-destructive">
+                    <span role="alert" className={cn("mr-auto text-meta text-destructive", LIFT.meta)}>
                         {t("chat.turnFooter.saveFailed")}
                     </span>
                 ) : null}

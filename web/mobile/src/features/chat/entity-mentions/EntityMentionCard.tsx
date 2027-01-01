@@ -4,8 +4,9 @@ import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {CardRow, LoadingButton} from "@agenta/ui/composed"
+import {CaretRightIcon as CaretRight} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
-import {CaretRight} from "@phosphor-icons/react"
 
 import type {EntityKind} from "./entityLink"
 import {ENTITY_OPEN_KEYS, type EntityMentionDetails} from "./entityMentionKinds"
@@ -67,7 +68,10 @@ export const EntityMentionCard = ({
                 {details.state === "loading" ? (
                     <SkeletonBlock className="h-4 w-32" />
                 ) : (
-                    <span className="truncate text-body font-medium text-foreground" title={name}>
+                    <span
+                        className={cn("truncate text-body font-medium text-foreground", LIFT.body)}
+                        title={name}
+                    >
                         {name}
                     </span>
                 )}

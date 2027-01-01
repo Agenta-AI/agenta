@@ -12,7 +12,7 @@ import Link from "next/link"
 import {useCallingSession} from "../agent-layout/useCallingSession"
 import {sentAtLabel} from "../builder/sentAtLabel"
 
-import {ChatDivider} from "./ChatDivider"
+import {ChatDivider, DIVIDER_NAME} from "./ChatDivider"
 import {chatOriginOf, type ChatOrigin} from "./chatOrigin"
 import {useSessionHeader} from "./useSessionHeader"
 
@@ -144,10 +144,10 @@ const OriginLine = ({
                 line.href ? (
                     <Link href={line.href} aria-label={`${line.open}: ${plain}`} className={LINK}>
                         {line.mark}
-                        <span className="min-w-0 truncate">{label}</span>
+                        <span className={DIVIDER_NAME}>{label}</span>
                     </Link>
                 ) : (
-                    label
+                    <span className={DIVIDER_NAME}>{label}</span>
                 )
             }
             at={at}

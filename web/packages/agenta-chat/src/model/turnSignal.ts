@@ -15,10 +15,17 @@ export type TurnWait =
     | {on: "model_setup"}
     | {on: "model_check"}
 
+export interface FailureReason {
+    /** A whole sentence, or the server's own words. */
+    text: string
+    /** The same in two or three words, for a phone, which has no tooltip. */
+    brief: string
+}
+
 /** Why something was not sent or not stopped. A way out that cannot help is absent. */
 export interface TurnFailure {
     what: "send" | "stop"
-    reason: string
+    reason: FailureReason
     onEdit?: () => void
     onRetry?: () => void
 }

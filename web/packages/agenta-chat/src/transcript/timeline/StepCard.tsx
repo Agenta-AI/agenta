@@ -13,7 +13,7 @@ import {CopyAction} from "../CopyAction"
 export const StepCode = ({children}: {children: ReactNode}) => (
     <pre
         tabIndex={0}
-        className="focus-ring-inset m-0 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-lg py-2.5 pl-3 pr-14 font-mono text-code-sm leading-[18px] text-muted-foreground"
+        className="focus-ring-inset m-0 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-lg py-2.5 pl-3 pr-14 font-mono text-code-sm leading-[18px] text-muted-foreground in-data-[phone-scale]:text-(length:--text-code)"
     >
         {children}
     </pre>

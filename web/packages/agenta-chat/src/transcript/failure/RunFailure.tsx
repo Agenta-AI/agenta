@@ -2,7 +2,7 @@ import {CardRow} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
 import {ArrowSquareOut} from "@phosphor-icons/react"
 
-import {CHAT_PROSE} from "../../assets"
+import {CHAT_PROSE, PHONE_MESSAGE} from "../../assets"
 
 import type {RunFailureView, RunRecovery, RunRecoveryTarget} from "./describeRunFailure"
 
@@ -22,7 +22,10 @@ const RecoveryCard = ({
                 <Button size="sm" variant="ghost" asChild>
                     <a href={target.href} target="_blank" rel="noopener noreferrer">
                         {cta}
-                        <ArrowSquareOut size={12} />
+                        {/* In a box of its own: it follows the words, so it stays 12px on a phone. */}
+                        <span className="flex">
+                            <ArrowSquareOut size={12} />
+                        </span>
                     </a>
                 </Button>
             ) : (
@@ -33,6 +36,20 @@ const RecoveryCard = ({
         }
     />
 )
+
+/** On a phone a key at the end of the quote goes to the next line whole. */
+const Quote = ({words}: {words: string}) => {
+    const key = /sk-\S+$/.exec(words)
+    if (!key) return words
+    return (
+        <>
+            {words.slice(0, key.index)}
+            <span className="in-data-[phone-scale]:inline-block in-data-[phone-scale]:max-w-full in-data-[phone-scale]:align-top">
+                {key[0]}
+            </span>
+        </>
+    )
+}
 
 /** What a failed run came to: the words, the provider's own, then at most two ways out. */
 export const RunFailure = ({
@@ -52,7 +69,7 @@ export const RunFailure = ({
     if (afterAnswer)
         return (
             <>
-                <p role="alert" className="m-0 text-body text-muted-foreground">
+                <p role="alert" className={`m-0 text-body text-muted-foreground ${PHONE_MESSAGE}`}>
                     {view.paragraphs.join(" ")}
                 </p>
                 {cards}
@@ -64,7 +81,7 @@ export const RunFailure = ({
                 <p>{lead}</p>
                 {view.quote ? (
                     <p className={"border-l-2 border-border pl-3 !text-muted-foreground"}>
-                        {view.quote}
+                        <Quote words={view.quote} />
                     </p>
                 ) : null}
                 {rest.map((paragraph, at) => (

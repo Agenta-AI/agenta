@@ -2,6 +2,7 @@ import type {ComponentType} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {ArrowBendDownRight} from "@phosphor-icons/react"
 
 import type {ChildUpdate, ChildUpdateStatus} from "../assets/childUpdate"
@@ -36,9 +37,11 @@ export const ChildUpdateLine = ({
                 {...(link ? {role: "img", "aria-label": from} : {"aria-hidden": true})}
                 className="shrink-0"
             />
-            <span className="min-w-0 truncate text-foreground">{link ?? from}</span>
+            <span className={cn("min-w-0 truncate text-foreground", LIFT.meta)}>{link ?? from}</span>
             {update?.status ? (
-                <span className="shrink-0">{t(CHILD_UPDATE_STATUS_KEYS[update.status])}</span>
+                <span className={cn("shrink-0", LIFT.meta)}>
+                    {t(CHILD_UPDATE_STATUS_KEYS[update.status])}
+                </span>
             ) : null}
         </span>
     )

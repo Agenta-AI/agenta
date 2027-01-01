@@ -1,6 +1,8 @@
 import {memo, useEffect, useMemo, useRef, type ReactNode, type RefObject} from "react"
 
 import {ChatFileCardsContext} from "@agenta/entity-ui/drive"
+import {useIsPhone} from "@agenta/ui/phone"
+import {LiftSurface} from "@agenta/ui/ui"
 
 import {
     IDLE_RUN,
@@ -46,6 +48,7 @@ export const Transcript = ({
     scrollerRef,
 }: TranscriptProps) => {
     const features = useTranscriptFeatures()
+    const phone = useIsPhone()
     const start = useTranscriptWindow(turns.length, scrollerRef, host.sessionId)
     // Opening a chat moves nothing: only a turn that joins one already on screen arrives.
     // Counted, because a saved turn may come back under a new id in the same place.
@@ -112,10 +115,12 @@ export const Transcript = ({
         <TranscriptHostContext.Provider value={host}>
             <ChatFileCardsContext.Provider value={cards}>
                 {/* The turns take the small layout under 608px: a 640px window less its gutters. */}
-                <div className="@container flex min-w-0 flex-col">
-                    {start === 0 && turns.length ? opening : null}
-                    {rows}
-                </div>
+                <LiftSurface phone={phone}>
+                    <div className="@container flex min-w-0 flex-col">
+                        {start === 0 && turns.length ? opening : null}
+                        {rows}
+                    </div>
+                </LiftSurface>
             </ChatFileCardsContext.Provider>
         </TranscriptHostContext.Provider>
     )

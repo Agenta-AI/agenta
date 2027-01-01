@@ -7,9 +7,9 @@ import {cn} from "@/lib/utils"
 
 /** The transcript's placeholder, on the real turns' geometry and from the top, as a chat starts. */
 
-/** A text-body line: a 12px bar in a 22px box, so N lines stack at the real line pitch. */
+/** A line of a message: a 12px bar in its 22px (24px on a phone), so N lines stack at the real pitch. */
 const Line = ({className}: {className: string}) => (
-    <span className="flex h-5.5 items-center">
+    <span className="flex h-5.5 items-center max-md:h-6">
         <SkeletonBlock active className={cn("h-3", className)} />
     </span>
 )
@@ -28,7 +28,7 @@ const UserTurn = ({width}: {width: string}) => (
         <SkeletonBlock
             active
             shape="soft"
-            className={cn("h-9.5 max-w-[88%] @lg:max-w-[80%]", width)}
+            className={cn("h-9.5 max-md:h-10 max-w-[88%] @lg:max-w-[80%]", width)}
         />
     </div>
 )

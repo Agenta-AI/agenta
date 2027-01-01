@@ -13,8 +13,10 @@ import {useT} from "@agenta/i18n"
 import chatChatTableCatalog from "@agenta/i18n/catalogs/chat.chatTable"
 import {downloadCsv} from "@agenta/shared/utils"
 import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
+import {CheckIcon, DownloadSimpleIcon} from "@agenta/ui/icons"
+import {LIFT} from "@agenta/ui/styles"
 import {Button, cn, Dialog, DialogContent, DialogTitle} from "@agenta/ui/ui"
-import {ArrowsOutSimple, Check, Copy, DownloadSimple} from "@phosphor-icons/react"
+import {ArrowsOutSimple, Copy} from "@phosphor-icons/react"
 
 import {
     cellKey,
@@ -79,7 +81,7 @@ const ToolbarButton = ({
 )
 
 const TABLE_CLASS =
-    "w-full border-separate border-spacing-0 text-label leading-5 [&_thead]:bg-transparent [&_tbody_tr]:hover:bg-accent"
+    "w-full border-separate border-spacing-0 text-label leading-5 in-data-[phone-scale]:text-(length:--text-meta) [&_thead]:bg-transparent [&_tbody_tr]:hover:bg-accent"
 
 /** A markdown table in a frame: the body scrolls; size, copy, download and expand sit in a footer. */
 export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNode}) => {
@@ -124,7 +126,7 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
                 <TableScroller>{table}</TableScroller>
                 {/* A filled footer, with no line over it. */}
                 <div className="flex items-center justify-between gap-2 border-0 bg-muted py-0.5 pl-3.5 pr-1.5">
-                    <span className="min-w-0 truncate text-meta text-muted-foreground">
+                    <span className={cn("min-w-0 truncate text-meta text-muted-foreground", LIFT.meta)}>
                         {summary}
                     </span>
                     <div className="flex shrink-0 items-center gap-0.5">
@@ -136,13 +138,13 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
                             }
                             onClick={copy}
                         >
-                            {copied ? <Check size={14} /> : <Copy size={14} />}
+                            {copied ? <CheckIcon size={14} /> : <Copy size={14} />}
                         </ToolbarButton>
                         <ToolbarButton
                             label={t("chat.chatTable.downloadCsv")}
                             onClick={() => downloadCsv(toCsv(model), "table.csv")}
                         >
-                            <DownloadSimple size={14} />
+                            <DownloadSimpleIcon size={14} />
                         </ToolbarButton>
                         <ToolbarButton
                             label={t("chat.chatTable.expand")}
@@ -155,7 +157,7 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
             </div>
             <Dialog open={expanded} onOpenChange={setExpanded}>
                 <DialogContent className="max-w-6xl" aria-describedby={undefined}>
-                    <DialogTitle className="pr-8">{summary}</DialogTitle>
+                    <DialogTitle className={cn("pr-8", LIFT.title)}>{summary}</DialogTitle>
                     <div className="min-w-0 overflow-hidden rounded-lg border border-border-muted bg-background">
                         <TableScroller>{table}</TableScroller>
                     </div>
@@ -188,7 +190,7 @@ export const ChatTableCell = ({
             className={cn(
                 "text-left",
                 header
-                    ? "h-9 whitespace-nowrap border-b border-border-muted bg-muted px-3.5 align-middle text-label text-muted-foreground"
+                    ? "h-9 whitespace-nowrap border-b border-border-muted bg-muted px-3.5 align-middle text-label text-muted-foreground in-data-[phone-scale]:text-(length:--text-meta)"
                     : "border-b border-border-muted px-3.5 py-3 align-top [tr:last-child>&]:border-b-0",
                 layout?.numeric
                     ? "whitespace-nowrap text-right tabular-nums"

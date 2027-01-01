@@ -53,10 +53,19 @@ export const conversationRun = ({
             kind: "stop_failed",
             failure:
                 stopFailure === "newer_run"
-                    ? {what: "stop", reason: tNow("chat.mobileLive.stopNewerRun")}
+                    ? {
+                          what: "stop",
+                          reason: {
+                              text: tNow("chat.mobileLive.stopNewerRun"),
+                              brief: tNow("chat.mobileLive.stopNewerRunBrief"),
+                          },
+                      }
                     : {
                           what: "stop",
-                          reason: tNow("chat.mobileLive.stopUnanswered"),
+                          reason: {
+                              text: tNow("chat.mobileLive.stopUnanswered"),
+                              brief: tNow("chat.mobileLive.stopUnansweredBrief"),
+                          },
                           onRetry: onRetryStop,
                       },
         }
