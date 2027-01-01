@@ -4,9 +4,9 @@ import {useState} from "react"
 import {useToolCatalogCategories} from "@agenta/entities/gatewayTool"
 import {useT} from "@agenta/i18n"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
+import {CaretDownIcon, FunnelIcon} from "@agenta/ui/icons"
 import {PaneSearchMenu} from "@agenta/ui/pane"
 import {cn, selectTriggerVariants, SkeletonBlock} from "@agenta/ui/ui"
-import {CaretDownIcon, FunnelIcon} from "@phosphor-icons/react"
 
 import {categoryLabel, type CategorySelection} from "./integrationCatalogFilters"
 
@@ -64,7 +64,7 @@ export function CategorySelect({
                     type="button"
                     aria-haspopup="dialog"
                     aria-label={`${title}: ${shown}`}
-                    className={cn(selectTriggerVariants(), "gap-2 in-data-[part-size=phone]:h-11")}
+                    className={cn(selectTriggerVariants(), "gap-2 part-small:h-(--part-field)")}
                 >
                     <FunnelIcon aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{shown}</span>

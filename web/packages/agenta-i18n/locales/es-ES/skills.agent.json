@@ -17,7 +17,7 @@
     "new": "Nueva",
     "ways": "Formas de empezar una skill",
     "aiTitle": "Crear con IA",
-    "aiHint": "Descríbela y el Builder la redacta.",
+    "aiHint": "Descríbela y el agente la redacta.",
     "aiPrompt": "Quiero una skill que",
     "uploadOver": "Suelta para subir la skill",
     "reading": "Leyendo {{name}}",

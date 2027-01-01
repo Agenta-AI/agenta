@@ -854,26 +854,26 @@
     animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in) forwards;
 }
 
-/* Phone sizes, also in a pane under 360px: sizes only, sheets and touch are for a phone. */
-[data-part-size="phone"] {
+/* A pane under 360px: 44px rows and controls. The phone has its own scale (`phone-scale.css`). */
+[data-part-size="narrow"] {
     --row-single: 44px;
     --row-double: 52px;
-    --spacing-row-single: 44px;
-    --spacing-row-double: 52px;
     --menu-row: 44px;
+    --part-field: 44px;
 }
 
 /* By variant and size: a tooltip or a menu on a button takes its `data-slot`. */
-[data-part-size="phone"] [data-variant][data-size]:not([data-size^="icon"], [data-variant="link"]) {
+[data-part-size="narrow"]
+    [data-variant][data-size]:not([data-size^="icon"], [data-variant="link"]) {
     min-height: 44px;
 }
 
-[data-part-size="phone"]
+[data-part-size="narrow"]
     :is([data-variant][data-size^="icon"], [data-slot="back-link"]):not(.absolute) {
     position: relative;
 }
 
-[data-part-size="phone"] :is([data-variant][data-size^="icon"], [data-slot="back-link"])::after {
+[data-part-size="narrow"] :is([data-variant][data-size^="icon"], [data-slot="back-link"])::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -884,7 +884,7 @@
     transform: translate(-50%, -50%);
 }
 
-[data-part-size="phone"]
+[data-part-size="narrow"]
     :is(
         [data-slot="input"],
         [data-slot="input-affix"],

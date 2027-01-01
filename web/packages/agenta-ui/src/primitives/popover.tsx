@@ -4,6 +4,8 @@ import * as PopoverPrimitive from "@radix-ui/react-popover"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useLiftScope} from "./lift-scope"
+
 /** Popover — a Radix primitive in @agenta/ui, following shadcn's source conventions (no `forwardRef`, `data-slot`). */
 
 function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
@@ -39,10 +41,12 @@ function PopoverContent({
      * a modal/scroll container, or a forced-open parity story). */
     container?: HTMLElement | null
 }) {
+    const lift = useLiftScope()
     return (
         <PopoverPrimitive.Portal container={container}>
             <PopoverPrimitive.Content
                 data-slot="popover-content"
+                {...lift}
                 align={align}
                 sideOffset={sideOffset}
                 className={cn(

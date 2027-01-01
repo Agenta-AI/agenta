@@ -2,10 +2,11 @@ import {useEffect, useLayoutEffect, useRef, useState, type ReactElement} from "r
 
 import {useT} from "@agenta/i18n"
 import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
-import {CaretDownIcon, CaretRightIcon} from "@phosphor-icons/react"
 
 import {SimpleTooltip} from "../../composed/feedback/simple-tooltip"
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
+import {CaretDownIcon, CaretRightIcon} from "../../icons/centred-icons"
 import {DotsIcon} from "../../icons/dots-icons"
 import {
     Breadcrumb,
@@ -168,7 +169,9 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                                     current && "text-foreground",
                                 )}
                             >
-                                <span className="min-w-0 truncate">{title.text}</span>
+                                <span className={cn("min-w-0 truncate", LIFT.label)}>
+                                    {title.text}
+                                </span>
                                 <CaretDownIcon
                                     aria-hidden
                                     className="size-3 shrink-0 text-muted-foreground"
@@ -190,13 +193,16 @@ function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
                             onClick={onSelect}
                             className={cn(CRUMB_BUTTON, title.mono && "font-mono")}
                         >
-                            {title.text}
+                            {/* In its own box: the hover fill stays on whole pixels. */}
+                            <span className={cn("block truncate", !title.mono && LIFT.label)}>
+                                {title.text}
+                            </span>
                         </button>
                     ) : (
                         <BreadcrumbPage
                             className={cn(
                                 "h-auto min-w-0 truncate text-label font-normal leading-5 text-foreground",
-                                title.mono && "font-mono",
+                                title.mono ? "font-mono" : LIFT.label,
                             )}
                         >
                             {title.text}

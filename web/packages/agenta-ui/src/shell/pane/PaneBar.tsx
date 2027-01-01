@@ -116,6 +116,9 @@ export function PaneBar<Id extends string>({
                         }
                     />
                 ) : null}
+                {add && features.addTab && (shown.length || full || close) ? (
+                    <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+                ) : null}
                 {shown.map((action) => (
                     <PaneIconButton
                         key={action.key}
@@ -138,7 +141,8 @@ export function PaneBar<Id extends string>({
                         label={close.label ?? t("ui.pane.closePane")}
                         onClick={close.onClose}
                     >
-                        <SidebarSimpleIcon aria-hidden mirrored />
+                        {/* Filled: the pane is open. */}
+                        <SidebarSimpleIcon aria-hidden mirrored weight="fill" />
                     </PaneIconButton>
                 ) : null}
             </div>

@@ -4,9 +4,10 @@ import {useT} from "@agenta/i18n"
 import channelsPeopleCatalog from "@agenta/i18n/catalogs/channels.people"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {EmptyRow, GroupLabel, ListGroup, ListRow} from "@agenta/ui/composed"
+import {UserListIcon} from "@agenta/ui/icons"
 import {useIsPanePhone} from "@agenta/ui/pane"
 import {Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
-import {UserListIcon, XIcon} from "@phosphor-icons/react"
+import {XIcon} from "@phosphor-icons/react"
 
 import type {ChannelsActions} from "../types"
 

@@ -17,15 +17,15 @@ interface AgentPanelState {
     /** Width of the panel, the same for Files, Configuration and Builder. */
     width: number
     configTab: ConfigTab
-    /** The contents whose tab the person closed; "+" lists them. */
-    closedTabs: PanelContent[]
+    /** The contents that have a tab. The others are in "+" until the person opens them. */
+    openTabs: PanelContent[]
 }
 
 export const DEFAULT_PANEL_STATE: AgentPanelState = {
     content: null,
     width: PANE_DEFAULT_WIDTH,
     configTab: "agent",
-    closedTabs: [],
+    openTabs: ["configuration"],
 }
 
 /** In the order of their tabs. */
@@ -51,9 +51,9 @@ export const parsePanelState = (raw: string | null): AgentPanelState => {
             configTab: TABS.includes(value.configTab as ConfigTab)
                 ? (value.configTab as ConfigTab)
                 : "agent",
-            closedTabs: Array.isArray(value.closedTabs)
-                ? PANEL_CONTENTS.filter((content) => value.closedTabs?.includes(content))
-                : [],
+            openTabs: Array.isArray(value.openTabs)
+                ? PANEL_CONTENTS.filter((content) => value.openTabs?.includes(content))
+                : DEFAULT_PANEL_STATE.openTabs,
         }
     } catch {
         return DEFAULT_PANEL_STATE
@@ -102,7 +102,9 @@ export const agentPanelStateAtomFamily = atomFamily((key: string) => {
                 ...next,
                 width: clampPaneWidth(next.width),
                 // The content on screen always has its tab.
-                closedTabs: next.closedTabs.filter((content) => content !== next.content),
+                openTabs: PANEL_CONTENTS.filter(
+                    (content) => content === next.content || next.openTabs.includes(content),
+                ),
             })
         },
     )

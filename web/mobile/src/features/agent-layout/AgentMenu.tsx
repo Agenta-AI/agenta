@@ -8,7 +8,12 @@ import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {agentVersionHistoryView} from "@agenta/playground-ui/agent-version-history"
 import {InlineRenameInput, useDeferredMenuSelect} from "@agenta/sessions-ui"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {DotsIcon} from "@agenta/ui/icons"
+import {
+    DotsIcon,
+    CaretDownIcon as CaretDown,
+    DownloadSimpleIcon as DownloadSimple,
+    PencilSimpleIcon as PencilSimple,
+} from "@agenta/ui/icons"
 import {BottomSheetMenu} from "@agenta/ui/phone"
 import {
     Button,
@@ -19,14 +24,7 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
-import {
-    Archive,
-    ArrowCircleUpIcon,
-    CaretDown,
-    ClockCounterClockwise,
-    DownloadSimple,
-    PencilSimple,
-} from "@phosphor-icons/react"
+import {Archive, ArrowCircleUpIcon, ClockCounterClockwise} from "@phosphor-icons/react"
 
 import {useOpenAgentExport} from "../agents/agentExportState"
 import {useAgentInlineRename} from "../agents/useAgentInlineRename"

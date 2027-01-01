@@ -1,6 +1,6 @@
 import {useAgentIconChrome} from "@agenta/entity-ui/agent"
+import {RobotIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
-import {RobotIcon} from "@phosphor-icons/react"
 
 const GLYPH = 14
 

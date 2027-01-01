@@ -1,6 +1,7 @@
 import {useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import {ArrowClockwiseIcon as ArrowClockwise} from "@agenta/ui/icons"
 import type {PaneLoad} from "@agenta/ui/pane"
 import {
     DropdownMenu,
@@ -11,7 +12,7 @@ import {
     DropdownMenuTrigger,
     SkeletonBlock,
 } from "@agenta/ui/ui"
-import {ArrowClockwise, CircleNotch, Hourglass} from "@phosphor-icons/react"
+import {CircleNotch, Hourglass} from "@phosphor-icons/react"
 
 import type {SampledEvent} from "./sampledEvents"
 

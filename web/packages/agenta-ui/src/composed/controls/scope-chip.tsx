@@ -44,7 +44,7 @@ export function ScopeChip({value, change, tooltip}: ScopeChipProps) {
                     <PopoverTrigger
                         type="button"
                         aria-label={t("ui.scope.change", {scope: word(value)})}
-                        className="relative inline-flex cursor-pointer rounded-sm border-0 bg-transparent p-0 font-[inherit] focus-ring in-data-[part-size=phone]:after:absolute in-data-[part-size=phone]:after:-inset-2.5 in-data-[part-size=phone]:after:content-['']"
+                        className="relative inline-flex cursor-pointer rounded-sm border-0 bg-transparent p-0 font-[inherit] focus-ring part-small:after:absolute part-small:after:-inset-2.5 part-small:after:content-['']"
                     >
                         {badge}
                     </PopoverTrigger>

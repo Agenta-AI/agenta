@@ -2,8 +2,8 @@ import {useRef, useState, type ElementType} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
+import {PencilSimpleIcon as PencilSimple} from "@agenta/ui/icons"
 import {Input} from "@agenta/ui/ui"
-import {PencilSimple} from "@phosphor-icons/react"
 
 import {AGENT_FOCUS_RING} from "./chrome"
 import {useRenameAgent} from "./useAgentActions"

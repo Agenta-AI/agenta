@@ -49,7 +49,7 @@ export function ListRowSkeleton({
                         />
                     </span>
                     {lines === 2 ? (
-                        <span className="flex h-4 items-center">
+                        <span className="flex h-4 items-center in-data-[part-size=phone]:h-4.5">
                             <SkeletonBlock className="h-2.5 w-2/5" />
                         </span>
                     ) : null}
@@ -101,7 +101,7 @@ export function ListGroupSkeleton({rows, label = false, ...row}: ListGroupSkelet
 type FieldSkeletonControl = "input" | "scope" | "choice" | "area"
 
 const CONTROL_HEIGHT: Record<FieldSkeletonControl, string> = {
-    input: "h-control in-data-[part-size=phone]:h-11",
+    input: "h-control part-small:h-(--part-field)",
     scope: "h-18.5 @max-[360px]/choices:h-28.5",
     choice: "h-14.5",
     area: "h-24",

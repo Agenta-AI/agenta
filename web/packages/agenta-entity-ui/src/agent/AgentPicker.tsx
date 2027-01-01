@@ -9,6 +9,11 @@ import {createT, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
 import {
+    CaretDownIcon as CaretDown,
+    CheckIcon as Check,
+    MagnifyingGlassIcon as MagnifyingGlass,
+} from "@agenta/ui/icons"
+import {
     cn,
     GlideList,
     MENU_ITEM,
@@ -18,7 +23,7 @@ import {
     SkeletonBlock,
     Spinner,
 } from "@agenta/ui/ui"
-import {ArrowClockwise, CaretDown, Check, MagnifyingGlass, Plus, X} from "@phosphor-icons/react"
+import {ArrowClockwise, Plus, X} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AgentChip} from "./AgentChip"

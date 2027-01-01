@@ -2,8 +2,8 @@ import {useT, type CatalogKey} from "@agenta/i18n"
 import channelsManageCatalog from "@agenta/i18n/catalogs/channels.manage"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {FieldSkeleton, IconTile, ListGroup, ListRow, SecretField} from "@agenta/ui/composed"
+import {KeyIcon} from "@agenta/ui/icons"
 import {Button, Field} from "@agenta/ui/ui"
-import {KeyIcon} from "@phosphor-icons/react"
 
 import {platformLabel} from "../helpers"
 import type {ChannelPlatform} from "../types"
@@ -48,7 +48,7 @@ export const CredentialsSection = ({
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="-mr-0.5 text-foreground in-data-[part-size=phone]:-my-1"
+                                    className="-mr-0.5 text-foreground in-data-[part-size=narrow]:-my-1"
                                     onClick={() => void credentials.start()}
                                     data-testid="channels-update-token"
                                 >

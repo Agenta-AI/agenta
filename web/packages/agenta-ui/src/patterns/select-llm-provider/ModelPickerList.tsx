@@ -269,7 +269,7 @@ const ModelPickerSkeleton = ({label}: {label: string}) => (
                     {Array.from({length: rows}, (_, row) => (
                         <div
                             key={row}
-                            className="flex h-8 items-center gap-2 px-2.5 in-data-[part-size=phone]:h-11"
+                            className="flex h-8 items-center gap-2 px-2.5 part-small:h-(--part-field)"
                         >
                             <SkeletonBlock shape="mark" className="size-6" />
                             <SkeletonBlock className="h-3 w-36" />

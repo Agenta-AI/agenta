@@ -15,10 +15,11 @@ import {
     type GroupLabelAction,
     type GroupLabelProps,
 } from "@agenta/ui/composed"
+import {SlidersHorizontalIcon} from "@agenta/ui/icons"
 import {PanePinnedAction} from "@agenta/ui/pane"
 import {cn} from "@agenta/ui/styles"
 import {viewEnterClass, type ViewDirection} from "@agenta/ui/view-stack"
-import {PlusIcon, SlidersHorizontalIcon} from "@phosphor-icons/react"
+import {PlusIcon} from "@phosphor-icons/react"
 
 import {usePhoneSections, type PhoneSectionsApi} from "./phoneSections"
 import type {AgentTemplateSectionDescriptor, SectionAdd} from "./sections/types"

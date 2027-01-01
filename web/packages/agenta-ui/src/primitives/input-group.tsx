@@ -109,6 +109,8 @@ function InputGroupButton({
     return (
         <Button
             type={type}
+            // Said here: a button with one word in an element would take the square of an icon.
+            size={size === "icon-xs" || size === "icon-sm" ? "icon" : "default"}
             data-size={size}
             variant={variant}
             className={cn(inputGroupButtonVariants({size}), className)}

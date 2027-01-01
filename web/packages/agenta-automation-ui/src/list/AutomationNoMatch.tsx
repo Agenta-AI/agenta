@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import {EmptyBlock} from "@agenta/ui/composed"
-import {Funnel, MagnifyingGlass} from "@phosphor-icons/react"
+import {FunnelIcon as Funnel, MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 
 /** The search, or else the filters, hid every automation. */
 export const AutomationNoMatch = ({

@@ -2,9 +2,10 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {MagnifyingGlassIcon, XIcon} from "@phosphor-icons/react"
+import {XIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {MagnifyingGlassIcon} from "../../icons/centred-icons"
 import {
     InputGroup,
     InputGroupAddon,

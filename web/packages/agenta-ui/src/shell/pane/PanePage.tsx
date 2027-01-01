@@ -1,5 +1,7 @@
 import type {ReactNode} from "react"
 
+import {LiftScope} from "../../primitives/lift-scope"
+
 import {PaneFeaturesProvider, type PaneFeatures} from "./features"
 import {FocusKeeperProvider, useKeepsFocus} from "./focusKeeper"
 import {PaneLayoutProvider} from "./layoutContext"
@@ -29,18 +31,20 @@ export function PanePage({phone, features, focusName, children}: PanePageProps) 
     return (
         <PaneFeaturesProvider features={features}>
             <PaneLayoutProvider layout={layout}>
-                <div
-                    ref={ref}
-                    tabIndex={-1}
-                    data-pane=""
-                    data-pane-page={phone ? undefined : ""}
-                    data-part-size={partSizeOf(layout)}
-                    className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
-                >
-                    <FocusKeeperProvider value={keeper}>
-                        <PaneAnnouncer>{children}</PaneAnnouncer>
-                    </FocusKeeperProvider>
-                </div>
+                <LiftScope size={partSizeOf(layout)}>
+                    <div
+                        ref={ref}
+                        tabIndex={-1}
+                        data-pane=""
+                        data-pane-page={phone ? undefined : ""}
+                        data-part-size={partSizeOf(layout)}
+                        className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
+                    >
+                        <FocusKeeperProvider value={keeper}>
+                            <PaneAnnouncer>{children}</PaneAnnouncer>
+                        </FocusKeeperProvider>
+                    </div>
+                </LiftScope>
             </PaneLayoutProvider>
         </PaneFeaturesProvider>
     )

@@ -120,7 +120,7 @@ export const AgentApiPanel = ({agentId, projectId, host, workspaceId}: AgentApiP
                     <Segmented
                         block
                         size="compact"
-                        className="shadow-none in-data-[part-size=phone]:h-11"
+                        className="shadow-none part-small:h-(--part-field)"
                         aria-label={t("publish.code")}
                         options={LANGS}
                         value={lang}

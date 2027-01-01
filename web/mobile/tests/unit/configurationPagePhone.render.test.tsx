@@ -37,7 +37,10 @@ vi.mock("@/features/nav/NavDrawer", () => ({NavDrawer: () => null}))
 vi.mock("@/features/chat/DrillInBridgeProvider", () => ({DrillInBridgeProvider: Pass}))
 vi.mock("@/features/chat/SessionWorkspaceDrawers", () => ({SessionWorkspaceDrawers: () => null}))
 vi.mock("@/features/chat/useTriggerTestRun", () => ({useTriggerTestRun: () => undefined}))
-vi.mock("@/features/chat/useStartBlankSession", () => ({startBlankSession: vi.fn()}))
+vi.mock("@/features/chat/useStartBlankSession", () => ({
+    useStartBlankSession: () => () => "",
+    startBlankSession: vi.fn(),
+}))
 vi.mock("@/features/builder/pageContext", () => ({usePublishPageContext: () => undefined}))
 vi.mock("@/features/agent-pages/AgentBuilderButton", () => ({AgentBuilderButton: () => null}))
 vi.mock("@/features/agent-layout/AgentMenu", () => ({AgentMenu: () => null}))

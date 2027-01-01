@@ -49,7 +49,7 @@
                     "rule": "Thin lines, soft shadows",
                     "why": "A heavy frame is louder than its content.",
                     "avoid": "Lines of 2px or more; hard or colored shadows",
-                    "do": "1px lines; 2px only for focus, the active tab underline and a diff or recent-change gutter marker; translucent shadows on floating things only",
+                    "do": "1px lines (`border-w`), or `border-w-thin` (0.5px) around and between the rows of a group; 2px only for focus, the active tab underline and a diff or recent-change gutter marker; translucent shadows on floating things only",
                     "checkedBy": ["review"]
                 }
             ]
@@ -163,7 +163,7 @@
                     "rule": "Nothing gets bigger on a compact window or on touch",
                     "why": "Bigger controls make every screen bulky: the toolbar no longer fits and lists show half the rows. The kit already steps down below 640px.",
                     "avoid": "`phone ? \"h-11\"`, `pointer-coarse:size-11`, `max-md:h-11`, `[&_button]:min-h-11`, 44px rows, hidden tap boxes",
-                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`), the sidebar on touch from 768px (`data-touch`: 44px rows, 36px headings), the sidebar and its sheets below 768px (`data-surface=\"phone\"`, `.ag-sb-sheet`: rows 44px apart, names 16px, sheet rows 15px, details 13px), and the right pane, which takes the sizes of `part-metrics.ts` and `pane-metrics.ts` under `data-part-size=\"phone\"`",
+                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`), the sidebar on touch from 768px (`data-touch`: 44px rows, 36px headings), the sidebar and its sheets below 768px (`data-surface=\"phone\"`, `.ag-sb-sheet`: rows 44px apart, names 16px, sheet rows 15px, details 13px), and the right pane with its sheets and menus. On a phone (`data-part-size=\"phone\"`) it has the phone scale of `phone-scale.css`: 15px names, 13px details, 16px fields, 18px icons, and 32px buttons whose `::after` makes the 44px target. Under 360px on a desktop (`\"narrow\"`) it keeps the desktop text with 44px controls",
                     "checkedBy": ["review"]
                 }
             ]

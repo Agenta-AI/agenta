@@ -1,10 +1,14 @@
 // The `+ New …` menu every creation entry point shares: tinted-tile rows, one per way to create.
 import {Fragment, useRef, type ReactNode} from "react"
 
-import {GitBranch, PencilSimple, Plus, UploadSimple} from "@phosphor-icons/react"
+import {GitBranch, Plus} from "@phosphor-icons/react"
 
 import {LoadingButton} from "../../composed"
 import {cn} from "../../foundation/utils/cn"
+import {
+    PencilSimpleIcon as PencilSimple,
+    UploadSimpleIcon as UploadSimple,
+} from "../../icons/centred-icons"
 import {
     DropdownMenu,
     DropdownMenuContent,

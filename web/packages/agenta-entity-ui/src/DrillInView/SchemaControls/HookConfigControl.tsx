@@ -4,8 +4,9 @@ import {memo, useCallback, useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {TrashIcon as Trash} from "@agenta/ui/icons"
 import {Button, Field, Input} from "@agenta/ui/ui"
-import {Plus, Trash} from "@phosphor-icons/react"
+import {Plus} from "@phosphor-icons/react"
 import clsx from "clsx"
 
 type HeadersValue = Record<string, unknown>

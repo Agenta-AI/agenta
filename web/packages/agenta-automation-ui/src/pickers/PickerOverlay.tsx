@@ -1,4 +1,4 @@
-import {useRef, type ReactNode} from "react"
+import {useMemo, useRef, type ReactNode} from "react"
 
 import {useIsPanePhone} from "@agenta/ui/pane"
 import {
@@ -36,15 +36,19 @@ export const PickerOverlay = ({
     const phone = useIsPanePhone()
     const field = useRef<HTMLButtonElement>(null)
     const scrim = useRef<HTMLDivElement>(null)
-    // The sheet hangs on the bottom edge of the window.
-    const onPhone = useRef(phone)
-    onPhone.current = phone
-    const anchor = useRef({
-        getBoundingClientRect: () =>
-            onPhone.current || !field.current
-                ? new DOMRect(0, window.innerHeight, window.innerWidth, 0)
-                : field.current.getBoundingClientRect(),
-    })
+    // The sheet hangs on the bottom edge of the window. A new anchor for each opening: Radix sets a
+    // changed one only, and the button takes its place when it mounts again.
+    const anchor = useMemo(
+        () => ({
+            current: {
+                getBoundingClientRect: () =>
+                    phone || !field.current
+                        ? new DOMRect(0, window.innerHeight, window.innerWidth, 0)
+                        : field.current.getBoundingClientRect(),
+            },
+        }),
+        [open, phone],
+    )
     return (
         // Modal at every width: Radix mounts other content for each kind.
         <Popover modal open={open} onOpenChange={onOpenChange}>
@@ -97,7 +101,7 @@ export const PickerOverlay = ({
                     {children}
                 </div>
                 {phone ? (
-                    <div className="flex shrink-0 flex-col gap-2 px-3 pt-2">{phoneFooter}</div>
+                    <div className="flex shrink-0 flex-col gap-1 px-3 pt-2">{phoneFooter}</div>
                 ) : null}
             </PopoverContent>
         </Popover>

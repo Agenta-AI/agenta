@@ -1,4 +1,5 @@
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import {Chats, Plus, X} from "@phosphor-icons/react"
 
@@ -23,7 +24,9 @@ export const EmbedHeader = ({
 }) => (
     <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
         <EmbedAvatar appearance={appearance} />
-        <h1 className="m-0 min-w-0 grow truncate text-label text-foreground">{appearance.name}</h1>
+        <h1 className={cn("m-0 min-w-0 grow truncate text-label text-foreground", LIFT.label)}>
+            {appearance.name}
+        </h1>
         {hasHistory ? (
             <SimpleTooltip title="Conversations">
                 <Button

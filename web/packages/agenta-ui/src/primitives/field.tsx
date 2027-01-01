@@ -239,7 +239,8 @@ function Field({
             className={cn(
                 "flex flex-col",
                 GAP_CLASS[gap],
-                reserveError && "min-h-20 in-data-[part-size=phone]:min-h-23",
+                reserveError &&
+                    "min-h-20 in-data-[part-size=narrow]:min-h-23 in-data-[part-size=phone]:min-h-22.5",
                 className,
             )}
         >

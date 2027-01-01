@@ -75,7 +75,7 @@ export const EmbedAppearanceFields = ({
                 htmlFor={avatarId}
                 error={errors.avatar ?? undefined}
             >
-                <InputGroup className="in-data-[part-size=phone]:h-11">
+                <InputGroup className="part-small:h-(--part-field)">
                     <InputGroupAddon>
                         <AvatarPreview
                             name={name.trim() || t("publish.assistant")}
@@ -97,7 +97,7 @@ export const EmbedAppearanceFields = ({
                 htmlFor={accentId}
                 error={errors.accent ?? undefined}
             >
-                <InputGroup className="in-data-[part-size=phone]:h-11">
+                <InputGroup className="part-small:h-(--part-field)">
                     {accent ? (
                         <InputGroupAddon>
                             <span
@@ -142,7 +142,7 @@ export const EmbedAppearanceFields = ({
                 <Segmented
                     block
                     size="compact"
-                    className="shadow-none in-data-[part-size=phone]:h-11"
+                    className="shadow-none part-small:h-(--part-field)"
                     aria-label={t("publish.theme")}
                     options={THEMES.map((theme) => ({value: theme, label: themeText[theme]}))}
                     value={value.theme}

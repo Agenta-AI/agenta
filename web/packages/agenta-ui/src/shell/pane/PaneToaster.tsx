@@ -12,6 +12,7 @@ import {
 import {CircleNotchIcon} from "@phosphor-icons/react"
 import {toast} from "sonner"
 
+import {LIFT} from "../../foundation/utils/lift"
 import {buttonVariants} from "../../primitives/button"
 import {Toaster} from "../../primitives/toast"
 
@@ -78,7 +79,7 @@ export const usePaneFoot = () => {
 }
 
 const TOAST_MS = 5000
-const ACTION = `${buttonVariants({variant: "ghost", size: "sm"})} shrink-0`
+const ACTION = `${buttonVariants({variant: "ghost", size: "sm"})} shrink-0 !pb-[calc(2*var(--lift-label))]`
 
 export interface PaneToastInput {
     /** The same id replaces the toast in place. */
@@ -176,7 +177,7 @@ export function PaneToaster() {
                 position="bottom-center"
                 offset={0}
                 mobileOffset={0}
-                toastOptions={{classNames: {actionButton: ACTION}}}
+                toastOptions={{classNames: {title: LIFT.body, actionButton: ACTION}}}
             />
         </div>
     )

@@ -11,9 +11,11 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {ChoiceSwitch} from "@agenta/ui/composed"
+import {CaretDownIcon} from "@agenta/ui/icons"
 import {useIsPanePhone} from "@agenta/ui/pane"
+import {LIFT} from "@agenta/ui/styles"
 import {Button, cn, selectTriggerVariants} from "@agenta/ui/ui"
-import {CalendarBlank, CaretDownIcon, Lightning} from "@phosphor-icons/react"
+import {CalendarBlank, Lightning} from "@phosphor-icons/react"
 
 import {AutomationField} from "./AutomationField"
 import {runsWhenLabel, type Automation, type AutomationKind} from "./automationModel"
@@ -145,7 +147,7 @@ export const AutomationRunsWhenField = ({
                         aria-invalid={fieldError ? true : undefined}
                         className={cn(
                             selectTriggerVariants({size: "compact"}),
-                            "group/trigger in-data-[part-size=phone]:h-11",
+                            "group/trigger part-small:h-(--part-field)",
                             // The border and the line under it say the error; the value stays readable.
                             "aria-[invalid=true]:text-foreground",
                             unset && "aria-[invalid=true]:text-muted-foreground",
@@ -159,7 +161,9 @@ export const AutomationRunsWhenField = ({
                                 className={cn(
                                     "min-w-0 truncate",
                                     // What was typed, not words.
-                                    isSchedule && !schedule.validation.valid && "font-mono",
+                                    isSchedule && !schedule.validation.valid
+                                        ? "font-mono"
+                                        : LIFT.label,
                                 )}
                             >
                                 {isSchedule
@@ -177,7 +181,7 @@ export const AutomationRunsWhenField = ({
                 }
             >
                 {isSchedule ? (
-                    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 in-data-[part-size=phone]:gap-4">
+                    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 part-small:gap-4">
                         {kindChoice}
                         <ScheduleBuilderPanel value={automation.cron ?? ""} controls={schedule} />
                     </div>

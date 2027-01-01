@@ -42,6 +42,10 @@ export const until = async <T,>(find: () => T | undefined | null): Promise<T> =>
     throw new Error(`not found: ${find} in ${document.body.textContent}`)
 }
 
+/** Waits for the control with this name to have the focus. A fixed wait is too short on a busy machine. */
+export const untilFocused = (name: string) =>
+    until(() => document.activeElement?.getAttribute("aria-label") === name)
+
 export const press = async (name: string) => {
     const target = await until(() => button(name))
     await act(async () => {

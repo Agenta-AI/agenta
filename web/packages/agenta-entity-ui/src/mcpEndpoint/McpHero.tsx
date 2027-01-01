@@ -8,9 +8,9 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import mcpPermissionsCatalog from "@agenta/i18n/catalogs/entityUi.mcpPermissions"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {ItemHero} from "@agenta/ui/composed"
+import {ArrowClockwiseIcon} from "@agenta/ui/icons"
 import {useIsPanePhone} from "@agenta/ui/pane"
 import {Badge, Button} from "@agenta/ui/ui"
-import {ArrowClockwiseIcon} from "@phosphor-icons/react"
 
 const STATUS_TEXT = {
     login_expired: "entityUi.mcpPermissions.signInExpired",

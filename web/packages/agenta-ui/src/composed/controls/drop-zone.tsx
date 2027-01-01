@@ -1,8 +1,9 @@
 import {useId, useRef, useState, type DragEvent, type ReactNode} from "react"
 
-import {FileIcon, UploadSimpleIcon, WarningCircleIcon} from "@phosphor-icons/react"
+import {FileIcon, WarningCircleIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {UploadSimpleIcon} from "../../icons/centred-icons"
 import {Button} from "../../primitives/button"
 import {Spinner} from "../../primitives/spinner"
 

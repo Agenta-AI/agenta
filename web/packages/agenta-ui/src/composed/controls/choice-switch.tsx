@@ -13,7 +13,7 @@ export interface ChoiceSwitchOption<Value extends string> {
     disabled?: boolean
     /** Why the choice is off, as its tooltip. */
     disabledReason?: string
-    /** A 14px icon before the label. */
+    /** An icon before the label: 14px, 18px on a phone. */
     icon?: ReactNode
 }
 
@@ -172,13 +172,12 @@ export function ChoiceSwitch<Value extends string>({
                     >
                         <span
                             className={cn(
-                                // 13/20 on the desktop, 14/20 on a phone (M09).
-                                "text-label font-medium leading-5",
+                                "text-label font-medium leading-5 in-data-[part-size=phone]:text-body in-data-[part-size=phone]:font-medium in-data-[part-size=phone]:leading-5",
                                 selected ? "text-foreground" : "text-muted-foreground",
                             )}
                         >
                             {choice.icon ? (
-                                <span className="mr-1.5 inline-flex align-[-2px] [&_svg]:size-3.5">
+                                <span className="mr-1.5 inline-flex align-[calc(-2px-var(--lift-label))] [&_svg]:size-3.5 in-data-[part-size=phone]:align-[-4.2px] in-data-[part-size=phone]:[&_svg]:size-4.5">
                                     {choice.icon}
                                 </span>
                             ) : null}

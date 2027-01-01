@@ -20,13 +20,8 @@ import {
     ListRow,
     type RowMenuItem,
 } from "@agenta/ui/composed"
-import {
-    ArrowClockwiseIcon,
-    MagnifyingGlassIcon,
-    MinusCircleIcon,
-    PlusIcon,
-    TrashIcon,
-} from "@phosphor-icons/react"
+import {ArrowClockwiseIcon} from "@agenta/ui/icons"
+import {MagnifyingGlassIcon, MinusCircleIcon, PlusIcon, TrashIcon} from "@phosphor-icons/react"
 
 import {MCP_STATUS_FIX} from "./mcpStatusFix"
 

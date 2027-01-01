@@ -32,7 +32,7 @@ export function EventFieldTags({
                                     ? `${field.label}: ${field.description}`
                                     : field.label
                             }
-                            className="focus-ring inline-flex h-control-xs cursor-pointer items-center gap-1.5 rounded-md border-0 bg-secondary px-2 py-0 font-[inherit] text-meta font-medium text-foreground outline-none transition-colors hover:bg-accent in-data-[part-size=phone]:h-9"
+                            className="focus-ring inline-flex h-control-xs cursor-pointer items-center gap-1.5 rounded-md border-0 bg-secondary px-2 py-0 font-[inherit] text-meta font-medium text-foreground outline-none transition-colors hover:bg-accent part-small:h-9"
                         >
                             {isUsed ? (
                                 <Check aria-hidden className="size-3" />

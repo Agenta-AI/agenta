@@ -91,7 +91,7 @@ export const AgentTransferForm = ({
                     {t("entityUi.sharing.transferInvalid", {name})}
                 </p>
             ) : null}
-            <div className="flex justify-end gap-2 in-data-[part-size=phone]:*:flex-1">
+            <div className="flex justify-end gap-2 part-small:*:flex-1">
                 <Button size="sm" variant="ghost" disabled={saving} onClick={onCancel}>
                     {t("common.cancel")}
                 </Button>

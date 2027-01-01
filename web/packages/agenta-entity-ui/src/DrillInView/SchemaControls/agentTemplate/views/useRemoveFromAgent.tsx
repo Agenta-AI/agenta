@@ -2,8 +2,8 @@ import {useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import {TrashIcon} from "@agenta/ui/icons"
 import {useViewHeader} from "@agenta/ui/view-stack"
-import {TrashIcon} from "@phosphor-icons/react"
 
 import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
 

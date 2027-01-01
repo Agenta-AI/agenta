@@ -16,7 +16,7 @@
     "new": "Neu",
     "ways": "Wege zu einem neuen Skill",
     "aiTitle": "Mit KI erstellen",
-    "aiHint": "Beschreibe ihn, und der Builder entwirft ihn.",
+    "aiHint": "Beschreibe ihn, und der Agent entwirft ihn.",
     "aiPrompt": "Ich möchte einen Skill, der",
     "uploadOver": "Zum Hochladen des Skills ablegen",
     "reading": "{{name}} wird gelesen",

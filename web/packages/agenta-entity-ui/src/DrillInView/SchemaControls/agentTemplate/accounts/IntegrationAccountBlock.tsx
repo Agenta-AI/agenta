@@ -16,9 +16,10 @@ import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
 import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {ListGroup, LoadErrorRow, ScopeSwitch} from "@agenta/ui/composed"
+import {UserIcon} from "@agenta/ui/icons"
 import {usePaneToast} from "@agenta/ui/pane"
 import {Field, SkeletonBlock} from "@agenta/ui/ui"
-import {UserIcon, UsersThreeIcon} from "@phosphor-icons/react"
+import {UsersThreeIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
@@ -176,7 +177,7 @@ export function IntegrationAccountBlock({
 /** The account select while the accounts load. */
 const PendingAccount = ({label, help}: {label: string; help: string}) => (
     <Field label={label} tooltip={help}>
-        <SkeletonBlock shape="soft" className="h-control in-data-[part-size=phone]:h-11" />
+        <SkeletonBlock shape="soft" className="h-control part-small:h-(--part-field)" />
     </Field>
 )
 

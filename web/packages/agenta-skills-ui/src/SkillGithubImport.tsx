@@ -57,7 +57,6 @@ export function SkillGithubImport({
                     label={t("skills.editor.repoLink")}
                     tooltip={findInFooter ? undefined : t("skills.editor.repoLinkHint")}
                     error={scan.kind === "invalid" ? t("skills.editor.notARepo") : undefined}
-                    reserveError
                 >
                     <InputAffix
                         autoFocus

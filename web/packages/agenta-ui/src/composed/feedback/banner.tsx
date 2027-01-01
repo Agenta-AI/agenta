@@ -1,14 +1,10 @@
 import {useState, type ReactNode} from "react"
 
-import {
-    CaretDownIcon,
-    InfoIcon,
-    LockSimpleIcon,
-    WarningCircleIcon,
-    WarningIcon,
-} from "@phosphor-icons/react"
+import {InfoIcon, LockSimpleIcon, WarningCircleIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
+import {CaretDownIcon, WarningIcon} from "../../icons/centred-icons"
 import {HeightCollapse} from "../../primitives/height-collapse"
 import {LoadingButton} from "../controls/loading-button"
 
@@ -62,7 +58,8 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                     className={cn(
                         "flex min-w-0 flex-1 basis-46 items-start gap-2",
                         // The first line is centred on the button beside it.
-                        (actions || details) && "py-0.5",
+                        details && "py-0.5",
+                        actions && "py-0.5 in-data-[part-size=narrow]:py-1",
                     )}
                 >
                     <span
@@ -71,12 +68,17 @@ export function Banner({tone, icon, children, actions, details}: BannerProps) {
                     >
                         {icon ?? look.glyph}
                     </span>
-                    <div className="min-w-0 flex-1 text-label font-normal leading-5 text-foreground">
+                    <div
+                        className={cn(
+                            "min-w-0 flex-1 text-label font-normal leading-5 text-foreground",
+                            LIFT.label,
+                        )}
+                    >
                         {children}
                     </div>
                 </div>
                 {actions ? (
-                    <span className="-my-0.5 -mr-1 ml-auto flex shrink-0 items-center gap-1 in-data-[part-size=phone]:-my-2">
+                    <span className="-my-0.5 -mr-1 ml-auto flex shrink-0 items-center gap-1 in-data-[part-size=narrow]:-my-2">
                         {actions.map((action) => (
                             <LoadingButton
                                 key={action.label}

@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import channelsConnectCatalog from "@agenta/i18n/catalogs/channels.connect"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {AutosizeTextarea, GroupLabel, InputAffix} from "@agenta/ui/composed"
+import {LIFT} from "@agenta/ui/styles"
 import {cn, Field, Input} from "@agenta/ui/ui"
 
 import {
@@ -125,7 +126,11 @@ export const SlackIdentityFields = ({identity}: {identity: SlackIdentity}) => {
                     help={t("channels.connect.handleHelp")}
                 >
                     <InputAffix
-                        prefix={<span className="text-field-md text-foreground">@</span>}
+                        prefix={
+                            <span className={cn("text-field-md text-foreground", LIFT.label)}>
+                                @
+                            </span>
+                        }
                         className="gap-0"
                         value={identity.handle}
                         maxLength={SLACK_BOT_HANDLE_MAX}
@@ -141,7 +146,7 @@ export const SlackIdentityFields = ({identity}: {identity: SlackIdentity}) => {
                 >
                     <AutosizeTextarea
                         autoSize={{minRows: 1, maxRows: 4}}
-                        className="in-data-[part-size=phone]:min-h-11 in-data-[part-size=phone]:py-2.5"
+                        className="part-small:min-h-(--part-field) in-data-[part-size=narrow]:py-2.5 in-data-[part-size=phone]:px-3 in-data-[part-size=phone]:py-2"
                         value={identity.description}
                         maxLength={SLACK_APP_DESCRIPTION_MAX}
                         onChange={(event) => identity.setDescription(event.target.value)}

@@ -8,8 +8,9 @@ import {
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import {EmptyBlock, ListGroup, ListRow, ListRowSkeleton, LoadErrorRow} from "@agenta/ui/composed"
+import {CheckIcon, MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
-import {ArrowRightIcon, CheckIcon, Lightning, MagnifyingGlass} from "@phosphor-icons/react"
+import {ArrowRightIcon, Lightning} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useLoadAtEnd} from "../useLoadAtEnd"
@@ -24,7 +25,7 @@ type EventListPlace =
 
 /** A picker's rows are 36px, 44px on a phone. */
 export const PICKER_ROWS =
-    "[&_[data-slot=list-row]]:min-h-9 in-data-[part-size=phone]:[&_[data-slot=list-row]]:min-h-11"
+    "[&_[data-slot=list-row]]:min-h-9 part-small:[&_[data-slot=list-row]]:min-h-11"
 
 /** One app's events that match `search`. A search loads every page before it says "No events match". */
 export const EventList = ({

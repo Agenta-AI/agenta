@@ -1,10 +1,14 @@
 import * as React from "react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
 import {SkeletonBlock} from "../../primitives/skeleton"
 import {SimpleTooltip} from "../feedback/simple-tooltip"
 
-/** The name as a field as wide as its text: an outline on hover, and the field's focus ring. */
+/**
+ * The name as a field: an outline on hover, and the field's focus ring. It fills the line; beside a
+ * `status` it is as wide as its text, so the badge stays at the name.
+ */
 export type ItemHeroEditable = Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
     "value" | "onChange" | "className" | "title"
@@ -55,8 +59,14 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
         } = editable
         name = (
             // Hangs 4px left, so the typed text stays where the read-only name sits.
-            <span className="relative -mx-1 flex min-w-0 max-w-[calc(100%+0.25rem)]">
-                <SimpleTooltip title={input.disabled ? undefined : tooltip} side="right">
+            <span
+                className={cn(
+                    "relative flex min-w-0",
+                    !meta && LIFT.title,
+                    status ? "-mx-1 max-w-[calc(100%+0.25rem)]" : "-ml-1 grow",
+                )}
+            >
+                <SimpleTooltip title={input.disabled ? undefined : tooltip} side="bottom">
                     <input
                         ref={inputRef}
                         {...input}
@@ -66,7 +76,8 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
                         aria-describedby={error ? errorId : input["aria-describedby"]}
                         className={cn(
                             NAME_BOX,
-                            "-my-px h-6 min-w-0 max-w-full truncate bg-transparent font-[inherit] font-semibold text-foreground [field-sizing:content]",
+                            "-my-px h-6 min-w-0 max-w-full truncate bg-transparent font-[inherit] font-semibold text-foreground",
+                            status ? "[field-sizing:content]" : "w-full",
                             "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
                             "placeholder:text-transparent focus-ring-field",
                             error ? "border-destructive" : "border-transparent",
@@ -92,7 +103,10 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
         name = (
             <h2
                 title={title}
-                className="m-0 min-w-0 truncate text-title font-semibold text-foreground"
+                className={cn(
+                    "m-0 min-w-0 truncate text-title font-semibold text-foreground",
+                    !meta && LIFT.title,
+                )}
             >
                 {title}
             </h2>
@@ -107,10 +121,19 @@ export function ItemHero({mark, title, editable, meta, status, actions, classNam
             <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center">
                 <div className="flex min-h-5.5 min-w-0 items-center gap-2">
                     {name}
-                    {status}
+                    {status && meta ? (
+                        // Over a second line the name stays, so the badge comes down to its middle.
+                        <span className="flex min-w-0 shrink-0 [translate:0_var(--lift-title)]">
+                            {status}
+                        </span>
+                    ) : (
+                        status
+                    )}
                 </div>
                 {meta ? (
-                    <div className="min-w-0 text-body-sm text-muted-foreground">{meta}</div>
+                    <div className="min-w-0 text-label font-normal leading-5 text-muted-foreground in-data-[part-size=phone]:leading-4.5">
+                        {meta}
+                    </div>
                 ) : null}
             </div>
             {actions ? (

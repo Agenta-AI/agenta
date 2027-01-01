@@ -3,6 +3,7 @@ import type {ReactNode} from "react"
 import {PlusIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
 import {Button} from "../../primitives/button"
 import {
     DropdownMenu,
@@ -84,6 +85,7 @@ export function GroupLabel({
                 id={id}
                 className={cn(
                     "m-0 min-w-0 font-[inherit] text-label font-medium",
+                    LIFT.label,
                     tone === "field" ? "text-foreground" : "text-muted-foreground",
                     // Alone on its line it wraps; beside a control it is cut.
                     (search || action) && "truncate",
@@ -159,8 +161,8 @@ function LabelAction({action}: {action: GroupLabelAction}) {
                 <LoadingButton
                     variant="ghost"
                     size="xs"
-                    // 44px on a phone, in a line that stays 24px: nothing moves when it comes or goes.
-                    className="shrink-0 in-data-[part-size=phone]:-my-2.5"
+                    // 44px in a narrow pane, in a line that stays 24px: nothing moves when it comes or goes.
+                    className="shrink-0 in-data-[part-size=narrow]:-my-2.5"
                     loading={action.busy}
                     disabledReason={action.disabledReason}
                     tooltip={action.tooltip}

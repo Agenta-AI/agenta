@@ -3,10 +3,10 @@ import {useState, type KeyboardEvent} from "react"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import {CaretRightIcon as CaretRight} from "@agenta/ui/icons"
 import {PaneSearchList} from "@agenta/ui/pane"
-import {cn} from "@agenta/ui/styles"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {GlideList, MENU_ITEM} from "@agenta/ui/ui"
-import {CaretRight} from "@phosphor-icons/react"
 
 import type {AgentRef} from "./paneAgent"
 import {TAB_KIND_ICONS} from "./tabKindIcons"
@@ -93,7 +93,9 @@ export const PaneAddMenu = ({
                 }}
             >
                 {TAB_KIND_ICONS.agent}
-                <span className="min-w-0 flex-1 truncate">{t("builder.page.homeAgents")}</span>
+                <span className={cn("min-w-0 flex-1 truncate", LIFT.label)}>
+                    {t("builder.page.homeAgents")}
+                </span>
                 <CaretRight aria-hidden className="size-3.5 text-muted-foreground" />
             </button>
             {rows.map((row) => (
@@ -109,7 +111,7 @@ export const PaneAddMenu = ({
                     }}
                 >
                     {TAB_KIND_ICONS[row.key]}
-                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                    <span className={cn("min-w-0 flex-1 truncate", LIFT.label)}>{row.label}</span>
                 </button>
             ))}
         </GlideList>

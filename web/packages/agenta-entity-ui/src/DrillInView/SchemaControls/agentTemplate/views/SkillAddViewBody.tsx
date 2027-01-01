@@ -88,7 +88,7 @@ export const SkillNewViewBody = ({target, nav}: ViewProps<SkillAddViewParams>) =
             onCancel={nav.cancel}
             onCreateWithAi={() => {
                 nav.cancel()
-                // The host opens the Builder; its composer takes the text.
+                // The composer of the page's chat takes the text.
                 prefill({id: Date.now(), text: t("skills.agent.aiPrompt")})
             }}
         />

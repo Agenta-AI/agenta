@@ -3,16 +3,13 @@ import {useId, useState, type ComponentProps, type MouseEvent, type ReactNode} f
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {
-    CaretRightIcon,
-    CircleNotchIcon,
-    LockSimpleIcon,
-    WarningCircleIcon,
-} from "@phosphor-icons/react"
+import {CircleNotchIcon, LockSimpleIcon, WarningCircleIcon} from "@phosphor-icons/react"
 
 import {useSwapsIn} from "../../foundation/hooks/useSwapsIn"
 import {useIsCompactWindow, useIsTouch} from "../../foundation/hooks/useWindowMatch"
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
+import {CaretRightIcon} from "../../icons/centred-icons"
 import {DotsIcon} from "../../icons/dots-icons"
 import {Button} from "../../primitives/button"
 import {Checkbox} from "../../primitives/checkbox"
@@ -185,7 +182,25 @@ export function ListRow({
         mono && "font-mono",
         nameSwapsIn && "ag-pane-swap",
     )
-    const text = title ?? <SkeletonBlock className="my-1 h-3 w-28" />
+    // One line: its text and its value share the middle of the row, and one baseline.
+    const oneLine = !preview && !(second && (error || lines === 2))
+    // The second line of these shows only at the phone size, so the title moves up only above it.
+    const phoneTwo = oneLine && Boolean(second) && lines === "phone-2"
+    // In its own box: `translate` on the button would shrink the area that opens the row.
+    const text =
+        title === null ? (
+            <SkeletonBlock className="my-1 h-3 w-28" />
+        ) : (
+            <span
+                className={cn(
+                    "block truncate",
+                    oneLine && !mono && LIFT.body,
+                    phoneTwo && "part-small:[translate:none]",
+                )}
+            >
+                {title}
+            </span>
+        )
     const COVER =
         "after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:outline-solid focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
     const name = press ? (
@@ -233,7 +248,7 @@ export function ListRow({
                 "in-data-[variant=flat]:rounded-md",
                 preview ? PART.rowPadPreview : PART.rowPad,
                 PART.row[lines === 2 ? 2 : 1],
-                lines === "phone-2" && "in-data-[part-size=phone]:min-h-13",
+                lines === "phone-2" && "part-small:min-h-13",
                 (pressable || actions.length > 0 || hasMenu) && "ag-menu-row",
                 selected && "bg-selected",
                 dropOver && "bg-accent ring-2 ring-inset ring-ring",
@@ -253,9 +268,11 @@ export function ListRow({
             {mark ? (
                 <span
                     aria-hidden
+                    data-slot="row-mark"
                     className={cn(
                         "flex shrink-0",
-                        preview && "self-start",
+                        // Centred on the first line.
+                        preview && "mt-[1.55px] self-start",
                         nameSwapsIn && "ag-pane-swap",
                     )}
                 >
@@ -295,10 +312,13 @@ export function ListRow({
                             className={cn(
                                 "min-w-0",
                                 PART.rowMeta,
-                                error ? "text-destructive" : "truncate text-muted-foreground",
+                                error
+                                    ? "text-destructive"
+                                    : // A phone has no tooltip: what does not fit goes on a second line.
+                                      "truncate text-muted-foreground in-data-[part-size=phone]:line-clamp-2 in-data-[part-size=phone]:whitespace-normal",
                                 !error &&
                                     lines === "phone-2" &&
-                                    "hidden in-data-[part-size=phone]:block",
+                                    "hidden part-small:block in-data-[part-size=phone]:[display:-webkit-box]",
                             )}
                         >
                             {second}
@@ -306,7 +326,19 @@ export function ListRow({
                     ) : null}
                 </div>
             </SimpleTooltip>
-            <RowTail end={end} swaps={swaps}>
+            <RowTail
+                end={end}
+                swaps={swaps}
+                valueLift={
+                    // The value of a phone's row is 13px beside a 15px name.
+                    oneLine
+                        ? cn(
+                              LIFT.body,
+                              "in-data-[part-size=phone]:[translate:0_calc(-1*var(--lift-meta))]",
+                          )
+                        : LIFT.label
+                }
+            >
                 {actions.map((action) => (
                     <RowAction key={action.key} action={action} />
                 ))}
@@ -352,16 +384,18 @@ const tooltipOf = (badge: RowBadge | undefined) =>
 function RowTail({
     end,
     swaps,
+    valueLift,
     children,
 }: {
     end: ListRowEnd | undefined
     swaps: boolean
+    valueLift: string
     children: ReactNode
 }) {
     if (end?.kind !== "value" && end?.kind !== "badge")
         return (
             <>
-                <RowEnd end={end} />
+                <RowEnd end={end} valueLift={valueLift} />
                 {children}
             </>
         )
@@ -375,7 +409,7 @@ function RowTail({
                 end.kind === "badge"
                     ? "shrink-0"
                     : end.wideOnly
-                      ? "min-w-12 shrink-[999] in-data-[part-size=phone]:min-w-0 in-data-[part-size=phone]:shrink-0"
+                      ? "min-w-12 shrink-[999] part-small:min-w-0 part-small:shrink-0"
                       : cn("min-w-0", end.badge ? "max-w-[70%]" : "max-w-[50%]"),
             )}
         >
@@ -389,7 +423,7 @@ function RowTail({
                     ],
                 )}
             >
-                <RowEnd end={end} />
+                <RowEnd end={end} valueLift={valueLift} />
             </span>
             <span
                 className={cn(
@@ -483,10 +517,10 @@ function EndBadge({badge}: {badge: RowBadge | undefined}) {
     ) : null
 }
 
-/** A 28px button in the row's line; its 44px on a phone does not make the row higher. */
-const ROW_BUTTON = "relative z-1 -mr-0.5 shrink-0 in-data-[part-size=phone]:-my-1"
+/** A 28px button in the row's line; its 44px in a narrow pane does not make the row higher. */
+const ROW_BUTTON = "relative z-1 -mr-0.5 shrink-0 in-data-[part-size=narrow]:-my-1"
 
-function RowEnd({end}: {end: ListRowEnd | undefined}) {
+function RowEnd({end, valueLift}: {end: ListRowEnd | undefined; valueLift: string}) {
     if (!end) return null
     switch (end.kind) {
         case "value":
@@ -497,8 +531,8 @@ function RowEnd({end}: {end: ListRowEnd | undefined}) {
                         className={cn(
                             "mr-1 min-w-0 truncate text-muted-foreground",
                             PART.rowValue,
-                            end.mono && "font-mono text-code-sm",
-                            end.wideOnly && "in-data-[part-size=phone]:hidden",
+                            end.mono ? "font-mono text-code-sm" : valueLift,
+                            end.wideOnly && "part-small:hidden",
                         )}
                     >
                         {end.text}

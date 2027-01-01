@@ -14,6 +14,7 @@ import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {COMPACT_WINDOW_QUERY} from "@agenta/ui/hooks"
+import {RobotIcon as Robot, SlidersHorizontalIcon as SlidersHorizontal} from "@agenta/ui/icons"
 import {
     PaneBar,
     PaneFeaturesProvider,
@@ -24,7 +25,7 @@ import {
     type PaneTab,
 } from "@agenta/ui/pane"
 import {restartSystemBack, useSystemBack, ViewRequestContext} from "@agenta/ui/view-stack"
-import {Folder, Robot, SlidersHorizontal} from "@phosphor-icons/react"
+import {Folder} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
@@ -242,7 +243,7 @@ const AgentLayout = ({
     }, [confirmLeave, setContent])
 
     const tabs = PANEL_CONTENTS.filter(
-        (tab) => available[tab] && (tab === content || !state.closedTabs.includes(tab)),
+        (tab) => available[tab] && (tab === content || state.openTabs.includes(tab)),
     )
     const closeTab = async (closed: PanelContent) => {
         if (closed === content) {
@@ -250,7 +251,7 @@ const AgentLayout = ({
             if (!(await confirmLeave(next ? "swap" : "close"))) return
             setContent(next)
         }
-        setState({closedTabs: [...state.closedTabs.filter((tab) => tab !== closed), closed]})
+        setState({openTabs: state.openTabs.filter((tab) => tab !== closed)})
     }
     const openTab = async (next: PanelContent) => {
         if (next === content || !(await confirmLeave("swap"))) return
@@ -323,15 +324,16 @@ const AgentLayout = ({
         selectTab,
     )
 
-    // "Create with AI" writes its prompt in the Builder chat.
+    // "Create with AI" writes its prompt in the session's composer: a panel over it makes room.
     const prefillRequest = useAtomValue(composerPrefillRequestAtom)
     const lastPrefill = useRef(prefillRequest)
     useEffect(() => {
         if (prefillRequest === lastPrefill.current) return
         lastPrefill.current = prefillRequest
-        if (!prefillRequest || content === "builder") return
-        void confirmLeave("swap").then((ok) => ok && setContent("builder"))
-    }, [prefillRequest, content, confirmLeave, setContent])
+        if (!prefillRequest) return
+        if (phone) void close()
+        else setFull(false)
+    }, [prefillRequest, phone, close, setFull])
 
     const builderSubject = useMemo<BuilderSubject>(
         () => ({kind: "agent", id: agentId ?? "", name: ""}),

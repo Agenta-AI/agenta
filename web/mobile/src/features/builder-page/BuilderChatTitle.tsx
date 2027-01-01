@@ -15,9 +15,9 @@ import {
     type SessionLinkResult,
     type SessionMenuEntry,
 } from "@agenta/sessions-ui"
+import {CaretDownIcon as CaretDown} from "@agenta/ui/icons"
 import {usePaneToast} from "@agenta/ui/pane"
 import {Button, SkeletonBlock, Spinner} from "@agenta/ui/ui"
-import {CaretDown} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {builderChatHref} from "../builder/builderChatHref"

@@ -1,7 +1,7 @@
 /** Small DOM helpers for render tests that use react-dom directly (no testing library here). */
 import {act} from "react"
 
-/** The innermost element whose text is exactly `text` (buttons first), or undefined. */
+/** The innermost match of `selector` whose text is exactly `text` (buttons first), or undefined. */
 export const byText = (
     text: string,
     selector = "button, span, div, p, a, label, h2",
@@ -10,7 +10,9 @@ export const byText = (
     return nodes.find(
         (node) =>
             (node.textContent ?? "").trim() === text &&
-            ![...node.children].some((child) => (child.textContent ?? "").trim() === text),
+            ![...node.querySelectorAll(selector)].some(
+                (inner) => (inner.textContent ?? "").trim() === text,
+            ),
     )
 }
 

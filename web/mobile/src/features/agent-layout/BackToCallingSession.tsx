@@ -1,8 +1,8 @@
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {CaretLeftIcon as CaretLeft} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
-import {CaretLeft} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import type {CallingSession} from "./useCallingSession"

@@ -16,9 +16,9 @@ import {
     RowBadgeView,
     SearchInput,
 } from "@agenta/ui/composed"
+import {MagnifyingGlassIcon, WrenchIcon} from "@agenta/ui/icons"
 import {useIsPanePhone, usePaneAnnounce} from "@agenta/ui/pane"
 import {Field, SkeletonBlock} from "@agenta/ui/ui"
-import {MagnifyingGlassIcon, WrenchIcon} from "@phosphor-icons/react"
 
 import {
     partitionToolsByAccess,
@@ -120,7 +120,7 @@ export function ToolPermissionBody({
                     <div className="flex flex-col gap-1.5">
                         <SkeletonBlock
                             shape="soft"
-                            className="h-control in-data-[part-size=phone]:h-11"
+                            className="h-control part-small:h-(--part-field)"
                         />
                         {ownTools ? null : (
                             <span className="flex h-4 items-center">

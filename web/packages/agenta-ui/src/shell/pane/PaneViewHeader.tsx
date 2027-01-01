@@ -59,8 +59,7 @@ export function PaneViewHeader({
                 className={cn(
                     PANE.icons,
                     "ml-auto",
-                    // 44px from icon to icon.
-                    layout.kind === "phone" ? "gap-5" : iconLast && "-mr-1",
+                    layout.kind === "phone" ? "gap-1" : iconLast && "-mr-1",
                 )}
             >
                 {shown.map((action) => (

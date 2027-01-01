@@ -17,7 +17,7 @@
     "new": "Nouveau",
     "ways": "Façons de créer un skill",
     "aiTitle": "Créer avec l’IA",
-    "aiHint": "Décrivez-le, et le Builder le rédige.",
+    "aiHint": "Décrivez-le, et l'agent le rédige.",
     "aiPrompt": "Je veux un skill qui",
     "uploadOver": "Déposez pour téléverser le skill",
     "reading": "Lecture de {{name}}",

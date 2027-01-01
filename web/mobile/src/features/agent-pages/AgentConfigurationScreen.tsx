@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from "react"
+import {useCallback, useRef, useState} from "react"
 
 import {usePhoneSectionScreen} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
@@ -8,7 +8,6 @@ import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {agentNameAtomFamily} from "@agenta/navigation/sidebar"
 import {useAgentVersionFollow} from "@agenta/playground-ui/agent-version-history"
-import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {ErrorBlock, PageToolbar, Segmented} from "@agenta/ui/composed"
 import {PanePage, PaneRoot, PaneSaveToast, PaneToastProvider} from "@agenta/ui/pane"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
@@ -31,6 +30,7 @@ import {agentPageHref} from "../agent-sidebar/agentPages"
 import {usePublishPageContext} from "../builder/pageContext"
 import {ConfigPane} from "../chat/ConfigPane"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
+import {usePrefillInNewSession} from "../chat/usePrefillInNewSession"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PANE_INSET_BLEED} from "../page-layout/pageFrame"
@@ -62,13 +62,9 @@ export const AgentConfigurationScreen = ({
     const phone = useIsPhone()
     const {revisionId, pin, failed, retry, retrying} = useConfigurationRevision(agentId)
     const base = `/w/${workspaceId}/p/${projectId}`
-    // "Create with AI" writes in the Builder's composer.
-    const prefill = useAtomValue(composerPrefillRequestAtom)
     const builder = useAgentPageBuilder()
-    const openBuilder = builder?.setOpen
-    useEffect(() => {
-        if (prefill) openBuilder?.(true)
-    }, [prefill, openBuilder])
+    // "Create with AI" writes to this agent, in a new session.
+    usePrefillInNewSession({agentId, base})
     const agentName = useAtomValue(agentNameAtomFamily(agentId))
     const saveStatus = useConfigSaveStatus([revisionId])
     // An automation's "Test run" starts a new session of this agent, as from the panel.
@@ -173,19 +169,24 @@ export const AgentConfigurationScreen = ({
                         viewsOpen ? undefined : (
                             <PageToolbar
                                 actions={
-                                    <Segmented
-                                        aria-label={configuration}
-                                        // The touch size of the pane's own switch.
-                                        className={phone ? "h-11" : undefined}
-                                        value={tab}
-                                        onChange={(next) => {
-                                            if (isConfigurationTab(next)) openTab(next)
-                                        }}
-                                        options={CONFIGURATION_TABS.map((key) => ({
-                                            value: key,
-                                            label: t(`agentLayout.panel.${key}`),
-                                        }))}
-                                    />
+                                    // The size of the pane's own tabs.
+                                    <div
+                                        className="flex"
+                                        data-lift=""
+                                        data-part-size={phone ? "phone" : undefined}
+                                    >
+                                        <Segmented
+                                            aria-label={configuration}
+                                            value={tab}
+                                            onChange={(next) => {
+                                                if (isConfigurationTab(next)) openTab(next)
+                                            }}
+                                            options={CONFIGURATION_TABS.map((key) => ({
+                                                value: key,
+                                                label: t(`agentLayout.panel.${key}`),
+                                            }))}
+                                        />
+                                    </div>
                                 }
                             />
                         )

@@ -23,7 +23,7 @@ export interface PhoneScreenHeaderProps {
     className?: string
 }
 
-/** The top bar of a full screen view on a phone: one 52px bar, the back arrow, the title, trailing controls. */
+/** The top bar of a full screen view on a phone: one 44px bar, the back arrow, the title, trailing controls. */
 export const PhoneScreenHeader = ({
     title,
     onBack,
@@ -38,7 +38,7 @@ export const PhoneScreenHeader = ({
             data-slot="phone-screen-header"
             data-testid="phone-screen-header"
             className={cn(
-                "box-border flex h-13 min-w-0 shrink-0 items-center gap-1.5 border-0 border-b border-solid border-border-muted bg-background px-4",
+                "box-border flex h-header min-w-0 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted bg-background px-2",
                 className,
             )}
         >
@@ -49,19 +49,18 @@ export const PhoneScreenHeader = ({
                         backLabel ??
                         (backTitle ? t("ui.phone.backTo", {title: backTitle}) : t("ui.phone.back"))
                     }
-                    // A 40px target with its 16px arrow on the 16px line.
-                    className="-ml-3 w-10 shrink-0 justify-center text-muted-foreground"
+                    className="ml-0 shrink-0 justify-center px-0"
                     onClick={onBack}
                 />
             ) : null}
             <h1
                 data-slot="phone-screen-title"
-                className="m-0 min-w-0 truncate text-label font-medium leading-5 text-foreground"
+                className="m-0 min-w-0 truncate text-title text-foreground"
             >
                 {title}
             </h1>
             <div className="min-w-0 flex-1" />
-            {trailing ? <div className="flex shrink-0 items-center gap-3">{trailing}</div> : null}
+            {trailing ? <div className="flex shrink-0 items-center gap-1">{trailing}</div> : null}
         </div>
     )
 }

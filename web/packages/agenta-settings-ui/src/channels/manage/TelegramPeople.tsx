@@ -141,13 +141,13 @@ export const TelegramPeople = ({
                                 kind: "control",
                                 node: (
                                     <span className="flex items-center gap-2">
-                                        <span className="max-w-50 truncate text-label text-muted-foreground in-data-[part-size=phone]:hidden">
+                                        <span className="max-w-50 truncate text-label text-muted-foreground part-small:hidden">
                                             {detail}
                                         </span>
                                         <Button
                                             variant="ghost"
                                             size="sm"
-                                            className="-mr-0.5 in-data-[part-size=phone]:-my-1"
+                                            className="-mr-0.5 in-data-[part-size=narrow]:-my-1"
                                             disabled={saving}
                                             onClick={() =>
                                                 void audience.add([

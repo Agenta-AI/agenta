@@ -7,7 +7,6 @@ import {WarningCircleIcon} from "@phosphor-icons/react"
 
 import {ClearSearchButton} from "../../composed/controls/clear-search-button"
 import {LoadingButton} from "../../composed/controls/loading-button"
-import {PART} from "../../composed/layout/part-metrics"
 import {cn} from "../../foundation/utils/cn"
 import {
     Command,
@@ -133,7 +132,7 @@ export function PaneSearchList({
                         {["w-28", "w-36", "w-24"].map((width) => (
                             <span
                                 key={width}
-                                className={cn("flex h-8 items-center gap-2 px-2", PART.touch)}
+                                className="flex h-[var(--menu-row,2rem)] items-center gap-2 px-2"
                             >
                                 <SkeletonBlock shape="mark" className="size-4 shrink-0" />
                                 <SkeletonBlock className={`h-3 ${width}`} />
@@ -143,7 +142,7 @@ export function PaneSearchList({
                 ) : list.kind === "error" ? (
                     // As high as three rows, like the other states.
                     <div role="alert" className="min-h-24 text-label text-muted-foreground">
-                        <div className={cn("flex min-h-8 items-center gap-2 pl-2", PART.touch)}>
+                        <div className="flex min-h-[var(--menu-row,2rem)] items-center gap-2 pl-2">
                             <WarningCircleIcon aria-hidden className="size-4 shrink-0" />
                             <span className="min-w-0 flex-1">{list.text}</span>
                             <LoadingButton
@@ -235,7 +234,7 @@ export function PaneSearchMenu({
                     {trigger}
                 </span>
                 <MenuSheet open={open} onOpenChange={onOpenChange} title={list.title}>
-                    <div data-part-size="phone">{body}</div>
+                    {body}
                 </MenuSheet>
             </>
         )

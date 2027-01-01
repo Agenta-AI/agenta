@@ -517,6 +517,16 @@ export const sizes: ThemeVariable[] = [
         usage: "Height cap of a dock body on expanded windows; past it the body scrolls with a bottom fade.",
     },
     {name: "border-w", value: "1px", usage: "Every border and divider."},
+    {
+        name: "border-w-thin",
+        value: "0.5px",
+        usage: "The line around a group of rows and between its rows, and the frame of a block that stands in for a group.",
+    },
+    // Inter sits low in its line box. Measured from its baseline to the middle of its capitals and small letters.
+    {name: "lift-meta", value: "0.2px", usage: "Moves centred 12px text up to its middle."},
+    {name: "lift-label", value: "0.85px", usage: "Moves centred 13px text up to its middle."},
+    {name: "lift-body", value: "0.55px", usage: "Moves centred 14px text up to its middle."},
+    {name: "lift-title", value: "0.9px", usage: "Moves centred 16px text up to its middle."},
 ]
 
 export const durations: ThemeVariable[] = [

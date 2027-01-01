@@ -23,7 +23,8 @@ import {useSteadyTop} from "./useSteadyTop"
 /** `gap-2` of the dialog, over the failure. */
 const FAILURE_GAP = 8
 /** 13/22 regular. */
-const DESCRIPTION = "text-label font-normal leading-5.5"
+const DESCRIPTION =
+    "text-label font-normal leading-5.5 in-data-[part-size=phone]:text-body in-data-[part-size=phone]:leading-5"
 
 /** A question of the pane; `PaneConfirmDialog` when it has one action. Centred in the pane, or a bottom sheet on a phone. */
 export function PaneDialog({
@@ -112,7 +113,7 @@ export function PaneDialog({
                 <AlertDialogFooter
                     className={cn(
                         phone
-                            ? "mb-0 border-0 bg-transparent pb-0 sm:flex-col-reverse [&>*]:min-h-11 [&>*]:w-full"
+                            ? "-mt-2 mb-0 gap-1 border-0 bg-transparent pb-0 sm:flex-col-reverse [&>*]:w-full"
                             : "flex-row flex-wrap justify-end",
                     )}
                 >
