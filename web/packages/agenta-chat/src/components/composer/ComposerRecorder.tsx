@@ -134,7 +134,10 @@ function Elapsed({startedAt}: {startedAt: number | null}) {
     }, [])
     const seconds = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0
     return (
-        <span aria-hidden className="w-7.5 shrink-0 text-meta tabular-nums text-muted-foreground [translate:0_0.35px] in-data-[phone-scale]:[translate:0_-0.25px]">
+        <span
+            aria-hidden
+            className="min-w-7.5 shrink-0 text-meta tabular-nums text-muted-foreground [translate:0_0.35px] in-data-[phone-scale]:[translate:0_-0.25px]"
+        >
             {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
         </span>
     )

@@ -153,7 +153,7 @@ export function ModelList({
                 list.query && shown.length > 0 ? (
                     // 28px, only while there is text: what filters, and how to clear it.
                     <div className="flex h-7 shrink-0 items-center justify-between gap-2 px-2 text-meta text-muted-foreground in-data-[phone-scale]:px-3">
-                        <span className="min-w-0 truncate">
+                        <span className={cn("min-w-0 truncate", LIFT.meta)}>
                             {richText(t("chat.chatComposer.filtering", {query: list.query}), {
                                 query: (text) => (
                                     <b className="font-medium text-foreground">{text}</b>
@@ -178,12 +178,15 @@ export function ModelList({
                         className={cn(
                             "flex min-h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1 text-left text-label font-normal text-muted-foreground hover:bg-accent hover:text-foreground focus-ring",
                             PHONE_ROW,
+                            // As the board: its fill is 4px wider than a row's, its icon stays under theirs.
+                            sheet && "-mx-1 w-[calc(100%+8px)]",
                         )}
                     >
                         <span
                             className={cn(
                                 "mx-1 flex size-4 shrink-0 items-center justify-center [&_svg]:size-4",
                                 PHONE_ROW_ICON,
+                                "in-data-[phone-scale]:mx-1",
                             )}
                         >
                             <Plus aria-hidden />

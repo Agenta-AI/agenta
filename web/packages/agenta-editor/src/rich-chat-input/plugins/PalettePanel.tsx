@@ -144,6 +144,12 @@ export function PalettePanel({
                 aria-activedescendant={focusable && !isEmpty ? optionId(activeIndex) : undefined}
                 onKeyDown={onListKeyDown}
                 onPointerLeave={onListLeave}
+                // The fill still hangs under a list that a filter cut short: measure the edges again
+                // when it lands, or the one row left keeps the fade of a longer list.
+                onTransitionEnd={(event) => {
+                    if (event.target !== event.currentTarget.firstElementChild) return
+                    event.currentTarget.dispatchEvent(new Event("scroll"))
+                }}
                 className={cn(
                     "ag-list-fade relative flex min-h-0 flex-col overflow-y-auto outline-none",
                     // The sticky label's height: the top fade and the scroll padding start under it.

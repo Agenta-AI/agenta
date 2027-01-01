@@ -1,5 +1,6 @@
 import {
     Fragment,
+    useLayoutEffect,
     useRef,
     useState,
     type KeyboardEvent as ReactKeyboardEvent,
@@ -25,6 +26,7 @@ import {
     type ComposerPlusActions,
 } from "./ComposerPlusMenu"
 import {currentModel, ModelList, useModelList, type ComposerModel} from "./ModelList"
+import {useSettledTaps} from "./useSettledTaps"
 
 /** What the sheet shows: what to add, or the models. */
 export type PlusSheetLevel = "add" | "model"
@@ -78,15 +80,22 @@ export function ComposerPlusSheet({
     const [shown, setShown] = useState<PlusSheetLevel>("add")
     if (level && level !== shown) setShown(level)
 
+    const taps = useSettledTaps(level)
+    // `/model` or "Switch model" can turn an open sheet to the models: the keys go to the list.
+    const wasOpen = useRef(false)
+    useLayoutEffect(() => {
+        if (wasOpen.current && level === "model") listRef.current?.focus()
+        wasOpen.current = level !== null
+    }, [level])
+
     const close = () => onLevelChange(null)
     const list = useModelList({model: model ?? NO_MODEL, open: level === "model", onClose: close})
     const {pickRow, returnFocus} = usePlusFocus(triggerRef)
 
-    // The focus moves with the level: the sheet would take it back from a row that is gone.
     const toModels = () => {
         steppedIn.current = true
+        // At once: the sheet would take the focus back from a row that is gone.
         flushSync(() => onLevelChange("model"))
-        listRef.current?.focus()
     }
     const toAdd = () => {
         steppedIn.current = false
@@ -168,7 +177,7 @@ export function ComposerPlusSheet({
             <MenuSheet
                 open={level !== null}
                 onOpenChange={(next) => {
-                    if (!next) close()
+                    if (!next && !taps.settling()) close()
                 }}
                 title={t(shown === "model" ? "chat.chatComposer.model" : "chat.chatComposer.add")}
                 onOpenAutoFocus={(event) => {
@@ -178,79 +187,79 @@ export function ComposerPlusSheet({
                 }}
                 // Esc clears a filter, then goes back one level, then closes.
                 onEscapeKeyDown={(event) => {
-                    if (level !== "model") return
-                    if (list.clearFilter()) event.preventDefault()
-                    else if (steppedIn.current) {
-                        event.preventDefault()
-                        toAdd()
-                    }
+                    event.preventDefault()
+                    if (level === "model" && list.clearFilter()) return
+                    if (level === "model" && steppedIn.current) toAdd()
+                    else close()
                 }}
                 onCloseAutoFocus={(event) => {
                     steppedIn.current = false
                     returnFocus(event)
                 }}
             >
-                {shown === "model" && model ? (
-                    <>
-                        <div className="flex h-11 shrink-0 items-center gap-1 pl-1 pr-3 text-foreground">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={t("chat.chatComposer.backToAdd")}
-                                onClick={toAdd}
-                                className="relative size-8 rounded-md after:absolute after:-inset-1.5 after:content-['']"
-                            >
-                                <CaretLeft className="size-4.5" />
-                            </Button>
-                            <span className={cn("min-w-0 truncate text-title", LIFT.title)}>
-                                {t("chat.chatComposer.model")}
-                            </span>
+                <div {...taps.guards} className="flex min-h-0 flex-col">
+                    {shown === "model" && model ? (
+                        <>
+                            <div className="flex h-11 shrink-0 items-center gap-1 pl-1 pr-3 text-foreground">
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t("chat.chatComposer.backToAdd")}
+                                    onClick={toAdd}
+                                    className="relative size-8 rounded-md after:absolute after:-inset-1.5 after:content-['']"
+                                >
+                                    <CaretLeft className="size-4.5" />
+                                </Button>
+                                <span className={cn("min-w-0 truncate text-title", LIFT.title)}>
+                                    {t("chat.chatComposer.model")}
+                                </span>
+                            </div>
+                            <ModelList
+                                sheet
+                                list={list}
+                                touch
+                                escHint={false}
+                                listRef={listRef}
+                                onAddProvider={
+                                    onAddProvider
+                                        ? () => {
+                                              close()
+                                              onAddProvider()
+                                          }
+                                        : undefined
+                                }
+                            />
+                        </>
+                    ) : (
+                        <div
+                            role="menu"
+                            aria-label={t("chat.chatComposer.add")}
+                            className="relative flex flex-col gap-1 px-1"
+                            onKeyDown={moveRowFocus}
+                        >
+                            <MenuGlide />
+                            {groups.map((group, index) => (
+                                <Fragment key={group.key}>
+                                    {index > 0 ? <Divider /> : null}
+                                    {group.rows.map((entry) =>
+                                        row(entry.key, <PlusRowBody row={entry} />, {
+                                            disabled: entry.disabled,
+                                            onClick: () => {
+                                                close()
+                                                pickRow(entry)
+                                            },
+                                        }),
+                                    )}
+                                </Fragment>
+                            ))}
+                            {/* The last row, in the field's group. */}
+                            {modelRow && groups.length > 0 && groups.at(-1)?.key !== "field" ? (
+                                <Divider />
+                            ) : null}
+                            {modelRow}
                         </div>
-                        <ModelList
-                            sheet
-                            list={list}
-                            touch
-                            escHint={false}
-                            listRef={listRef}
-                            onAddProvider={
-                                onAddProvider
-                                    ? () => {
-                                          close()
-                                          onAddProvider()
-                                      }
-                                    : undefined
-                            }
-                        />
-                    </>
-                ) : (
-                    <div
-                        role="menu"
-                        aria-label={t("chat.chatComposer.add")}
-                        className="relative flex flex-col gap-1 px-1"
-                        onKeyDown={moveRowFocus}
-                    >
-                        <MenuGlide />
-                        {groups.map((group, index) => (
-                            <Fragment key={group.key}>
-                                {index > 0 ? <Divider /> : null}
-                                {group.rows.map((entry) =>
-                                    row(entry.key, <PlusRowBody row={entry} />, {
-                                        disabled: entry.disabled,
-                                        onClick: () => {
-                                            close()
-                                            pickRow(entry)
-                                        },
-                                    }),
-                                )}
-                            </Fragment>
-                        ))}
-                        {/* The last row, in the field's group. */}
-                        {modelRow && groups.length > 0 && groups.at(-1)?.key !== "field" ? (
-                            <Divider />
-                        ) : null}
-                        {modelRow}
-                    </div>
-                )}
+                    )}
+                </div>
             </MenuSheet>
         </>
     )

@@ -1,5 +1,6 @@
 import {
     Fragment,
+    useLayoutEffect,
     useRef,
     useState,
     type ComponentProps,
@@ -205,6 +206,23 @@ export function ComposerPlusMenu({
     const {pickRow, returnFocus} = usePlusFocus(triggerRef)
     // The menu spans the composer and sits 6px above it: offsets from the `+` to the shell's edges.
     const [place, setPlace] = useState({sideOffset: 6, alignOffset: 0, width: 0})
+    // It can also open by a resize, when the phone's sheet was open at 768px.
+    useLayoutEffect(() => {
+        if (!open) return
+        const measure = () => {
+            const shell = anchorRef.current?.getBoundingClientRect()
+            const button = triggerRef.current?.getBoundingClientRect()
+            if (!shell || !button) return
+            setPlace({
+                sideOffset: button.top - shell.top + 6,
+                alignOffset: shell.left - button.left,
+                width: shell.width,
+            })
+        }
+        measure()
+        window.addEventListener("resize", measure)
+        return () => window.removeEventListener("resize", measure)
+    }, [open, anchorRef])
 
     if (groups.length === 0) return null
 
@@ -219,18 +237,7 @@ export function ComposerPlusMenu({
             // Not modal: a click on the field closes the menu and lands in the field.
             modal={false}
             open={open}
-            onOpenChange={(next) => {
-                const shell = anchorRef.current?.getBoundingClientRect()
-                const button = triggerRef.current?.getBoundingClientRect()
-                if (next && shell && button) {
-                    setPlace({
-                        sideOffset: button.top - shell.top + 6,
-                        alignOffset: shell.left - button.left,
-                        width: shell.width,
-                    })
-                }
-                onOpenChange(next)
-            }}
+            onOpenChange={onOpenChange}
         >
             {keyHints ? (
                 <ComposerTip title={t("chat.chatComposer.add")} align="start">

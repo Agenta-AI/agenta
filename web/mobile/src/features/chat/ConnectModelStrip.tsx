@@ -38,7 +38,7 @@ export const ConnectModelStrip = ({gateActive}: Pick<AgentModelKeyStatus, "gateA
                 >
                     <span className="flex min-w-0 items-center gap-2 text-meta text-foreground">
                         <Info size={14} className="shrink-0 text-muted-foreground" aria-hidden />
-                        <span className={cn("truncate", LIFT.meta)}>
+                        <span className={cn("min-w-0", LIFT.meta)}>
                             {t("chat.mobileComposer.addProviderKey")}
                         </span>
                     </span>

@@ -2,6 +2,8 @@ import type {ReactNode, RefObject} from "react"
 
 import {cn, MENU_SURFACE, MenuSheet, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
 
+import {useSettledTaps} from "./useSettledTaps"
+
 /** Back to the trigger only when focus was lost; a click into the field keeps its focus. */
 export function returnFocusTo(trigger: HTMLElement | null) {
     const active = document.activeElement
@@ -33,13 +35,21 @@ export function ComposerPopover({
     /** Esc before the menu closes; `preventDefault` keeps it open (a filter clears first). */
     onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
+    const taps = useSettledTaps(open ? "open" : null)
     if (phone) {
         return (
             <MenuSheet
                 open={open}
-                onOpenChange={onOpenChange}
+                onOpenChange={(next) => {
+                    if (next || !taps.settling()) onOpenChange(next)
+                }}
                 title={title}
-                onEscapeKeyDown={onEscapeKeyDown}
+                onEscapeKeyDown={(event) => {
+                    onEscapeKeyDown?.(event)
+                    if (event.defaultPrevented) return
+                    event.preventDefault()
+                    onOpenChange(false)
+                }}
                 onOpenAutoFocus={(event) => {
                     event.preventDefault()
                     focusList?.()
@@ -49,7 +59,9 @@ export function ComposerPopover({
                     returnFocusTo(triggerRef.current)
                 }}
             >
-                {children}
+                <div {...taps.guards} className="flex min-h-0 flex-col">
+                    {children}
+                </div>
             </MenuSheet>
         )
     }
