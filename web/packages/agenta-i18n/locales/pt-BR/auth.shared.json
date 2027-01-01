@@ -10,5 +10,13 @@
     "lastUsed": "Usado por último",
     "noMethodsConfigured": "Nenhum método de autenticação está configurado",
     "redirectingTo": "Redirecionando para {{provider}}…",
-    "securityCheckFailed": "A verificação de segurança falhou. Tente novamente."
+    "securityCheckChecking": "Verificando seu navegador. Isso pode levar alguns segundos.",
+    "securityCheckClock": "A data ou a hora deste dispositivo está incorreta. Defina a data e a hora como automáticas e, depois, selecione \"Tentar novamente\".",
+    "securityCheckErrorCode": "Código do erro: {{code}}",
+    "securityCheckNotLoaded": "A verificação de segurança não carregou. Sua rede ou uma extensão do navegador bloqueia challenges.cloudflare.com. Permita esse endereço e, depois, selecione \"Tentar novamente\".",
+    "securityCheckRejected": "Não foi possível confirmar que uma pessoa usa este navegador. Desative bloqueadores de anúncios e VPN, ou abra esta página em outro navegador. Depois, selecione \"Tentar novamente\".",
+    "securityCheckRetrying": "Isso está demorando mais que o normal. Estamos tentando novamente.",
+    "securityCheckTimeout": "A verificação de segurança esperou demais. Selecione \"Tentar novamente\" e conclua a verificação.",
+    "securityCheckTryAgain": "Tentar novamente",
+    "securityCheckUnavailable": "A verificação de segurança não está disponível no momento. Tente novamente mais tarde."
 }

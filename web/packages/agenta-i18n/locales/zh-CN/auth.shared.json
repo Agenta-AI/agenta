@@ -10,5 +10,13 @@
     "lastUsed": "上次使用",
     "noMethodsConfigured": "未配置任何身份验证方式",
     "redirectingTo": "正在跳转到 {{provider}}…",
-    "securityCheckFailed": "安全检查失败。请重试。"
+    "securityCheckChecking": "正在检查您的浏览器。这可能需要几秒钟。",
+    "securityCheckClock": "此设备的日期或时间不正确。请将日期和时间设置为自动，然后选择“重试”。",
+    "securityCheckErrorCode": "错误代码：{{code}}",
+    "securityCheckNotLoaded": "安全检查未能加载。您的网络或浏览器扩展程序拦截了 challenges.cloudflare.com。请允许访问该地址，然后选择“重试”。",
+    "securityCheckRejected": "我们无法确认是真人在使用此浏览器。请关闭广告拦截器和 VPN，或在其他浏览器中打开此页面。然后选择“重试”。",
+    "securityCheckRetrying": "所需时间比平时长。我们正在重试。",
+    "securityCheckTimeout": "安全检查等待时间过长。请选择“重试”并完成检查。",
+    "securityCheckTryAgain": "重试",
+    "securityCheckUnavailable": "安全检查目前不可用。请稍后重试。"
 }

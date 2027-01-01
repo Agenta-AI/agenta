@@ -10,5 +10,13 @@
     "lastUsed": "Last used",
     "noMethodsConfigured": "No authentication methods are configured",
     "redirectingTo": "Redirecting to {{provider}}…",
-    "securityCheckFailed": "Security check failed. Please try again."
+    "securityCheckChecking": "Checking your browser. This can take a few seconds.",
+    "securityCheckClock": "The date or time of this device is wrong. Set the date and time to automatic, then select Try again.",
+    "securityCheckErrorCode": "Error code: {{code}}",
+    "securityCheckNotLoaded": "The security check did not load. Your network or a browser extension blocks challenges.cloudflare.com. Allow it, then select Try again.",
+    "securityCheckRejected": "We could not confirm that a person uses this browser. Turn off ad blockers and VPN, or open this page in a different browser. Then select Try again.",
+    "securityCheckRetrying": "This takes longer than usual. We are trying again.",
+    "securityCheckTimeout": "The security check waited too long. Select Try again and complete the check.",
+    "securityCheckTryAgain": "Try again",
+    "securityCheckUnavailable": "The security check is not available right now. Try again later."
 }

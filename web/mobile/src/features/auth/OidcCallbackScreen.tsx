@@ -9,6 +9,7 @@ import Link from "next/link"
 import {useRouter} from "next/router"
 
 import {AgentaLogo} from "@/components/AgentaLogo"
+import {capture} from "@/features/analytics/client"
 import {postAuthBootAtom} from "@/features/app/postAuthBoot"
 import {
     claimOAuthCode,
@@ -28,6 +29,9 @@ import {useAuthSuccess} from "./useAuthSuccess"
  * On EE the exchange itself is a guarded auth POST, so — exactly as the desktop
  * callback does — the code is not sent until the Turnstile widget has produced a
  * token. Without one the API refuses the exchange and the sign-in dies here.
+ *
+ * The widget stays on the page while the check fails: it shows the cause and "Try again",
+ * and the OAuth code is still unused, so a later token finishes this same sign-in.
  */
 export const OidcCallbackScreen = () => {
     const t = useT(oidcCatalog)
@@ -37,7 +41,7 @@ export const OidcCallbackScreen = () => {
     const started = useRef(false)
     // A catalog key for our own messages, or the server's text, which is shown as it comes.
     const [error, setError] = useState<
-        {key: "codeUsed" | "signedInButAppFailed" | "securityCheckFailed"} | {text: string} | null
+        {key: "codeUsed" | "signedInButAppFailed"} | {text: string} | null
     >(null)
     // "unknown" until mounted: the site key is runtime config (`__env.js`), which the prerender
     // cannot see, so deciding during render would hydrate against the wrong answer.
@@ -116,7 +120,19 @@ export const OidcCallbackScreen = () => {
                         setPendingTurnstileToken(token)
                         setTurnstile("ready")
                     }}
-                    onError={() => setError({key: "securityCheckFailed"})}
+                    showProgress
+                    onFailure={({kind, code}) =>
+                        capture("auth_security_check_failed", {
+                            surface: "oidc_callback",
+                            kind,
+                            code,
+                        })
+                    }
+                    failureAction={
+                        <Button asChild variant="link" size="sm" className="text-foreground">
+                            <Link href="/auth">{t("auth.oidcCallback.useEmailCode")}</Link>
+                        </Button>
+                    }
                 />
             ) : null}
         </div>

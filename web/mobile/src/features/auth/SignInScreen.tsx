@@ -1,6 +1,6 @@
 import {useState, type ReactNode} from "react"
 
-import {sendsCodeAtOnce} from "@agenta/auth"
+import {sendsCodeAtOnce, type SecurityCheckFailure} from "@agenta/auth"
 import {
     AuthDivider,
     AuthShell,
@@ -26,6 +26,7 @@ import {LoadingButton} from "@agenta/ui/composed"
 import {useRouter} from "next/router"
 
 import {AgentaLogo} from "@/components/AgentaLogo"
+import {capture} from "@/features/analytics/client"
 import {clearEmailCodeAttempt, shouldShowRegionSelector, startOidcSignIn} from "@/lib/auth"
 import {useMotionPresets} from "@/lib/motion/presets"
 
@@ -39,6 +40,10 @@ const PRIVACY_URL = "https://agenta.ai/docs/administration/security/privacy-poli
 
 /** Step order, so a step change knows whether it moves forward or back. */
 const STAGE_ORDER: Record<SignInStage, number> = {entry: 0, methods: 1, code: 2}
+
+// Module scope keeps one function identity, so the security adapter is not rebuilt each render.
+const reportSecurityCheckFailure = ({kind, code}: SecurityCheckFailure) =>
+    capture("auth_security_check_failed", {surface: "sign_in", kind, code})
 
 /** Email-first sign-in on `useSignInFlow`; /m routes OIDC through a cookie, EE adds Turnstile. */
 export const SignInScreen = () => {
@@ -58,7 +63,7 @@ export const SignInScreen = () => {
         },
     })
     const {entry, methods, message, setMessage} = flow
-    const security = useTurnstileSecurity(setMessage)
+    const security = useTurnstileSecurity(setMessage, reportSecurityCheckFailure)
 
     const [step, setStep] = useState({stage: flow.stage, direction: "fwd"})
     if (step.stage !== flow.stage) {
