@@ -144,11 +144,20 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         with pytest.raises(MountStorageUnavailable):
             LocalFileStore(root=root)
         root.unlink()
-        root.mkdir(mode=0o700)
         outside = tmp_path / "outside"
-        outside.write_bytes(b"safe")
+        with sqlite3.connect(outside) as db:
+            db.execute("CREATE TABLE unrelated (id INTEGER)")
+        db.close()
+        before = outside.read_bytes()
+        root.mkdir(mode=0o700)
+        index = root / "index.sqlite"
+        index.symlink_to(outside)
+        with pytest.raises(MountStorageUnavailable):
+            LocalFileStore(root=root)
+        assert outside.read_bytes() == before
+        index.unlink()
+        LocalFileStore(root=root)
         for name in (
-            "index.sqlite",
             "index.sqlite-journal",
             "index.sqlite-wal",
             "index.sqlite-shm",
@@ -158,7 +167,7 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
             with pytest.raises(MountStorageUnavailable):
                 LocalFileStore(root=root)
             link.unlink()
-        assert outside.read_bytes() == b"safe"
+        assert outside.read_bytes() == before
 
     async def test_missing_index(self, root, file_store, bucket):
         await file_store.put_object(bucket=bucket, key="x", body=b"old")
@@ -273,13 +282,19 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
         with pytest.raises(MountStorageUnavailable):
             LocalFileStore(root=root)
 
-    async def test_invalid_version(self, root, file_store, bucket):
+    async def test_invalid_version(self, root, file_store, bucket, tmp_path):
+        outside = tmp_path / "outside.blob"
+        outside.write_bytes(b"external")
         await file_store.put_object(bucket=bucket, key="a", body=b"original")
         with sqlite3.connect(root / "index.sqlite") as db:
             db.execute("UPDATE objects SET etag='../outside'")
         db.close()
         with pytest.raises(MountStorageUnavailable):
             await file_store.get_object(bucket=bucket, key="a")
+
+        with pytest.raises(MountStorageUnavailable):
+            await file_store.delete_keys(bucket=bucket, keys=["a"])
+        assert outside.read_bytes() == b"external"
 
     async def test_failed_sync_discards_new_file(
         self, file_store, root, bucket, monkeypatch
@@ -324,18 +339,67 @@ asyncio.run(store.put_object(bucket=sys.argv[2], key='file', body=b'partial'))
     async def test_store_workers_are_bounded(
         self, file_store, bucket, monkeypatch, storage_log
     ):
-        from threading import BoundedSemaphore
-
         from oss.src.core.store import local
 
-        slots = BoundedSemaphore(1)
-        slots.acquire()
-        monkeypatch.setattr(local, "_slots", slots)
+        monkeypatch.setattr(local, "_TOTAL_LIMIT", 0)
         with pytest.raises(MountStorageUnavailable):
             await file_store.list_objects_v2(bucket=bucket, prefix="")
         assert "local_storage_refused" in storage_log.text
-        slots.release()
+        monkeypatch.setattr(local, "_TOTAL_LIMIT", 32)
         assert await file_store.list_objects_v2(bucket=bucket, prefix="") == []
+
+    async def test_project_capacity(self, file_store, bucket, monkeypatch):
+        import threading
+
+        from oss.src.core.store import local
+        from oss.src.utils.context import (
+            ApiKeyCredentials,
+            AuthContext,
+            AuthScope,
+            reset_auth_context,
+            set_auth_context,
+        )
+
+        def caller():
+            return AuthContext(
+                credentials=ApiKeyCredentials(value="test"),
+                scope=AuthScope(
+                    user_id=uuid4(), project_id=uuid4(), organization_id=uuid4()
+                ),
+            )
+
+        monkeypatch.setattr(local, "_PROJECT_LIMIT", 1)
+        loop = asyncio.get_running_loop()
+        blocked = asyncio.Event()
+        release = threading.Event()
+        check = local._check_file
+
+        def wait_on_index(path):
+            if path.name == "index.sqlite" and not blocked.is_set():
+                loop.call_soon_threadsafe(blocked.set)
+                assert release.wait(5)
+            check(path)
+
+        monkeypatch.setattr(local, "_check_file", wait_on_index)
+        first = set_auth_context(caller())
+        task = asyncio.create_task(
+            file_store.list_objects_v2(bucket=bucket, prefix="one/")
+        )
+        try:
+            await asyncio.wait_for(blocked.wait(), 2)
+            with pytest.raises(MountStorageUnavailable):
+                await file_store.list_objects_v2(bucket=bucket, prefix="one/")
+            second = set_auth_context(caller())
+            try:
+                assert (
+                    await file_store.list_objects_v2(bucket=bucket, prefix="two/") == []
+                )
+            finally:
+                reset_auth_context(second)
+        finally:
+            release.set()
+            reset_auth_context(first)
+            await task
 
     async def test_worker_isolation(self, file_store, bucket, monkeypatch):
         import threading

@@ -5,11 +5,12 @@ import os
 import re
 import sqlite3
 import stat
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager, suppress
 from contextvars import copy_context
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import Lock
 from time import time_ns
 from uuid import uuid4
 
@@ -23,7 +24,10 @@ log = get_module_logger(__name__)
 
 # Lock waits must not occupy the API's default executor.
 _workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="local-store")
-_slots = BoundedSemaphore(32)
+_TOTAL_LIMIT = 32
+_PROJECT_LIMIT = 24  # One full listing in MountsService.
+_active = Counter()
+_lock = Lock()
 
 
 def _warn(event, **details):
@@ -34,20 +38,37 @@ def _warn(event, **details):
 
 
 async def _run(fn, *args, **kwargs):
-    if not _slots.acquire(blocking=False):
+    project = None
+    with suppress(AuthContextMissing):
+        project = get_auth_scope().project_id
+
+    def release(_=None):
+        with _lock:
+            _active[project] -= 1
+            if not _active[project]:
+                del _active[project]
+
+    for attempt in range(6):
+        with _lock:
+            if _active.total() < _TOTAL_LIMIT and _active[project] < _PROJECT_LIMIT:
+                _active[project] += 1
+                break
+        if attempt < 5:
+            await asyncio.sleep(0.02)
+    else:
         _warn("local_storage_refused", operation=fn.__name__, reason="busy")
         raise MountStorageUnavailable("Local storage is busy.")
     try:
         job = _workers.submit(copy_context().run, fn, *args, **kwargs)
     except RuntimeError as exc:
-        _slots.release()
+        release()
         _warn(
             "local_storage_refused",
             operation=fn.__name__,
             reason="executor unavailable",
         )
         raise MountStorageUnavailable("Local storage is unavailable.") from exc
-    job.add_done_callback(lambda _: _slots.release())
+    job.add_done_callback(release)
     return await asyncio.wrap_future(job)
 
 
