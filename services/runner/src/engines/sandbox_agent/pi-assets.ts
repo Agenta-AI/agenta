@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { gatewayApiBases } from "../../apiBase.ts";
 import type { AgentRunRequest, ResolvedToolSpec } from "../../protocol.ts";
 import { PI_TRACE_CONTROL_ENV } from "../../tracing/pi-spool-protocol.ts";
 import {
@@ -683,6 +684,7 @@ export function buildPiExtensionEnv(
   }
   const mcpServers = piGatewayMcpServersFromWire(request.mcpServers);
   if (mcpServers.length > 0) {
+    Object.assign(env, gatewayApiBases());
     env[PI_GATEWAY_MCP_SERVERS_ENV] = serializePiGatewayMcpConfig(mcpServers);
   }
   // Pi's own shell tool runs in the sandbox, where the runner cannot stop it; the extension gives

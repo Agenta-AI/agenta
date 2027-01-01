@@ -78,7 +78,11 @@ const {writer, created, models, accounts, setup} = vi.hoisted(() => ({
     },
     /** What the model list offers: one model, unless a test signs everything out. */
     models: {groups: [] as unknown[], connections: [] as unknown[]},
-    created: {calls: [] as unknown[], data: {} as Record<string, unknown>},
+    created: {
+        calls: [] as unknown[],
+        data: {} as Record<string, unknown>,
+        failWith: null as unknown,
+    },
     accounts: {project: {} as Record<string, unknown>, personal: {} as Record<string, unknown>},
 }))
 
@@ -126,6 +130,7 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
     useToolIntegrationCatalog: () => ({actions: [], complete: true, isLoading: false, error: null}),
     createToolConnection: async (body: unknown) => {
         created.calls.push(body)
+        if (created.failWith) throw created.failWith
         return {connection: {id: "c1", data: created.data}}
     },
     fetchToolConnection: async () => ({
@@ -246,6 +251,7 @@ beforeEach(() => {
         return true
     })
     created.calls = []
+    created.failWith = null
 })
 
 afterEach(async () => {
@@ -569,6 +575,26 @@ describe("Connect view", () => {
         await click(byText("Connect"))
         await waitFor(() => expect(created.calls).toHaveLength(1))
         expect(writer.update).not.toHaveBeenCalled()
+    })
+
+    it("a taken name is said at the name, and a new name clears it", async () => {
+        created.failWith = Object.assign(new Error("Conflict"), {statusCode: 409})
+        await openIn(integrationConnectView, {integrationKey: "github"}, PROJECT)
+        await findByText("Connect GitHub")
+        await click(byText("Connect"))
+        expect(await findByText("Pick a name no other connection uses")).toBeTruthy()
+        expect(document.body.textContent).not.toContain("Couldn't start the connection")
+        await change(document.querySelector('input[placeholder^="e.g."]')!, "Work GitHub")
+        expect(byText("Pick a name no other connection uses")).toBeUndefined()
+    })
+
+    it("any other refusal does not blame the name", async () => {
+        created.failWith = Object.assign(new Error("Unprocessable"), {statusCode: 422})
+        await openIn(integrationConnectView, {integrationKey: "github"}, PROJECT)
+        await findByText("Connect GitHub")
+        await click(byText("Connect"))
+        await waitFor(() => expect(created.calls).toHaveLength(1))
+        expect(byText("Pick a name no other connection uses")).toBeUndefined()
     })
 
     it("waits for the provider's window with Cancel on, then leaves by itself", async () => {

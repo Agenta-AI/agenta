@@ -1,4 +1,4 @@
-import {createContext, useContext} from "react"
+import {createContext, useContext, type ReactNode} from "react"
 
 import type {SidebarView} from "@agenta/navigation/sidebar"
 
@@ -8,5 +8,8 @@ export const SidebarViewContext = createContext<SidebarView>({
     surface: "docked",
     short: false,
 })
+
+/** Search and the list's own control, in a phone's header. */
+export const HeaderToolsContext = createContext<ReactNode>(null)
 
 export const useSidebarView = () => useContext(SidebarViewContext)

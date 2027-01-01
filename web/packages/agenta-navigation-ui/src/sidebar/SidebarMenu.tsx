@@ -30,6 +30,9 @@ export const MENU_CLASS = "ag-sb-menu overflow-hidden border border-solid border
 /** From an icon of the closed sidebar over its edge, 4px into the page. */
 const RAIL_GAP = 12
 
+/** Beside a row: the menu's first item, 32px high under 5px of edge, is level with the 28px row. */
+export const LEVEL_WITH_ROW = -7
+
 const MenuContext = createContext<MenuContextValue>({close: () => {}, sheet: false})
 export const useSidebarMenu = () => useContext(MenuContext)
 

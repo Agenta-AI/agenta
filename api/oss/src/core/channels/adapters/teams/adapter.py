@@ -4,6 +4,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 import httpx
+from agenta.sdk.utils.net import tenant_client
 
 from oss.src.core.channels.adapters.interface import ChannelAdapterInterface
 from oss.src.core.channels.adapters.teams import mapping, package
@@ -144,7 +145,7 @@ class TeamsAdapter(ChannelAdapterInterface):
     channel = "teams"
 
     def __init__(self, *, http_client: Optional[httpx.AsyncClient] = None) -> None:
-        self._client = http_client or httpx.AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS)
+        self._client = http_client or tenant_client(timeout=_HTTP_TIMEOUT_SECONDS)
         self._keys = BotFrameworkKeys(http_client=self._client)
         # connection id -> (access token, monotonic time to stop using it)
         self._tokens: Dict[UUID, Tuple[str, float]] = {}

@@ -529,6 +529,38 @@ apply_ci_private_port_keys() {
     printf "Admin and maintenance keys applied to the API, maintenance key to cron.\n"
 }
 
+# The API and both workers need one AGENTA_SECRET_TOKEN_KEY for the internal tokens of agent
+# runs. Each clone gets its own key, and a second run keeps it.
+apply_ci_secret_token_key() {
+    command -v openssl >/dev/null 2>&1 || {
+        printf "missing required command: openssl\n" >&2
+        return 1
+    }
+    local holders=(api worker-streams worker-queues) name=AGENTA_SECRET_TOKEN_KEY
+    local api_id svc svc_id live template key held
+    api_id="$(clone_service_id api)"
+    [ -n "$api_id" ] || return 1
+    live="$(service_vars "$CLONE_ENV_ID" "$api_id")" || return 1
+    template="$(service_vars "$TEMPLATE_ENV_ID" "$api_id")" || return 1
+    key="$(clone_own_key "$live" "$template" "$name")" || return 1
+
+    for svc in "${holders[@]}"; do
+        svc_id="$(clone_service_id "$svc")"
+        if [ -z "$svc_id" ]; then
+            skip_absent_service "$svc" || return 1
+            continue
+        fi
+        [ "$svc" = api ] || live="$(service_vars "$CLONE_ENV_ID" "$svc_id")" || return 1
+        held="$(holds_vars "$live" "$name=$key")" || return 1
+        [ "$held" != true ] || continue
+        # services too: the api must not start without it (see force_api_deploy).
+        contains_word "$FORCE_DEPLOY_SERVICES" worker-streams \
+            || force_deploy "${holders[@]}" services || return 1
+        upsert_clone_vars "$svc_id" "$name=$key" || return 1
+    done
+    printf "Secret token key applied to the API and both workers.\n"
+}
+
 template_start_command() {
     jq -r --arg n "$1" '.services[$n].startCommand // ""' "$SCRIPT_DIR/../template/template.json"
 }
@@ -983,6 +1015,7 @@ main() {
         apply_ci_runtime_key || die "could not apply the CI runtime key to the clone"
         apply_supertokens_core_key || die "could not apply the SuperTokens core key to the clone"
         apply_ci_private_port_keys || die "could not apply the admin and maintenance keys to the clone"
+        apply_ci_secret_token_key || die "could not apply the secret token key to the clone"
         apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
         apply_ci_license_key || die "could not apply the CI license key to the clone"
         apply_preview_signup_limit || die "could not apply the admin sign-up limit to the clone"

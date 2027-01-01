@@ -24,6 +24,9 @@ AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-}"
 # for a fresh environment.
 AGENTA_ADMIN_KEY="${AGENTA_ADMIN_KEY:-}"
 AGENTA_MAINTENANCE_KEY="${AGENTA_MAINTENANCE_KEY:-}"
+# The key for the internal tokens of agent runs. Only the api service and the two workers
+# get it. resolve_secret_token_key keeps or creates it in the same way.
+AGENTA_SECRET_TOKEN_KEY="${AGENTA_SECRET_TOKEN_KEY:-}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 AGENTA_STORE_ACCESS_KEY="${AGENTA_STORE_ACCESS_KEY:-}"
 AGENTA_STORE_SECRET_KEY="${AGENTA_STORE_SECRET_KEY:-}"
@@ -124,6 +127,16 @@ resolve_private_port_keys() {
 
     AGENTA_ADMIN_KEY="${AGENTA_ADMIN_KEY:-$(openssl rand -hex 32)}"
     AGENTA_MAINTENANCE_KEY="${AGENTA_MAINTENANCE_KEY:-$(openssl rand -hex 32)}"
+}
+
+# An explicit operator value wins; otherwise keep the API service's current value, or
+# create one for a project that has none.
+resolve_secret_token_key() {
+    if [ -z "$AGENTA_SECRET_TOKEN_KEY" ]; then
+        AGENTA_SECRET_TOKEN_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" AGENTA_SECRET_TOKEN_KEY)"
+    fi
+
+    AGENTA_SECRET_TOKEN_KEY="${AGENTA_SECRET_TOKEN_KEY:-$(openssl rand -hex 32)}"
 }
 
 require_cmd() {
@@ -490,6 +503,7 @@ main() {
     resolve_store_configuration
     resolve_supertokens_api_key
     resolve_private_port_keys
+    resolve_secret_token_key
 
     railway_call domain --service gateway --json >/dev/null 2>&1 || true
 
@@ -561,6 +575,7 @@ main() {
         AGENTA_API_PRIVATE_PORT=8001 \
         AGENTA_ADMIN_KEY="$AGENTA_ADMIN_KEY" \
         AGENTA_MAINTENANCE_KEY="$AGENTA_MAINTENANCE_KEY" \
+        AGENTA_SECRET_TOKEN_KEY="$AGENTA_SECRET_TOKEN_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         AGENTA_SERVICES_INTERNAL_KEY="$AGENTA_SERVICES_INTERNAL_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
@@ -663,6 +678,7 @@ main() {
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
         AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
+        AGENTA_SECRET_TOKEN_KEY="$AGENTA_SECRET_TOKEN_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
         POSTGRES_URI_TRACING="$pg_async_tracing" \
@@ -681,6 +697,7 @@ main() {
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
         AGENTA_SERVICES_INTERNAL_URL="$services_internal_url" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
+        AGENTA_SECRET_TOKEN_KEY="$AGENTA_SECRET_TOKEN_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
         POSTGRES_URI_TRACING="$pg_async_tracing" \

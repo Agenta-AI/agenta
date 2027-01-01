@@ -24,16 +24,10 @@ import {editSidebarOpenAtom} from "./sidebarSections"
 /** The drawer has no icon rail, also when the docked sidebar is closed to one. */
 const expandedAtom = atom(false)
 
-/**
- * Windows that open from the sidebar and stand outside it: the drawer makes way for them. The search
- * over the builder's sessions stands over their list.
- */
-const overlayOpenAtom = atom(
-    (get) =>
-        get(openSearchAtom)?.scope === "everything" ||
-        get(editSidebarOpenAtom) ||
-        get(liveChatOpenAtom),
-)
+/** Windows that open from the sidebar and stand outside it: the drawer makes way for them. */
+const overlayOpenAtom = atom((get) => get(editSidebarOpenAtom) || get(liveChatOpenAtom))
+/** A phone's search is a sheet over the drawer. */
+const searchWindowOpenAtom = atom((get) => get(openSearchAtom)?.scope === "everything")
 
 /** On a phone, the menu of an agent's page opens that agent's sidebar. */
 const usePhoneAgentSidebar = (projectId: string, phone: boolean, open: boolean) => {
@@ -57,21 +51,27 @@ const usePhoneAgentSidebar = (projectId: string, phone: boolean, open: boolean) 
     }
 }
 
-const PHONE_SHEET = "ag-sb-phone inset-0 w-full max-w-none rounded-none shadow-none"
-const TABLET_SHEET = "w-80 max-w-none"
+/** The page stays in view beside it, and a tap there closes it. */
+const PHONE_SHEET = "ag-sb-phone inset-y-0 left-0 w-4/5 max-w-96 rounded-l-none sm:max-w-96"
+const TABLET_SHEET = "w-80"
 
 /** The menu button of a narrow window, and the sidebar it opens over the page. */
 export const NavDrawer = ({workspaceId, projectId}: {workspaceId: string; projectId: string}) => {
     const t = useT(sidebarCatalog)
-    const {asPath} = useRouter()
+    const {asPath, events} = useRouter()
     const phone = useIsPhone()
     const [open, setOpen] = useState(false)
     const close = useCallback(() => setOpen(false), [])
-    const overlayOpen = useAtomValue(overlayOpenAtom)
+    const searchOpen = useAtomValue(searchWindowOpenAtom)
+    const overlayOpen = useAtomValue(overlayOpenAtom) || (searchOpen && !phone)
     useEffect(() => {
         if (overlayOpen) close()
     }, [close, overlayOpen])
-    useEffect(close, [asPath, close])
+    // At the start: the next page can take a while to load.
+    useEffect(() => {
+        events.on("routeChangeStart", close)
+        return () => events.off("routeChangeStart", close)
+    }, [close, events])
     const showPageAgent = usePhoneAgentSidebar(projectId, phone, open)
     const scope = useRailScope(workspaceId, projectId)
 
@@ -103,6 +103,7 @@ export const NavDrawer = ({workspaceId, projectId}: {workspaceId: string; projec
                     // In a session's name field, Escape ends the rename only.
                     if (event.target instanceof HTMLInputElement) event.preventDefault()
                 }}
+                overlayClassName={phone ? "ag-sb-phone-scrim" : undefined}
                 className={phone ? PHONE_SHEET : TABLET_SHEET}
             >
                 <SheetTitle className="sr-only">{t("sidebar.label")}</SheetTitle>

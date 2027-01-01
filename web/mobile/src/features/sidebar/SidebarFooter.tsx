@@ -39,10 +39,11 @@ const Version = () => {
 
 /**
  * Help and Live chat. At the end of a row Help shows on hover, in the place of the version, and
- * Live chat holds the edge. On the rail both always show, Live chat first.
+ * Live chat holds the edge. On the rail both always show, Live chat first. A phone has Help in the
+ * project's sheet.
  */
 const SupportButtons = ({projectId}: {projectId: string}) => {
-    const {collapsed} = useSidebarView()
+    const {collapsed, surface} = useSidebarView()
     const liveChatOn = useLiveChatEnabled(SIDEBAR_FEATURES.liveChat ? projectId : "")
     const liveChat = SIDEBAR_FEATURES.liveChat && liveChatOn ? <LiveChatButton /> : null
     if (collapsed)
@@ -54,7 +55,7 @@ const SupportButtons = ({projectId}: {projectId: string}) => {
         )
     return (
         <span data-own-hover="" className="ag-sb-support">
-            {SIDEBAR_FEATURES.help ? (
+            {SIDEBAR_FEATURES.help && surface !== "phone" ? (
                 <span className="ag-sb-help">
                     <HelpMenu side="top" />
                 </span>
@@ -98,7 +99,7 @@ const RailProjectButton = ({place}: {place: SidebarPlace}) => (
 /** The rows that stay at the bottom of every sidebar but Settings. */
 export const SidebarFooter = ({place}: {place: SidebarPlace}) => {
     const t = useT(sidebarCatalog)
-    const {collapsed} = useSidebarView()
+    const {collapsed, surface} = useSidebarView()
     const {projectId, projectURL} = place
     const invite = useInvitePage(place)
     const settings: SidebarPage = {
@@ -106,7 +107,7 @@ export const SidebarFooter = ({place}: {place: SidebarPlace}) => {
         title: t("sidebar.page.settings"),
         icon: <GearIcon size={16} />,
         link: `${projectURL}/settings`,
-        suffix: SIDEBAR_FEATURES.version ? <Version /> : undefined,
+        suffix: SIDEBAR_FEATURES.version && surface !== "phone" ? <Version /> : undefined,
         trailing: <SupportButtons projectId={projectId} />,
     }
     const inviteRow = invite ? <PageRow page={invite} current={false} /> : null
@@ -130,10 +131,11 @@ export const SidebarFooter = ({place}: {place: SidebarPlace}) => {
     )
 }
 
-/** Settings has the project's name at the bottom, and no Settings row. */
+/** Settings has the project's name at the bottom, and no Settings row. On a phone it has neither. */
 export const SettingsFooter = ({place}: {place: SidebarPlace}) => {
-    const {collapsed} = useSidebarView()
+    const {collapsed, surface} = useSidebarView()
     const name = useProjectName(place)
+    if (surface === "phone") return null
     if (collapsed)
         return (
             <div className="ag-sb-list shrink-0 py-2">

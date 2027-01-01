@@ -50,7 +50,7 @@
     "filter.last7d": "Letzte 7 Tage",
     "filter.last30d": "Letzte 30 Tage",
     "filter.onlyArchived": "Nur archivierte",
-    "filter.showStarted": "Untersitzungen anzeigen",
+    "filter.showStarted": "Mit Untersitzungen",
     "filter.reset": "Filter zurücksetzen",
     "filter.resetMany": "{{count}} Filter zurücksetzen",
     "heading.pinned": "Angeheftet",

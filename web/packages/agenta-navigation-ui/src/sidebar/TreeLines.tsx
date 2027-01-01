@@ -4,24 +4,26 @@ type TreeColumns = NonNullable<SidebarSessionItem["tree"]>["row"]["columns"]
 
 /** The indent of one level. */
 export const TREE_STEP = 16
-/** The first line's place in the row, and how far a branch reaches to its name. */
-const LINE_X = 14
+/** How far a branch reaches to its name. The first line's place in the row is in `sidebar.css`. */
 const BRANCH = 8
 
 /** The lines from a session to the sessions it started: one gray, with a rounded branch. */
 export const TreeLines = ({columns}: {columns: TreeColumns}) =>
     columns.map(({guide}, level) => {
         if (guide === "none") return null
-        const left = LINE_X + level * TREE_STEP
+        const left = `calc(var(--sb-tree-x) + ${level * TREE_STEP}px)`
         const line = "pointer-events-none absolute border-0 border-solid border-border-strong/50"
         return (
             <span key={level} aria-hidden data-tree-line={guide}>
                 {guide === "elbow" ? null : (
-                    <span className={`${line} -top-0.5 bottom-0 border-l`} style={{left}} />
+                    <span
+                        className={`${line} -top-[var(--sb-gap)] bottom-0 border-l`}
+                        style={{left}}
+                    />
                 )}
                 {guide === "pipe" ? null : (
                     <span
-                        className={`${line} -top-0.5 h-[calc(50%+2px)] rounded-bl-sm border-b border-l`}
+                        className={`${line} -top-[var(--sb-gap)] h-[calc(50%+var(--sb-gap))] rounded-bl-sm border-b border-l`}
                         style={{left, width: BRANCH}}
                     />
                 )}

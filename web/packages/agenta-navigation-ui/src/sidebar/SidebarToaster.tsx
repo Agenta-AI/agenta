@@ -16,6 +16,8 @@ const NOTE_WITH_ACTION_MS = 6000
 const PLACE = {
     /** Over the footer of the open sidebar. */
     footer: "absolute inset-x-2 bottom-2",
+    /** Over the phone's sidebar and the page beside it. */
+    phone: "fixed inset-x-2",
     /** Beside the icon rail, over the page. */
     rail: "fixed bottom-2 left-[calc(var(--ag-sidebar-w)+8px)] w-56",
     /** At the bottom of a narrow window whose sidebar is shut. */

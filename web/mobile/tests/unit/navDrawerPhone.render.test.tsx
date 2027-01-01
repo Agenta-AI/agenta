@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {atom, getDefaultStore} from "jotai"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-vi.mock("next/router", () => ({useRouter: () => ({asPath: "/w/ws/p/proj/sessions/s1"})}))
+const router = vi.hoisted(() => ({
+    asPath: "/w/ws/p/proj/sessions/s1",
+    events: {on: vi.fn(), off: vi.fn()},
+}))
+vi.mock("next/router", () => ({useRouter: () => router}))
 vi.mock("@agenta/ui/phone", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/ui/phone")>()),
     useIsPhone: () => true,
@@ -70,6 +74,15 @@ describe("the sidebar sheet on a phone", () => {
         render(<NavDrawer workspaceId="ws" projectId="proj" />)
         await open()
         fireEvent.click(screen.getByRole("link", {name: "Channels"}))
+        await waitFor(() => expect(screen.queryByTestId("sidebar-sheet")).toBeNull())
+    })
+
+    it("closes when a page starts to load from somewhere else, such as the search", async () => {
+        render(<NavDrawer workspaceId="ws" projectId="proj" />)
+        await open()
+        const [, start] =
+            router.events.on.mock.calls.findLast(([name]) => name === "routeChangeStart") ?? []
+        act(() => start?.())
         await waitFor(() => expect(screen.queryByTestId("sidebar-sheet")).toBeNull())
     })
 

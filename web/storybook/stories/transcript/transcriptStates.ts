@@ -131,12 +131,15 @@ const mcp = (serverName: string, code: string, target: string): P =>
             detail: {
                 code,
                 message: "Authorization is required.",
-                details: {
-                    requirement: {
-                        state: code === "auth_required" ? "needs_auth" : "missing",
-                        target,
-                    },
-                },
+                details:
+                    code === "sign_in_missing"
+                        ? {target}
+                        : {
+                              requirement: {
+                                  state: code === "auth_required" ? "needs_auth" : "missing",
+                                  target,
+                              },
+                          },
             },
         },
     }) as unknown as P
@@ -568,6 +571,8 @@ export const STATES = {
             {busy: false, waiting: true},
         ),
     "act-mcp": () => done([text(ANSWER), mcp("Acme CRM", "auth_required", "custom/acme-crm")]),
+    "act-mcp-own-sign-in": () =>
+        done([mcp("linear", "sign_in_missing", "custom/linear"), text(ANSWER)]),
     "act-mcp-states": () =>
         done([read(), mcp("linear", "auth_required", "mcp:linear"), text(ANSWER)]),
     "act-connect": () =>

@@ -40,7 +40,6 @@
 .hx.scr svg {
   flex: none;
 }
-.hx.scr h1,
 .hx.scr h2,
 .hx.scr h4 {
   margin: 0;
@@ -790,7 +789,7 @@
   border-bottom: 1px solid var(--colorBorderSecondary);
   background: var(--background);
 }
-.hx .hx-aph h1 {
+.hx .hx-aph h2 {
   font-size: 15px;
   line-height: 20px;
   font-weight: 600;
@@ -1166,7 +1165,7 @@
   margin: 0 auto;
   padding: 56px 64px 48px;
 }
-.hx .hx-pagetitle h1 {
+.hx .hx-pagetitle h2 {
   font-size: 24px;
   line-height: 32px;
   font-weight: 600;
@@ -1285,7 +1284,7 @@
   flex-direction: column;
   gap: 6px;
 }
-.hx .hx-sethd h1 {
+.hx .hx-sethd h2 {
   font-size: 24px;
   line-height: 32px;
   font-weight: 600;
@@ -1426,7 +1425,7 @@
   align-items: center;
   justify-content: center;
 }
-.hx .hx-bnew-hero h1 {
+.hx .hx-bnew-hero h2 {
   margin-top: 6px;
   font-size: 28px;
   line-height: 34px;

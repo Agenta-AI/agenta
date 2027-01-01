@@ -119,17 +119,27 @@ export function isOwnApiEndpoint(url: string | undefined): boolean {
   return ownApiBasePaths(target.origin).length > 0;
 }
 
+// Gateway identity needs only the origin and path. Never forward URL credentials,
+// query parameters or fragments to the sandbox.
+export function gatewayApiBases(): Record<string, string> {
+  const bases: Record<string, string> = {};
+  for (const name of ["AGENTA_API_URL", "AGENTA_API_INTERNAL_URL"] as const) {
+    const value = envApiUrl(name);
+    if (!value || !URL.canParse(value)) continue;
+    const base = new URL(value);
+    if (base.protocol === "http:" || base.protocol === "https:") {
+      bases[name] = base.origin + trimBase(base.pathname);
+    }
+  }
+  return bases;
+}
+
 export function ownApiBasePaths(origin: string): string[] {
-  const publicBase = envApiUrl("AGENTA_API_URL");
-  const internal = envApiUrl("AGENTA_API_INTERNAL_URL");
   const paths: string[] = [];
-  try {
-    const base = publicBase && new URL(publicBase);
-    if (base && publicApiOrigins(base).includes(origin)) paths.push(trimBase(base.pathname));
-  } catch {}
-  try {
-    const base = internal && new URL(internal);
-    if (base && base.origin === origin) paths.push(trimBase(base.pathname));
-  } catch {}
+  for (const [name, value] of Object.entries(gatewayApiBases())) {
+    const base = new URL(value);
+    const origins = name === "AGENTA_API_URL" ? publicApiOrigins(base) : [base.origin];
+    if (origins.includes(origin)) paths.push(trimBase(base.pathname));
+  }
   return paths;
 }

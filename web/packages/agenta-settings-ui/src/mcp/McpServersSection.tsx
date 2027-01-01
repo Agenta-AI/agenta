@@ -24,6 +24,7 @@ import {
     getMcpConnectionCheckLabel,
     getMcpConnectionStatus,
     getMcpConnectionStatusLabel,
+    isNameTakenRefusal,
     readMcpConnectionHealth,
     mcpEndpointsQueryAtom,
     refreshMcpEndpointsAtom,
@@ -34,6 +35,7 @@ import {customNamedSecretsAtom, personalAccountsAccessAtom} from "@agenta/entiti
 import {McpConnectionDetail, mcpConnectView, mcpServerView} from "@agenta/entity-ui/mcpEndpoint"
 import {useT, createT, type CatalogKey} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import mcpJourneyCatalog from "@agenta/i18n/catalogs/entityUi.mcpJourney"
 import settingsMcpCatalog from "@agenta/i18n/catalogs/settings.mcp"
 import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import {getSettingsSidebarIcon} from "@agenta/settings"
@@ -78,7 +80,7 @@ import {usePhoneColumns} from "../shared/usePhoneColumns"
 import {asksForSignIn, isSignedIn, McpSignInCell} from "./McpSignInCell"
 import {McpTokenSignInDialog} from "./McpTokenSignInDialog"
 
-const tNow = createT(commonCatalog, settingsMcpCatalog)
+const tNow = createT(commonCatalog, settingsMcpCatalog, mcpJourneyCatalog)
 
 /** The Status filter: every server, the connected ones, or the ones that need attention. */
 type StatusFilter = "all" | "connected" | "attention"
@@ -499,7 +501,11 @@ export default function McpServersSection({
                                                 flags: record.flags,
                                             },
                                             projectId ?? undefined,
-                                        )
+                                        ).catch((error: unknown) => {
+                                            throw isNameTakenRefusal(error)
+                                                ? new Error(tNow("entityUi.mcpJourney.nameTaken"))
+                                                : error
+                                        })
                                         void refresh()
                                     }}
                                 />

@@ -242,7 +242,10 @@ async def test_a_url_that_cannot_move_is_refused_and_logged_and_nothing_is_sent(
 async def test_a_refusal_does_not_show_the_error_of_the_parser():
     with pytest.raises(EgressRefusedError) as raised:
         await WorkflowsService._open_service(
-            url=f"{PUBLIC}/agent\n/v0", headers={}, project_id=PROJECT_ID
+            url=f"{PUBLIC}/agent\n/v0",
+            headers={},
+            timeout=5.0,
+            project_id=PROJECT_ID,
         )
 
     assert raised.value.__suppress_context__ is True
@@ -333,27 +336,35 @@ async def test_an_https_internal_address_is_dialled_without_the_outbound_proxy(
 
 @CALLERS
 @PROXIES
-async def test_a_tenant_url_keeps_the_outbound_proxy(monkeypatch, call, proxy):
+async def test_a_tenant_url_is_dialled_directly(monkeypatch, call, proxy):
     _set_proxy(monkeypatch, proxy)
     monkeypatch.setattr(env.gateway_egress, "insecure_allowed", True)
 
     async with recorded_connections(monkeypatch) as connections:
         await call("http://203.0.113.10/agent/v0")
 
-    assert connections.dialled == [("proxy.example", 3128)]
+    assert connections.dialled == [("203.0.113.10", 80)]
 
 
 @CALLERS
-async def test_the_no_proxy_list_of_the_operator_stays_in_force(monkeypatch, call):
+@pytest.mark.parametrize(
+    ("no_proxy", "dialled"),
+    [
+        ("agenta.example.com", ("agenta.example.com", 80)),
+        ("other.example", ("proxy.example", 3128)),
+    ],
+)
+async def test_the_no_proxy_list_of_the_operator_stays_in_force(
+    monkeypatch, call, no_proxy, dialled
+):
     _set_proxy(monkeypatch, "HTTP_PROXY")
-    monkeypatch.setenv("NO_PROXY", "203.0.113.10")
-    monkeypatch.setattr(env.gateway_egress, "insecure_allowed", True)
+    monkeypatch.setenv("NO_PROXY", no_proxy)
+    monkeypatch.setattr(env.agenta, "services_internal_url", None)
 
     async with recorded_connections(monkeypatch) as connections:
-        await call("http://203.0.113.10/agent/v0")
-        await call("http://203.0.113.11/agent/v0")
+        await call(f"{PUBLIC}/agent/v0")
 
-    assert connections.dialled == [("203.0.113.10", 80), ("proxy.example", 3128)]
+    assert connections.dialled == [dialled]
 
 
 # --- the opt-out -------------------------------------------------------------- #

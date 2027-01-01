@@ -9,6 +9,7 @@ import {
     usePersonalToolConnections,
     useToolConnectionsQuery,
 } from "@agenta/entities/gatewayTool"
+import {isConflictError} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import connectFormCatalog from "@agenta/i18n/catalogs/entityUi.connectForm"
 import {generateDefaultSlug, randomAlphanumeric} from "@agenta/shared/utils"
@@ -116,6 +117,8 @@ export function useConnectForm({
     const [typedName, setTypedName] = useState("")
     // The seed follows the connections count until the author types a name of their own.
     const name = nameTouched ? typedName : seedName
+    /** The server refused the name: another connection uses it. */
+    const [nameTaken, setNameTaken] = useState(false)
     const slug = generateDefaultSlug(
         name || integrationName || integrationKey,
         slugSuffixRef.current,
@@ -128,6 +131,7 @@ export function useConnectForm({
     const setName = useCallback((next: string) => {
         setNameTouched(true)
         setTypedName(next)
+        setNameTaken(false)
     }, [])
 
     const latest = useRef({onCreated, onSignedIn})
@@ -154,6 +158,7 @@ export function useConnectForm({
     )
 
     const submit = useCallback(async (): Promise<ViewSaveResult> => {
+        setNameTaken(false)
         try {
             const result = await createToolConnection(
                 {
@@ -188,6 +193,11 @@ export function useConnectForm({
             return "stay"
         } catch (error) {
             console.error("[ConnectForm] create connection failed", error)
+            if (isConflictError(error)) {
+                // Said at the name field, so the view shows no toast for it.
+                setNameTaken(true)
+                return "stay"
+            }
             return false
         }
     }, [slug, name, selectedMode, integrationKey, owner, afterSignIn, toast])
@@ -195,6 +205,7 @@ export function useConnectForm({
     return {
         name,
         setName,
+        nameTaken,
         owner,
         setOwner,
         owners,
@@ -219,13 +230,20 @@ export function ConnectFormFields({form}: {form: ConnectFormState}) {
         <>
             <Field
                 label={t("entityUi.connectForm.name")}
-                error={form.nameMissing ? t("entityUi.connectForm.required") : null}
+                error={
+                    form.nameMissing
+                        ? t("entityUi.connectForm.required")
+                        : form.nameTaken
+                          ? t("entityUi.connectForm.nameTaken")
+                          : null
+                }
                 reserveError
             >
                 <Input
                     autoFocus
                     placeholder={t("entityUi.connectForm.namePlaceholder")}
                     value={form.name}
+                    aria-invalid={form.nameMissing || form.nameTaken || undefined}
                     disabled={form.signingIn}
                     onChange={(event) => form.setName(event.target.value)}
                 />

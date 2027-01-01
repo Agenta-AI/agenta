@@ -22,8 +22,8 @@
 // The method and protocol version the probe negotiates, taken from the Pi extension's MCP client
 // rather than written out again. OR56: the two were written out separately and drifted — the
 // probe handshook with `initialize` while the extension handshook with `server/discover`, so a
-// server could pass this probe and still refuse the client that follows it. `pi-mcp.ts` is a leaf
-// module with no imports of its own, so reading two constants from it pulls nothing else in.
+// server could pass this probe and still refuse the client that follows it.
+import { mcpFetchOptions } from "../../tools/mcp-egress.ts";
 import type { AgentErrorDetail } from "../../protocol.ts";
 import { parseGatewayErrorDetail } from "../../gateway-error.ts";
 import {
@@ -124,7 +124,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * The framing is read by the client's own `readMcpResponseJson` rather than a copy of it. The
  * copy is how this diverged: the probe accepted an event that opened with `event: message` and
  * the client did not, so a server passed the probe and was then unreadable to the client that
- * followed it. `pi-mcp.ts` is a leaf module, so importing from it pulls nothing else in.
+ * followed it.
  */
 function readJsonRpc(raw: string): Record<string, unknown> | undefined {
   try {
@@ -201,13 +201,10 @@ export async function probeMcpServerHandshake(
 
   try {
     const response = await fetchImpl(server.connection.url, {
+      ...mcpFetchOptions(server.connection.url),
       method: "POST",
-      // CR9. Never follow a redirect on this request. The URL was declared by a user and checked
-      // once, by `validateUserMcpUrl`; a 302 re-points the SAME request — credential headers
-      // included — at a host nothing checked, private and metadata addresses among them. `manual`
-      // surfaces the 3xx as an ordinary response, which `response.ok` then reports as a handshake
-      // failure. The API plane already takes this position for the same reason
-      // (`api/oss/src/core/gateways/egress.py`, `follow_redirects=False`).
+      // Never replay credential headers to a redirect target. Treat the
+      // 3xx as a handshake failure, including on an exempt gateway route.
       redirect: "manual",
       headers: handshakeHeaders(server),
       body: JSON.stringify({
@@ -244,6 +241,7 @@ export async function probeMcpServerHandshake(
     if (sessionId) {
       try {
         await fetchImpl(server.connection.url, {
+          ...mcpFetchOptions(server.connection.url),
           method: "DELETE",
           // Same rule as the handshake above: this request carries the same credentials, so a
           // redirect on the way out would hand them to an unchecked host just as readily (CR9).

@@ -2,6 +2,7 @@ import {
     memo,
     useEffect,
     useId,
+    useMemo,
     useRef,
     useState,
     type MouseEvent,
@@ -15,15 +16,18 @@ import sidebarCatalog from "@agenta/i18n/catalogs/sidebar"
 import type {SidebarSessionItem} from "@agenta/navigation/sidebar"
 import {DotsIcon} from "@agenta/ui/icons"
 import {cn, CollapseCaret} from "@agenta/ui/ui"
+import {atom, useAtomValue, useSetAtom} from "jotai"
 
 import {GLIDE_ROW} from "./GlideArea"
 import {MenuGroups} from "./menuParts"
+import {sessionRenameAtom} from "./rename"
 import {RenameField} from "./RenameField"
 import {RowLink} from "./RowLink"
-import {SessionMarkIcon, useSessionMarkText} from "./SessionMarkIcon"
+import {SessionMarkGlyph, SessionMarkIcon, useSessionMarkText} from "./SessionMarkIcon"
 import {SidebarIconButton} from "./SidebarIconButton"
-import {MenuPanel, SidebarMenu} from "./SidebarMenu"
+import {LEVEL_WITH_ROW, MenuPanel, SidebarMenu} from "./SidebarMenu"
 import {TREE_STEP, TreeLines} from "./TreeLines"
+import {useSidebarView} from "./view"
 
 const LONG_PRESS_MS = 500
 const PRESS_SLOP_PX = 8
@@ -45,7 +49,21 @@ export const SessionRow = memo(function SessionRow({
     const menuId = useId()
     const [menuOpen, setMenuOpen] = useState(false)
     const [atPointer, setAtPointer] = useState(false)
-    const [renaming, setRenaming] = useState(false)
+    const {surface} = useSidebarView()
+    const {key} = session
+    const draft = useAtomValue(
+        useMemo(
+            () =>
+                atom((get) => {
+                    const rename = get(sessionRenameAtom)
+                    return rename?.key === key && rename.surface === surface ? rename.draft : null
+                }),
+            [key, surface],
+        ),
+    )
+    const setRename = useSetAtom(sessionRenameAtom)
+    const setDraft = (next: string) => setRename({key, surface, draft: next})
+    const renaming = draft !== null
     const row = useRef<HTMLDivElement>(null)
     const kebab = useRef<HTMLButtonElement>(null)
     const anchor: RefObject<Point | null> = useRef(null)
@@ -61,6 +79,9 @@ export const SessionRow = memo(function SessionRow({
     // A closed root stands for the running session inside it.
     const hiddenRuns = Boolean(tree?.row.collapsed && tree.row.talkHidden)
     const mark = session.mark ?? (hiddenRuns ? "running" : undefined)
+    // A phone has one button: the state takes the place of the dots.
+    const phone = surface === "phone"
+    const actions = t("sidebar.sessionActions")
 
     const openAt = (point: Point | null) => {
         anchor.current = point
@@ -106,20 +127,22 @@ export const SessionRow = memo(function SessionRow({
         // The second click of a double click renames the session the first one opened.
         if (event.detail === 2 && session.onRename) {
             event.preventDefault()
-            setRenaming(true)
+            setDraft(session.title)
         }
     }
 
     const indent = tree ? tree.row.depth * TREE_STEP : 0
-    if (renaming && session.onRename)
+    if (draft !== null && session.onRename)
         return (
             <div className="ag-sb-row flex items-center" style={{paddingLeft: indent}}>
                 <RenameField
                     name={session.title}
+                    draft={draft}
+                    onDraft={setDraft}
                     onSave={session.onRename}
                     onDone={(byKey) => {
                         refocus.current = byKey
-                        setRenaming(false)
+                        setRename(null)
                     }}
                 />
             </div>
@@ -178,17 +201,17 @@ export const SessionRow = memo(function SessionRow({
                         </SidebarIconButton>
                     </span>
                 ) : null}
-                {mark ? <SessionMarkIcon mark={mark} /> : null}
+                {mark && !phone ? <SessionMarkIcon mark={mark} /> : null}
                 <span className="ag-sb-kebab ag-sb-reveal">
                     <SidebarIconButton
                         ref={kebab}
-                        label={t("sidebar.sessionActions")}
+                        label={phone && mark ? `${actions}. ${markText(mark)}` : actions}
                         aria-haspopup="menu"
                         aria-expanded={menuOpen}
                         aria-controls={menuId}
                         onClick={() => openAt(row.current)}
                     >
-                        <DotsIcon />
+                        {phone && mark ? <SessionMarkGlyph mark={mark} size={16} /> : <DotsIcon />}
                     </SidebarIconButton>
                 </span>
             </span>
@@ -199,14 +222,14 @@ export const SessionRow = memo(function SessionRow({
                 title={session.title}
                 titleNote={
                     mark ? (
-                        <span className="ml-1 flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
-                            <SessionMarkIcon mark={mark} />
+                        <span className="ag-sb-sheet-note flex shrink-0 items-center text-muted-foreground">
+                            <SessionMarkGlyph mark={mark} size={16} />
                             {markText(mark)}
                         </span>
                     ) : null
                 }
                 anchor={anchor}
-                alignOffset={atPointer ? 0 : -14}
+                alignOffset={atPointer ? 0 : LEVEL_WITH_ROW}
                 returnFocus={kebab}
             >
                 <MenuPanel label={session.title}>
@@ -216,7 +239,7 @@ export const SessionRow = memo(function SessionRow({
                             .map((group) =>
                                 group.map((item) =>
                                     item.key === "rename"
-                                        ? {...item, onSelect: () => setRenaming(true)}
+                                        ? {...item, onSelect: () => setDraft(session.title)}
                                         : item,
                                 ),
                             )}

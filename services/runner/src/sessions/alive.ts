@@ -17,6 +17,7 @@
  * Key contract constants mirror `sessions/contract.ts`; do not duplicate them.
  */
 
+import { fetchApi } from "../tools/api-fetch.ts";
 import { fetchControlPlane, type ControlPlaneRetry } from "./control-plane-fetch.ts";
 import { envTimerMs } from "../env.ts";
 import { apiBase } from "../apiBase.ts";
@@ -131,7 +132,7 @@ async function sendHeartbeat(
     const url = `${base}/sessions/streams/heartbeat`;
     const tokenHeader = runnerTokenHeader(base);
     const beat = (signal?: AbortSignal) =>
-        fetch(url, {
+        fetchApi(url, {
           method: "POST",
           signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(heartbeatTimeoutMs())]) : AbortSignal.timeout(heartbeatTimeoutMs()),
           headers: {

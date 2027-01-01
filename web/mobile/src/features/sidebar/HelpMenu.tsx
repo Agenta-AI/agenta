@@ -115,10 +115,43 @@ const Releases = () => {
     )
 }
 
-/** Help: the documentation, the ways to ask, the shortcuts and what is new. */
+/** The documentation, the ways to ask, the shortcuts and what is new. A phone has no shortcuts. */
+export const HelpPanel = ({onShortcuts}: {onShortcuts?: () => void}) => {
+    const t = useT(sidebarCatalog)
+    return (
+        <MenuPanel label={t("sidebar.help.title")}>
+            {SIDEBAR_FEATURES.whatsNew ? <UpdateRow /> : null}
+            <MenuItem
+                icon={<BookOpenIcon size={16} />}
+                label={t("sidebar.help.documentation")}
+                link={SUPPORT_URLS.docs}
+            />
+            <MenuItem
+                icon={<ArrowSquareOutIcon size={16} />}
+                label={t("sidebar.help.github")}
+                link={SUPPORT_URLS.github}
+            />
+            <MenuItem
+                icon={<ChatCircleIcon size={16} />}
+                label={t("sidebar.help.slack")}
+                link={SUPPORT_URLS.slack}
+            />
+            {onShortcuts ? (
+                <MenuItem
+                    icon={<KeyboardIcon size={16} />}
+                    label={t("sidebar.help.shortcuts")}
+                    onSelect={onShortcuts}
+                />
+            ) : null}
+            {SIDEBAR_FEATURES.whatsNew ? <Releases /> : null}
+        </MenuPanel>
+    )
+}
+
+/** Help in the footer. On a phone the project's sheet has it. */
 export const HelpMenu = ({side}: {side: ComponentProps<typeof SidebarMenu>["side"]}) => {
     const t = useT(sidebarCatalog)
-    const {surface, collapsed} = useSidebarView()
+    const {collapsed} = useSidebarView()
     const [open, setOpen] = useState(false)
     const [shortcuts, setShortcuts] = useState<"unused" | "open" | "closed">("unused")
     const title = t("sidebar.help.title")
@@ -141,32 +174,7 @@ export const HelpMenu = ({side}: {side: ComponentProps<typeof SidebarMenu>["side
                     </SidebarIconButton>
                 }
             >
-                <MenuPanel label={title}>
-                    {SIDEBAR_FEATURES.whatsNew ? <UpdateRow /> : null}
-                    <MenuItem
-                        icon={<BookOpenIcon size={16} />}
-                        label={t("sidebar.help.documentation")}
-                        link={SUPPORT_URLS.docs}
-                    />
-                    <MenuItem
-                        icon={<ArrowSquareOutIcon size={16} />}
-                        label={t("sidebar.help.github")}
-                        link={SUPPORT_URLS.github}
-                    />
-                    <MenuItem
-                        icon={<ChatCircleIcon size={16} />}
-                        label={t("sidebar.help.slack")}
-                        link={SUPPORT_URLS.slack}
-                    />
-                    {surface === "phone" ? null : (
-                        <MenuItem
-                            icon={<KeyboardIcon size={16} />}
-                            label={t("sidebar.help.shortcuts")}
-                            onSelect={() => setShortcuts("open")}
-                        />
-                    )}
-                    {SIDEBAR_FEATURES.whatsNew ? <Releases /> : null}
-                </MenuPanel>
+                <HelpPanel onShortcuts={() => setShortcuts("open")} />
             </SidebarMenu>
             {shortcuts === "unused" ? null : (
                 <KeyboardShortcutsSheet

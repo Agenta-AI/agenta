@@ -54,6 +54,8 @@ interface SessionSectionOptions {
     paging: "scroll" | "press"
     /** The list's own control: its filter, or its search. */
     button?: ReactNode
+    /** Search, for a phone's header. */
+    search?: ReactNode
     /** The controls of an agent's heading. */
     headingActions?: (agentId: string, name: string) => Pick<SidebarListGroup, "add" | "enter">
 }
@@ -67,6 +69,7 @@ export const useSessionSection = ({
     openId,
     paging,
     button,
+    search,
     headingActions,
 }: SessionSectionOptions): SidebarListSection | null => {
     const t = useT(sidebarCatalog)
@@ -283,11 +286,12 @@ export const useSessionSection = ({
                 key: "sessions",
                 state,
                 action: button ? {button, active: active.length > 0} : undefined,
+                search,
                 onReachEnd:
                     paging === "scroll" && list.kind === "ready" && list.paging === "more"
                         ? loadOlder
                         : undefined,
             },
-        [active.length, button, list, loadOlder, paging, state],
+        [active.length, button, list, loadOlder, paging, search, state],
     )
 }

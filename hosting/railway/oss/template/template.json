@@ -68,6 +68,10 @@
       "from_env": "AGENTA_MAINTENANCE_KEY",
       "generate": "openssl-rand-hex-32"
     },
+    "AGENTA_SECRET_TOKEN_KEY": {
+      "from_env": "AGENTA_SECRET_TOKEN_KEY",
+      "generate": "openssl-rand-hex-32"
+    },
     "AGENTA_CRYPT_KEY": {
       "from_env": "AGENTA_CRYPT_KEY",
       "generate": "openssl-rand-hex-32"
@@ -164,6 +168,9 @@
         },
         "AGENTA_MAINTENANCE_KEY": {
           "secret": "AGENTA_MAINTENANCE_KEY"
+        },
+        "AGENTA_SECRET_TOKEN_KEY": {
+          "secret": "AGENTA_SECRET_TOKEN_KEY"
         },
         "AGENTA_CRYPT_KEY": {
           "secret": "AGENTA_CRYPT_KEY"
@@ -308,6 +315,9 @@
         "AGENTA_AUTH_KEY": {
           "secret": "AGENTA_AUTH_KEY"
         },
+        "AGENTA_SECRET_TOKEN_KEY": {
+          "secret": "AGENTA_SECRET_TOKEN_KEY"
+        },
         "AGENTA_CRYPT_KEY": {
           "secret": "AGENTA_CRYPT_KEY"
         },
@@ -343,6 +353,9 @@
         "AGENTA_SERVICES_INTERNAL_URL": "http://${{services.RAILWAY_PRIVATE_DOMAIN}}:8080",
         "AGENTA_AUTH_KEY": {
           "secret": "AGENTA_AUTH_KEY"
+        },
+        "AGENTA_SECRET_TOKEN_KEY": {
+          "secret": "AGENTA_SECRET_TOKEN_KEY"
         },
         "AGENTA_CRYPT_KEY": {
           "secret": "AGENTA_CRYPT_KEY"

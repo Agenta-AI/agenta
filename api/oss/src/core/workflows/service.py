@@ -48,7 +48,7 @@ from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 from oss.src.utils.env import env
 from oss.src.utils.helpers import effective_services_internal_url, parse_url
 from oss.src.core.gateways.dtos import no_cookie_jar
-from oss.src.core.gateways.egress import EgressRefusedError, open_egress
+from oss.src.core.gateways.egress import EgressRefusedError, open_egress, egress_client
 from oss.src.core.events.utils import publish_revision_event
 
 from agenta.sdk.engines.running.utils import (
@@ -1945,18 +1945,18 @@ class WorkflowsService:
         *,
         url: str,
         headers: dict,
+        timeout: float | httpx.Timeout,
         project_id: Optional[UUID] = None,
-    ) -> tuple[str, Any, dict, Dict[str, None]]:
-        """Resolve where one service call goes: ``(url, headers, extensions, mounts)``.
+    ) -> tuple[httpx.AsyncClient, str, dict | httpx.Headers]:
+        """Resolve how one service call is made: ``(client, url, headers)``.
 
         A URL under ``AGENTA_SERVICES_URL`` is the operator's own service and is dialled at
         the internal services address when one is set. Any other URL came from tenant data,
-        so it goes through the gateway egress boundary: blocked ranges refused, connection
-        pinned to the checked address. Raises :class:`EgressRefusedError`.
+        so it goes through the gateway egress boundary. Raises :class:`EgressRefusedError`.
         """
         if WorkflowsService._is_platform_service_url(url):
             try:
-                return service_dial_url(url), headers, {}, service_dial_mounts()
+                target_url, mounts = service_dial_url(url), service_dial_mounts()
             except (ValueError, httpx.InvalidURL):
                 reason = "the service URL is not valid"
                 log.warning(
@@ -1966,10 +1966,17 @@ class WorkflowsService:
                 )
                 # The parser's own text can quote the URL.
                 raise EgressRefusedError(url=url, detail=reason) from None
+            client = httpx.AsyncClient(
+                timeout=timeout,
+                follow_redirects=False,
+                cookies=no_cookie_jar(),
+                mounts=mounts,
+            )
+            return client, target_url, headers
 
         target = await open_egress(url, above_caller=headers)
 
-        return target.url, target.headers, target.extensions, {}
+        return egress_client(timeout=timeout), target.url, target.headers
 
     @staticmethod
     def _log_connect_failure(
@@ -2004,28 +2011,21 @@ class WorkflowsService:
         )
 
         (
+            service_client,
             target_url,
             target_headers,
-            extensions,
-            mounts,
         ) = await WorkflowsService._open_service(
-            url=url, headers=headers, project_id=project_id
+            url=url, headers=headers, timeout=timeout, project_id=project_id
         )
 
         # Redirects are never followed: a 3xx would re-point a credentialed request at a
         # host nothing checked.
-        async with httpx.AsyncClient(
-            timeout=timeout,
-            follow_redirects=False,
-            cookies=no_cookie_jar(),
-            mounts=mounts,
-        ) as client:
+        async with service_client as client:
             try:
                 response = await client.post(
                     target_url,
                     json=payload,
                     headers=target_headers,
-                    extensions=extensions,
                 )
             except httpx.RequestError as error:
                 WorkflowsService._log_connect_failure(
@@ -2082,12 +2082,11 @@ class WorkflowsService:
 
         try:
             (
+                service_client,
                 target_url,
                 target_headers,
-                extensions,
-                mounts,
             ) = await WorkflowsService._open_service(
-                url=url, headers=headers, project_id=project_id
+                url=url, headers=headers, timeout=timeout, project_id=project_id
             )
         except EgressRefusedError as error:
             # Refused before any request left, so the start provably never reached the
@@ -2099,18 +2098,12 @@ class WorkflowsService:
         try:
             # Redirects are never followed: a 3xx would re-point a credentialed request at
             # a host nothing checked.
-            async with httpx.AsyncClient(
-                timeout=timeout,
-                follow_redirects=False,
-                cookies=no_cookie_jar(),
-                mounts=mounts,
-            ) as client:
+            async with service_client as client:
                 async with client.stream(
                     "POST",
                     target_url,
                     json=payload,
                     headers=target_headers,
-                    extensions=extensions,
                 ) as response:
                     if response.status_code < 200 or response.status_code >= 300:
                         raw = await response.aread()

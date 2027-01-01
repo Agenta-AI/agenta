@@ -252,7 +252,7 @@ class WebhooksService:
             )
 
         try:
-            prepared = prepare_webhook_request(
+            prepared = await prepare_webhook_request(
                 project_id=project_id,
                 delivery_id=delivery_id,
                 event_id=event_id,
@@ -281,7 +281,6 @@ class WebhooksService:
         try:
             response = await send_webhook_request(
                 url=str(subscription.data.url),
-                resolved_ip=prepared.resolved_ip,
                 payload_json=prepared.payload_json,
                 headers=prepared.request_headers,
             )

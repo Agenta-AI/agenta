@@ -85,7 +85,7 @@ def test_this_litellm_matches_the_reviewed_fingerprint():
 
 
 def test_entrypoint_guards_litellm_egress_at_startup():
-    assert "require_litellm_egress_guard" in _module_level_calls()
+    assert "require_tenant_egress_guard" in _module_level_calls()
 
 
 def test_entrypoint_requires_a_sandboxed_code_runner_at_startup():

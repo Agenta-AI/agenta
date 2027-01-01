@@ -163,7 +163,7 @@
                     "rule": "Nothing gets bigger on a compact window or on touch",
                     "why": "Bigger controls make every screen bulky: the toolbar no longer fits and lists show half the rows. The kit already steps down below 640px.",
                     "avoid": "`phone ? \"h-11\"`, `pointer-coarse:size-11`, `max-md:h-11`, `[&_button]:min-h-11`, 44px rows, hidden tap boxes",
-                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`), the sidebar on touch (`data-touch`: 44px rows, 36px headings), and the right pane with its sheets and menus. On a phone (`data-part-size=\"phone\"`) it has the phone scale of `phone-scale.css`: 15px names, 13px details, 16px fields, 18px icons, and 32px buttons whose `::after` makes the 44px target. Under 360px on a desktop (`\"narrow\"`) it keeps the desktop text with 44px controls",
+                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`), the sidebar on touch from 768px (`data-touch`: 44px rows, 36px headings), the sidebar and its sheets below 768px (`data-surface=\"phone\"`, `.ag-sb-sheet`: rows 44px apart, names 16px, sheet rows 15px, details 13px), and the right pane with its sheets and menus. On a phone (`data-part-size=\"phone\"`) it has the phone scale of `phone-scale.css`: 15px names, 13px details, 16px fields, 18px icons, and 32px buttons whose `::after` makes the 44px target. Under 360px on a desktop (`\"narrow\"`) it keeps the desktop text with 44px controls",
                     "checkedBy": ["review"]
                 }
             ]
@@ -223,7 +223,7 @@
                     "rule": "Icon size comes from the place",
                     "why": "An icon picked per screen looks wrong next to the text beside it.",
                     "avoid": "18 or 20px icons next to 13px text",
-                    "do": "12, 14 or 16px, by the `usage` of the `icon-*` sizes in `theme.config.ts`",
+                    "do": "12, 14 or 16px, by the `usage` of the `icon-*` sizes in `theme.config.ts`. One exception: the main icons of the sidebar and its sheets are 18px below 768px, next to 15 and 16px text",
                     "checkedBy": ["review"]
                 },
                 {
@@ -489,7 +489,7 @@
                     "rule": "Sidebar rows share two lines: the icon line and the text line",
                     "why": "The eye reads the rail down its edges. Icons, the Mark and icon-less rows on one edge, and the labels of icon rows on a second, keep the rail one column instead of a staircase.",
                     "avoid": "Sidebar icons off the workspace Mark's edge; group labels or session rows indented to their own line; nav text and the workspace name on different lines",
-                    "do": "The 16px workspace Mark and every 16px icon on the icon line (16px from the rail edge); their labels on the text line (40px); rows and labels with no icon (group labels, sessions) start on the icon line",
+                    "do": "The 16px workspace Mark and every 16px icon on the icon line (16px from the rail edge); their labels on the text line (40px); rows and labels with no icon (group labels, sessions) start on the icon line. Below 768px the icons are 18px, the icon line is at 20px and the text line at 50px",
                     "checkedBy": ["review"]
                 }
             ]

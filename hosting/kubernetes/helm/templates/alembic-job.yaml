@@ -76,11 +76,15 @@ spec:
              install, and is wrong afterwards: a hook resource leaves the release manifest, so
              the delete policy governs its lifetime, and switching alembic.hookPhase later
              flips the object between hook and tracked resource, which breaks the next
-             `helm upgrade` on ownership metadata. */}}
-      {{- if and .Release.IsInstall (eq (include "agenta.alembic.hookPhase" .) "pre") (eq (include "agenta.serviceAccount.create" .) "true") }}
+             `helm upgrade` on ownership metadata.
+
+             With serviceAccount.perWorkload the Job has an account of its own, and none of this
+             applies. That account is a hook in both phases, so it never changes kind, and it runs
+             before this Job on every install and upgrade. See serviceaccount.yaml. */}}
+      {{- if and (ne (include "agenta.serviceAccount.perWorkload" .) "true") .Release.IsInstall (eq (include "agenta.alembic.hookPhase" .) "pre") (eq (include "agenta.serviceAccount.create" .) "true") }}
       automountServiceAccountToken: false
       {{- else }}
-      serviceAccountName: {{ include "agenta.serviceAccountName" . }}
+      serviceAccountName: {{ include "agenta.workloadServiceAccountName" (dict "ctx" . "component" "alembic") }}
       {{- end }}
       {{- if hasKey $alembic "terminationGracePeriodSeconds" }}
       terminationGracePeriodSeconds: {{ $alembic.terminationGracePeriodSeconds }}

@@ -31,6 +31,8 @@ const useReducedMotion = () => {
 export default function HeroTour({ steps: STEPS = LANDING_STEPS }) {
   const [step, setStep] = useState(0);
   const [prev, setPrev] = useState(null);
+  // Announce the step only when a person changes it, not on each automatic advance.
+  const [announce, setAnnounce] = useState(false);
   const reduced = useReducedMotion();
   const rootRef = useRef(null);
   const frameRef = useRef(null);
@@ -47,10 +49,11 @@ export default function HeroTour({ steps: STEPS = LANDING_STEPS }) {
   stepRef.current = step;
 
   const go = useCallback(
-    (n) => {
+    (n, byUser = true) => {
       const next = (n + STEPS.length) % STEPS.length;
       if (next === stepRef.current) return;
       elapsed.current = 0;
+      setAnnounce(byUser);
       setPrev(reduced ? null : stepRef.current);
       setStep(next);
     },
@@ -131,7 +134,7 @@ export default function HeroTour({ steps: STEPS = LANDING_STEPS }) {
       if (!paused) {
         elapsed.current += dt;
         if (elapsed.current >= STEPS[stepRef.current].ms)
-          go(stepRef.current + 1);
+          go(stepRef.current + 1, false);
       }
       paint();
       raf = requestAnimationFrame(tick);
@@ -232,7 +235,7 @@ export default function HeroTour({ steps: STEPS = LANDING_STEPS }) {
       >
         <CaretRight size={20} />
       </button>
-      <p className="hxt-title" aria-live="polite">
+      <p className="hxt-title" aria-live={announce ? "polite" : "off"}>
         {cur.title}
       </p>
     </div>

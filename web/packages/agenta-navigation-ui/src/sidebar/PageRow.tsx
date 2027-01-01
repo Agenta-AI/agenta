@@ -22,11 +22,12 @@ export interface PageRowProps {
 
 /** One page: its icon, its name and its controls. On the icon rail, the icon with a tooltip. */
 export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps) => {
-    const {collapsed} = useSidebarView()
+    const {collapsed, surface} = useSidebarView()
+    const action = surface === "phone" ? undefined : page.action
     if (page.pending)
         return (
-            <div className="ag-sb-row pointer-events-none flex items-center gap-2 px-2">
-                <SkeletonBlock active className="size-4 shrink-0" />
+            <div className="ag-sb-row pointer-events-none flex items-center gap-[var(--sb-icon-gap)] px-[var(--sb-pad)]">
+                <SkeletonBlock active className="size-[var(--sb-icon)] shrink-0" />
                 {collapsed ? null : (
                     <SkeletonBlock active className="h-3 w-auto overflow-hidden">
                         <span className="invisible text-body">{page.title}</span>
@@ -48,7 +49,7 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
             current={current}
             label={collapsed ? page.title : undefined}
         >
-            {nested ? <span className="size-4 shrink-0" /> : page.icon}
+            {nested ? <span className="size-[var(--sb-icon)] shrink-0" /> : page.icon}
             {collapsed ? null : <span className="ag-sb-name">{page.title}</span>}
         </RowLink>
     )
@@ -58,13 +59,14 @@ export const PageRow = ({page, current, onSelect, nested = false}: PageRowProps)
             className="ag-sb-row"
             data-current={current || undefined}
             data-button={page.button || undefined}
+            data-danger={page.danger || undefined}
             data-open={open || undefined}
         >
             {link}
-            {collapsed || !(page.suffix || page.action || page.trailing) ? null : (
+            {collapsed || !(page.suffix || action || page.trailing) ? null : (
                 <span className="ag-sb-end">
                     {page.suffix}
-                    {page.action ? <span className="ag-sb-reveal flex">{page.action}</span> : null}
+                    {action ? <span className="ag-sb-reveal flex">{action}</span> : null}
                     {page.trailing}
                 </span>
             )}

@@ -38,6 +38,7 @@ import {useSessionSection} from "./useSessionSection"
 import {useSyncLocalSessions} from "./useSyncLocalSessions"
 
 const NO_BUILDER = "agent-sidebar:none"
+const SEARCH = SIDEBAR_FEATURES.builderSearch ? <SearchButton scope="builder" /> : null
 
 /** The builder's sessions. The builder is an agent whose id the project answers first. */
 const builderListAtom = atom((get): SessionListData => {
@@ -74,7 +75,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
         }
     }
 
-    const useSections = ({collapsed}: SidebarView): SidebarSection[] => {
+    const useSections = ({collapsed, surface}: SidebarView): SidebarSection[] => {
         const t = useT(sidebarCatalog)
         const {query} = useRouter()
         const builderId = useAtomValue(builderAgentWorkflowIdAtom)
@@ -108,7 +109,6 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
             ],
             [builderId, t],
         )
-        const button = useMemo(() => (SIDEBAR_FEATURES.builderSearch ? <SearchButton /> : null), [])
         const sessions = useSessionSection({
             place,
             scope: builderId ? agentSessionsScope(builderId) : NO_BUILDER,
@@ -116,7 +116,8 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
             onRetry: useSetAtom(retryBuilderAtom),
             openId: openSessionId(query),
             paging: "press",
-            button,
+            button: surface === "phone" ? undefined : SEARCH,
+            search: SEARCH,
         })
         return useMemo(
             () => [{kind: "pages", key: "builder", items}, ...(sessions ? [sessions] : [])],
@@ -141,7 +142,7 @@ export const createBuilderScope = (workspaceId: string, projectId: string): Side
                         icon={
                             <IconTile
                                 size={20}
-                                className="-mx-0.5 bg-muted-foreground/14 text-muted-foreground"
+                                className="ag-sb-tile -mx-0.5 bg-muted-foreground/14 text-muted-foreground"
                             >
                                 <SparkleIcon />
                             </IconTile>

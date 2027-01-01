@@ -11,7 +11,7 @@ import {GLIDE_ROW, GlideArea} from "./GlideArea"
 import {MoreMenu} from "./MoreMenu"
 import {PageGroup} from "./PageGroup"
 import {PageRow} from "./PageRow"
-import {SidebarMenu} from "./SidebarMenu"
+import {LEVEL_WITH_ROW, SidebarMenu} from "./SidebarMenu"
 import {useSidebarView} from "./view"
 
 export interface PageListProps {
@@ -53,7 +53,7 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
                 open={moreOpen}
                 onOpenChange={setMoreOpen}
                 title={t("sidebar.morePages")}
-                alignOffset={collapsed ? undefined : -12}
+                alignOffset={collapsed ? undefined : LEVEL_WITH_ROW}
                 sideOffset={collapsed ? undefined : 12}
                 trigger={
                     <button
@@ -84,7 +84,7 @@ export const PageList = ({section, selectedKey, onSelect}: PageListProps) => {
     return (
         <GlideArea className="ag-sb-list" role={title ? "group" : undefined} aria-label={title}>
             {title && !collapsed ? (
-                <div className="flex h-[var(--sb-row)] items-center px-4 text-meta text-muted-foreground">
+                <div className="ag-sb-caption flex h-[var(--sb-row)] items-center px-[var(--sb-edge)] text-meta text-muted-foreground">
                     {title}
                 </div>
             ) : null}

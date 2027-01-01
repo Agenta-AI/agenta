@@ -21,6 +21,7 @@ import {
     withMcpAccountSource,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/mcpRail"
 import {mcpAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpAddView"
+import {mcpFixView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpFixView"
 import {mcpRepairView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpRepairView"
 import {mcpServerView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpServerView"
 
@@ -246,6 +247,7 @@ const docs = buildMcpAgentItem({slug: "docs-search", name: "docs-search"})
 // The view bodies load lazily; loading them once here keeps each test inside its time limit.
 beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpAddViewBody")
+    await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpFixViewBody")
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpServerViewBody")
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/McpRepairViewBody")
 }, 300_000)
@@ -667,6 +669,45 @@ describe("MCP server repair view", () => {
         )
         await waitFor(() => expect(mcps()).toEqual([docs]))
         expect(byText("Set permissions")).toBeUndefined()
+    })
+})
+
+describe("the servers that did not join a run", () => {
+    const server = {name: "linear", slug: "linear", needsAuthorization: true, needsOwnSignIn: true}
+    const personal = (own: object) => ({
+        ...endpoint("linear", "healthy"),
+        auth_mode: "oauth",
+        secret_id: "secret-1",
+        ...own,
+    })
+
+    it("offers the person's own sign-in, not a new connection", async () => {
+        endpoints.rows = [personal({user_sign_in: null})]
+        await openIn(mcpFixView, {servers: [server]})
+        expect(await findByText("Sign in", "button")).toBeTruthy()
+        expect(byText("Not set up in this project")).toBeUndefined()
+        expect(byText("Reconnect", "button")).toBeUndefined()
+    })
+
+    it("says the person is signed in once they are", async () => {
+        endpoints.rows = [personal({user_sign_in: {is_ready: true}})]
+        await openIn(mcpFixView, {servers: [server]})
+        expect(await findByText("Signed in")).toBeTruthy()
+        expect(byText("Sign in", "button")).toBeUndefined()
+    })
+
+    it("offers no project sign-in when the person can have none of their own", async () => {
+        endpoints.rows = [personal({})]
+        await openIn(mcpFixView, {servers: [server]})
+        expect(await findByText("Sign-in needed")).toBeTruthy()
+        expect(byText("Reconnect", "button")).toBeUndefined()
+    })
+
+    it("keeps Reconnect for a lapsed sign-in of the project", async () => {
+        endpoints.rows = [personal({user_sign_in: null})]
+        await openIn(mcpFixView, {servers: [{...server, needsOwnSignIn: false}]})
+        await click(await findByText("Reconnect", "button"))
+        expect(await findByText("connect step: linear")).toBeTruthy()
     })
 })
 

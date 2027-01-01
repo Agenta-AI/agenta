@@ -703,13 +703,19 @@ _EGRESS_INSECURE_WARNED = False
 
 
 class WebhooksConfig(BaseModel):
-    # AGENTA_WEBHOOKS_ALLOW_INSECURE / AGENTA_WEBHOOK_ALLOW_INSECURE are deprecated aliases; prefer AGENTA_INSECURE_EGRESS_ALLOWED.
-    allow_insecure: bool = (
-        os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
-        or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
-        or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-        or "false"
-    ).lower() in _TRUTHY
+    # Same names and order as `default_egress_allowed` in the SDK. Importing the SDK here
+    # would load LiteLLM in every process that reads the settings.
+    allow_insecure: bool = Field(
+        default_factory=lambda: (
+            (
+                os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
+                or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
+                or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
+                or "false"
+            ).lower()
+            in _TRUTHY
+        )
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1221,6 +1227,9 @@ class AgentaConfig(BaseModel):
     # hold the maintenance key.
     admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
     maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
+    # Verifies the secret tokens whose header names the key id `secret-token-1`. Optional:
+    # the API still signs with `auth_key`. Held by the API and the two workers only.
+    secret_token_key: str = os.getenv("AGENTA_SECRET_TOKEN_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.

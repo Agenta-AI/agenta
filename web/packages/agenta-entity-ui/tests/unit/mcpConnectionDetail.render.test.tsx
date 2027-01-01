@@ -19,7 +19,8 @@ import {McpProtocolError, type MCPEndpoint} from "@agenta/entities/mcpEndpoint"
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {listMcpTools, editMcpEndpoint} = vi.hoisted(() => ({
+const {listMcpTools, editMcpEndpoint, toastError} = vi.hoisted(() => ({
+    toastError: vi.fn(),
     listMcpTools: vi.fn(),
     editMcpEndpoint: vi.fn(),
 }))
@@ -30,6 +31,8 @@ vi.mock("../../../agenta-entities/src/mcpEndpoint/api/api", async (importOrigina
     listMcpTools,
     editMcpEndpoint,
 }))
+
+vi.mock("@agenta/ui/app-message", () => ({message: {success: vi.fn(), error: toastError}}))
 
 vi.mock("@agenta/shared/api", () => ({getAgentaApiUrl: () => "https://api.example.test"}))
 
@@ -378,6 +381,24 @@ describe("McpConnectionDetail: renaming", () => {
         await settle()
 
         expect(editMcpEndpoint).toHaveBeenCalledTimes(1)
+    })
+
+    it("asks for another name when the new one is taken", async () => {
+        listMcpTools.mockResolvedValue([])
+        editMcpEndpoint.mockRejectedValue(
+            Object.assign(new Error("Request failed with status code 409"), {
+                response: {
+                    status: 409,
+                    data: {detail: {code: "mcp_connection_name_taken", message: "Taken."}},
+                },
+            }),
+        )
+        await open(connected())
+        await typeName("Acme Prod")
+        await pressEnter()
+        await settle()
+
+        expect(toastError).toHaveBeenCalledExactlyOnceWith("Pick a name no other connection uses")
     })
 })
 

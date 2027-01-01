@@ -35,6 +35,7 @@ import {AgentTile} from "./AgentTile"
 import {InnerHeader} from "./InnerHeader"
 import {PAGE} from "./pageKeys"
 import {sidebarPlace} from "./place"
+import {SearchButton} from "./SearchButton"
 import {sessionRowKey} from "./sessionKeys"
 import {SIDEBAR_FEATURES} from "./sidebarFeatures"
 import {SidebarFooter} from "./SidebarFooter"
@@ -42,7 +43,9 @@ import {useAgentNames} from "./useSessionHeadingText"
 import {useSessionSection} from "./useSessionSection"
 import {useSyncLocalSessions} from "./useSyncLocalSessions"
 
+/** New session is one of them. */
 const SHORT_PAGES = 3
+const SEARCH = SIDEBAR_FEATURES.searchEverything ? <SearchButton scope="everything" /> : null
 
 const PAGE_OF_VIEW: Record<AgentPageView, string> = {
     sessions: PAGE.sessions,
@@ -145,6 +148,7 @@ export const createAgentScope = (
             openId: typeof query.session_id === "string" ? query.session_id : null,
             paging: "press",
             button,
+            search: SEARCH,
         })
         return useMemo(
             () => [

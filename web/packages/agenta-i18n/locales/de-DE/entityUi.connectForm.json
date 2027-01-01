@@ -3,6 +3,7 @@
     "connectName": "{{name}} verbinden",
     "name": "Name",
     "required": "Gib einen Namen für diese Verbindung ein.",
+    "nameTaken": "Einen Namen wählen, den keine andere Verbindung nutzt",
     "namePlaceholder": "z. B. Support-Postfach",
     "authMethod": "Authentifizierungsmethode",
     "apiKey": "API-Schlüssel",

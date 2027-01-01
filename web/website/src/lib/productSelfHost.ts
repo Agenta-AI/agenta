@@ -79,7 +79,7 @@ export const DEPLOY_TABS: TermTab[] = [
   {
     id: "helm",
     label: "Kubernetes (Helm)",
-    guide: "https://agenta.ai/docs/self-host/guides/deploy-to-kubernetes",
+    guide: "https://agenta.ai/docs/self-host/deploy/deploy-to-kubernetes",
     lines: [
       {
         kind: "comment",

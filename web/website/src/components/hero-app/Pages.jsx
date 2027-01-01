@@ -82,7 +82,7 @@ export function HomePage({ a, s }) {
         <div className="hx-greet">
           Good morning, {WORKSPACE.user.name.split(" ")[0]}
         </div>
-        <h1 className="hx-h1">What should we work on?</h1>
+        <h2 className="hx-h1">What should we work on?</h2>
         <div className="hx-homecomp">
           <div className="composer nccomp" style={{ margin: 0 }}>
             <textarea
@@ -247,7 +247,7 @@ export function AgentsPage({ a }) {
     <div className="hx-scroll">
       <div className="hx-list960">
         <div className="row g8 hx-pagetitle">
-          <h1>Agents</h1>
+          <h2>Agents</h2>
           <span className="grow" />
           <button type="button" className="btn">
             <BookOpen size={14} />
@@ -677,7 +677,7 @@ export function SkillsPage({ a, s }) {
       <div className="hx-scroll">
         <div className="hx-list1248">
           <div className="row g8 hx-pagetitle">
-            <h1>Skills</h1>
+            <h2>Skills</h2>
             <span className="grow" />
             <button type="button" className="btn">
               <BookOpen size={14} />
@@ -879,7 +879,7 @@ function AutomationList({ a, s }) {
     <div className="hx-scroll">
       <div className="hx-list1248 hx-autolist">
         <div className="row g8 hx-pagetitle">
-          <h1>Automations</h1>
+          <h2>Automations</h2>
           <span className="grow" />
           <button type="button" className="btn">
             <BookOpen size={14} />
@@ -1005,7 +1005,7 @@ function AutomationDetail({ a, s, x }) {
           className="row g8"
           style={{ alignItems: "flex-start", marginTop: 12 }}
         >
-          <h1 className="hx-atitle grow">{x.name}</h1>
+          <h2 className="hx-atitle grow">{x.name}</h2>
           <AutomationMenu a={a} x={x} detail />
         </div>
         <div className="hx-ameta">
@@ -1139,9 +1139,9 @@ function AutomationRuns({ a, x }) {
       <div className="row grow" style={{ minHeight: 0, alignItems: "stretch" }}>
         <div className="hx-runlist">
           <div className="row" style={{ padding: "0 4px" }}>
-            <h1 className="grow" style={{ fontSize: 16, fontWeight: 600 }}>
+            <h2 className="grow" style={{ fontSize: 16, fontWeight: 600 }}>
               Run history
-            </h1>
+            </h2>
             <Ib label="Filter runs">
               <Funnel size={14} />
             </Ib>
