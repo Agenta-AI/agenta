@@ -43,7 +43,7 @@ import { sandboxFileText } from "./subscription-login/files.ts";
 import {
   describePiModelsJsonPlan,
   isPiModelConfigApplicable,
-  isPiModelRegistrationPlan,
+  isPiBuiltinProviderPlan,
   PI_MODELS_JSON_FILENAME,
   piBuiltinServesBaseUrl,
   piProviderBaseUrl,
@@ -1058,9 +1058,9 @@ export interface PrepareLocalPiAssetsInput {
    *
    * A CUSTOM-PROVIDER plan additionally suppresses seeding the operator's personal `auth.json`:
    * that run authenticates purely from the vault key referenced by `$OPENAI_API_KEY`, and a copied
-   * login could let Pi fall back to the operator's own provider. A REGISTRATION plan is the
-   * opposite case — it merges a model into a provider Pi already has, which authenticates exactly
-   * like that provider's catalog models do, so credential seeding is left untouched.
+   * login could let Pi fall back to the operator's own provider. A BUILT-IN PROVIDER plan is
+   * the opposite case — it merges into a provider Pi already has, which authenticates exactly like
+   * that provider's catalog models do, so credential seeding is left untouched.
    */
   piModelConfig?: PiModelsJsonPlan;
   log?: Log;
@@ -1238,7 +1238,7 @@ export function prepareLocalPiAssets({
     log,
     {
       seedCredentials: !(
-        piModelConfig && !isPiModelRegistrationPlan(piModelConfig)
+        piModelConfig && !isPiBuiltinProviderPlan(piModelConfig)
       ),
     },
   );

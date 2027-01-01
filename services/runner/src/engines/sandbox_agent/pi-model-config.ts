@@ -6,7 +6,7 @@
  * `pi-assets.ts` and `daytona.ts`; this module only decides whether a plan applies and produces
  * the exact document shape.
  *
- * `models.json` is a Pi mechanism (see the bundled Pi docs `docs/models.md`), and Pi reads it two
+ * `models.json` is a Pi mechanism (see the bundled Pi docs `docs/models.md`), and Pi reads it three
  * ways. This module has one builder per way, and a run produces AT MOST ONE plan:
  *
  *  - `buildPiModelConfigPlan` registers a whole CUSTOM PROVIDER — a managed OpenAI-compatible
@@ -18,8 +18,10 @@
  *    Pi) is not in it and the session refuses to select it. Pi's documented merge semantics for a
  *    built-in provider keep every built-in model and upsert the custom one, so this registers the
  *    requested model and nothing else.
+ *  - `buildPiGatewayOverridePlan` changes ONE FIELD of models Pi already has built in: on a gateway
+ *    route it empties their fallback list, which the gateway does not accept.
  *
- * The input stays neutral in both cases — no Pi-specific wire field is introduced.
+ * The input stays neutral in every case — no Pi-specific wire field is introduced.
  */
 import type { AgentRunRequest } from "../../protocol.ts";
 import { harnessKindOf } from "../../harness-kind.ts";
@@ -27,7 +29,10 @@ import type {
   PiBuiltinModel,
   PiBuiltinRegistry,
 } from "./pi-builtin-registry.ts";
-import { GATEWAY_CREDENTIALS_VALUE_ENV } from "./run-plan.ts";
+import {
+  GATEWAY_CREDENTIALS_VALUE_ENV,
+  materializeGatewayHeaders,
+} from "./run-plan.ts";
 import { GATEWAY_PLACEHOLDER_API_KEY } from "../../extensions/model-provider-override.ts";
 import piModelsGenerated from "../../../config/pi-models.generated.json" with {
   type: "json",
@@ -113,27 +118,46 @@ export interface PiModelRegistrationPlan {
   models: [PiModelEntry];
 }
 
-/** The two shapes a run's `models.json` can take. A run produces at most one. */
-export type PiModelsJsonPlan = PiModelConfigPlan | PiModelRegistrationPlan;
+/**
+ * A plan to change fields of models a built-in provider ALREADY HAS. Pi merges each override into
+ * its own definition, `compat` key by key, so every field the override does not name stays.
+ */
+export interface PiModelOverridePlan {
+  /** A Pi BUILT-IN provider id. */
+  builtinProvider: string;
+  /** Nothing is registered: an entry here would replace Pi's definition instead of merging. */
+  models: [];
+  /** The changed fields, by model id. */
+  modelOverrides: Record<string, { compat: Record<string, unknown> }>;
+}
 
-/** Narrow a plan to the built-in-provider merge (the other shape registers a custom provider). */
-export function isPiModelRegistrationPlan(
+/** The shapes a run's `models.json` can take. A run produces at most one. */
+export type PiModelsJsonPlan =
+  | PiModelConfigPlan
+  | PiModelRegistrationPlan
+  | PiModelOverridePlan;
+
+/** Narrow a plan to those that merge into a built-in provider (the other registers a custom one). */
+export function isPiBuiltinProviderPlan(
   plan: PiModelsJsonPlan,
-): plan is PiModelRegistrationPlan {
+): plan is PiModelRegistrationPlan | PiModelOverridePlan {
   return "builtinProvider" in plan;
 }
 
 /** The Pi provider id a plan registers under — the `<provider>` half of `<provider>/<model>`. */
 export function piModelsJsonProviderId(plan: PiModelsJsonPlan): string {
-  return isPiModelRegistrationPlan(plan)
+  return isPiBuiltinProviderPlan(plan)
     ? plan.builtinProvider
     : plan.providerId;
 }
 
 /** One-line description of a plan for run logs. Carries ids only, never a credential. */
 export function describePiModelsJsonPlan(plan: PiModelsJsonPlan): string {
+  if ("modelOverrides" in plan) {
+    return `kind=builtin-model-override provider=${plan.builtinProvider} model=${Object.keys(plan.modelOverrides).join(",")}`;
+  }
   const models = plan.models.map((model) => model.id).join(",");
-  return isPiModelRegistrationPlan(plan)
+  return isPiBuiltinProviderPlan(plan)
     ? `kind=builtin-model-registration provider=${plan.builtinProvider} model=${models}`
     : `kind=custom-provider provider=${plan.providerId} api=${plan.api} model=${models}`;
 }
@@ -157,8 +181,8 @@ function variantBaseId(modelId: string): string | undefined {
  * list names the concrete models Pi may fall back to for THAT model, and Pi sends it as a
  * `fallbacks` request field. A registered id has no known fallback contract, and the Agenta
  * gateway refuses the field on a standard provider route (HTTP 400 `routing_field_not_allowed`),
- * so an inherited list breaks every turn. A built-in model is never registered, so its own list
- * is untouched.
+ * so an inherited list breaks every turn. A built-in model is never registered: its own list stays
+ * on a direct route, and `buildPiGatewayOverridePlan` empties it on a gateway route.
  */
 function withoutFallbackModels(
   compat: Record<string, unknown>,
@@ -338,6 +362,43 @@ export function buildPiModelRegistrationPlan(
   return {
     builtinProvider: provider,
     models: [{ id: modelId, ...(compat ? { compat } : {}) }],
+  };
+}
+
+/**
+ * Plan the removal of the fallback lists of Pi's built-in models on a gateway route.
+ *
+ * Pi sends `compat.allowedFallbackModels` as a `fallbacks` request field, and the gateway refuses
+ * that field because it can select models outside the connection's allowlist. An empty list makes Pi
+ * omit the field. The plan covers every listed model of the run's provider, so it does not depend
+ * on how the request spells the model id.
+ *
+ * Returns `undefined` for a non-Pi harness, for a route that is not the gateway (the provider
+ * itself accepts the field), and for a provider with no listed model.
+ */
+export function buildPiGatewayOverridePlan(
+  request: AgentRunRequest,
+  registry: PiBuiltinRegistry,
+): PiModelOverridePlan | undefined {
+  if (!isPiHarness(request.harness)) return undefined;
+  if (Object.keys(materializeGatewayHeaders(request)).length === 0)
+    return undefined;
+  const provider = piProviderId(request.modelConnection?.provider);
+  if (!provider) return undefined;
+
+  const listed = registry
+    .models(provider)
+    .filter((model) => model.compat?.allowedFallbackModels !== undefined);
+  if (listed.length === 0) return undefined;
+  return {
+    builtinProvider: provider,
+    models: [],
+    modelOverrides: Object.fromEntries(
+      listed.map((model) => [
+        model.id,
+        { compat: { allowedFallbackModels: [] } },
+      ]),
+    ),
   };
 }
 
@@ -590,18 +651,21 @@ export function buildPiModelConfigPlan(
  * placeholder; its actual authentication stays in the dedicated header. A registration plan is
  * keyed by the BUILT-IN provider id and carries only `models`, so Pi keeps that provider's
  * built-in endpoint, dialect, credential, and every model it already ships, and merely upserts
- * the one requested id.
+ * the one requested id. An override plan is keyed the same way and carries only `modelOverrides`.
  */
 export function serializePiModelsJson(plan: PiModelsJsonPlan): string {
-  const block = isPiModelRegistrationPlan(plan)
-    ? { models: plan.models }
-    : {
-        baseUrl: plan.baseUrl,
-        api: plan.api,
-        apiKey: plan.apiKey,
-        ...(plan.headers ? { headers: plan.headers } : {}),
-        models: plan.models,
-      };
+  const block =
+    "modelOverrides" in plan
+      ? { modelOverrides: plan.modelOverrides }
+      : isPiBuiltinProviderPlan(plan)
+        ? { models: plan.models }
+        : {
+            baseUrl: plan.baseUrl,
+            api: plan.api,
+            apiKey: plan.apiKey,
+            ...(plan.headers ? { headers: plan.headers } : {}),
+            models: plan.models,
+          };
   const document = { providers: { [piModelsJsonProviderId(plan)]: block } };
   return `${JSON.stringify(document, null, 2)}\n`;
 }
