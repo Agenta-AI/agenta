@@ -354,11 +354,11 @@ const QueuedMessagesDock = ({
                     {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item
                         header does not need explaining. Its label helper still applies. */}
                     <Button
-                        size="icon-xs"
+                        size={phone ? "icon-phone" : "icon-xs"}
                         variant="ghost"
                         // The label says the state; aria-expanded would pin the kit's open fill.
                         aria-label={getCollapseLabel(collapsed)}
-                        className="text-muted-foreground hover:text-foreground in-data-[phone-scale]:size-8"
+                        className="text-muted-foreground hover:text-foreground"
                         onClick={() => setCollapsed((c) => !c)}
                     >
                         {/* MICRO-01: points up while the list is open. */}

@@ -70,6 +70,9 @@ const buttonVariants = cva(
                     "h-control-sm gap-1.5 px-btn-sm text-btn-sm rounded-control has-[[data-icon=inline-start]]:pl-btn-icon-pad has-[[data-icon=inline-end]]:pr-btn-icon-pad [&_svg:not([class*='size-'])]:size-btn-icon",
                 "icon-compact":
                     "size-control-sm p-0 text-btn-sm rounded-control [&_svg:not([class*='size-'])]:size-btn-icon",
+                // The phone scale: looks 32px, takes a tap on 44px.
+                "icon-phone":
+                    "relative size-8 p-0 rounded-md after:absolute after:-inset-1.5 after:content-[''] [&_svg]:size-4.5",
             },
         },
         compoundVariants: [

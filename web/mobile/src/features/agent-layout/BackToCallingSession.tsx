@@ -29,10 +29,10 @@ export const BackToCallingSession = ({
             <Button
                 asChild
                 variant="ghost"
-                size={iconOnly ? "icon-sm" : "sm"}
+                size={iconOnly ? "icon-phone" : "sm"}
                 className={
                     iconOnly
-                        ? "relative size-8 after:absolute after:-inset-x-0.5 after:-inset-y-1.5"
+                        ? "after:-inset-x-0.5"
                         : "min-w-0 max-w-60 shrink gap-1.5 px-2 font-normal text-muted-foreground hover:text-foreground"
                 }
             >

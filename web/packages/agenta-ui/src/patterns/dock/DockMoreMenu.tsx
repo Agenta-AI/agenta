@@ -200,12 +200,7 @@ export const DockMoreMenu = ({
                         ) : null}
                     </span>
                     <SheetClose asChild>
-                        <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={t("common.close")}
-                            className="relative size-8 after:absolute after:-inset-1.5 after:content-[''] [&_svg]:size-[18px]"
-                        >
+                        <Button size="icon-phone" variant="ghost" aria-label={t("common.close")}>
                             <X />
                         </Button>
                     </SheetClose>

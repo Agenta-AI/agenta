@@ -203,12 +203,11 @@ export function ComposerPlusSheet({
                             <div className="flex h-11 shrink-0 items-center gap-1 pl-1 pr-3 text-foreground">
                                 <Button
                                     variant="ghost"
-                                    size="icon"
+                                    size="icon-phone"
                                     aria-label={t("chat.chatComposer.backToAdd")}
                                     onClick={toAdd}
-                                    className="relative size-8 rounded-md after:absolute after:-inset-1.5 after:content-['']"
                                 >
-                                    <CaretLeft className="size-4.5" />
+                                    <CaretLeft />
                                 </Button>
                                 <span className={cn("min-w-0 truncate text-title", LIFT.title)}>
                                     {t("chat.chatComposer.model")}

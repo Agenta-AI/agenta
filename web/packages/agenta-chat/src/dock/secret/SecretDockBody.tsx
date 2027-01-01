@@ -722,7 +722,7 @@ export const SecretDockBody = ({
                         {text}
                     </Button>
                 ) : (
-                    <code className="break-words rounded-sm bg-secondary px-1 pb-[0.62px] pt-[1.38px] font-mono text-code-sm font-medium in-data-[phone-scale]:text-[13px]/[18px]">
+                    <code className="break-words rounded-sm bg-secondary px-1 pb-[0.62px] pt-[1.38px] font-mono text-code-sm font-medium in-data-[phone-scale]:text-(length:--text-meta) in-data-[phone-scale]:leading-4.5">
                         {text}
                     </code>
                 ),
