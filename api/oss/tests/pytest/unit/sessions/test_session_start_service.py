@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from oss.tests.pytest.utils.principals import make_envelope
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.executions.dtos import (
     SessionExecutionSettlement,
     SessionExecutionState,
@@ -90,7 +91,7 @@ def _service(
         inputs_service=inputs or AsyncMock(),
         executions_dao=executions or AsyncMock(),
         workflows_service=workflows or AsyncMock(),
-        lock_engine=_MemoryLock(),
+        coordination=RedisSessionCoordination(_MemoryLock()),
         poll_timeout_seconds=timeout,
     )
 
@@ -365,7 +366,7 @@ async def test_two_concurrent_same_key_starts_dispatch_once():
         inputs_service=Inputs(),
         executions_dao=Executions(),
         workflows_service=Workflows(),
-        lock_engine=_MemoryLock(),
+        coordination=RedisSessionCoordination(_MemoryLock()),
         poll_timeout_seconds=0.2,
     )
 
@@ -400,7 +401,7 @@ async def test_live_initial_heartbeat_prevents_duplicate_dispatch_without_settle
         executions_dao=executions,
         streams_dao=streams,
         workflows_service=workflows,
-        lock_engine=_MemoryLock(),
+        coordination=RedisSessionCoordination(_MemoryLock()),
         poll_timeout_seconds=0,
     )
     first, second = await asyncio.gather(
@@ -427,7 +428,7 @@ async def test_unrelated_heartbeat_does_not_confirm_start():
         executions_dao=executions,
         streams_dao=streams,
         workflows_service=AsyncMock(),
-        lock_engine=_MemoryLock(),
+        coordination=RedisSessionCoordination(_MemoryLock()),
         poll_timeout_seconds=0,
     )
     with pytest.raises(SessionStartNotDurable):
@@ -751,7 +752,7 @@ async def test_concurrent_retries_after_a_release_dispatch_exactly_once():
             inputs_service=inputs,
             executions_dao=Executions(),
             workflows_service=Workflows(unreachable),
-            lock_engine=lock,
+            coordination=RedisSessionCoordination(lock),
             poll_timeout_seconds=0.2,
         ).start_once(**_args())
 
@@ -842,7 +843,7 @@ def _start_with_streams(streams, events):
         inputs_service=inputs,
         executions_dao=executions,
         workflows_service=workflows,
-        lock_engine=_MemoryLock(),
+        coordination=RedisSessionCoordination(_MemoryLock()),
         streams_dao=streams,
         poll_timeout_seconds=0,
     )
@@ -909,7 +910,7 @@ async def test_a_failed_session_row_create_holds_no_claim_and_a_retry_dispatches
             inputs_service=inputs,
             executions_dao=executions,
             workflows_service=workflows,
-            lock_engine=_MemoryLock(),
+            coordination=RedisSessionCoordination(_MemoryLock()),
             streams_dao=streams,
             poll_timeout_seconds=0,
         )
@@ -963,7 +964,7 @@ async def test_a_start_whose_row_was_created_concurrently_checks_it_before_any_c
         inputs_service=inputs,
         executions_dao=AsyncMock(),
         workflows_service=workflows,
-        lock_engine=_MemoryLock(),
+        coordination=RedisSessionCoordination(_MemoryLock()),
         streams_dao=streams,
         poll_timeout_seconds=0,
     )
@@ -999,7 +1000,7 @@ async def test_a_start_on_a_channel_thread_s_id_claims_nothing():
         inputs_service=inputs,
         executions_dao=AsyncMock(),
         workflows_service=workflows,
-        lock_engine=_MemoryLock(),
+        coordination=RedisSessionCoordination(_MemoryLock()),
         streams_dao=streams,
         poll_timeout_seconds=0,
     )

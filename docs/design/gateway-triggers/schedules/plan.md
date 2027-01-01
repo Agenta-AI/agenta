@@ -202,8 +202,13 @@ values. Parents on `oss000000003` (current core_oss head); runs both editions.
   from the entity type.
 - **Composio path**: the *worker task* (not HTTP ingress — ingress must keep ack-fast) does the
   `ti_id` → subscription lookup, then calls `dispatch`.
-- **Schedule path**: `refresh_schedules` already holds the schedule row; enqueues a task that
-  calls `dispatch` directly — no lookup.
+- For a recurring schedule, `refresh_schedules` commits the event to
+  `trigger_schedule_submissions` before enqueue. TaskIQ receives the project ID, schedule ID,
+  event ID and event. An enqueue acknowledgment removes the submission. A later refresh retries
+  pending submissions with the same event ID. A duplicate message must win the existing atomic
+  delivery claim before starting a turn. A one-time schedule stays due until delivery and uses
+  the same queue without a submission row. The worker reloads the schedule and the dispatcher
+  checks current access before starting a turn.
 - **Webhook dispatcher** (`tasks/asyncio/webhooks/dispatcher.py`): add an `is_active` gate
   (silent skip when paused). Today it has no flag gate at all — this is the runtime half of the
   new webhook play/pause.

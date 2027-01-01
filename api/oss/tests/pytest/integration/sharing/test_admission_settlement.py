@@ -301,7 +301,7 @@ def _commands_service(
         interactions_service=SessionInteractionsService(
             interactions_dao=SessionInteractionsDAO(engine=engine)
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=DirectControlDelivery(
             continue_input=lambda command: deliver_continue_input(
                 command=command,

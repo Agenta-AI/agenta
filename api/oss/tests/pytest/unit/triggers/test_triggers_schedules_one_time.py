@@ -58,6 +58,10 @@ def _one_time(*, run_at=_RUN_AT, is_active=True):
 
 def _service(*, recurring=None, due=None):
     dao = MagicMock()
+    dao.fetch_schedule_submissions = AsyncMock(return_value=[])
+    dao.store_schedule_submission = AsyncMock(return_value=True)
+    dao.delete_schedule_submission = AsyncMock()
+    dao.defer_schedule_submission = AsyncMock()
     dao.fetch_active_recurring_schedules_with_project = AsyncMock(
         return_value=[(uuid4(), s) for s in (recurring or [])]
     )
@@ -75,7 +79,7 @@ def _service(*, recurring=None, due=None):
         connections_service=MagicMock(),
         workflows_service=MagicMock(),
     )
-    service.schedule_dispatch_task = MagicMock(kiq=AsyncMock())
+    service.schedule_enqueuer = MagicMock(enqueue=AsyncMock())
     return service, dao
 
 
@@ -195,7 +199,9 @@ class TestOneTimePass:
         )
 
         assert dao.fetch_due_one_time_schedules.await_args.kwargs["due_by"] == _RUN_AT
-        kwargs = service.schedule_dispatch_task.kiq.await_args.kwargs
+        kwargs = service.schedule_enqueuer.enqueue.await_args.kwargs[
+            "submission"
+        ].model_dump(mode="json")
         assert kwargs["event_id"] == f"{sched.id}:2026-06-22T10:30:00+00:00"
         assert kwargs["event"]["metadata"]["id"] == kwargs["event_id"]
         assert kwargs["schedule_id"] == str(sched.id)
@@ -211,7 +217,9 @@ class TestOneTimePass:
         )
 
         assert dao.fetch_due_one_time_schedules.await_args.kwargs["due_by"] == late_tick
-        kwargs = service.schedule_dispatch_task.kiq.await_args.kwargs
+        kwargs = service.schedule_enqueuer.enqueue.await_args.kwargs[
+            "submission"
+        ].model_dump(mode="json")
         assert kwargs["event_id"] == f"{sched.id}:{_RUN_AT.isoformat()}"
 
     async def test_the_tick_before_run_at_does_not_reach_it(self):
@@ -267,8 +275,8 @@ class TestOneTimePass:
         )
 
         first, second = (
-            c.kwargs["event_id"]
-            for c in service.schedule_dispatch_task.kiq.await_args_list
+            c.kwargs["submission"].event_id
+            for c in service.schedule_enqueuer.enqueue.await_args_list
         )
         assert first == second
 
@@ -284,7 +292,9 @@ class TestOneTimePass:
 
         assert await service.refresh_schedules(timestamp=tick, interval=1)
 
-        kwargs = service.schedule_dispatch_task.kiq.await_args.kwargs
+        kwargs = service.schedule_enqueuer.enqueue.await_args.kwargs[
+            "submission"
+        ].model_dump(mode="json")
         assert kwargs["event_id"] == f"{recurring.id}:{tick.isoformat()}"
 
     async def test_a_fetch_failure_reports_failure(self):
@@ -323,17 +333,17 @@ class TestOneTimePass:
         dao.purge_stale_hidden_schedules = AsyncMock(side_effect=RuntimeError("db"))
 
         assert not await service.refresh_schedules(timestamp=_RUN_AT, interval=1)
-        assert service.schedule_dispatch_task.kiq.await_count == 1
+        assert service.schedule_enqueuer.enqueue.await_count == 1
 
     async def test_a_dispatch_failure_reports_failure_and_keeps_going(self):
         first, second = _one_time(), _one_time()
         service, _ = _service(due=[first, second])
-        service.schedule_dispatch_task.kiq = AsyncMock(
+        service.schedule_enqueuer.enqueue = AsyncMock(
             side_effect=[RuntimeError("queue"), None]
         )
 
         assert not await service.refresh_schedules(timestamp=_RUN_AT, interval=1)
-        assert service.schedule_dispatch_task.kiq.await_count == 2
+        assert service.schedule_enqueuer.enqueue.await_count == 2
 
 
 # -- the column mapping --------------------------------------------------------------

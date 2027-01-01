@@ -316,7 +316,7 @@ async def test_delivery_failure_keeps_answer_and_continuation_recoverable():
         commands_dao=commands,
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -412,7 +412,7 @@ async def test_parallel_answers_wait_then_share_one_continuation():
         commands_dao=commands,
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -506,7 +506,7 @@ async def test_approve_all_commits_one_continuation_for_the_batch():
         commands_dao=commands,
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -565,7 +565,7 @@ async def test_post_commit_failures_do_not_reject_an_accepted_answer():
         commands_dao=commands,
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -625,7 +625,7 @@ async def test_sweep_redelivers_continuation_without_a_heartbeat():
         commands_dao=commands,
         streams_service=None,
         interactions_service=_Interactions(interaction),
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=_Executions(
             project_id=project_id, session_id="session-1", source_id="source-1"
@@ -660,7 +660,7 @@ async def test_next_send_resumes_the_same_open_continuation():
         commands_dao=commands,
         streams_service=None,
         interactions_service=_Interactions(interaction),
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=_Executions(
             project_id=project_id, session_id="session-1", source_id="source-1"
@@ -706,7 +706,7 @@ async def test_exhausted_continuation_stays_recoverable(monkeypatch):
                 data=SessionInteractionData(resolution={"approved": True}),
             )
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -754,7 +754,7 @@ async def test_only_the_winning_started_outcome_is_admitted():
                 data=SessionInteractionData(resolution={"approved": True}),
             )
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -854,7 +854,7 @@ async def test_parked_running_continuation_does_not_own_send_preflight():
                 data=SessionInteractionData(resolution={"approved": True}),
             )
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -910,7 +910,7 @@ async def test_stale_heartbeat_never_replays_an_admitted_continuation():
                 data=SessionInteractionData(resolution={"approved": True}),
             )
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -952,7 +952,7 @@ async def test_stop_winner_blocks_continuation_admission():
                 data=SessionInteractionData(resolution={"approved": True}),
             )
         ),
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -983,7 +983,7 @@ async def test_watchdog_keeps_lost_continuation_recoverable():
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -1017,7 +1017,7 @@ async def test_a_lost_turn_promotes_the_next_queued_input():
         commands_dao=commands,
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
         inputs_dao=items,
@@ -1058,7 +1058,7 @@ async def test_a_raised_delivery_leaves_the_promoted_input_recoverable():
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_Raising(),
         executions_dao=executions,
         inputs_dao=_Inputs([_pending_input(project_id, policy="queue", position=1)]),
@@ -1089,7 +1089,7 @@ async def test_a_lost_turn_that_was_stopping_leaves_the_queue_parked():
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
         inputs_dao=items,
@@ -1120,7 +1120,7 @@ async def test_persisted_completion_terminalizes_continuation_before_recovery():
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -1150,7 +1150,7 @@ async def test_persisted_error_ending_terminalizes_continuation_as_failed():
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -1179,7 +1179,7 @@ async def test_error_ending_leaves_a_stopping_continuation_to_its_stop():
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -1237,7 +1237,7 @@ async def test_completion_promotes_exactly_one_pending_input_once(monkeypatch):
         commands_dao=commands,
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
         inputs_dao=items,
@@ -1293,7 +1293,7 @@ async def test_done_record_admits_promoted_input_within_one_second(monkeypatch):
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_ReleaseAwareDelivery(),
         executions_dao=executions,
         inputs_dao=items,
@@ -1335,7 +1335,7 @@ async def test_completion_handles_a_lost_input_delivery_reservation(monkeypatch)
         commands_dao=commands,
         streams_service=None,
         interactions_service=None,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
         inputs_dao=items,
@@ -1409,7 +1409,7 @@ async def test_a_late_delivery_failure_does_not_demote_a_running_continuation():
         commands_dao=commands,
         streams_service=None,
         interactions_service=_Interactions(interaction),
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -1461,7 +1461,7 @@ async def test_a_send_after_the_budget_is_spent_reopens_the_continuation(monkeyp
         commands_dao=commands,
         streams_service=None,
         interactions_service=_Interactions(interaction),
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -1518,7 +1518,7 @@ def _stop_service(*, project_id, command_data, inputs):
         commands_dao=commands,
         streams_service=streams,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=_Executions(
             project_id=project_id,
@@ -1654,7 +1654,7 @@ async def _answer_paused(*, source, earlier):
         commands_dao=commands,
         streams_service=None,
         interactions_service=_Interactions(interaction),
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -1818,7 +1818,7 @@ async def test_an_in_band_answer_links_a_continuation_that_the_caller_runs(
         commands_dao=commands,
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=delivery,
         executions_dao=executions,
     )
@@ -1901,7 +1901,7 @@ async def test_a_replayed_consumed_answer_does_not_block_a_pending_answer(
         commands_dao=_Commands(),
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -1956,7 +1956,7 @@ async def test_a_batch_of_consumed_answers_continues_nothing():
         commands_dao=commands,
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )
@@ -2001,7 +2001,7 @@ def _caller_service(project_id, interaction_id):
         commands_dao=commands,
         streams_service=None,
         interactions_service=interactions,
-        lock_engine=None,
+        coordination=None,
         delivery=_Unreachable(),
         executions_dao=executions,
     )

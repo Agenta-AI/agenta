@@ -12,6 +12,7 @@ from oss.src.core.triggers.dtos import (
     TriggerScheduleData,
     TriggerScheduleEdit,
     TriggerScheduleFlags,
+    TriggerScheduleSubmission,
     TriggerSubscription,
     TriggerSubscriptionCreate,
     TriggerSubscriptionData,
@@ -26,6 +27,7 @@ from oss.src.dbs.postgres.access.mappings import (
 from oss.src.dbs.postgres.triggers.dbes import (
     TriggerDeliveryDBE,
     TriggerScheduleDBE,
+    TriggerScheduleSubmissionDBE,
     TriggerSubscriptionDBE,
 )
 
@@ -299,4 +301,19 @@ def map_delivery_dbe_to_dto(
         schedule_id=delivery_dbe.schedule_id,
         #
         event_id=delivery_dbe.event_id,
+    )
+
+
+# --- Schedule submission ---------------------------------------------------- #
+
+
+def map_schedule_submission_dbe_to_dto(
+    *,
+    submission_dbe: TriggerScheduleSubmissionDBE,
+) -> TriggerScheduleSubmission:
+    return TriggerScheduleSubmission(
+        project_id=submission_dbe.project_id,
+        schedule_id=submission_dbe.schedule_id,
+        event_id=submission_dbe.event_id,
+        event=submission_dbe.event,
     )

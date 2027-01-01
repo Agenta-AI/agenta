@@ -17,7 +17,9 @@ import pytest_asyncio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
-import oss.src.core.sessions.streams.service as service_module
+from oss.src.core.sessions.coordination.types import TurnAdmission
+from oss.src.dbs.redis.sessions import locks
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions.router import SessionStreamsRouter
 from oss.src.apis.fastapi.sharing.utils import NOT_FOUND_ERROR
 from oss.src.core.access.dtos import (
@@ -243,7 +245,9 @@ def admission(world):
 
 @pytest.fixture
 def service(dao, lock_engine):
-    return SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    return SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
 
 
 @pytest.fixture
@@ -263,7 +267,7 @@ def spies(monkeypatch):
         "get_turn_admission",
     ]
     for name in names:
-        original = getattr(service_module, name)
+        original = getattr(locks, name)
 
         def _wrap(original=original, name=name):
             async def _spy(*args, **kwargs):
@@ -277,7 +281,7 @@ def spies(monkeypatch):
 
             return _spy
 
-        monkeypatch.setattr(service_module, name, _wrap())
+        monkeypatch.setattr(locks, name, _wrap())
     return counts
 
 
@@ -911,7 +915,6 @@ async def test_admission_record_counts_only_for_the_running_turn(lock_engine, re
     renewal) for a turn that does not."""
     from oss.src.dbs.redis.sessions.contract import running_key
     from oss.src.dbs.redis.sessions.locks import (
-        TurnAdmission,
         get_turn_admission,
         record_turn_admission,
     )
@@ -945,7 +948,7 @@ async def test_admission_record_counts_only_for_the_running_turn(lock_engine, re
 
 
 async def test_admission_record_write_error_is_swallowed(lock_engine, redis):
-    from oss.src.dbs.redis.sessions.locks import TurnAdmission, record_turn_admission
+    from oss.src.dbs.redis.sessions.locks import record_turn_admission
 
     async def _broken(*_args, **_kwargs):
         raise ConnectionError("redis down")

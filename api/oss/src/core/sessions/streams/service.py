@@ -1,6 +1,6 @@
 """Session streams service — coordination plane.
 
-Edits the Redis nest (alive ⊇ running ⊇ attached) and mirrors it to the durable
+Tracks turn and watcher ownership and mirrors it to the durable
 session_streams row. Runs nothing itself: the runner (execution plane) is the only
 component that runs an agent.
 
@@ -23,8 +23,10 @@ from oss.src.core.access.dtos import (
 )
 from oss.src.utils.logging import get_module_logger
 
-from oss.src.dbs.redis.shared.engine import LockEngine
-from oss.src.dbs.redis.sessions.contract import (
+from oss.src.core.sessions.coordination.interfaces import SessionCoordinationInterface
+from oss.src.core.sessions.coordination.types import (
+    SessionHeartbeatGuardLost,
+    TurnAdmission,
     CONCURRENCY_LIMIT,
     WATCH_LIFECYCLE_ENDED,
     WATCH_LIFECYCLE_RUNNING,
@@ -32,31 +34,6 @@ from oss.src.dbs.redis.sessions.contract import (
     validate_session_id as _validate_session_id_fn,
 )
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
-from oss.src.dbs.redis.sessions.locks import (
-    SessionHeartbeatGuardLost,
-    acquire_alive_with_start,
-    acquire_running,
-    bind_turn_for_beat,
-    displace_turns,
-    TurnAdmission,
-    forget_turn_admissions,
-    get_turn_admission,
-    release_running,
-    session_heartbeat_guard,
-    get_alive_owner,
-    get_running_owner,
-    get_session_liveness,
-    get_turn_start,
-    get_routable_turn_binding,
-    mark_turn_superseded,
-    record_turn_start,
-    redis_time_ms,
-    refresh_alive,
-    refresh_running,
-    release_alive,
-    release_attached,
-    steal_attached,
-)
 
 from oss.src.core.sessions.streams.dtos import (
     CommandMode,
@@ -222,16 +199,30 @@ def derive_command_mode(request: SessionStreamCommandRequest) -> CommandMode:
     return CommandMode.attach
 
 
+def _heartbeat_fields(
+    project_id: UUID, request: SessionHeartbeatRequest, admission_envelope: RunEnvelope
+) -> dict[str, Optional[str]]:
+    principal = admission_envelope.authority.principal
+    return {
+        "project_id": str(project_id),
+        "principal_id": str(principal.id),
+        "principal_kind": principal.kind.value,
+        "session_id": request.session_id,
+        "turn_id": request.turn_id,
+        "replica_id": request.replica_id,
+    }
+
+
 class SessionStreamsService:
     def __init__(
         self,
         *,
         streams_dao: SessionStreamsDAOInterface,
-        lock_engine: LockEngine,
+        coordination: SessionCoordinationInterface,
         watch_publisher: Optional[SessionsWatchPublisherInterface] = None,
     ) -> None:
         self._dao = streams_dao
-        self._lock = lock_engine
+        self._coordination = coordination
         self._watch = watch_publisher
 
     async def _supersede_turns(
@@ -245,8 +236,7 @@ class SessionStreamsService:
         that makes the ambiguous "`alive` held by another turn + no `running`" state safe to
         resolve as a handover: only a turn that has never been displaced can reach it."""
         for turn_id in {t for t in turn_ids if t}:
-            await mark_turn_superseded(
-                self._lock,
+            await self._coordination.mark_turn_superseded(
                 project_id=str(project_id),
                 session_id=session_id,
                 turn_id=turn_id,
@@ -262,8 +252,7 @@ class SessionStreamsService:
         running_only: bool = False,
     ) -> List[str]:
         """Atomically guard, tombstone, and clear the alive/running owners."""
-        accepted, actual_turn_id, displaced = await displace_turns(
-            self._lock,
+        accepted, actual_turn_id, displaced = await self._coordination.displace_turns(
             project_id=str(project_id),
             session_id=session_id,
             expected_turn_id=expected_turn_id,
@@ -276,8 +265,7 @@ class SessionStreamsService:
                 actual_turn_id=actual_turn_id,
                 expected_turn_id=expected_turn_id,
             )
-        await forget_turn_admissions(
-            self._lock,
+        await self._coordination.forget_turn_admissions(
             project_id=str(project_id),
             session_id=session_id,
             turn_ids=displaced,
@@ -285,7 +273,7 @@ class SessionStreamsService:
         return displaced
 
     async def clock_ms(self) -> int:
-        return await redis_time_ms(self._lock)
+        return await self._coordination.clock_ms()
 
     async def running_turn_start(
         self, *, project_id: UUID, session_id: str
@@ -293,13 +281,12 @@ class SessionStreamsService:
         """The turn that holds `running` and its start in Redis milliseconds: the same
         two values the unnamed cancel's displacement guard compares. The start is None
         when nothing recorded it."""
-        turn_id = await get_running_owner(
-            self._lock, project_id=str(project_id), session_id=session_id
+        turn_id = await self._coordination.get_running_owner(
+            project_id=str(project_id), session_id=session_id
         )
         if turn_id is None:
             return None, None
-        started_at_ms = await get_turn_start(
-            self._lock,
+        started_at_ms = await self._coordination.get_turn_start(
             project_id=str(project_id),
             session_id=session_id,
             turn_id=turn_id,
@@ -442,8 +429,8 @@ class SessionStreamsService:
                     raise SessionStreamNotFound(session_id)
 
         if mode == CommandMode.send:
-            liveness = await get_session_liveness(
-                self._lock, project_id=str(project_id), session_id=session_id
+            liveness = await self._coordination.get_session_liveness(
+                project_id=str(project_id), session_id=session_id
             )
             if liveness["alive"]:
                 raise SessionTurnInUse(session_id=session_id, liveness=liveness)
@@ -515,8 +502,7 @@ class SessionStreamsService:
 
         else:  # ATTACH
             watcher_id = str(uuid.uuid7())
-            await steal_attached(
-                self._lock,
+            await self._coordination.steal_attached(
                 project_id=str(project_id),
                 session_id=session_id,
                 watcher_id=watcher_id,
@@ -544,8 +530,7 @@ class SessionStreamsService:
     ) -> None:
         """DETACH: drop the attached lock only; the turn keeps running."""
         _validate_session_id(session_id)
-        await release_attached(
-            self._lock,
+        await self._coordination.release_attached(
             project_id=str(project_id),
             session_id=session_id,
             watcher_id=watcher_id,
@@ -578,14 +563,12 @@ class SessionStreamsService:
         await self._displace_turns(project_id=project_id, session_id=session_id)
         # Displace any watcher by stealing then releasing a throwaway attach token.
         throwaway = str(uuid.uuid7())
-        await steal_attached(
-            self._lock,
+        await self._coordination.steal_attached(
             project_id=str(project_id),
             session_id=session_id,
             watcher_id=throwaway,
         )
-        await release_attached(
-            self._lock,
+        await self._coordination.release_attached(
             project_id=str(project_id),
             session_id=session_id,
             watcher_id=throwaway,
@@ -633,8 +616,7 @@ class SessionStreamsService:
         to (verified continuity). A refusal raises `AdmissionDenied` or
         `AgentReferenceUnresolved`."""
         _validate_session_id(request.session_id)
-        async with session_heartbeat_guard(
-            self._lock,
+        async with self._coordination.session_heartbeat_guard(
             project_id=str(project_id),
             session_id=request.session_id,
         ) as guard:
@@ -710,8 +692,7 @@ class SessionStreamsService:
         # beat are one script: one round trip, the record written only when this replica
         # holds the binding and the turn is not displaced.
         if request.turn_id:
-            bound = await bind_turn_for_beat(
-                self._lock,
+            bound = await self._coordination.bind_turn_for_beat(
                 project_id=str(project_id),
                 session_id=request.session_id,
                 turn_id=request.turn_id,
@@ -722,6 +703,11 @@ class SessionStreamsService:
                 admitted=admitted,
             )
             if bound is None:
+                log.warning(
+                    "sessions: refused a heartbeat for a superseded turn",
+                    reason="superseded_turn",
+                    **_heartbeat_fields(project_id, request, admission_envelope),
+                )
                 if created_stream is not None:
                     # A displaced turn's late beat inserted the row of a session that
                     # was deleted after it lost the nest (the supersession check rides in
@@ -748,21 +734,15 @@ class SessionStreamsService:
                 log.warning(
                     "sessions: bound a turn without a valid runner token, so its address "
                     "was not stored and its Stop goes to the Service URL",
-                    extra={
-                        "session_id": request.session_id,
-                        "turn_id": request.turn_id,
-                        "replica_id": request.replica_id,
-                    },
+                    reason="unverified_address",
+                    **_heartbeat_fields(project_id, request, admission_envelope),
                 )
             if binding.replica_id != request.replica_id:
                 log.warning(
                     "sessions: refused a beat for a turn bound to another replica",
-                    extra={
-                        "session_id": request.session_id,
-                        "turn_id": request.turn_id,
-                        "replica_id": request.replica_id,
-                        "bound_replica_id": binding.replica_id,
-                    },
+                    reason="replica_mismatch",
+                    **_heartbeat_fields(project_id, request, admission_envelope),
+                    bound_replica_id=binding.replica_id,
                 )
                 return SessionHeartbeatResult(
                     stream=created_stream or prior_stream,
@@ -798,26 +778,22 @@ class SessionStreamsService:
             # supersession tombstone checked above is what makes the remaining "no running"
             # case safe: any turn that could reach here dishonestly has already been
             # tombstoned by whatever displaced it.
-            if not await refresh_alive(
-                self._lock,
+            if not await self._coordination.refresh_alive(
                 project_id=str(project_id),
                 session_id=request.session_id,
                 turn_id=request.turn_id,
             ):
-                acquired = await acquire_alive_with_start(
-                    self._lock,
+                acquired = await self._coordination.acquire_alive_with_start(
                     project_id=str(project_id),
                     session_id=request.session_id,
                     turn_id=request.turn_id,
                 )
                 if not acquired:
-                    alive_owner = await get_alive_owner(
-                        self._lock,
+                    alive_owner = await self._coordination.get_alive_owner(
                         project_id=str(project_id),
                         session_id=request.session_id,
                     )
-                    running_owner = await get_running_owner(
-                        self._lock,
+                    running_owner = await self._coordination.get_running_owner(
                         project_id=str(project_id),
                         session_id=request.session_id,
                     )
@@ -839,42 +815,38 @@ class SessionStreamsService:
                         # tombstone the live turn that had just taken the session. Losing that
                         # race leaves `acquired` False, which is the truth.
                         displaced = alive_owner
-                        if displaced is None or await release_alive(
-                            self._lock,
+                        if displaced is None or await self._coordination.release_alive(
                             project_id=str(project_id),
                             session_id=request.session_id,
                             turn_id=displaced,
                         ):
                             if displaced and displaced != request.turn_id:
-                                await mark_turn_superseded(
-                                    self._lock,
+                                await self._coordination.mark_turn_superseded(
                                     project_id=str(project_id),
                                     session_id=request.session_id,
                                     turn_id=displaced,
                                 )
-                                await forget_turn_admissions(
-                                    self._lock,
+                                await self._coordination.forget_turn_admissions(
                                     project_id=str(project_id),
                                     session_id=request.session_id,
                                     turn_ids=[displaced],
                                 )
-                            acquired = await acquire_alive_with_start(
-                                self._lock,
-                                project_id=str(project_id),
-                                session_id=request.session_id,
-                                turn_id=request.turn_id,
+                            acquired = (
+                                await self._coordination.acquire_alive_with_start(
+                                    project_id=str(project_id),
+                                    session_id=request.session_id,
+                                    turn_id=request.turn_id,
+                                )
                             )
                 if not acquired or turn_was_established:
                     is_current_turn = False
             if is_current_turn:
-                await record_turn_start(
-                    self._lock,
+                await self._coordination.record_turn_start(
                     project_id=str(project_id),
                     session_id=request.session_id,
                     turn_id=request.turn_id,
                 )
-            if not await refresh_running(
-                self._lock,
+            if not await self._coordination.refresh_running(
                 project_id=str(project_id),
                 session_id=request.session_id,
                 turn_id=request.turn_id,
@@ -887,8 +859,7 @@ class SessionStreamsService:
                 # takeover check above reads — and a cancelled turn would resurrect the
                 # `running` its cancel just cleared.
                 if is_current_turn:
-                    await acquire_running(
-                        self._lock,
+                    await self._coordination.acquire_running(
                         project_id=str(project_id),
                         session_id=request.session_id,
                         turn_id=request.turn_id,
@@ -905,8 +876,9 @@ class SessionStreamsService:
             # compare without one. Treat it as a no-op rather than releasing on behalf of
             # whoever happens to hold the lock: an end beat that cannot prove ownership is
             # exactly the case this release exists to refuse.
-            released = bool(request.turn_id) and await release_running(
-                self._lock,
+            released = bool(
+                request.turn_id
+            ) and await self._coordination.release_running(
                 project_id=str(project_id),
                 session_id=request.session_id,
                 turn_id=request.turn_id,
@@ -914,8 +886,7 @@ class SessionStreamsService:
             if request.turn_id:
                 # The turn is over: its admission record must not open a later write
                 # or beat that replays its id.
-                await forget_turn_admissions(
-                    self._lock,
+                await self._coordination.forget_turn_admissions(
                     project_id=str(project_id),
                     session_id=request.session_id,
                     turn_ids=[request.turn_id],
@@ -933,8 +904,8 @@ class SessionStreamsService:
                 # follow-up to its pod and show the live turn's next beat a foreign `turn_id`.
                 is_current_turn = False
 
-        liveness = await get_session_liveness(
-            self._lock, project_id=str(project_id), session_id=request.session_id
+        liveness = await self._coordination.get_session_liveness(
+            project_id=str(project_id), session_id=request.session_id
         )
         flags = SessionStreamFlags(
             is_alive=liveness["alive"],
@@ -1006,6 +977,19 @@ class SessionStreamsService:
                     project_id=project_id,
                     session_id=request.session_id,
                 )
+
+        if not is_current_turn:
+            if turn_was_established:
+                reason = "ownership_lost"
+            elif request.is_running:
+                reason = "session_in_use"
+            else:
+                reason = "turn_not_running"
+            log.warning(
+                "sessions: refused a heartbeat without turn ownership",
+                reason=reason,
+                **_heartbeat_fields(project_id, request, admission_envelope),
+            )
 
         # `running` lifecycle for the path that actually runs turns. `_start_turn` publishes it
         # for send/steer, but the runner mints its own turn id and only ever heartbeats, so
@@ -1128,8 +1112,7 @@ class SessionStreamsService:
                 )
         else:
             if running_turn_id and prior_stream.turn_id == running_turn_id:
-                record = await get_turn_admission(
-                    self._lock,
+                record = await self._coordination.get_turn_admission(
                     project_id=str(project_id),
                     session_id=request.session_id,
                     turn_id=running_turn_id,
@@ -1153,8 +1136,7 @@ class SessionStreamsService:
                 # skip the check. Only the record is dropped: the next beat of the turn
                 # is then fully checked. `running` lapses on its TTL.
                 record = (
-                    await get_turn_admission(
-                        self._lock,
+                    await self._coordination.get_turn_admission(
                         project_id=str(project_id),
                         session_id=request.session_id,
                         turn_id=request.turn_id,
@@ -1163,8 +1145,7 @@ class SessionStreamsService:
                     else None
                 )
                 if record is not None and record.principal == principal:
-                    await forget_turn_admissions(
-                        self._lock,
+                    await self._coordination.forget_turn_admissions(
                         project_id=str(project_id),
                         session_id=request.session_id,
                         turn_ids=[request.turn_id],
@@ -1234,8 +1215,8 @@ class SessionStreamsService:
     ) -> Optional[SessionStream]:
         """Single source-of-truth read: reconcile the Redis nest into the row's flags."""
         _validate_session_id(session_id)
-        snap = await get_session_liveness(
-            self._lock, project_id=str(project_id), session_id=session_id
+        snap = await self._coordination.get_session_liveness(
+            project_id=str(project_id), session_id=session_id
         )
         flags = SessionStreamFlags(
             is_alive=snap["alive"],
@@ -1265,8 +1246,7 @@ class SessionStreamsService:
         lets the caller check that the pod at the address is still that replica, since
         Kubernetes can give a dead pod's IP to another pod.
         """
-        return await get_routable_turn_binding(
-            self._lock,
+        return await self._coordination.get_routable_turn_binding(
             project_id=str(project_id),
             session_id=session_id,
             turn_id=turn_id,
@@ -1571,8 +1551,7 @@ class SessionStreamsService:
         """`created_row`: the command already inserted this session's row (the path
         whose route check found no row), so the row is this turn's and goes to the list."""
         turn_id = str(uuid.uuid7())
-        acquired = await acquire_alive_with_start(
-            self._lock,
+        acquired = await self._coordination.acquire_alive_with_start(
             project_id=str(project_id),
             session_id=session_id,
             turn_id=turn_id,
@@ -1586,13 +1565,12 @@ class SessionStreamsService:
                 # A concurrent request's turn holds the session the route found no row
                 # for: its liveness is told only to a caller that passes the check.
                 await recheck()
-            liveness = await get_session_liveness(
-                self._lock, project_id=str(project_id), session_id=session_id
+            liveness = await self._coordination.get_session_liveness(
+                project_id=str(project_id), session_id=session_id
             )
             raise SessionTurnInUse(session_id=session_id, liveness=liveness)
 
-        await acquire_running(
-            self._lock,
+        await self._coordination.acquire_running(
             project_id=str(project_id),
             session_id=session_id,
             turn_id=turn_id,
@@ -1765,14 +1743,12 @@ class SessionStreamsService:
         self, *, project_id: UUID, session_id: str, turn_id: str
     ) -> None:
         """Hand back the `alive` and `running` locks this turn took."""
-        await release_running(
-            self._lock,
+        await self._coordination.release_running(
             project_id=str(project_id),
             session_id=session_id,
             turn_id=turn_id,
         )
-        await release_alive(
-            self._lock,
+        await self._coordination.release_alive(
             project_id=str(project_id),
             session_id=session_id,
             turn_id=turn_id,
@@ -1814,8 +1790,8 @@ class SessionStreamsService:
         is_attached: Optional[bool] = None,
     ) -> None:
         """Re-read the Redis nest and mirror it (optionally overriding is_attached)."""
-        snap = await get_session_liveness(
-            self._lock, project_id=str(project_id), session_id=session_id
+        snap = await self._coordination.get_session_liveness(
+            project_id=str(project_id), session_id=session_id
         )
         flags = SessionStreamFlags(
             is_alive=snap["alive"],

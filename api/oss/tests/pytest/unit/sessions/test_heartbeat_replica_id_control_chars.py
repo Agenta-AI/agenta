@@ -16,6 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions.router import SessionStreamsRouter
 from oss.src.core.sessions.streams.dtos import SessionHeartbeatRequest
 from oss.src.core.sessions.streams.service import SessionStreamsService
@@ -64,7 +65,9 @@ def client(redis, monkeypatch):
     # The route derives the new session's policy through the registered service.
     register_sharing_service_for_tests(monkeypatch)
     engine = LockEngine()
-    service = SessionStreamsService(streams_dao=_FakeDAO(), lock_engine=engine)
+    service = SessionStreamsService(
+        streams_dao=_FakeDAO(), coordination=RedisSessionCoordination(engine)
+    )
     app = FastAPI()
 
     @app.middleware("http")

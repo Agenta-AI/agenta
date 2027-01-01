@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
     SessionStream,
@@ -87,7 +88,8 @@ async def lock_engine():
 
 def _service(lock_engine, dao=None):
     return SessionStreamsService(
-        streams_dao=dao or _FakeStreamsDAO(), lock_engine=lock_engine
+        streams_dao=dao or _FakeStreamsDAO(),
+        coordination=RedisSessionCoordination(lock_engine),
     )
 
 

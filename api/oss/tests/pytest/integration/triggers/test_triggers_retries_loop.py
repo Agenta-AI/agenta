@@ -90,6 +90,9 @@ class _Automation:
             event_id=self.event_id,
             event={},
         )
+        await self.drain()
+
+    async def drain(self):
         stop = asyncio.Event()
         loop = asyncio.create_task(
             Receiver(self.broker, run_startup=False).listen(stop)

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, Request
 
+from oss.src.core.sessions.coordination.types import TurnAdmission
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 from oss.src.core.access.context import get_request_access
 from oss.src.core.access.dtos import (
@@ -52,7 +53,6 @@ from oss.src.core.sharing.types import (
 )
 from oss.src.core.tools.dtos import AgentError
 from oss.src.dbs.redis.sessions.locks import (
-    TurnAdmission,
     admission_from_values,
     get_turn_admission,
     turn_admission_entries,

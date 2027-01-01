@@ -131,7 +131,7 @@ from oss.src.core.triggers.dtos import (
     TriggerScheduleSetBy,
 )
 from oss.src.core.workflows.static_catalog import is_builder_agent
-from oss.src.dbs.redis.sessions.contract import validate_session_id
+from oss.src.core.sessions.coordination.types import validate_session_id
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 

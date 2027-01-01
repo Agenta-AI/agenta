@@ -47,6 +47,10 @@ def _make_schedule(*, expr="* * * * *", is_active=True, start_time=None, end_tim
 
 def _service(*, schedules=None, seen=False, with_task=True):
     dao = MagicMock()
+    dao.fetch_schedule_submissions = AsyncMock(return_value=[])
+    dao.store_schedule_submission = AsyncMock(return_value=True)
+    dao.delete_schedule_submission = AsyncMock()
+    dao.defer_schedule_submission = AsyncMock()
     dao.fetch_active_recurring_schedules_with_project = AsyncMock(
         return_value=[(uuid4(), s) for s in (schedules or [])]
     )
@@ -63,7 +67,7 @@ def _service(*, schedules=None, seen=False, with_task=True):
         workflows_service=MagicMock(),
     )
     if with_task:
-        service.schedule_dispatch_task = MagicMock(kiq=AsyncMock())
+        service.schedule_enqueuer = MagicMock(enqueue=AsyncMock())
     return service, dao
 
 
@@ -141,8 +145,10 @@ class TestRefreshSchedules:
         service, _ = _service(schedules=[sched])
         ok = await service.refresh_schedules(timestamp=_TICK, interval=1)
         assert ok is True
-        service.schedule_dispatch_task.kiq.assert_awaited_once()
-        payload = service.schedule_dispatch_task.kiq.await_args.kwargs
+        service.schedule_enqueuer.enqueue.assert_awaited_once()
+        payload = service.schedule_enqueuer.enqueue.await_args.kwargs[
+            "submission"
+        ].model_dump(mode="json")
         assert payload["schedule_id"] == str(sched.id)
         assert "schedule" not in payload
 
@@ -152,20 +158,22 @@ class TestRefreshSchedules:
         service, _ = _service(schedules=[sched])
         ok = await service.refresh_schedules(timestamp=_TICK, interval=1)
         assert ok is True
-        service.schedule_dispatch_task.kiq.assert_not_awaited()
+        service.schedule_enqueuer.enqueue.assert_not_awaited()
 
     async def test_already_seen_tick_is_not_redispatched(self):
         sched = _make_schedule(expr="* * * * *")
         service, _ = _service(schedules=[sched], seen=True)
         ok = await service.refresh_schedules(timestamp=_TICK, interval=1)
         assert ok is True
-        service.schedule_dispatch_task.kiq.assert_not_awaited()
+        service.schedule_enqueuer.enqueue.assert_not_awaited()
 
     async def test_deterministic_event_id_per_tick(self):
         sched = _make_schedule(expr="* * * * *")
         service, dao = _service(schedules=[sched])
         await service.refresh_schedules(timestamp=_TICK, interval=1)
-        _, kwargs = service.schedule_dispatch_task.kiq.await_args
+        kwargs = service.schedule_enqueuer.enqueue.await_args.kwargs[
+            "submission"
+        ].model_dump(mode="json")
         assert kwargs["event_id"] == f"{sched.id}:{_TICK.isoformat()}"
         # The dedup probe uses the same id.
         assert (
@@ -175,7 +183,7 @@ class TestRefreshSchedules:
     async def test_dispatch_failure_returns_false(self):
         sched = _make_schedule(expr="* * * * *")
         service, _ = _service(schedules=[sched])
-        service.schedule_dispatch_task.kiq = AsyncMock(side_effect=RuntimeError("boom"))
+        service.schedule_enqueuer.enqueue = AsyncMock(side_effect=RuntimeError("boom"))
         ok = await service.refresh_schedules(timestamp=_TICK, interval=1)
         assert ok is False
 
@@ -186,7 +194,7 @@ class TestRefreshSchedules:
 
     async def test_unconfigured_task_returns_false(self):
         service, _ = _service(schedules=[_make_schedule()], with_task=False)
-        service.schedule_dispatch_task = None
+        service.schedule_enqueuer = None
         ok = await service.refresh_schedules(timestamp=_TICK, interval=1)
         assert ok is False
 
@@ -201,7 +209,7 @@ class TestRefreshWindowGate:
         service.set_schedule_active = AsyncMock()
         ok = await service.refresh_schedules(timestamp=_TICK, interval=1)
         assert ok is True
-        service.schedule_dispatch_task.kiq.assert_not_awaited()
+        service.schedule_enqueuer.enqueue.assert_not_awaited()
         service.set_schedule_active.assert_not_awaited()
 
     async def test_at_start_is_dispatched(self):
@@ -209,7 +217,7 @@ class TestRefreshWindowGate:
         service, _ = _service(schedules=[sched])
         service.set_schedule_active = AsyncMock()
         await service.refresh_schedules(timestamp=_TICK, interval=1)
-        service.schedule_dispatch_task.kiq.assert_awaited_once()
+        service.schedule_enqueuer.enqueue.assert_awaited_once()
 
     async def test_within_window_is_dispatched(self):
         sched = _make_schedule(
@@ -220,7 +228,7 @@ class TestRefreshWindowGate:
         service, _ = _service(schedules=[sched])
         service.set_schedule_active = AsyncMock()
         await service.refresh_schedules(timestamp=_TICK, interval=1)
-        service.schedule_dispatch_task.kiq.assert_awaited_once()
+        service.schedule_enqueuer.enqueue.assert_awaited_once()
         service.set_schedule_active.assert_not_awaited()
 
     async def test_at_end_auto_stops_and_does_not_dispatch(self):
@@ -230,7 +238,7 @@ class TestRefreshWindowGate:
         service.set_schedule_active = AsyncMock()
         ok = await service.refresh_schedules(timestamp=_TICK, interval=1)
         assert ok is True
-        service.schedule_dispatch_task.kiq.assert_not_awaited()
+        service.schedule_enqueuer.enqueue.assert_not_awaited()
         service.set_schedule_active.assert_awaited_once()
         assert service.set_schedule_active.await_args.kwargs["is_active"] is False
         assert service.set_schedule_active.await_args.kwargs["schedule_id"] == sched.id
@@ -244,7 +252,7 @@ class TestRefreshWindowGate:
         service.set_schedule_active = AsyncMock()
         await service.refresh_schedules(timestamp=_TICK, interval=1)
         service.set_schedule_active.assert_awaited_once()
-        service.schedule_dispatch_task.kiq.assert_not_awaited()
+        service.schedule_enqueuer.enqueue.assert_not_awaited()
 
 
 class TestSetScheduleActiveWindowGuard:

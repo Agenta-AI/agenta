@@ -13,11 +13,10 @@ INTERACTION_MAX_RETRIES = 3
 
 
 class InteractionsWorker:
-    """Registers and owns the TaskIQ interactions respond task.
+    """Reject legacy messages that lack a trusted approver.
 
-    A human answer to a parked interaction is enqueued by the API and consumed
-    here; the dispatcher re-fetches the interaction, re-authorizes its stored
-    refs at fire time, and hands the run to the runner (detached, no await).
+    SessionCommandsService persists answers and delivers continuation commands
+    through InteractionsDispatcher. New answers never use this task.
     """
 
     def __init__(

@@ -15,13 +15,14 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import (
     SessionHeartbeatRequest,
     SessionStreamCommandRequest,
 )
 from oss.src.core.sessions.streams.service import SessionStreamsService
+from oss.src.core.sessions.coordination.types import SessionHeartbeatGuardLost
 from oss.src.dbs.redis.sessions.locks import (
-    SessionHeartbeatGuardLost,
     get_alive_owner,
     get_running_owner,
     is_turn_superseded,
@@ -52,7 +53,8 @@ async def lock_engine():
 
 def _service(lock_engine, dao=None):
     return SessionStreamsService(
-        streams_dao=dao or _FakeStreamsDAO(), lock_engine=lock_engine
+        streams_dao=dao or _FakeStreamsDAO(),
+        coordination=RedisSessionCoordination(lock_engine),
     )
 
 
@@ -135,7 +137,7 @@ async def test_heartbeat_returns_committed_result_when_guard_lease_is_lost(lock_
 
     with (
         patch(
-            "oss.src.core.sessions.streams.service.session_heartbeat_guard",
+            "oss.src.dbs.redis.sessions.locks.session_heartbeat_guard",
             new=_lost_guard,
         ),
         patch("oss.src.core.sessions.streams.service.log.warning") as warning,
@@ -193,7 +195,7 @@ async def test_handover_will_not_evict_a_turn_that_took_the_lock_mid_read(lock_e
 
     # turn-new reads a value that is already stale by the time it writes.
     with patch(
-        "oss.src.core.sessions.streams.service.get_alive_owner",
+        "oss.src.dbs.redis.sessions.locks.get_alive_owner",
         new=AsyncMock(return_value="turn-ghost"),
     ):
         result = await svc.heartbeat(

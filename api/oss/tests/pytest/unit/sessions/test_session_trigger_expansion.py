@@ -159,7 +159,7 @@ async def test_stream_service_hydrates_name_without_changing_stream_query_shape(
     dao = _ProjectionDAO(
         SessionStreamQueryResult(stream=stream, trigger_name="Current name")
     )
-    service = SessionStreamsService(streams_dao=dao, lock_engine=object())
+    service = SessionStreamsService(streams_dao=dao, coordination=object())
 
     result = await service.query_streams(
         read_scope=PROJECT_SESSION_SCOPE,
@@ -192,7 +192,7 @@ async def test_missing_trigger_name_preserves_typed_id_and_kind():
     )
     service = SessionStreamsService(
         streams_dao=_ProjectionDAO(SessionStreamQueryResult(stream=stream)),
-        lock_engine=object(),
+        coordination=object(),
     )
 
     result = await service.query_streams(

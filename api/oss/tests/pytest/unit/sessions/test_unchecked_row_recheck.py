@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.access.context import _request_memo
 from oss.src.core.sessions.streams.dtos import (
     SessionStream,
@@ -125,7 +126,9 @@ async def redis():
 
 
 def _service(dao, engine) -> SessionStreamsService:
-    service = SessionStreamsService(streams_dao=dao, lock_engine=engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(engine)
+    )
     service._publish_changed = AsyncMock()
     service._publish_lifecycle = AsyncMock()
     return service

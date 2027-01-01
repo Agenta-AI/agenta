@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.apis.fastapi.sessions import router as router_module
 from oss.src.apis.fastapi.sessions.router import SessionStreamsRouter
 from oss.src.core.sessions.streams.dtos import SessionStream
@@ -84,7 +85,9 @@ async def _bind(engine, turn_id, address=_ADDRESS):
 
 
 async def _read(engine, row, headers):
-    service = SessionStreamsService(streams_dao=_FakeDAO(row), lock_engine=engine)
+    service = SessionStreamsService(
+        streams_dao=_FakeDAO(row), coordination=RedisSessionCoordination(engine)
+    )
     router = SessionStreamsRouter(
         service=service,
         interactions_service=None,

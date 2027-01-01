@@ -16,22 +16,24 @@ from pathlib import Path
 
 import pytest
 
+from oss.src.core.sessions.coordination.types import (
+    CONCURRENCY_LIMIT,
+    HEARTBEAT_INTERVAL_SECONDS,
+    SESSION_ID_MAX_LEN,
+    validate_session_id,
+)
 from oss.src.dbs.redis.sessions.contract import (
     ALIVE_TTL_SECONDS,
     ATTACHED_TTL_SECONDS,
-    CONCURRENCY_LIMIT,
     DISPLACEMENT_REASON_STOLEN,
-    HEARTBEAT_INTERVAL_SECONDS,
     HEARTBEAT_WRITE_THRESHOLD_SECONDS,
     RELEASE_IF_OWNER_LUA,
     RUNNING_TTL_SECONDS,
-    SESSION_ID_MAX_LEN,
     alive_key,
     attached_key,
     displaced_channel,
     make_displacement_payload,
     running_key,
-    validate_session_id,
 )
 
 _FIXTURE_PATH = (

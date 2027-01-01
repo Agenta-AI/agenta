@@ -8,13 +8,17 @@ every key name, TTL, and wire shape.
 import asyncio
 import json
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from typing import AsyncIterator, List, Optional, Tuple
 from uuid import uuid4
 
 from pydantic import ValidationError
 
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
+from oss.src.core.sessions.coordination.types import (
+    SessionHeartbeatGuardLease,
+    TurnAdmission,
+    TurnBinding,
+)
 from oss.src.utils.logging import get_module_logger
 from oss.src.dbs.redis.shared.engine import LockEngine
 from oss.src.dbs.redis.sessions.contract import (
@@ -33,7 +37,6 @@ from oss.src.dbs.redis.sessions.contract import (
     TURN_BOUND_TTL_SECONDS,
     TURN_STARTED_TTL_SECONDS,
     WATCHDOG_RELEASE_TURN_LUA,
-    TurnBinding,
     alive_key,
     attached_key,
     displaced_channel,
@@ -45,29 +48,9 @@ from oss.src.dbs.redis.sessions.contract import (
     turn_admitted_key,
     turn_bound_key,
     turn_started_key,
-    validate_session_id,  # noqa: F401 — re-exported for callers that import from locks
 )
 
 log = get_module_logger(__name__)
-
-
-@dataclass(frozen=True)
-class TurnAdmission:
-    """Who a turn's checked heartbeat admitted: the principal and the signed run origin
-    it ran with. A shortcut counts only for the same principal AND origin, so a person's
-    server run (origin subscription, child, evaluation) never opens its turn to the same
-    person's browser or web run."""
-
-    principal: PrincipalRef
-    origin: Optional[str] = None
-
-    def admits(self, *, principal: PrincipalRef, origin: Optional[object]) -> bool:
-        value = getattr(origin, "value", origin)
-        return (
-            self.origin is not None
-            and self.principal == principal
-            and self.origin == (str(value) if value is not None else None)
-        )
 
 
 _RENEW_IF_OWNER_LUA = """
@@ -76,22 +59,6 @@ if redis.call('get', KEYS[1]) == ARGV[1] then
 end
 return 0
 """
-
-
-class SessionHeartbeatGuardLost(RuntimeError):
-    pass
-
-
-@dataclass
-class SessionHeartbeatGuardLease:
-    session_id: str
-    lost: bool = False
-
-    def ensure_held(self) -> None:
-        if self.lost:
-            raise SessionHeartbeatGuardLost(
-                f"heartbeat guard lease was lost for session {self.session_id}"
-            )
 
 
 # ---------------------------------------------------------------------------

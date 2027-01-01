@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from oss.src.dbs.redis.sessions.coordination import RedisSessionCoordination
 from oss.src.core.sessions.streams.dtos import SessionHeartbeatRequest, SessionStream
 from oss.src.core.sessions.streams.service import SessionStreamsService
 from oss.src.core.sessions.streams.types import SessionCreationRequiresRunCredential
@@ -60,7 +61,9 @@ def _beat(session_id: str) -> SessionHeartbeatRequest:
 
 async def test_headless_invoke_creates_its_session(lock_engine):
     dao = _DAO()
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     result = await service.heartbeat(
         project_id=_PROJECT,
         request=_beat("headless"),
@@ -74,7 +77,9 @@ async def test_headless_invoke_creates_its_session(lock_engine):
 
 async def test_create_without_run_credential_is_refused(lock_engine):
     dao = _DAO()
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     with pytest.raises(SessionCreationRequiresRunCredential):
         await service.heartbeat(
             project_id=_PROJECT,
@@ -90,7 +95,9 @@ async def test_create_without_run_credential_is_refused(lock_engine):
 async def test_existing_stream_heartbeat_without_envelope_still_works(lock_engine):
     existing = SessionStream(id=uuid4(), project_id=_PROJECT, session_id="known")
     dao = _DAO(existing=existing)
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     result = await service.heartbeat(
         project_id=_PROJECT,
         request=_beat("known"),
@@ -137,12 +144,14 @@ async def test_a_refused_create_binds_no_turn(lock_engine):
     """The refusal comes before the first-writer-wins turn binding, so a refused
     beat cannot claim the turn for its replica."""
 
-    import oss.src.core.sessions.streams.service as service_module
+    from oss.src.dbs.redis.sessions import locks
 
     dao = _DAO()
-    service = SessionStreamsService(streams_dao=dao, lock_engine=lock_engine)
+    service = SessionStreamsService(
+        streams_dao=dao, coordination=RedisSessionCoordination(lock_engine)
+    )
     bind = AsyncMock()
-    with patch.object(service_module, "bind_turn_for_beat", bind):
+    with patch.object(locks, "bind_turn_for_beat", bind):
         with pytest.raises(SessionCreationRequiresRunCredential):
             await service.heartbeat(
                 project_id=_PROJECT,
