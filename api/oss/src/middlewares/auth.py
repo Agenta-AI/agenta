@@ -234,7 +234,7 @@ _PUBLIC_ENDPOINTS = (
 _ADMIN_ENDPOINT_IDENTIFIER = "/admin/"
 # The reads a signed-in person without an organization may make: their profile,
 # their (empty) project list, their (empty) organization list and the instance's
-# telemetry setting (not organization data). Sign-up skips the personal organization
+# telemetry setting and public operation list. Sign-up skips the personal organization
 # when the instance is at its organization limit; with these the app can tell that
 # the person has no organization, show the invitation screen and accept an invitation.
 _ORGANIZATIONLESS_READ_PATHS = frozenset(
@@ -252,6 +252,8 @@ _ORGANIZATIONLESS_READ_PATHS = frozenset(
         "/api/organizations/",
         "/instance/telemetry",
         "/api/instance/telemetry",
+        "/instance/operations",
+        "/api/instance/operations",
     }
 )
 # The invitation routes of organization_router, matched as whole paths, so a path
@@ -2311,7 +2313,13 @@ async def _check_organization_policy(request: Request):
     # before the frontend can redirect to the intended SSO org.
     if (
         request.url.path
-        in {"/api/profile", "/api/organizations", "/api/instance/telemetry"}
+        in {
+            "/api/profile",
+            "/api/organizations",
+            "/api/instance/telemetry",
+            "/api/instance/operations",
+            "/instance/operations",
+        }
         or request.url.path.startswith("/api/projects")
         or request.url.path.startswith("/api/organizations/")
     ):

@@ -10,6 +10,7 @@ import {ThumbsDown, ThumbsUp} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {
+    shouldRequestChatFeedbackAtom,
     commentTurnAtom,
     rateTurnAtom,
     refetchSessionChatFeedbackAtom,
@@ -37,6 +38,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
     const {feedback, ready, loadFailed, saving} = useAtomValue(
         turnChatFeedbackAtom(sessionId, turnId),
     )
+    const shouldRequest = useAtomValue(shouldRequestChatFeedbackAtom)
     const rate = useSetAtom(rateTurnAtom)
     const saveComment = useSetAtom(commentTurnAtom)
     const reload = useSetAtom(refetchSessionChatFeedbackAtom)
@@ -77,6 +79,8 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
         // The words stay, so the person can send them again.
         setFailed(true)
     }
+
+    if (shouldRequest === false) return null
 
     const note = noteFor ? (
         <div className="flex flex-col gap-2">

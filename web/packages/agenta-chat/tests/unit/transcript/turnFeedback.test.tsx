@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 /** The comment box after a rating: a failed send keeps the draft. */
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
+import {createStore, Provider} from "jotai"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 const state = vi.hoisted(() => ({
     rate: vi.fn(),
     comment: vi.fn(),
     reload: vi.fn(),
+    shouldRequest: undefined as boolean | undefined,
 }))
 
 vi.mock("../../../src/state/chatFeedback", async () => {
@@ -18,6 +20,7 @@ vi.mock("../../../src/state/chatFeedback", async () => {
         saving: false,
     })
     return {
+        shouldRequestChatFeedbackAtom: atom(() => state.shouldRequest),
         turnChatFeedbackAtom: () => turnState,
         rateTurnAtom: atom(null, (_get, _set, args) => state.rate(args)),
         commentTurnAtom: atom(null, (_get, _set, args) => state.comment(args)),
@@ -40,6 +43,26 @@ vi.stubGlobal(
 afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    state.shouldRequest = true
+})
+
+describe("TurnFeedback thumbs", () => {
+    it.each([
+        {shouldRequest: undefined, thumbs: 2},
+        {shouldRequest: true, thumbs: 2},
+        {shouldRequest: false, thumbs: 0},
+    ])(
+        "shows $thumbs thumbs when it should request feedback: $shouldRequest",
+        ({shouldRequest, thumbs}) => {
+            state.shouldRequest = shouldRequest
+            render(
+                <Provider store={createStore()}>
+                    <TurnFeedback sessionId="session-1" turnId="turn-1" />
+                </Provider>,
+            )
+            expect(screen.queryAllByRole("button")).toHaveLength(thumbs)
+        },
+    )
 })
 
 const openCommentBox = async () => {

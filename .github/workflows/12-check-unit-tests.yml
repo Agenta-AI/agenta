@@ -409,7 +409,6 @@ jobs:
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
-      checks: write
       contents: read
     services:
       postgres:
@@ -453,6 +452,8 @@ jobs:
       AGENTA_TESTS_REQUIRE_INFRA: "true"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Skip when package selection excludes API
         if: github.event_name == 'workflow_dispatch' && !contains(fromJSON('["all","api-only"]'), inputs.packages)
@@ -521,6 +522,11 @@ jobs:
         working-directory: api
         run: uv run --no-sync python -m ee.databases.postgres.migrations.runner
 
+      - name: Run agent profile integration tests before the wallet schema rollback
+        if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
+        working-directory: api
+        run: uv run --no-sync python run-tests.py -- ee/tests/pytest/integration/agent_profile --junit-xml=ee/tests/results/agent-profile.xml
+
       # Every wallet fixture upgrades core_ee to ee0000000004 and downgrades it back
       # itself. Left at head, the fixture's upgrade is a no-op and
       # test_migration_upgrade_downgrade_upgrade_round_trip fails its opening assertion
@@ -562,33 +568,74 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          path = 'ee/tests/results/junit.xml'
-          try:
-              root = ET.parse(path).getroot()
-          except (OSError, ET.ParseError) as error:
-              sys.exit(f'no readable junit report at {path}: {error}')
+          def check_report(path):
+              try:
+                  root = ET.parse(path).getroot()
+              except (OSError, ET.ParseError) as error:
+                  sys.exit(f'no readable junit report at {path}: {error}')
 
-          suites = root.iter('testsuite')
-          total = skipped = 0
-          for suite in suites:
-              total += int(suite.get('tests', 0))
-              skipped += int(suite.get('skipped', 0))
+              suites = root.iter('testsuite')
+              total = skipped = 0
+              for suite in suites:
+                  total += int(suite.get('tests', 0))
+                  skipped += int(suite.get('skipped', 0))
 
-          executed = total - skipped
-          print(f'{path}: {total} collected, {skipped} skipped, {executed} executed')
-          if executed <= 0:
-              sys.exit(
-                  'the integration suite executed zero tests: '
-                  f'{total} collected, {skipped} skipped. A skipped or empty run is not '
-                  'a pass — check the Postgres and Redis service containers.'
-              )
+              executed = total - skipped
+              print(f'{path}: {total} collected, {skipped} skipped, {executed} executed')
+              if executed <= 0:
+                  sys.exit(
+                      'the integration suite executed zero tests: '
+                      f'{total} collected, {skipped} skipped. A skipped or empty run is not '
+                      'a pass — check the Postgres and Redis service containers.'
+                  )
+
+              return root
+
+          profile = check_report('ee/tests/results/agent-profile.xml')
+          required = {
+              'test_a_key_of_another_project_cannot_read_or_rename_a_session',
+              'test_a_meter_outage_stores_a_record_above_the_quota_without_metering_it',
+              'test_a_missing_subscription_leaves_the_record_pending_until_it_is_repaired',
+              'test_agent_profile_hold_expires_only_the_grants_of_the_selected_organization',
+              'test_an_exhausted_quota_prevents_persistence_for_that_organization_only',
+              'test_the_cleanup_applies_the_retention_period_of_each_organization',
+          }
+          passed = {
+              case.get('name') for case in profile.iter('testcase')
+              if all(case.find(status) is None for status in ('skipped', 'failure', 'error'))
+          }
+          if required - passed:
+              sys.exit(f'Agent profile tests missing or unsuccessful: {sorted(required - passed)}')
+          check_report('ee/tests/results/junit.xml')
           "
 
-      - name: Publish enterprise API integration test results
+      - name: Upload enterprise API integration test results
         if: always() && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages))
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-ee-integration-junit
+          path: |
+            api/ee/tests/results/junit.xml
+            api/ee/tests/results/agent-profile.xml
+          if-no-files-found: error
+
+  publish-api-ee-integration-results:
+    needs: run-api-ee-integration-tests
+    if: always() && needs.run-api-ee-integration-tests.result != 'skipped' && (github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: api-ee-integration-junit
+          path: results
+
+      - name: Publish enterprise API integration test results
         uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
-          files: api/ee/tests/results/junit.xml
+          files: results/*.xml
           check_name: Application API Enterprise Integration Test Results
           comment_mode: off
 

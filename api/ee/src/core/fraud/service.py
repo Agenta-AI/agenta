@@ -6,7 +6,8 @@ bug here logs and allows. A real user is never blocked because the vendor is dow
 
 import asyncio
 from datetime import datetime, timezone
-from typing import Optional
+from functools import cached_property
+from typing import Callable, Optional
 from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
@@ -41,10 +42,14 @@ class FraudService:
         self,
         *,
         fraud_dao: FraudDAOInterface,
-        wallets_service: WalletsService,
+        get_wallets_service: Callable[[], WalletsService],
     ):
         self.fraud_dao = fraud_dao
-        self.wallets_service = wallets_service
+        self._get_wallets_service = get_wallets_service
+
+    @cached_property
+    def wallets_service(self) -> WalletsService:
+        return self._get_wallets_service()
 
     def _decide(
         self,

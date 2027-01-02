@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+# The agent profile does not serve the endpoint that this job calls.
+if [ "${AGENTA_API_PROFILE:-full}" = "agent" ]; then
+    echo "[$(date)] queries.sh skipped because AGENTA_API_PROFILE=agent"
+    exit 0
+fi
+
 _trimmed_maintenance_key=$(printf '%s' "${AGENTA_MAINTENANCE_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 if [ -z "${_trimmed_maintenance_key}" ] || [ "${_trimmed_maintenance_key}" = "replace-me" ]; then
     echo "❌ AGENTA_MAINTENANCE_KEY is required and must not use the placeholder ('replace-me'). Generate one with: openssl rand -hex 32" >&2

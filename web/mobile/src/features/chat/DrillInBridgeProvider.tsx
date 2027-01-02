@@ -3,6 +3,7 @@ import {type PropsWithChildren, useMemo} from "react"
 import {EditorProvider} from "@agenta/editor/editor"
 import {SharedEditor} from "@agenta/editor/shared-editor"
 import {canViewSpansAtom} from "@agenta/entities/access"
+import {shouldRequestInstanceOperationAtomFamily} from "@agenta/entities/instance"
 import {
     DrillInUIProvider,
     GatewayToolsBridgeProvider,
@@ -66,8 +67,9 @@ export const DrillInBridgeProvider = ({
 
     const canEditSecrets = useProjectPermission(projectId, "edit_secret")
     const canEditMounts = useProjectPermission(projectId, "edit_mounts")
-    // No trace access, no trace openers: the config pane and the delivery rows hide theirs.
-    const canViewSpans = useAtomValue(canViewSpansAtom)
+    // No trace access, or an API without traces, no trace openers: the config pane and the delivery rows hide theirs.
+    const shouldFetchTrace = useAtomValue(shouldRequestInstanceOperationAtomFamily("fetch_trace"))
+    const canOpenTrace = useAtomValue(canViewSpansAtom) && shouldFetchTrace === true
     const permissions = useMemo(
         () => ({canEditSecrets, canEditMounts}),
         [canEditSecrets, canEditMounts],
@@ -84,13 +86,13 @@ export const DrillInBridgeProvider = ({
                 SharedEditor,
                 workflowReference,
                 skills,
-                openTrace: canViewSpans ? openTrace : undefined,
+                openTrace: canOpenTrace ? openTrace : undefined,
                 deployment,
                 permissions,
                 onWorkflowRevisionCommitted,
             }) as DrillInUIComponents,
         [
-            canViewSpans,
+            canOpenTrace,
             llmProviderConfig,
             workflowReference,
             skills,

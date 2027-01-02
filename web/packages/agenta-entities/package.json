@@ -41,6 +41,7 @@
         "./event": "./src/event/index.ts",
         "./gatewayTool": "./src/gatewayTool/index.ts",
         "./gatewayTrigger": "./src/gatewayTrigger/index.ts",
+        "./instance": "./src/instance/index.ts",
         "./loadable": "./src/loadable/index.ts",
         "./mcpEndpoint": "./src/mcpEndpoint/index.ts",
         "./mcpEndpoint/refusal": "./src/mcpEndpoint/core/refusal.ts",

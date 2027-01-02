@@ -3,6 +3,7 @@
 import {
     type Annotation,
     type ChatFeedbackRating,
+    shouldRequestChatFeedbackAtom,
     createChatFeedback,
     deleteChatFeedback,
     editChatFeedback,
@@ -19,7 +20,7 @@ import {selectAtom} from "jotai/utils"
 import {atomFamily} from "jotai-family"
 
 export type {ChatFeedbackRating}
-export {refetchSessionChatFeedbackAtom}
+export {shouldRequestChatFeedbackAtom, refetchSessionChatFeedbackAtom}
 
 export interface TurnChatFeedback {
     rating: ChatFeedbackRating

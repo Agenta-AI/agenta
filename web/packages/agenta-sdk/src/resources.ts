@@ -17,6 +17,7 @@ import {EventsClient} from "@agentaai/api-client/resources/events"
 import {FoldersClient} from "@agentaai/api-client/resources/folders"
 import {GatewayClient} from "@agentaai/api-client/resources/gateway"
 import {GatewayMcpClient} from "@agentaai/api-client/resources/gatewayMcp"
+import {InstanceClient} from "@agentaai/api-client/resources/instance"
 import {KeysClient} from "@agentaai/api-client/resources/keys"
 import {MountsClient} from "@agentaai/api-client/resources/mounts"
 import {OrganizationsClient} from "@agentaai/api-client/resources/organizations"
@@ -193,6 +194,11 @@ export function getSharingClient(): SharingClient {
 let _accountChoices: AccountChoicesClient | undefined
 export function getAccountChoicesClient(): AccountChoicesClient {
     return (_accountChoices ??= new AccountChoicesClient(buildClientOptions()))
+}
+
+let _instance: InstanceClient | undefined
+export function getInstanceClient(): InstanceClient {
+    return (_instance ??= new InstanceClient(buildClientOptions()))
 }
 
 let _gateway: GatewayClient | undefined

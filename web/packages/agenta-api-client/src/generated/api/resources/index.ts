@@ -29,6 +29,7 @@ export * as gatewayLlm from "./gatewayLlm/index.js";
 export * from "./gatewayMcp/client/requests/index.js";
 export * as gatewayMcp from "./gatewayMcp/index.js";
 export * from "./gatewayMcp/types/index.js";
+export * as instance from "./instance/index.js";
 export * from "./invocations/client/requests/index.js";
 export * as invocations from "./invocations/index.js";
 export * from "./keys/client/requests/index.js";

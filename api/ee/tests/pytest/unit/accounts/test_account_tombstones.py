@@ -776,7 +776,7 @@ def second_organization(monkeypatch, daos):
         "_fraud_service",
         FraudService(
             fraud_dao=fraud,
-            wallets_service=WalletsService(wallets_dao=FakeWalletsDAO()),
+            get_wallets_service=lambda: WalletsService(wallets_dao=FakeWalletsDAO()),
         ),
     )
     floors = []

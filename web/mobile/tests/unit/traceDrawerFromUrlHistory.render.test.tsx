@@ -4,7 +4,9 @@
 import {act, createElement} from "react"
 
 import {traceDrawerSetQueryParam} from "@agenta/observability/traceDrawer"
+import {QueryClient} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
+import {queryClientAtom} from "jotai-tanstack-query"
 import type {NextRouter} from "next/router"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -56,6 +58,9 @@ describe("trace drawer history after Back clears the span", () => {
         document.body.append(host)
         root = createRoot(host)
         store = createStore()
+        const client = new QueryClient()
+        client.setQueryData(["instance-operations"], ["fetch_trace"])
+        store.set(queryClientAtom, client)
         push.mockClear()
         replace.mockClear()
         window.history.replaceState(null, "", "/observability?trace=t1")

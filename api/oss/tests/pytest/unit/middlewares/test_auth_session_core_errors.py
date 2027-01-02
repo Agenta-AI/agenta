@@ -156,3 +156,9 @@ async def test_policy_check_applies_the_policy_to_a_session(monkeypatch):
         )
 
     assert refused.value.status_code == 403
+
+    # Discovery is available before the user selects an organization.
+    for path in ("/instance/operations", "/api/instance/operations"):
+        request = _session_request(RequestCredentialKind.BEARER_SESSION)
+        request.scope["path"] = path
+        await auth._check_organization_policy(request)

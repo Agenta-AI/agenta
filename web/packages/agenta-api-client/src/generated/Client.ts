@@ -14,6 +14,7 @@ import { FoldersClient } from "./api/resources/folders/client/Client.js";
 import { GatewayClient } from "./api/resources/gateway/client/Client.js";
 import { GatewayLlmClient } from "./api/resources/gatewayLlm/client/Client.js";
 import { GatewayMcpClient } from "./api/resources/gatewayMcp/client/Client.js";
+import { InstanceClient } from "./api/resources/instance/client/Client.js";
 import { InvocationsClient } from "./api/resources/invocations/client/Client.js";
 import { KeysClient } from "./api/resources/keys/client/Client.js";
 import { LegacyClient } from "./api/resources/legacy/client/Client.js";
@@ -76,6 +77,7 @@ export class AgentaApiClient {
     protected _gateway: GatewayClient | undefined;
     protected _gatewayLlm: GatewayLlmClient | undefined;
     protected _gatewayMcp: GatewayMcpClient | undefined;
+    protected _instance: InstanceClient | undefined;
     protected _evaluations: EvaluationsClient | undefined;
     protected _mounts: MountsClient | undefined;
     protected _sharing: SharingClient | undefined;
@@ -199,6 +201,10 @@ export class AgentaApiClient {
 
     public get gatewayMcp(): GatewayMcpClient {
         return (this._gatewayMcp ??= new GatewayMcpClient(this._options));
+    }
+
+    public get instance(): InstanceClient {
+        return (this._instance ??= new InstanceClient(this._options));
     }
 
     public get evaluations(): EvaluationsClient {

@@ -87,6 +87,7 @@ def test_cron_calls_the_private_port_with_the_maintenance_key() -> None:
     )
     assert base == {
         "AGENTA_API_PRIVATE_URL": "http://api:${AGENTA_API_PRIVATE_PORT:-8001}",
+        "AGENTA_API_PROFILE": "<from the shell>",
         "AGENTA_HEARTBEAT_FILE": "<from the shell>",
         "AGENTA_MAINTENANCE_KEY": "<from the shell>",
     }

@@ -4,9 +4,10 @@ consumers (webhooks, triggers, interactions, evaluations, channels-inbox) in
 one process.
 
 Reads AGENTA_WORKER_QUEUES (subset of {webhooks, triggers, interactions,
-evaluations, channels-inbox}); empty or unset selects all five. Each selected
-broker keeps its own queue_name/consumer_group_name/maxlen/retry config
-unchanged.
+evaluations, channels-inbox}); empty or unset selects all five. With
+AGENTA_API_PROFILE=agent, evaluations is not available: the default leaves it out
+and an explicit selection of it stops the process. Each selected broker keeps
+its own queue_name/consumer_group_name/maxlen/retry config unchanged.
 
 Why this bypasses taskiq.cli.worker.run.run_worker: run_worker's
 ProcessManager forks a new OS process per broker (spawn on darwin) and
@@ -159,7 +160,10 @@ import agenta as ag
 
 log = get_module_logger(__name__)
 
-ag.init(api_url=env.agenta.api_url)
+AGENT_PROFILE = env.agenta.api.profile == "agent"
+
+if not AGENT_PROFILE:
+    ag.init(api_url=env.agenta.api_url)
 
 setup_server_tracing("agenta-worker-queues")
 
@@ -167,7 +171,7 @@ ALL_QUEUES = (
     "webhooks",
     "triggers",
     "interactions",
-    "evaluations",
+    *(() if AGENT_PROFILE else ("evaluations",)),
     "channels-inbox",
 )
 
@@ -191,7 +195,8 @@ def _selected_queues() -> List[str]:
     if unknown:
         raise ValueError(
             f"AGENTA_WORKER_QUEUES has unknown entries: {sorted(unknown)}; "
-            f"expected a subset of {ALL_QUEUES}"
+            f"AGENTA_API_PROFILE={env.agenta.api.profile} expects a subset of "
+            f"{ALL_QUEUES}"
         )
     return selected
 

@@ -34,6 +34,7 @@ export {
 // ============================================================================
 
 export {
+    shouldRequestChatFeedbackAtom,
     sessionChatFeedbackQueryKey,
     sessionChatFeedbackQueryKeyAtomFamily,
     sessionChatFeedbackLoadFailedAtomFamily,

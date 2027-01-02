@@ -4025,7 +4025,7 @@ class SessionsRouter:
         sessions_service: SessionsService,
         commands_service: SessionCommandsService,
         run_admission: RunAdmission,
-        simple_traces_service: SimpleTracesService,
+        simple_traces_service: Optional[SimpleTracesService],
         inputs_service: Optional[SessionInputsService] = None,
     ) -> None:
         self.streams = SessionStreamsRouter(
@@ -4051,8 +4051,10 @@ class SessionsRouter:
             mounts_service=mounts_service,
         )
         self.turns = SessionTurnsRouter(turns_service=turns_service)
-        self.feedback = SessionFeedbackRouter(
-            simple_traces_service=simple_traces_service
+        self.feedback = (
+            SessionFeedbackRouter(simple_traces_service=simple_traces_service)
+            if simple_traces_service is not None
+            else None
         )
         self.root = SessionsRootRouter(
             sessions_service=sessions_service,

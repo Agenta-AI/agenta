@@ -83,12 +83,19 @@ def test_every_script_is_covered():
 
 
 @pytest.mark.parametrize("name", sorted(_PATHS))
-def test_the_job_calls_its_route_with_the_maintenance_key(server, name):
+@pytest.mark.parametrize("profile", [None, "agent"])
+def test_the_job_calls_its_route_with_the_maintenance_key(server, name, profile):
     url, requests, _ = server
 
-    result = _run(name, AGENTA_API_PRIVATE_URL=url, AGENTA_MAINTENANCE_KEY=_KEY)
+    settings = {"AGENTA_API_PROFILE": profile} if profile else {}
+    result = _run(
+        name, AGENTA_API_PRIVATE_URL=url, AGENTA_MAINTENANCE_KEY=_KEY, **settings
+    )
 
     assert result.returncode == 0, result.stderr
+    if profile == "agent" and name in {"queries.sh", "meters.sh"}:
+        assert requests == []
+        return
     assert "✅" in result.stdout, result.stdout
     [(target, authorization)] = requests
     path, _, query = target.partition("?")
