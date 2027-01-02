@@ -407,6 +407,7 @@ export * from "./Header.js";
 export * from "./HttpValidationError.js";
 export * from "./ImportedSkill.js";
 export * from "./ImportResult.js";
+export * from "./InstanceOperationsResponse.js";
 export * from "./InternalTemplateSource.js";
 export * from "./InviteRequest.js";
 export * from "./Invocation.js";

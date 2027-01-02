@@ -1,4 +1,4 @@
-import {projectIdAtom, userAtom} from "@agenta/shared/state"
+import {projectIdAtom, sessionAtom, userAtom} from "@agenta/shared/state"
 import type {User} from "@agenta/shared/types"
 import {QueryClient} from "@tanstack/react-query"
 import {createStore} from "jotai"
@@ -10,6 +10,7 @@ const fern = vi.hoisted(() => ({
     deleteSimpleTrace: vi.fn(),
     createSimpleTrace: vi.fn(),
     querySessionFeedback: vi.fn(),
+    fetchInstanceOperations: vi.fn(),
 }))
 
 vi.mock("@agenta/sdk/resources", () => ({
@@ -18,6 +19,7 @@ vi.mock("@agenta/sdk/resources", () => ({
         deleteSimpleTrace: fern.deleteSimpleTrace,
         createSimpleTrace: fern.createSimpleTrace,
     }),
+    getInstanceClient: () => ({fetchInstanceOperations: fern.fetchInstanceOperations}),
     getSessionsClient: () => ({querySessionFeedback: fern.querySessionFeedback}),
 }))
 
@@ -29,6 +31,7 @@ import {
 } from "../../src/annotation/api/api"
 import type {Annotation} from "../../src/annotation/core"
 import {
+    shouldRequestChatFeedbackAtom,
     refetchSessionChatFeedbackAtom,
     sessionChatFeedbackLoadFailedAtomFamily,
     sessionChatFeedbackRecordsAtomFamily,
@@ -52,6 +55,8 @@ const stored = (rating: string, comment: string) => ({
 
 beforeEach(() => {
     for (const fn of Object.values(fern)) fn.mockReset()
+    // An API without the operation list: every feature stays on.
+    fern.fetchInstanceOperations.mockRejectedValue({statusCode: 404})
 })
 
 afterEach(() => {
@@ -239,6 +244,7 @@ describe("session chat feedback records", () => {
         const store = createStore()
         const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
         store.set(queryClientAtom, client)
+        store.set(sessionAtom, true)
         store.set(projectIdAtom, "project-1")
         store.set(userAtom, user("user-a"))
         return {store, client}
@@ -252,6 +258,32 @@ describe("session chat feedback records", () => {
         store.sub(records, () => {})
         await vi.waitFor(() => expect(logged).toHaveBeenCalled())
         expect(store.get(records)).toBeNull()
+    })
+
+    it("sends one feedback request once the API says it serves feedback", async () => {
+        fern.fetchInstanceOperations.mockResolvedValue({
+            count: 1,
+            operations: ["query_session_feedback"],
+        })
+        fern.querySessionFeedback.mockResolvedValue({annotations: [saved]})
+        const {store} = makeStore()
+        const records = sessionChatFeedbackRecordsAtomFamily("session-once")
+        store.sub(records, () => {})
+        await vi.waitFor(() => expect(store.get(records)?.["turn-1"]?.trace_id).toBe("fb-trace"))
+        const sent = fern.querySessionFeedback.mock.calls.filter(
+            ([body]) => body.session_id === "session-once",
+        )
+        expect(sent).toHaveLength(1)
+    })
+
+    it("sends no feedback request when the API does not serve feedback", async () => {
+        fern.fetchInstanceOperations.mockResolvedValue({count: 1, operations: ["query_sessions"]})
+        const {store} = makeStore()
+        store.sub(sessionChatFeedbackRecordsAtomFamily("session-agent-api"), () => {})
+        store.sub(shouldRequestChatFeedbackAtom, () => {})
+        await vi.waitFor(() => expect(store.get(shouldRequestChatFeedbackAtom)).toBe(false))
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        expect(fern.querySessionFeedback).not.toHaveBeenCalled()
     })
 
     it("reports a failed load and loads again on request", async () => {

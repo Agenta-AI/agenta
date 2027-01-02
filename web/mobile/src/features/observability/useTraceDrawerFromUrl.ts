@@ -1,5 +1,6 @@
 import {useEffect, useRef} from "react"
 
+import {shouldRequestInstanceOperationAtomFamily} from "@agenta/entities/instance"
 import {
     closeTraceDrawerAtom,
     openTraceDrawerAtom,
@@ -7,10 +8,12 @@ import {
     traceDrawerAtom,
     traceDrawerResolvedActiveSpanIdAtom,
 } from "@agenta/observability/traceDrawer"
-import {useSetAtom, useStore} from "jotai"
+import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 import type {NextRouter} from "next/router"
 
 import {replaceNextTraceDrawerSpanWrite} from "./bindTraceDrawerSeams"
+
+const noTrace = atom(false)
 
 const param = (value: string | string[] | undefined) =>
     typeof value === "string" && value !== "" ? value : null
@@ -33,6 +36,10 @@ export const useTraceDrawerFromUrl = (router: NextRouter) => {
     const setSpan = useSetAtom(setTraceDrawerActiveSpanAtom)
     const handled = useRef<string | null>(null)
     const traceId = router.isReady ? param(router.query.trace) : null
+    // The global drawer mounts on every page. Only ask about traces for a trace link.
+    const shouldFetchTrace = useAtomValue(
+        traceId ? shouldRequestInstanceOperationAtomFamily("fetch_trace") : noTrace,
+    )
     const spanId = param(router.query.span)
     // Read when `?trace` changes; a change of `?span` alone is the second effect's job.
     const spanRef = useRef(spanId)
@@ -46,11 +53,11 @@ export const useTraceDrawerFromUrl = (router: NextRouter) => {
             handled.current = null
             return
         }
-        if (handled.current === traceId) return
+        if (!shouldFetchTrace || handled.current === traceId) return
         handled.current = traceId
         if (drawer.open && drawer.traceId === traceId) return
         openTrace({traceId, activeSpanId: spanRef.current})
-    }, [traceId, openTrace, closeTrace, store])
+    }, [traceId, shouldFetchTrace, openTrace, closeTrace, store])
 
     // The span the address named last, with its trace: Back to another span of the same trace
     // moves the drawer; a span that comes with a new trace is the first effect's job.

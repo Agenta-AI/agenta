@@ -22,18 +22,24 @@ async def test_relay_initialization_failure_does_not_block_durable_consumers():
         run=AsyncMock(),
     )
 
+    async def build_records_worker(_redis):
+        register_quotas.assert_called_once_with()
+        return records
+
     with (
         patch.object(worker_streams, "_selected_streams", return_value=["records"]),
         patch.object(worker_streams, "warn_deprecated_env_vars"),
         patch.object(worker_streams, "validate_required_env_vars"),
         patch.object(worker_streams, "check_data_keys"),
         patch("ee.src.core.licenses.cloud.validate_cloud_license"),
-        patch.object(worker_streams, "bootstrap_entitlements_services"),
+        patch.object(
+            worker_streams, "bootstrap_entitlements_services"
+        ) as register_quotas,
         patch.object(worker_streams.Redis, "from_url", return_value=AsyncMock()),
         patch.object(
             worker_streams,
             "_build_records_worker",
-            new=AsyncMock(return_value=records),
+            new=build_records_worker,
         ),
         patch.object(
             worker_streams,

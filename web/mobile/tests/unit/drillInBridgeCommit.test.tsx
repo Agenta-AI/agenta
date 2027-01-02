@@ -6,7 +6,9 @@
  */
 import {act, useEffect} from "react"
 
+import {projectPermissionQueryKey} from "@agenta/entities/access"
 import {useDrillInUI} from "@agenta/entity-ui/drill-in"
+import {projectIdAtom} from "@agenta/shared/state"
 import {QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -62,7 +64,8 @@ let host: HTMLDivElement
 let store: ReturnType<typeof createStore>
 
 const render = async (node: React.ReactNode) => {
-    queryClient.setQueryData(["mobile", "project-permission", projectId, "edit_secret"], false)
+    queryClient.setQueryData(projectPermissionQueryKey(projectId, "edit_secret"), false)
+    queryClient.setQueryData(projectPermissionQueryKey(projectId, "edit_mounts"), false)
     await act(async () => {
         root.render(
             <QueryClientProvider client={queryClient}>
@@ -113,4 +116,35 @@ describe("the config editor host", () => {
 
         expect(committed).toHaveBeenCalledWith("rev-2")
     })
+
+    it.each([
+        {canViewSpans: true, operations: ["fetch_trace"], opens: true},
+        {canViewSpans: true, operations: null, opens: true},
+        {canViewSpans: true, operations: ["query_sessions"], opens: false},
+        {canViewSpans: true, operations: undefined, opens: false},
+        {canViewSpans: false, operations: ["fetch_trace"], opens: false},
+        {canViewSpans: undefined, operations: ["fetch_trace"], opens: false},
+    ])(
+        "offers the trace opener: $opens (view_spans: $canViewSpans, operations: $operations)",
+        async ({canViewSpans, operations, opens}) => {
+            queryClient.clear()
+            store.set(projectIdAtom, projectId)
+            queryClient.setQueryData(
+                projectPermissionQueryKey(projectId, "view_spans"),
+                canViewSpans,
+            )
+            queryClient.setQueryData(["instance-operations"], operations)
+            const seen = vi.fn()
+            const ReadsOpener = () => {
+                seen(Boolean(useDrillInUI().openTrace))
+                return null
+            }
+            await render(
+                <DrillInBridgeProvider projectId={projectId}>
+                    <ReadsOpener />
+                </DrillInBridgeProvider>,
+            )
+            expect(seen).toHaveBeenLastCalledWith(opens)
+        },
+    )
 })

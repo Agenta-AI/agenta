@@ -197,7 +197,7 @@ def _wallets_service(*credits) -> WalletsService:
 @pytest.fixture
 def service():
     dao = FakeFraudDAO(signals=_signals())
-    svc = FraudService(fraud_dao=dao, wallets_service=_wallets_service())
+    svc = FraudService(fraud_dao=dao, get_wallets_service=_wallets_service)
     return svc
 
 
@@ -845,7 +845,7 @@ async def test_signup_seam_allows_when_check_raises(monkeypatch, flag):
         async def mark_no_grants(self, **kwargs):
             raise RuntimeError("db down")
 
-    svc = FraudService(fraud_dao=_Broken(), wallets_service=_wallets_service())
+    svc = FraudService(fraud_dao=_Broken(), get_wallets_service=_wallets_service)
     monkeypatch.setattr(fraud_service_module, "_fraud_service", svc)
 
     async def _flagged(**kwargs):
@@ -1078,7 +1078,7 @@ async def test_api_key_already_marked_organization_is_held_without_rescoring(
 @pytest.mark.asyncio
 async def test_api_key_unknown_user_or_project_is_allowed(flag, jev):
     svc = FraudService(
-        fraud_dao=FakeFraudDAO(signals=None), wallets_service=_wallets_service()
+        fraud_dao=FakeFraudDAO(signals=None), get_wallets_service=_wallets_service
     )
     assert await svc.check_api_key_creation(user_id=uuid4(), project_id=uuid4()) is None
     assert jev.requests == []
@@ -1090,7 +1090,7 @@ async def test_api_key_seam_never_raises(monkeypatch, flag):
         async def read_api_key_signals(self, **kwargs):
             raise RuntimeError("db down")
 
-    svc = FraudService(fraud_dao=_Broken(), wallets_service=_wallets_service())
+    svc = FraudService(fraud_dao=_Broken(), get_wallets_service=_wallets_service)
     monkeypatch.setattr(fraud_service_module, "_fraud_service", svc)
     await fraud_service_module.check_api_key_creation(
         user_id=str(uuid4()), project_id=str(uuid4())
@@ -1155,7 +1155,7 @@ async def test_api_key_check_is_bounded_and_fails_open_when_a_read_stalls(
             await asyncio.sleep(60)
 
     monkeypatch.setattr(fraud_service_module, "DECISION_TIMEOUT_SECONDS", 0.05)
-    svc = FraudService(fraud_dao=_Stalled(), wallets_service=_wallets_service())
+    svc = FraudService(fraud_dao=_Stalled(), get_wallets_service=_wallets_service)
     monkeypatch.setattr(fraud_service_module, "_fraud_service", svc)
     await asyncio.wait_for(
         fraud_service_module.check_api_key_creation(
@@ -1178,7 +1178,7 @@ async def test_signup_check_is_bounded_and_fails_open_when_posthog_stalls(
     monkeypatch.setattr(fraud_service_module, "DECISION_TIMEOUT_SECONDS", 0.05)
     monkeypatch.setattr(fraud_service_module, "read_fraud_check_config", _stalled)
     dao = FakeFraudDAO()
-    svc = FraudService(fraud_dao=dao, wallets_service=_wallets_service())
+    svc = FraudService(fraud_dao=dao, get_wallets_service=_wallets_service)
     monkeypatch.setattr(fraud_service_module, "_fraud_service", svc)
     flagged = await asyncio.wait_for(
         fraud_service_module.signup_is_fraud(
@@ -1201,7 +1201,7 @@ async def test_api_key_hold_failure_after_the_marker_still_allows(
     dao = FakeFraudDAO(signals=_signals())
     svc = FraudService(
         fraud_dao=dao,
-        wallets_service=_BrokenWallets(wallets_dao=FakeWalletsDAO()),
+        get_wallets_service=lambda: _BrokenWallets(wallets_dao=FakeWalletsDAO()),
     )
     monkeypatch.setattr(fraud_service_module, "_fraud_service", svc)
     jev.answer = 0.99
@@ -1247,7 +1247,7 @@ async def test_api_key_hold_never_expires_paid_credits(flag, jev):
     )
     svc = FraudService(
         fraud_dao=FakeFraudDAO(signals=_signals()),
-        wallets_service=_wallets_service(free, purchase),
+        get_wallets_service=lambda: _wallets_service(free, purchase),
     )
     jev.answer = 0.99
     await svc.check_api_key_creation(user_id=uuid4(), project_id=uuid4())
@@ -1300,7 +1300,7 @@ async def test_daily_grant_honours_the_no_grant_marker():
 @pytest.mark.asyncio
 async def test_marker_blocks_daily_grants_only_while_free_and_unpaid():
     dao = FakeFraudDAO()
-    svc = FraudService(fraud_dao=dao, wallets_service=_wallets_service())
+    svc = FraudService(fraud_dao=dao, get_wallets_service=_wallets_service)
     assert await svc.grants_blocked(organization_id=ORGANIZATION_ID) is False
 
     dao.blocked.add(ORGANIZATION_ID)

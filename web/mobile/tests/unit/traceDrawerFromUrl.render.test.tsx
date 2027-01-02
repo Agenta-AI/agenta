@@ -7,7 +7,9 @@ import {
     openTraceDrawerAtom,
     traceDrawerAtom,
 } from "@agenta/observability/traceDrawer"
+import {QueryClient} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
+import {queryClientAtom} from "jotai-tanstack-query"
 import type {NextRouter} from "next/router"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it} from "vitest"
@@ -43,10 +45,19 @@ describe("trace drawer from the address", () => {
         document.body.append(host)
         root = createRoot(host)
         store = createStore()
+        const client = new QueryClient()
+        client.setQueryData(["instance-operations"], ["fetch_trace"])
+        store.set(queryClientAtom, client)
     })
     afterEach(() => {
         act(() => root.unmount())
         host.remove()
+    })
+
+    it("leaves a saved trace link closed on an API without traces", () => {
+        store.get(queryClientAtom).setQueryData(["instance-operations"], ["query_records"])
+        render({trace: "t1"})
+        expect(store.get(traceDrawerAtom).open).toBe(false)
     })
 
     it("A reload with trace and span in the address opens the drawer on them", () => {

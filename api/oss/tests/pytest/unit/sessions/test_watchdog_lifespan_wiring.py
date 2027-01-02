@@ -18,11 +18,10 @@ async def test_lifespan_starts_the_watchdog_and_the_store_bucket_task(monkeypatc
     )
     monkeypatch.setattr(routers, "_streams_engine", SimpleNamespace(close=AsyncMock()))
     monkeypatch.setattr(routers, "_lock_engine", object())
-    monkeypatch.setattr(
-        routers,
-        "_triggers_broker",
-        SimpleNamespace(startup=AsyncMock(), shutdown=AsyncMock()),
-    )
+    for name in ("_triggers_broker", "_channels_inbox_broker"):
+        monkeypatch.setattr(
+            routers, name, SimpleNamespace(startup=AsyncMock(), shutdown=AsyncMock())
+        )
     monkeypatch.setattr(routers, "_composio_adapters", {})
     monkeypatch.setattr(routers, "_composio_connections_adapters", {})
     monkeypatch.setattr(routers, "_composio_triggers_adapters", {})
@@ -63,6 +62,12 @@ async def test_lifespan_starts_the_watchdog_and_the_store_bucket_task(monkeypatc
         assert not bucket_task["task"].done()
 
     assert bucket_task["task"].cancelled()
+    for broker in (routers._triggers_broker, routers._channels_inbox_broker):
+        broker.startup.assert_awaited_once()
+        broker.shutdown.assert_awaited_once()
+    transactions_engine.close.assert_awaited_once()
+    routers._analytics_engine.close.assert_awaited_once()
+    routers._streams_engine.close.assert_awaited_once()
 
 
 @pytest.mark.asyncio

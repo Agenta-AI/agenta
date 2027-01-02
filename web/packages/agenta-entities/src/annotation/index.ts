@@ -105,6 +105,7 @@ export {
     invalidateAnnotationCache,
     invalidateAnnotationCacheByLink,
     // Chat feedback
+    shouldRequestChatFeedbackAtom,
     sessionChatFeedbackQueryKey,
     sessionChatFeedbackQueryKeyAtomFamily,
     sessionChatFeedbackLoadFailedAtomFamily,

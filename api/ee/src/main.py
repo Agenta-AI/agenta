@@ -1,3 +1,4 @@
+from functools import cache
 from typing import Optional
 from uuid import UUID
 
@@ -21,25 +22,15 @@ from oss.src.core.events.service import EventsService
 from oss.src.core.sessions.records.service import RecordsService
 
 from ee.src.dbs.postgres.meters.dao import MetersDAO
-from ee.src.dbs.postgres.tracing.dao import TracingRetentionDAO
 from ee.src.dbs.postgres.subscriptions.dao import SubscriptionsDAO
 from ee.src.dbs.postgres.organizations.dao import OrganizationDomainsDAO
 from ee.src.dbs.postgres.events.dao import EventsRetentionDAO
 from ee.src.dbs.postgres.sessions.records.dao import RecordsRetentionDAO
-from ee.src.dbs.postgres.wallets.dao import WalletsDAO
-from ee.src.dbs.postgres.wallets.usage import WalletUsageDAO
-from ee.src.dbs.postgres.measurements.usage import MeasurementUsageDAO
 
 from ee.src.core.meters.service import MetersService
-from ee.src.core.tracing.service import TracingRetentionService
 from ee.src.core.subscriptions.service import SubscriptionsService
 from ee.src.core.events.service import EventsRetentionService
 from ee.src.core.sessions.records.service import RecordsRetentionService
-from ee.src.core.wallets.service import WalletsService
-from ee.src.core.wallets.usage.service import WalletUsageService
-from ee.src.core.measurements.sandboxes import SandboxUsageService
-from ee.src.dbs.redis.wallets.streams import RedisMeasurementPublisher
-from ee.src.dbs.redis.wallets.turns import RedisSessionTurnHolds, RedisTurnSlots
 from ee.src.core.organizations.service import register_wallets_service
 from ee.src.core.fraud.service import FraudService, register_fraud_service
 from ee.src.dbs.postgres.fraud.dao import FraudDAO
@@ -50,9 +41,6 @@ from ee.src.core.accounts.service import (
 from ee.src.dbs.postgres.accounts.dao import AccountTombstonesDAO
 
 from ee.src.apis.fastapi.access.router import AccessRouter
-from ee.src.apis.fastapi.billing.router import BillingRouter
-from ee.src.apis.fastapi.wallets.router import WalletsRouter
-from ee.src.apis.fastapi.spans.router import SpansRetentionRouter
 from ee.src.apis.fastapi.events.router import EventsRouter, EventsRetentionRouter
 from ee.src.apis.fastapi.sessions.records.router import RecordsRetentionRouter
 from ee.src.apis.fastapi.organizations.router import router as organization_router
@@ -61,6 +49,24 @@ from ee.src.core.access.entitlements.service import (
     plan_for,
 )
 
+from ee.src.apis.fastapi.spans.router import SpansRetentionRouter
+
+from ee.src.core.tracing.service import TracingRetentionService
+
+from ee.src.dbs.postgres.tracing.dao import TracingRetentionDAO
+
+_full_profile = env.agenta.api.profile == "full"
+
+if _full_profile:
+    from ee.src.apis.fastapi.billing.router import BillingRouter
+    from ee.src.apis.fastapi.wallets.router import WalletsRouter
+    from ee.src.core.measurements.sandboxes import SandboxUsageService
+    from ee.src.core.wallets.usage.service import WalletUsageService
+    from ee.src.dbs.postgres.measurements.usage import MeasurementUsageDAO
+    from ee.src.dbs.postgres.wallets.usage import WalletUsageDAO
+    from ee.src.dbs.redis.wallets.streams import RedisMeasurementPublisher
+    from ee.src.dbs.redis.wallets.turns import RedisSessionTurnHolds, RedisTurnSlots
+
 # DBS --------------------------------------------------------------------------
 
 # Get engines from shared initialization (instantiated in routers.py)
@@ -68,11 +74,6 @@ _transactions_engine = get_transactions_engine()
 _analytics_engine = get_analytics_engine()
 
 meters_dao = MetersDAO(engine=_transactions_engine)
-
-tracing_retention_dao = TracingRetentionDAO(
-    transactions_engine=_transactions_engine,
-    analytics_engine=_analytics_engine,
-)
 
 subscriptions_dao = SubscriptionsDAO(engine=_transactions_engine)
 
@@ -90,16 +91,15 @@ records_retention_dao = RecordsRetentionDAO(
     analytics_engine=_analytics_engine,
 )
 
-wallets_dao = WalletsDAO(engine=_transactions_engine)
+tracing_retention_dao = TracingRetentionDAO(
+    transactions_engine=_transactions_engine,
+    analytics_engine=_analytics_engine,
+)
 
 # CORE -------------------------------------------------------------------------
 
 meters_service = MetersService(
     meters_dao=meters_dao,
-)
-
-tracing_retention_service = TracingRetentionService(
-    tracing_retention_dao=tracing_retention_dao,
 )
 
 events_service = EventsService(
@@ -133,16 +133,33 @@ async def _grants_blocked(organization_id: UUID) -> bool:
     return await fraud_service.grants_blocked(organization_id=organization_id)
 
 
-wallets_service = WalletsService(
-    wallets_dao=wallets_dao,
-    plan_reader=_read_plan,
-    grants_blocked_reader=_grants_blocked,
-)
+@cache
+def _get_wallets_service():
+    # A previous deployment may have granted credits before the profile changed.
+    from ee.src.core.wallets.service import WalletsService
+    from ee.src.dbs.postgres.wallets.dao import WalletsDAO
 
-wallet_usage_service = WalletUsageService(
-    wallets_dao=wallets_dao,
-    usage_dao=WalletUsageDAO(engine=_transactions_engine),
-    measurements_dao=MeasurementUsageDAO(engine=_analytics_engine),
+    return WalletsService(
+        wallets_dao=WalletsDAO(engine=_transactions_engine),
+        plan_reader=_read_plan,
+        grants_blocked_reader=_grants_blocked,
+    )
+
+
+wallets_service = _get_wallets_service() if _full_profile else None
+if _full_profile:
+    wallet_usage_service = WalletUsageService(
+        wallets_dao=wallets_service.wallets_dao,
+        usage_dao=WalletUsageDAO(engine=_transactions_engine),
+        measurements_dao=MeasurementUsageDAO(engine=_analytics_engine),
+    )
+
+    # The signup and organization-creation hooks provision wallets through this instance.
+    register_wallets_service(wallets_service=wallets_service)
+
+
+tracing_retention_service = TracingRetentionService(
+    tracing_retention_dao=tracing_retention_dao,
 )
 
 subscription_service = SubscriptionsService(
@@ -150,9 +167,10 @@ subscription_service = SubscriptionsService(
     wallets_service=wallets_service,
 )
 
-# The signup and organization-creation hooks provision wallets through this instance.
-register_wallets_service(wallets_service=wallets_service)
-fraud_service = FraudService(fraud_dao=fraud_dao, wallets_service=wallets_service)
+
+fraud_service = FraudService(
+    fraud_dao=fraud_dao, get_wallets_service=_get_wallets_service
+)
 register_fraud_service(fraud_service=fraud_service)
 # Written by the self-service deletion and read at signup, both through seams.
 register_account_tombstones_service(
@@ -173,24 +191,26 @@ bootstrap_entitlements_services(
 
 access_router = AccessRouter()
 
-billing_router = BillingRouter(
-    subscription_service=subscription_service,
-    meters_service=meters_service,
-    wallets_service=wallets_service,
-)
+if _full_profile:
+    billing_router = BillingRouter(
+        subscription_service=subscription_service,
+        meters_service=meters_service,
+        wallets_service=wallets_service,
+    )
 
-wallets_router = WalletsRouter(
-    wallet_usage_service=wallet_usage_service,
-    sandbox_usage_service=SandboxUsageService(
-        wallet=wallets_service,
-        publisher=RedisMeasurementPublisher(
-            redis_client=get_streams_engine().get_redis()
+    wallets_router = WalletsRouter(
+        wallet_usage_service=wallet_usage_service,
+        sandbox_usage_service=SandboxUsageService(
+            wallet=wallets_service,
+            publisher=RedisMeasurementPublisher(
+                redis_client=get_streams_engine().get_redis()
+            ),
+            turn_slots=RedisTurnSlots(redis_client=get_lock_engine()),
+            session_holds=RedisSessionTurnHolds(redis_client=get_lock_engine()),
+            plan_for=plan_for,
         ),
-        turn_slots=RedisTurnSlots(redis_client=get_lock_engine()),
-        session_holds=RedisSessionTurnHolds(redis_client=get_lock_engine()),
-        plan_for=plan_for,
-    ),
-)
+    )
+
 
 spans_retention_router = SpansRetentionRouter(
     tracing_retention_service=tracing_retention_service,
@@ -220,44 +240,45 @@ def extend_main(app: FastAPI):
         tags=["Access"],
     )
 
-    app.include_router(
-        router=billing_router.router,
-        prefix="/billing",
-        tags=["Billing"],
-    )
-
-    app.include_router(
-        router=billing_router.admin_router,
-        prefix="/admin/billing",
-        dependencies=[Depends(require_admin)],
-        tags=["Admin"],
-        include_in_schema=False,
-    )
-
-    # Served while either the wallet or the cost limits are on. With both off there is no
-    # limit to apply: the runner gets a 404 and runs the turn.
-    if env.wallets.enabled or cost_limits_enabled():
+    if _full_profile:
         app.include_router(
-            router=wallets_router.admission_router,
-            prefix="/wallets",
-            tags=["Wallets"],
+            router=billing_router.router,
+            prefix="/billing",
+            tags=["Billing"],
         )
 
-    app.include_router(
-        router=billing_router.maintenance_router,
-        prefix="/admin/billing",
-        dependencies=[Depends(require_admin)],
-        tags=["Admin"],
-        include_in_schema=False,
-    )
-
-    # Absent, not refused, while the wallet is off: every route here is then a 404.
-    if env.wallets.enabled:
         app.include_router(
-            router=wallets_router.router,
-            prefix="/wallets",
-            tags=["Wallets"],
+            router=billing_router.admin_router,
+            prefix="/admin/billing",
+            dependencies=[Depends(require_admin)],
+            tags=["Admin"],
+            include_in_schema=False,
         )
+
+        # Served while either the wallet or the cost limits are on. With both off there is no
+        # limit to apply: the runner gets a 404 and runs the turn.
+        if env.wallets.enabled or cost_limits_enabled():
+            app.include_router(
+                router=wallets_router.admission_router,
+                prefix="/wallets",
+                tags=["Wallets"],
+            )
+
+        app.include_router(
+            router=billing_router.maintenance_router,
+            prefix="/admin/billing",
+            dependencies=[Depends(require_admin)],
+            tags=["Admin"],
+            include_in_schema=False,
+        )
+
+        # Absent, not refused, while the wallet is off: every route here is then a 404.
+        if env.wallets.enabled:
+            app.include_router(
+                router=wallets_router.router,
+                prefix="/wallets",
+                tags=["Wallets"],
+            )
 
     app.include_router(
         router=spans_retention_router.maintenance_router,
@@ -304,8 +325,10 @@ def extend_main(app: FastAPI):
 
 def mount_private_routes(private_app: PrivateApp) -> None:
     """Mount the billing and retention routes of the private port, each in its class."""
-    private_app.mount_admin_routes(billing_router, "/admin/billing")
-    private_app.mount_maintenance_routes(billing_router, "/admin/billing")
+    if _full_profile:
+        private_app.mount_admin_routes(billing_router, "/admin/billing")
+        private_app.mount_maintenance_routes(billing_router, "/admin/billing")
+
     private_app.mount_maintenance_routes(spans_retention_router, "/admin/spans")
     private_app.mount_maintenance_routes(events_retention_router, "/admin/events")
     private_app.mount_maintenance_routes(records_retention_router, "/admin/records")
@@ -339,13 +362,14 @@ def extend_app_schema(app: FastAPI):
                 "description": "Authentication discovery, organization access checks, and SSO callback endpoints.",
             },
         )
-        oss_tags.insert(
-            legacy_idx + 1,
-            {
-                "name": "Billing",
-                "description": "Subscription, plan, and usage endpoints for workspace billing.",
-            },
-        )
+        if _full_profile:
+            oss_tags.insert(
+                legacy_idx + 1,
+                {
+                    "name": "Billing",
+                    "description": "Subscription, plan, and usage endpoints for workspace billing.",
+                },
+            )
 
         schema = get_openapi(
             title="Agenta API",

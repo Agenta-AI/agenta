@@ -6,6 +6,7 @@ import {selectAtom} from "jotai/utils"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery, queryClientAtom} from "jotai-tanstack-query"
 
+import {shouldRequestInstanceOperationAtomFamily} from "../../instance"
 import {querySessionChatFeedback} from "../api"
 import type {Annotation} from "../core"
 
@@ -18,6 +19,10 @@ export const sessionChatFeedbackQueryKey = (projectId: string, userId: string, s
 export type SessionChatFeedbackQueryKey = ReturnType<typeof sessionChatFeedbackQueryKey>
 
 const SESSION_CHAT_FEEDBACK_STALE_MS = 60_000
+
+/** Should the chat request feedback? Undefined until known. */
+export const shouldRequestChatFeedbackAtom =
+    shouldRequestInstanceOperationAtomFamily("query_session_feedback")
 
 /** The query key of the session's feedback for the signed-in person, or null without one. */
 export const sessionChatFeedbackQueryKeyAtomFamily = atomFamily((sessionId: string) =>
@@ -62,19 +67,28 @@ const sessionChatFeedbackQueryAtomFamily = atomFamily((sessionId: string) =>
     }),
 )
 
+/** Null until the API is known to serve feedback: enabling a mounted query sends its request twice. */
+const servedChatFeedbackQueryAtomFamily = atomFamily((sessionId: string) =>
+    atom((get) =>
+        get(shouldRequestChatFeedbackAtom)
+            ? get(sessionChatFeedbackQueryAtomFamily(sessionId))
+            : null,
+    ),
+)
+
 /** The session's saved feedback by turn id; null until a read for this person succeeds. */
 export const sessionChatFeedbackRecordsAtomFamily = atomFamily((sessionId: string) =>
-    selectAtom(sessionChatFeedbackQueryAtomFamily(sessionId), (query) => query.data ?? null),
+    selectAtom(servedChatFeedbackQueryAtomFamily(sessionId), (query) => query?.data ?? null),
 )
 
 /** The session's feedback could not load; a thumb click then loads it again. */
 export const sessionChatFeedbackLoadFailedAtomFamily = atomFamily((sessionId: string) =>
-    selectAtom(sessionChatFeedbackQueryAtomFamily(sessionId), (query) => query.isError),
+    selectAtom(servedChatFeedbackQueryAtomFamily(sessionId), (query) => query?.isError ?? false),
 )
 
 /** Load the session's feedback again after a failed load. */
 export const refetchSessionChatFeedbackAtom = atom(null, (get, _set, sessionId: string) => {
-    void get(sessionChatFeedbackQueryAtomFamily(sessionId)).refetch({cancelRefetch: false})
+    void get(servedChatFeedbackQueryAtomFamily(sessionId))?.refetch({cancelRefetch: false})
 })
 
 /**

@@ -483,6 +483,10 @@ class ApiTracingConfig(BaseModel):
 class ApiConfig(BaseModel):
     """Agenta API sub-namespace."""
 
+    profile: Literal["full", "agent"] = Field(
+        default=os.getenv("AGENTA_API_PROFILE") or "full", validate_default=True
+    )
+
     # The interactive API docs pages (`/api/docs`, `/api/redoc`). Off, they answer like
     # a path no route claims. `/api/openapi.json` is served either way.
     docs_enabled: bool = _parse_bool_env("AGENTA_API_DOCS_ENABLED", True)
@@ -3023,6 +3027,20 @@ class EnvironSettings(BaseModel):
     wallets: WalletsConfig = WalletsConfig()
 
     model_config = ConfigDict(extra="ignore")
+
+    @model_validator(mode="after")
+    def validate_api_profile(self):
+        if self.agenta.api.profile == "agent" and (
+            self.stripe.enabled
+            or _parse_fail_closed_bool_env("AGENTA_WALLETS_ENABLED")
+            or self.wallets.enabled
+            or self.agenta.api.cost_limits.enabled
+        ):
+            raise ValueError(
+                "AGENTA_API_PROFILE=agent cannot run with Stripe, wallets or API cost limits. "
+                "Use AGENTA_API_PROFILE=full."
+            )
+        return self
 
 
 # Create singleton global env instance

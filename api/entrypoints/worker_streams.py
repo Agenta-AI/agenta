@@ -4,8 +4,10 @@ loops (records, events, spans, sessions, and — EE only — measurements, debit
 in one process.
 
 Reads AGENTA_WORKER_STREAMS (subset of ALL_STREAMS); empty or unset selects
-every stream for the running edition. Each selected loop keeps its own stream
-name, consumer group, and StreamConsumer subclass unchanged (see
+every stream for the running edition. With AGENTA_API_PROFILE=agent, spans is not
+available: the default leaves it out and an explicit selection of it stops the
+process. Each selected loop keeps its own stream name, consumer group, and
+StreamConsumer subclass unchanged (see
 oss/src/tasks/asyncio/shared/consumer.py) — this entrypoint only decides which
 loops share this process, via asyncio.gather.
 
@@ -99,12 +101,18 @@ from ee.src.tasks.asyncio.wallets.worker import DebitWorker
 
 log = get_module_logger(__name__)
 
+AGENT_PROFILE = env.agenta.api.profile == "agent"
+
 setup_server_tracing("agenta-worker-streams")
 
 WALLET_STREAMS_ENABLED = env.wallets.enabled
 
-ALL_STREAMS = ("records", "events", "spans", "sessions") + (
-    ("measurements", "debits") if WALLET_STREAMS_ENABLED else ()
+ALL_STREAMS = (
+    "records",
+    "events",
+    *(() if AGENT_PROFILE else ("spans",)),
+    "sessions",
+    *(("measurements", "debits") if WALLET_STREAMS_ENABLED else ()),
 )
 
 # Bound the stream so acked entries are trimmed; without this it grows unbounded.
@@ -119,7 +127,8 @@ def _selected_streams() -> List[str]:
     if unknown:
         raise ValueError(
             f"AGENTA_WORKER_STREAMS has unknown entries: {sorted(unknown)}; "
-            f"expected a subset of {ALL_STREAMS}"
+            f"AGENTA_API_PROFILE={env.agenta.api.profile} expects a subset of "
+            f"{ALL_STREAMS}"
         )
     return selected
 

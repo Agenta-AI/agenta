@@ -21,6 +21,7 @@ vi.mock("@agenta/entities/annotation", async () => {
     )
     return {
         ...api,
+        shouldRequestChatFeedbackAtom: atom(true),
         testUserAtom: userAtom,
         testRecordsAtom: recordsAtom,
         testLoadFailedAtom: loadFailedAtom,

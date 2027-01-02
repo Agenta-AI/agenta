@@ -4,7 +4,6 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import agenta as ag
 from agenta.sdk.utils.net import log_egress_mode
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -73,19 +72,6 @@ from oss.src.core.auth.supertokens.config import init_supertokens
 from oss.src.core.auth.supertokens.overrides import drain_code_emails
 
 # DBEs
-from oss.src.dbs.postgres.queries.dbes import (
-    QueryArtifactDBE,
-    QueryVariantDBE,
-    QueryRevisionDBE,
-)
-from oss.src.dbs.postgres.testcases.dbes import (
-    TestcaseBlobDBE,
-)
-from oss.src.dbs.postgres.testsets.dbes import (
-    TestsetArtifactDBE,
-    TestsetVariantDBE,
-    TestsetRevisionDBE,
-)
 from oss.src.dbs.postgres.workflows.dbes import (
     WorkflowArtifactDBE,
     WorkflowVariantDBE,
@@ -100,12 +86,9 @@ from oss.src.dbs.postgres.environments.dbes import (
 # DAOs
 from oss.src.dbs.postgres.secrets.dao import SecretsDAO
 from oss.src.dbs.postgres.webhooks.dao import WebhooksDAO
-from oss.src.dbs.postgres.tracing.dao import TracingDAO
 from oss.src.dbs.postgres.events.dao import EventsDAO
-from oss.src.dbs.postgres.blobs.dao import BlobsDAO
 from oss.src.dbs.postgres.git.dao import GitDAO
 from oss.src.dbs.postgres.workflows.dao import WorkflowsDAO
-from oss.src.dbs.postgres.evaluations.dao import EvaluationsDAO
 from oss.src.dbs.postgres.folders.dao import FoldersDAO
 from oss.src.dbs.postgres.service_accounts.dao import ServiceAccountsDAO
 
@@ -115,30 +98,15 @@ from oss.src.core.secrets.claude_token import ClaudeTokenClient
 from oss.src.core.secrets.subscription_login import SubscriptionLoginRunnerClient
 from oss.src.core.secrets.subscription_service import SubscriptionLoginService
 from oss.src.core.webhooks.service import WebhooksService
-from oss.src.core.tracing.service import TracingService
 from oss.src.core.events.service import EventsService
 from oss.src.core.sessions.records.service import RecordsService
-from oss.src.core.testcases.service import TestcasesService
-from oss.src.core.testsets.service import TestsetsService
-from oss.src.core.testsets.service import SimpleTestsetsService
-from oss.src.core.queries.service import QueriesService
-from oss.src.core.queries.service import SimpleQueriesService
-from oss.src.core.applications.service import ApplicationsService
-from oss.src.core.applications.service import SimpleApplicationsService
 from oss.src.core.folders.service import FoldersService
 from oss.src.core.service_accounts.service import ServiceAccountsService
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.service import SimpleWorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
-from oss.src.core.evaluators.service import EvaluatorsService
-from oss.src.core.evaluators.service import SimpleEvaluatorsService
 from oss.src.core.environments.service import EnvironmentsService
-from oss.src.core.environments.service import SimpleEnvironmentsService
-from oss.src.core.evaluations.service import EvaluationsService
-from oss.src.core.evaluations.service import SimpleEvaluationsService
 from oss.src.core.embeds.service import EmbedsService
-from oss.src.core.evaluations.service import SimpleQueuesService
-from oss.src.core.tracing.service import SimpleTracesService
 from oss.src.core.providers.service import ProviderProbeService
 
 # Routers
@@ -146,17 +114,6 @@ from oss.src.apis.fastapi.vault.router import VaultRouter
 from oss.src.apis.fastapi.providers.router import ProvidersRouter
 from oss.src.apis.fastapi.webhooks.router import WebhooksRouter
 from oss.src.apis.fastapi.auth.router import auth_router
-from oss.src.apis.fastapi.otlp.router import OTLPRouter
-from oss.src.apis.fastapi.tracing.router import TracingRouter
-from oss.src.apis.fastapi.tracing.router import TracesRouter
-from oss.src.apis.fastapi.tracing.router import SpansRouter
-from oss.src.apis.fastapi.testcases.router import TestcasesRouter
-from oss.src.apis.fastapi.testsets.router import TestsetsRouter
-from oss.src.apis.fastapi.testsets.router import SimpleTestsetsRouter
-from oss.src.apis.fastapi.queries.router import QueriesRouter
-from oss.src.apis.fastapi.queries.router import SimpleQueriesRouter
-from oss.src.apis.fastapi.applications.router import ApplicationsRouter
-from oss.src.apis.fastapi.applications.router import SimpleApplicationsRouter
 from oss.src.apis.fastapi.folders.router import FoldersRouter
 from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
@@ -166,33 +123,17 @@ from oss.src.apis.fastapi.skills.router import SkillsRouter
 from oss.src.core.skills.service import SkillsService
 from oss.src.core.skills.import_service import SkillImportService
 from oss.src.apis.fastapi.workflows.router import SimpleWorkflowsRouter
-from oss.src.apis.fastapi.evaluators.router import EvaluatorsRouter
-from oss.src.apis.fastapi.evaluators.router import SimpleEvaluatorsRouter
-from oss.src.apis.fastapi.environments.router import EnvironmentsRouter
-from oss.src.apis.fastapi.environments.router import SimpleEnvironmentsRouter
-from oss.src.apis.fastapi.legacy_variants.router import LegacyVariantsRouter
-from oss.src.apis.fastapi.evaluations.router import EvaluationsRouter
-from oss.src.apis.fastapi.evaluations.router import SimpleEvaluationsRouter
-from oss.src.apis.fastapi.evaluations.router import SimpleQueuesRouter
-from oss.src.apis.fastapi.traces.router import SimpleTracesRouter
 from oss.src.apis.fastapi.sessions.router import SessionsRouter
 from oss.src.apis.fastapi.sharing.router import SharingRouter
 from oss.src.apis.fastapi.releases.router import ReleasesRouter
 from oss.src.core.releases.service import ReleasesService
-from oss.src.apis.fastapi.annotations.router import AnnotationsRouter
-from oss.src.apis.fastapi.invocations.router import InvocationsRouter
 from oss.src.apis.fastapi.telemetry.router import TelemetryRouter
 from oss.src.core.telemetry.service import (
     log_telemetry_status,
     schedule_install_ping,
     schedule_startup_event,
 )
-from oss.src.core.annotations.service import AnnotationsService
-from oss.src.core.annotations.general_fields import AnnotationGeneralFieldsService
-from oss.src.core.invocations.service import InvocationsService
 
-from oss.src.core.ai_services.service import AIServicesService
-from oss.src.apis.fastapi.ai_services.router import AIServicesRouter
 
 from oss.src.core.accounts.service import PlatformAdminAccountsService
 from oss.src.apis.fastapi.accounts.router import PlatformAdminAccountsRouter
@@ -355,12 +296,76 @@ from oss.src.apis.fastapi.access.router import AccessRouter
 from oss.src.apis.fastapi.services.router import ServicesRouter
 
 from oss.src.utils.env import env
-from oss.src.core.evaluations.runtime.broker import (
-    build_evaluations_broker,
-    build_evaluations_worker,
-)
-import oss.src.core.evaluations.tasks.run  # noqa: F401
-import oss.src.core.evaluations.tasks.processor  # noqa: F401
+from oss.src.apis.fastapi.instances.models import InstanceOperationsResponse
+from oss.src.apis.fastapi.instances.router import router as instance_router
+
+_full_profile = env.agenta.api.profile == "full"
+if _full_profile:
+    import agenta as ag
+    from oss.src.dbs.postgres.queries.dbes import (
+        QueryArtifactDBE,
+        QueryVariantDBE,
+        QueryRevisionDBE,
+    )
+    from oss.src.dbs.postgres.testcases.dbes import (
+        TestcaseBlobDBE,
+    )
+    from oss.src.dbs.postgres.testsets.dbes import (
+        TestsetArtifactDBE,
+        TestsetVariantDBE,
+        TestsetRevisionDBE,
+    )
+    from oss.src.dbs.postgres.tracing.dao import TracingDAO
+    from oss.src.dbs.postgres.blobs.dao import BlobsDAO
+    from oss.src.dbs.postgres.evaluations.dao import EvaluationsDAO
+    from oss.src.core.tracing.service import TracingService
+    from oss.src.core.testcases.service import TestcasesService
+    from oss.src.core.testsets.service import TestsetsService
+    from oss.src.core.testsets.service import SimpleTestsetsService
+    from oss.src.core.queries.service import QueriesService
+    from oss.src.core.queries.service import SimpleQueriesService
+    from oss.src.core.applications.service import ApplicationsService
+    from oss.src.core.applications.service import SimpleApplicationsService
+    from oss.src.core.evaluators.service import EvaluatorsService
+    from oss.src.core.evaluators.service import SimpleEvaluatorsService
+    from oss.src.core.environments.service import SimpleEnvironmentsService
+    from oss.src.core.evaluations.service import EvaluationsService
+    from oss.src.core.evaluations.service import SimpleEvaluationsService
+    from oss.src.core.evaluations.service import SimpleQueuesService
+    from oss.src.core.tracing.service import SimpleTracesService
+    from oss.src.apis.fastapi.otlp.router import OTLPRouter
+    from oss.src.apis.fastapi.tracing.router import TracingRouter
+    from oss.src.apis.fastapi.tracing.router import TracesRouter
+    from oss.src.apis.fastapi.tracing.router import SpansRouter
+    from oss.src.apis.fastapi.testcases.router import TestcasesRouter
+    from oss.src.apis.fastapi.testsets.router import TestsetsRouter
+    from oss.src.apis.fastapi.testsets.router import SimpleTestsetsRouter
+    from oss.src.apis.fastapi.queries.router import QueriesRouter
+    from oss.src.apis.fastapi.queries.router import SimpleQueriesRouter
+    from oss.src.apis.fastapi.applications.router import ApplicationsRouter
+    from oss.src.apis.fastapi.applications.router import SimpleApplicationsRouter
+    from oss.src.apis.fastapi.evaluators.router import EvaluatorsRouter
+    from oss.src.apis.fastapi.evaluators.router import SimpleEvaluatorsRouter
+    from oss.src.apis.fastapi.environments.router import EnvironmentsRouter
+    from oss.src.apis.fastapi.environments.router import SimpleEnvironmentsRouter
+    from oss.src.apis.fastapi.legacy_variants.router import LegacyVariantsRouter
+    from oss.src.apis.fastapi.evaluations.router import EvaluationsRouter
+    from oss.src.apis.fastapi.evaluations.router import SimpleEvaluationsRouter
+    from oss.src.apis.fastapi.evaluations.router import SimpleQueuesRouter
+    from oss.src.apis.fastapi.traces.router import SimpleTracesRouter
+    from oss.src.apis.fastapi.annotations.router import AnnotationsRouter
+    from oss.src.apis.fastapi.invocations.router import InvocationsRouter
+    from oss.src.core.annotations.service import AnnotationsService
+    from oss.src.core.annotations.general_fields import AnnotationGeneralFieldsService
+    from oss.src.core.invocations.service import InvocationsService
+    from oss.src.core.ai_services.service import AIServicesService
+    from oss.src.apis.fastapi.ai_services.router import AIServicesRouter
+    from oss.src.core.evaluations.runtime.broker import (
+        build_evaluations_broker,
+        build_evaluations_worker,
+    )
+    import oss.src.core.evaluations.tasks.run  # noqa: F401
+    import oss.src.core.evaluations.tasks.processor  # noqa: F401
 
 
 def _startup(message: str) -> None:
@@ -371,26 +376,25 @@ def _startup(message: str) -> None:
         print(message)
 
 
-_startup("[STARTUP] About to import agenta SDK")
-_t_ag_import = time.perf_counter()
-# ag already imported at top
-_startup(f"[STARTUP] agenta SDK imported (+{time.perf_counter() - _t_ag_import:.3f}s)")
-
 _startup_t0 = time.perf_counter()
 _startup("[STARTUP] imports completed, beginning initialization")
 
-_startup("[STARTUP] ag.init() starting")
-_t_ag_init = time.perf_counter()
-ag.init(
-    api_url=env.agenta.api_url,
-)
-_startup(f"[STARTUP] ag.init() completed (+{time.perf_counter() - _t_ag_init:.3f}s)")
+if _full_profile:
+    _startup("[STARTUP] ag.init() starting")
+    _t_ag_init = time.perf_counter()
+    ag.init(
+        api_url=env.agenta.api_url,
+    )
+    _startup(
+        f"[STARTUP] ag.init() completed (+{time.perf_counter() - _t_ag_init:.3f}s)"
+    )
+
 
 # Before the engines, brokers and HTTP sessions below exist, so they get traced too.
 setup_server_tracing("agenta-api")
 
 _t_before_ee = time.perf_counter()
-_startup("[STARTUP] EE module import starting (Stripe init happens here)")
+_startup("[STARTUP] EE module import starting")
 import ee.src.main as ee  # type: ignore  # noqa: E402
 
 _ee_elapsed = time.perf_counter() - _t_before_ee
@@ -843,28 +847,30 @@ _cache_engine = get_cache_engine()
 secrets_dao = SecretsDAO(engine=_transactions_engine)
 webhooks_dao = WebhooksDAO(engine=_transactions_engine)
 
-tracing_dao = TracingDAO(engine=_analytics_engine)
+if _full_profile:
+    tracing_dao = TracingDAO(engine=_analytics_engine)
 events_dao = EventsDAO(engine=_analytics_engine)
 records_dao = RecordsDAO(engine=_analytics_engine)  # analytics DB
 
-testcases_dao = BlobsDAO(
-    engine=_transactions_engine,
-    BlobDBE=TestcaseBlobDBE,
-)
+if _full_profile:
+    testcases_dao = BlobsDAO(
+        engine=_transactions_engine,
+        BlobDBE=TestcaseBlobDBE,
+    )
 
-testsets_dao = GitDAO(
-    engine=_transactions_engine,
-    ArtifactDBE=TestsetArtifactDBE,
-    VariantDBE=TestsetVariantDBE,
-    RevisionDBE=TestsetRevisionDBE,
-)
+    testsets_dao = GitDAO(
+        engine=_transactions_engine,
+        ArtifactDBE=TestsetArtifactDBE,
+        VariantDBE=TestsetVariantDBE,
+        RevisionDBE=TestsetRevisionDBE,
+    )
 
-queries_dao = GitDAO(
-    engine=_transactions_engine,
-    ArtifactDBE=QueryArtifactDBE,
-    VariantDBE=QueryVariantDBE,
-    RevisionDBE=QueryRevisionDBE,
-)
+    queries_dao = GitDAO(
+        engine=_transactions_engine,
+        ArtifactDBE=QueryArtifactDBE,
+        VariantDBE=QueryVariantDBE,
+        RevisionDBE=QueryRevisionDBE,
+    )
 
 workflows_dao = WorkflowsDAO(
     engine=_transactions_engine,
@@ -880,7 +886,8 @@ environments_dao = GitDAO(
     RevisionDBE=EnvironmentRevisionDBE,
 )
 
-evaluations_dao = EvaluationsDAO(engine=_transactions_engine)
+if _full_profile:
+    evaluations_dao = EvaluationsDAO(engine=_transactions_engine)
 folders_dao = FoldersDAO(engine=_transactions_engine)
 session_streams_dao = SessionStreamsDAO(engine=_transactions_engine)
 session_turns_dao = SessionTurnsDAO(engine=_transactions_engine)
@@ -936,9 +943,11 @@ webhooks_service = WebhooksService(
 )
 
 
-tracing_service = TracingService(
-    tracing_dao=tracing_dao,
-)
+tracing_service = None
+if _full_profile:
+    tracing_service = TracingService(
+        tracing_dao=tracing_dao,
+    )
 
 events_service = EventsService(
     events_dao=events_dao,
@@ -950,27 +959,28 @@ records_service = RecordsService(
 )
 
 
-testcases_service = TestcasesService(
-    testcases_dao=testcases_dao,
-)
+if _full_profile:
+    testcases_service = TestcasesService(
+        testcases_dao=testcases_dao,
+    )
 
-testsets_service = TestsetsService(
-    testsets_dao=testsets_dao,
-    testcases_service=testcases_service,
-)
+    testsets_service = TestsetsService(
+        testsets_dao=testsets_dao,
+        testcases_service=testcases_service,
+    )
 
-simple_testsets_service = SimpleTestsetsService(
-    testsets_service=testsets_service,
-)
+    simple_testsets_service = SimpleTestsetsService(
+        testsets_service=testsets_service,
+    )
 
-queries_service = QueriesService(
-    queries_dao=queries_dao,
-    tracing_service=tracing_service,
-)
+    queries_service = QueriesService(
+        queries_dao=queries_dao,
+        tracing_service=tracing_service,
+    )
 
-simple_queries_service = SimpleQueriesService(
-    queries_service=queries_service,
-)
+    simple_queries_service = SimpleQueriesService(
+        queries_service=queries_service,
+    )
 
 folders_service = FoldersService(
     folders_dao=folders_dao,
@@ -1008,17 +1018,21 @@ environments_service = EnvironmentsService(
     environments_dao=environments_dao,
 )
 
-applications_service = ApplicationsService(
-    workflows_service=workflows_service,
-)
+applications_service = None
+evaluators_service = None
+simple_traces_service = None
+if _full_profile:
+    applications_service = ApplicationsService(
+        workflows_service=workflows_service,
+    )
 
-simple_applications_service = SimpleApplicationsService(
-    applications_service=applications_service,
-)
+    simple_applications_service = SimpleApplicationsService(
+        applications_service=applications_service,
+    )
 
-evaluators_service = EvaluatorsService(
-    workflows_service=workflows_service,
-)
+    evaluators_service = EvaluatorsService(
+        workflows_service=workflows_service,
+    )
 
 embeds_service = EmbedsService(
     workflows_service=workflows_service,
@@ -1031,77 +1045,79 @@ embeds_service = EmbedsService(
 workflows_service.environments_service = environments_service
 workflows_service.embeds_service = embeds_service
 environments_service.embeds_service = embeds_service
-applications_service.embeds_service = embeds_service
-evaluators_service.embeds_service = embeds_service
+if _full_profile:
+    applications_service.embeds_service = embeds_service
+    evaluators_service.embeds_service = embeds_service
 
-simple_evaluators_service = SimpleEvaluatorsService(
-    evaluators_service=evaluators_service,
-)
+    simple_evaluators_service = SimpleEvaluatorsService(
+        evaluators_service=evaluators_service,
+    )
 
-annotation_general_fields_service = AnnotationGeneralFieldsService(
-    tracing_service=tracing_service,
-    session_turns_service=session_turns_service,
-)
+    annotation_general_fields_service = AnnotationGeneralFieldsService(
+        tracing_service=tracing_service,
+        session_turns_service=session_turns_service,
+    )
 
-simple_traces_service = SimpleTracesService(
-    tracing_service=tracing_service,
-    evaluators_service=evaluators_service,
-    simple_evaluators_service=simple_evaluators_service,
-    annotation_general_fields_service=annotation_general_fields_service,
-)
+    simple_traces_service = SimpleTracesService(
+        tracing_service=tracing_service,
+        evaluators_service=evaluators_service,
+        simple_evaluators_service=simple_evaluators_service,
+        annotation_general_fields_service=annotation_general_fields_service,
+    )
 
 simple_workflows_service = SimpleWorkflowsService(
     workflows_service=workflows_service,
     lock_engine=_lock_engine,
 )
 
-simple_environments_service = SimpleEnvironmentsService(
-    environments_service=environments_service,
-)
+if _full_profile:
+    simple_environments_service = SimpleEnvironmentsService(
+        environments_service=environments_service,
+    )
 
-evaluations_service = EvaluationsService(
-    evaluations_dao=evaluations_dao,
-    tracing_service=tracing_service,
-    queries_service=queries_service,
-    testsets_service=testsets_service,
-    evaluators_service=evaluators_service,
-    # Sub-services the run slice processor needs; passing them lets the
-    # service build its own RunSliceOperations (probe/populate/process).
-    testcases_service=testcases_service,
-    workflows_service=workflows_service,
-    applications_service=applications_service,
-)
+    evaluations_service = EvaluationsService(
+        evaluations_dao=evaluations_dao,
+        tracing_service=tracing_service,
+        queries_service=queries_service,
+        testsets_service=testsets_service,
+        evaluators_service=evaluators_service,
+        # Sub-services the run slice processor needs; passing them lets the
+        # service build its own RunSliceOperations (probe/populate/process).
+        testcases_service=testcases_service,
+        workflows_service=workflows_service,
+        applications_service=applications_service,
+    )
 
-# Producer side of the evaluations pipeline: enqueues onto queues:evaluations;
-# entrypoints/worker_queues.py consumes them.
-evaluations_worker = build_evaluations_worker(
-    broker=build_evaluations_broker(
-        consumer_group_name="api-evaluations-producer",
-        producer_only=True,
-    ),
-    tracing_service=tracing_service,
-    simple_evaluators_service=simple_evaluators_service,
-    testsets_service=testsets_service,
-    testcases_service=testcases_service,
-    queries_service=queries_service,
-    workflows_service=workflows_service,
-    evaluations_service=evaluations_service,
-)
+    # Producer side of the evaluations pipeline: enqueues onto queues:evaluations;
+    # entrypoints/worker_queues.py consumes them.
+    evaluations_worker = build_evaluations_worker(
+        broker=build_evaluations_broker(
+            consumer_group_name="api-evaluations-producer",
+            producer_only=True,
+        ),
+        tracing_service=tracing_service,
+        simple_evaluators_service=simple_evaluators_service,
+        testsets_service=testsets_service,
+        testcases_service=testcases_service,
+        queries_service=queries_service,
+        workflows_service=workflows_service,
+        evaluations_service=evaluations_service,
+    )
 
-simple_evaluations_service = SimpleEvaluationsService(
-    testsets_service=testsets_service,
-    queries_service=queries_service,
-    applications_service=applications_service,
-    evaluators_service=evaluators_service,
-    evaluations_service=evaluations_service,
-    evaluations_worker=evaluations_worker,
-)
+    simple_evaluations_service = SimpleEvaluationsService(
+        testsets_service=testsets_service,
+        queries_service=queries_service,
+        applications_service=applications_service,
+        evaluators_service=evaluators_service,
+        evaluations_service=evaluations_service,
+        evaluations_worker=evaluations_worker,
+    )
 
-simple_queues_service = SimpleQueuesService(
-    evaluators_service=evaluators_service,
-    evaluations_service=evaluations_service,
-    simple_evaluations_service=simple_evaluations_service,
-)
+    simple_queues_service = SimpleQueuesService(
+        evaluators_service=evaluators_service,
+        evaluations_service=evaluations_service,
+        simple_evaluations_service=simple_evaluations_service,
+    )
 
 # Which Composio key each tenant call uses, and the checks before it. The stored project
 # keys are read even without the organization key, so removing that key only stops new
@@ -1333,53 +1349,54 @@ webhooks = WebhooksRouter(
     webhooks_service=webhooks_service,
 )
 
-otlp = OTLPRouter(
-    tracing_service=tracing_service,
-)
+if _full_profile:
+    otlp = OTLPRouter(
+        tracing_service=tracing_service,
+    )
 
-tracing = TracingRouter(
-    tracing_service=tracing_service,
-)
+    tracing = TracingRouter(
+        tracing_service=tracing_service,
+    )
 
-traces = TracesRouter(
-    tracing_service=tracing_service,
-    queries_service=queries_service,
-)
+    traces = TracesRouter(
+        tracing_service=tracing_service,
+        queries_service=queries_service,
+    )
 
-spans = SpansRouter(
-    tracing_service=tracing_service,
-    queries_service=queries_service,
-)
+    spans = SpansRouter(
+        tracing_service=tracing_service,
+        queries_service=queries_service,
+    )
 
-testcases = TestcasesRouter(
-    testcases_service=testcases_service,
-    testsets_service=testsets_service,
-)
+    testcases = TestcasesRouter(
+        testcases_service=testcases_service,
+        testsets_service=testsets_service,
+    )
 
-testsets = TestsetsRouter(
-    testsets_service=testsets_service,
-)
+    testsets = TestsetsRouter(
+        testsets_service=testsets_service,
+    )
 
-simple_testsets = SimpleTestsetsRouter(
-    simple_testsets_service=simple_testsets_service,
-)
+    simple_testsets = SimpleTestsetsRouter(
+        simple_testsets_service=simple_testsets_service,
+    )
 
-queries = QueriesRouter(
-    queries_service=queries_service,
-)
+    queries = QueriesRouter(
+        queries_service=queries_service,
+    )
 
-simple_queries = SimpleQueriesRouter(
-    simple_queries_service=simple_queries_service,
-)
+    simple_queries = SimpleQueriesRouter(
+        simple_queries_service=simple_queries_service,
+    )
 
-applications = ApplicationsRouter(
-    applications_service=applications_service,
-    environments_service=environments_service,
-)
+    applications = ApplicationsRouter(
+        applications_service=applications_service,
+        environments_service=environments_service,
+    )
 
-simple_applications = SimpleApplicationsRouter(
-    simple_applications_service=simple_applications_service,
-)
+    simple_applications = SimpleApplicationsRouter(
+        simple_applications_service=simple_applications_service,
+    )
 
 folders = FoldersRouter(
     folders_service=folders_service,
@@ -1415,40 +1432,41 @@ skills = SkillsRouter(
     import_service=skill_import_service,
 )
 
-evaluators = EvaluatorsRouter(
-    evaluators_service=evaluators_service,
-    environments_service=environments_service,
-)
+if _full_profile:
+    evaluators = EvaluatorsRouter(
+        evaluators_service=evaluators_service,
+        environments_service=environments_service,
+    )
 
-simple_evaluators = SimpleEvaluatorsRouter(
-    simple_evaluators_service=simple_evaluators_service,
-)
+    simple_evaluators = SimpleEvaluatorsRouter(
+        simple_evaluators_service=simple_evaluators_service,
+    )
 
-environments = EnvironmentsRouter(
-    environments_service=environments_service,
-)
+    environments = EnvironmentsRouter(
+        environments_service=environments_service,
+    )
 
-simple_environments = SimpleEnvironmentsRouter(
-    simple_environments_service=simple_environments_service,
-)
+    simple_environments = SimpleEnvironmentsRouter(
+        simple_environments_service=simple_environments_service,
+    )
 
-legacy_variants = LegacyVariantsRouter(
-    applications_service=applications_service,
-    environments_service=environments_service,
-)
+    legacy_variants = LegacyVariantsRouter(
+        applications_service=applications_service,
+        environments_service=environments_service,
+    )
 
-evaluations = EvaluationsRouter(
-    evaluations_service=evaluations_service,
-    queries_service=queries_service,
-)
+    evaluations = EvaluationsRouter(
+        evaluations_service=evaluations_service,
+        queries_service=queries_service,
+    )
 
-simple_evaluations = SimpleEvaluationsRouter(
-    simple_evaluations_service=simple_evaluations_service,
-)
+    simple_evaluations = SimpleEvaluationsRouter(
+        simple_evaluations_service=simple_evaluations_service,
+    )
 
-simple_queues = SimpleQueuesRouter(
-    simple_queues_service=simple_queues_service,
-)
+    simple_queues = SimpleQueuesRouter(
+        simple_queues_service=simple_queues_service,
+    )
 
 sessions_service = SessionsService(
     streams_service=session_streams_service,
@@ -1654,14 +1672,14 @@ if env.wallets.enabled:
 # wallet does. The only providers today are the mocks.
 managed_mcp_adapter = None
 if env.wallets.enabled and env.mock_gateways.enabled:
+    from ee.src.core.measurements.tools import WalletManagedActionBilling
+    from ee.src.dbs.redis.wallets.streams import RedisMeasurementPublisher
     from oss.src.core.gateways.mcps.providers.managed.adapter import ManagedMCPAdapter
     from oss.src.core.managed_tools.limits import RedisManagedActionRateLimiter
     from oss.src.core.managed_tools.mock.actions import MOCK_ACTIONS
     from oss.src.core.managed_tools.mock.providers import build_mock_providers
     from oss.src.core.managed_tools.registry import ManagedActionRegistry
     from oss.src.core.managed_tools.service import ManagedToolsService
-    from ee.src.core.measurements.tools import WalletManagedActionBilling
-    from ee.src.dbs.redis.wallets.streams import RedisMeasurementPublisher
 
     managed_mcp_adapter = ManagedMCPAdapter(
         managed_tools=ManagedToolsService(
@@ -1783,28 +1801,29 @@ mcp_gateway_router = MCPGatewayRouter(
 mcp_gateway_proxy = MCPGatewayProxy(mcp_gateway_service=mcp_gateway_service)
 mcp_oauth_client_metadata_router = MCPOAuthClientMetadataRouter()
 
-simple_traces = SimpleTracesRouter(
-    simple_traces_service=simple_traces_service,
-)
+if _full_profile:
+    simple_traces = SimpleTracesRouter(
+        simple_traces_service=simple_traces_service,
+    )
 
-annotations_service = AnnotationsService(
-    evaluators_service=evaluators_service,
-    simple_evaluators_service=simple_evaluators_service,
-    tracing_service=tracing_service,
-    annotation_general_fields_service=annotation_general_fields_service,
-)
-annotations = AnnotationsRouter(
-    annotations_service=annotations_service,
-)
+    annotations_service = AnnotationsService(
+        evaluators_service=evaluators_service,
+        simple_evaluators_service=simple_evaluators_service,
+        tracing_service=tracing_service,
+        annotation_general_fields_service=annotation_general_fields_service,
+    )
+    annotations = AnnotationsRouter(
+        annotations_service=annotations_service,
+    )
 
-invocations_service = InvocationsService(
-    applications_service=applications_service,
-    simple_applications_service=simple_applications_service,
-    tracing_service=tracing_service,
-)
-invocations = InvocationsRouter(
-    invocations_service=invocations_service,
-)
+    invocations_service = InvocationsService(
+        applications_service=applications_service,
+        simple_applications_service=simple_applications_service,
+        tracing_service=tracing_service,
+    )
+    invocations = InvocationsRouter(
+        invocations_service=invocations_service,
+    )
 
 mounts = MountsRouter(
     mounts_service=mounts_service,
@@ -1813,10 +1832,11 @@ mounts = MountsRouter(
 
 # AI SERVICES ------------------------------------------------------------------
 
-ai_services_service = AIServicesService.from_env()
-ai_services = AIServicesRouter(
-    ai_services_service=ai_services_service,
-)
+if _full_profile:
+    ai_services_service = AIServicesService.from_env()
+    ai_services = AIServicesRouter(
+        ai_services_service=ai_services_service,
+    )
 
 # SESSIONS ---------------------------------------------------------------------
 # Session header rename (name/description) lives on the streams router
@@ -1988,11 +2008,12 @@ app.include_router(
     tags=["Webhooks"],
 )
 
-app.include_router(
-    router=otlp.router,
-    prefix="/otlp/v1",
-    tags=["OpenTelemetry"],
-)
+if _full_profile:
+    app.include_router(
+        router=otlp.router,
+        prefix="/otlp/v1",
+        tags=["OpenTelemetry"],
+    )
 
 app.include_router(
     router=auth_router,
@@ -2000,166 +2021,167 @@ app.include_router(
     tags=["Access"],
 )
 
-## DEPRECATED
-app.include_router(
-    router=tracing.router,
-    prefix="/preview/tracing",
-    tags=["Deprecated"],
-    deprecated=True,
-    include_in_schema=False,
-)
-## DEPRECATED
+if _full_profile:
+    ## DEPRECATED
+    app.include_router(
+        router=tracing.router,
+        prefix="/preview/tracing",
+        tags=["Deprecated"],
+        deprecated=True,
+        include_in_schema=False,
+    )
+    ## DEPRECATED
 
-app.include_router(
-    router=tracing.router,
-    prefix="/tracing",
-    tags=["Deprecated"],
-    deprecated=True,
-)
+    app.include_router(
+        router=tracing.router,
+        prefix="/tracing",
+        tags=["Deprecated"],
+        deprecated=True,
+    )
 
-app.include_router(
-    router=tracing.legacy_router,
-    prefix="/tracing",
-    tags=["Legacy"],
-)
+    app.include_router(
+        router=tracing.legacy_router,
+        prefix="/tracing",
+        tags=["Legacy"],
+    )
 
-app.include_router(
-    router=traces.router,
-    prefix="/traces",
-    tags=["Traces"],
-)
+    app.include_router(
+        router=traces.router,
+        prefix="/traces",
+        tags=["Traces"],
+    )
 
-app.include_router(
-    router=traces.deprecated_router,
-    prefix="/traces",
-    tags=["Deprecated"],
-)
+    app.include_router(
+        router=traces.deprecated_router,
+        prefix="/traces",
+        tags=["Deprecated"],
+    )
 
-app.include_router(
-    router=traces.router,
-    prefix="/preview/traces",
-    tags=["Deprecated"],
-    deprecated=True,
-    include_in_schema=False,
-)
+    app.include_router(
+        router=traces.router,
+        prefix="/preview/traces",
+        tags=["Deprecated"],
+        deprecated=True,
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=spans.router,
-    prefix="/spans",
-    tags=["Traces"],
-)
+    app.include_router(
+        router=spans.router,
+        prefix="/spans",
+        tags=["Traces"],
+    )
 
-app.include_router(
-    router=spans.router,
-    prefix="/preview/spans",
-    tags=["Deprecated"],
-    deprecated=True,
-    include_in_schema=False,
-)
+    app.include_router(
+        router=spans.router,
+        prefix="/preview/spans",
+        tags=["Deprecated"],
+        deprecated=True,
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_traces.router,
-    prefix="/simple/traces",
-    tags=["Traces"],
-)
+    app.include_router(
+        router=simple_traces.router,
+        prefix="/simple/traces",
+        tags=["Traces"],
+    )
 
-app.include_router(
-    router=simple_traces.router,
-    prefix="/preview/simple/traces",
-    tags=["Traces"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_traces.router,
+        prefix="/preview/simple/traces",
+        tags=["Traces"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=invocations.router,
-    prefix="/invocations",
-    tags=["Invocations"],
-)
+    app.include_router(
+        router=invocations.router,
+        prefix="/invocations",
+        tags=["Invocations"],
+    )
 
-app.include_router(
-    router=invocations.router,
-    prefix="/preview/invocations",
-    tags=["Invocations"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=invocations.router,
+        prefix="/preview/invocations",
+        tags=["Invocations"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=annotations.router,
-    prefix="/annotations",
-    tags=["Annotations"],
-)
+    app.include_router(
+        router=annotations.router,
+        prefix="/annotations",
+        tags=["Annotations"],
+    )
 
-app.include_router(
-    router=annotations.router,
-    prefix="/preview/annotations",
-    tags=["Annotations"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=annotations.router,
+        prefix="/preview/annotations",
+        tags=["Annotations"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=testcases.router,
-    prefix="/testcases",
-    tags=["Testcases"],
-)
+    app.include_router(
+        router=testcases.router,
+        prefix="/testcases",
+        tags=["Testcases"],
+    )
 
-app.include_router(
-    router=testcases.router,
-    prefix="/preview/testcases",
-    tags=["Testcases"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=testcases.router,
+        prefix="/preview/testcases",
+        tags=["Testcases"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=testsets.router,
-    prefix="/testsets",
-    tags=["Testsets"],
-)
+    app.include_router(
+        router=testsets.router,
+        prefix="/testsets",
+        tags=["Testsets"],
+    )
 
-app.include_router(
-    router=testsets.router,
-    prefix="/preview/testsets",
-    tags=["Testsets"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=testsets.router,
+        prefix="/preview/testsets",
+        tags=["Testsets"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_testsets.router,
-    prefix="/simple/testsets",
-    tags=["Testsets"],
-)
+    app.include_router(
+        router=simple_testsets.router,
+        prefix="/simple/testsets",
+        tags=["Testsets"],
+    )
 
-app.include_router(
-    router=simple_testsets.router,
-    prefix="/preview/simple/testsets",
-    tags=["Testsets"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_testsets.router,
+        prefix="/preview/simple/testsets",
+        tags=["Testsets"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=queries.router,
-    prefix="/queries",
-    tags=["Queries"],
-)
+    app.include_router(
+        router=queries.router,
+        prefix="/queries",
+        tags=["Queries"],
+    )
 
-app.include_router(
-    router=queries.router,
-    prefix="/preview/queries",
-    tags=["Queries"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=queries.router,
+        prefix="/preview/queries",
+        tags=["Queries"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_queries.router,
-    prefix="/simple/queries",
-    tags=["Queries"],
-)
+    app.include_router(
+        router=simple_queries.router,
+        prefix="/simple/queries",
+        tags=["Queries"],
+    )
 
-app.include_router(
-    router=simple_queries.router,
-    prefix="/preview/simple/queries",
-    tags=["Queries"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_queries.router,
+        prefix="/preview/simple/queries",
+        tags=["Queries"],
+        include_in_schema=False,
+    )
 
 app.include_router(
     router=folders.router,
@@ -2178,31 +2200,32 @@ app.include_router(
     tags=["Sessions"],
 )
 
-app.include_router(
-    router=applications.router,
-    prefix="/applications",
-    tags=["Applications"],
-)
+if _full_profile:
+    app.include_router(
+        router=applications.router,
+        prefix="/applications",
+        tags=["Applications"],
+    )
 
-app.include_router(
-    router=applications.router,
-    prefix="/preview/applications",
-    tags=["Applications"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=applications.router,
+        prefix="/preview/applications",
+        tags=["Applications"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_applications.router,
-    prefix="/simple/applications",
-    tags=["Applications"],
-)
+    app.include_router(
+        router=simple_applications.router,
+        prefix="/simple/applications",
+        tags=["Applications"],
+    )
 
-app.include_router(
-    router=simple_applications.router,
-    prefix="/preview/simple/applications",
-    tags=["Applications"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_applications.router,
+        prefix="/preview/simple/applications",
+        tags=["Applications"],
+        include_in_schema=False,
+    )
 
 app.include_router(
     router=workflows.router,
@@ -2249,69 +2272,70 @@ app.include_router(
     include_in_schema=False,
 )
 
-app.include_router(
-    router=ai_services.router,
-    prefix="/ai/services",
-    include_in_schema=False,
-)
+if _full_profile:
+    app.include_router(
+        router=ai_services.router,
+        prefix="/ai/services",
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=evaluators.router,
-    prefix="/evaluators",
-    tags=["Evaluators"],
-)
+    app.include_router(
+        router=evaluators.router,
+        prefix="/evaluators",
+        tags=["Evaluators"],
+    )
 
-app.include_router(
-    router=evaluators.router,
-    prefix="/preview/evaluators",
-    tags=["Evaluators"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=evaluators.router,
+        prefix="/preview/evaluators",
+        tags=["Evaluators"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_evaluators.router,
-    prefix="/simple/evaluators",
-    tags=["Evaluators"],
-)
+    app.include_router(
+        router=simple_evaluators.router,
+        prefix="/simple/evaluators",
+        tags=["Evaluators"],
+    )
 
-app.include_router(
-    router=simple_evaluators.router,
-    prefix="/preview/simple/evaluators",
-    tags=["Evaluators"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_evaluators.router,
+        prefix="/preview/simple/evaluators",
+        tags=["Evaluators"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=environments.router,
-    prefix="/environments",
-    tags=["Environments"],
-)
+    app.include_router(
+        router=environments.router,
+        prefix="/environments",
+        tags=["Environments"],
+    )
 
-app.include_router(
-    router=environments.router,
-    prefix="/preview/environments",
-    tags=["Environments"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=environments.router,
+        prefix="/preview/environments",
+        tags=["Environments"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_environments.router,
-    prefix="/simple/environments",
-    tags=["Environments"],
-)
+    app.include_router(
+        router=simple_environments.router,
+        prefix="/simple/environments",
+        tags=["Environments"],
+    )
 
-app.include_router(
-    router=simple_environments.router,
-    prefix="/preview/simple/environments",
-    tags=["Environments"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_environments.router,
+        prefix="/preview/simple/environments",
+        tags=["Environments"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=legacy_variants.router,
-    prefix="/variants",
-    tags=["Deprecated"],
-)
+    app.include_router(
+        router=legacy_variants.router,
+        prefix="/variants",
+        tags=["Deprecated"],
+    )
 
 app.include_router(
     router=tools.router,
@@ -2439,13 +2463,14 @@ app.include_router(
 )
 
 
-app.include_router(
-    router=evaluations.maintenance_router,
-    prefix="/admin/evaluations",
-    dependencies=[Depends(require_admin)],
-    tags=["Evaluations", "Admin"],
-    include_in_schema=False,
-)
+if _full_profile:
+    app.include_router(
+        router=evaluations.maintenance_router,
+        prefix="/admin/evaluations",
+        dependencies=[Depends(require_admin)],
+        tags=["Evaluations", "Admin"],
+        include_in_schema=False,
+    )
 
 telemetry = TelemetryRouter()
 
@@ -2463,44 +2488,45 @@ app.include_router(
     include_in_schema=False,
 )
 
-app.include_router(
-    router=evaluations.router,
-    prefix="/evaluations",
-    tags=["Evaluations"],
-)
+if _full_profile:
+    app.include_router(
+        router=evaluations.router,
+        prefix="/evaluations",
+        tags=["Evaluations"],
+    )
 
-app.include_router(
-    router=evaluations.router,
-    prefix="/preview/evaluations",
-    tags=["Evaluations"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=evaluations.router,
+        prefix="/preview/evaluations",
+        tags=["Evaluations"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_evaluations.router,
-    prefix="/simple/evaluations",
-    tags=["Evaluations"],
-)
+    app.include_router(
+        router=simple_evaluations.router,
+        prefix="/simple/evaluations",
+        tags=["Evaluations"],
+    )
 
-app.include_router(
-    router=simple_evaluations.router,
-    prefix="/preview/simple/evaluations",
-    tags=["Evaluations"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_evaluations.router,
+        prefix="/preview/simple/evaluations",
+        tags=["Evaluations"],
+        include_in_schema=False,
+    )
 
-app.include_router(
-    router=simple_queues.router,
-    prefix="/simple/queues",
-    tags=["Evaluations"],
-)
+    app.include_router(
+        router=simple_queues.router,
+        prefix="/simple/queues",
+        tags=["Evaluations"],
+    )
 
-app.include_router(
-    router=simple_queues.router,
-    prefix="/preview/simple/queues",
-    tags=["Evaluations"],
-    include_in_schema=False,
-)
+    app.include_router(
+        router=simple_queues.router,
+        prefix="/preview/simple/queues",
+        tags=["Evaluations"],
+        include_in_schema=False,
+    )
 
 app.include_router(
     router=mounts.router,
@@ -2532,11 +2558,12 @@ app.include_router(
     tags=["Sessions"],
 )
 
-app.include_router(
-    router=sessions.feedback.router,
-    prefix="/sessions",
-    tags=["Sessions"],
-)
+if sessions.feedback is not None:
+    app.include_router(
+        router=sessions.feedback.router,
+        prefix="/sessions",
+        tags=["Sessions"],
+    )
 
 app.include_router(
     router=platform_admin_accounts.admin_router,
@@ -2576,6 +2603,9 @@ app.include_router(
     prefix="/instance",
     tags=["Releases"],
 )
+
+
+app.include_router(instance_router, prefix="/instance", tags=["Instance"])
 
 
 @app.get("/health", operation_id="health_check", tags=["Status"])
@@ -2646,7 +2676,10 @@ _startup(f"[STARTUP] Router mounting completed (+{_t_mount_routers_done:.3f}s)")
 
 app = ee.extend_app_schema(app)
 
-build_route_tables(app)
+_operation_ids = build_route_tables(app, omit_unused_tags=not _full_profile)
+app.state.instance_operations = InstanceOperationsResponse(
+    count=len(_operation_ids), operations=_operation_ids
+)
 
 # THE PRIVATE PORT -------------------------------------------------------------
 
@@ -2655,7 +2688,8 @@ private_app = PrivateApp()
 private_app.mount_admin_routes(platform_admin_accounts, "/admin")
 private_app.mount_maintenance_routes(triggers, "/admin/triggers")
 private_app.mount_maintenance_routes(mcp_gateway_router, "/admin/gateways")
-private_app.mount_maintenance_routes(evaluations, "/admin/evaluations")
+if _full_profile:
+    private_app.mount_maintenance_routes(evaluations, "/admin/evaluations")
 private_app.mount_maintenance_routes(telemetry, "/admin/telemetry")
 ee.mount_private_routes(private_app)
 

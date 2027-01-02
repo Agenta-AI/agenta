@@ -110,10 +110,14 @@ WORKLOADS: dict[str, set[str]] = {
     "otel-collector": set(),
 }
 # Names a container must pass on from the env file. SuperTokens reads its own API key setting.
-REQUIRED_NAMES = {"supertokens": {"API_KEYS"}, "cron": {"AGENTA_HEARTBEAT_FILE"}}
-# The cron jobs read three settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
+REQUIRED_NAMES = {
+    "supertokens": {"API_KEYS"},
+    "cron": {"AGENTA_API_PROFILE", "AGENTA_HEARTBEAT_FILE"},
+}
+# The cron jobs read four settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
 CRON_NAMES = {
     "AGENTA_API_PRIVATE_URL",
+    "AGENTA_API_PROFILE",
     "AGENTA_HEARTBEAT_FILE",
     "AGENTA_MAINTENANCE_KEY",
     "DOCKER_NETWORK_MODE",

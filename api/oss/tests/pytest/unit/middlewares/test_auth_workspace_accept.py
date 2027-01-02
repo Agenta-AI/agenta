@@ -528,6 +528,8 @@ async def test_bearer_without_parameters_reads_nothing_more_for_a_default_member
         # refresh on the no-organization screen.
         "/instance/telemetry",
         "/api/instance/telemetry",
+        "/instance/operations",
+        "/api/instance/operations",
     ],
 )
 async def test_bearer_without_organization_reads_the_profile_and_lists(world, path):

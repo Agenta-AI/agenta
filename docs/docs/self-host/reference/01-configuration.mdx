@@ -310,6 +310,7 @@ If you load the deadline with `envFrom` instead, load it in both `api.envFrom` a
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `AGENTA_API_CACHING_ENABLED` | `agenta.api.caching.enabled` | `agenta.api.caching.enabled` |
+| `AGENTA_API_PROFILE` | `agenta.api.profile` | Set in the process environment |
 | `AGENTA_API_DOCS_ENABLED` | `agenta.api.docs_enabled` | `agenta.api.docsEnabled` |
 | `AGENTA_API_COST_LIMITS_ENABLED` | `agenta.api.cost_limits.enabled` | Not mapped; set it in the API's environment |
 | `AGENTA_API_COST_LIMITS` | `agenta.api.cost_limits.limits` | Not mapped; set it in the API's environment |
@@ -320,6 +321,42 @@ If you load the deadline with `envFrom` instead, load it in both `api.envFrom` a
 | `AGENTA_API_PRIVATE_PORT` | `agenta.api.private_port` | `api.privatePort` |
 | `AGENTA_TEST_STACK_ENABLED` | `agenta.api.test_stack_enabled` | Refused by the chart |
 | `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` | `agenta.api.private_routes_on_public_port_enabled` | Refused by the chart |
+
+### API profile
+
+Keep the default `full` profile for all product features. To run agent conversations
+without billing, evaluations, test sets, prompt management or tracing, set
+`AGENTA_API_PROFILE=agent` in the Compose environment. Recreate the API, both workers
+and cron together. Use the same setting for all four processes in other deployments.
+Before switching from `full` to `agent`, pause trace uploads and let the spans worker
+finish processing its queue. Any remaining spans stay in Redis until a spans worker runs again.
+To restore the full API, unset the variable and recreate the same processes.
+Reload open browser tabs after a profile change so chat reads the new list of operations.
+
+An empty value selects `full`. The API refuses unknown profiles. Use `full` if Stripe, wallets or API cost limits
+are enabled. Both profiles enforce sign-in, project access and record quotas.
+Keep both PostgreSQL databases and migration chains. The analytics database stores
+conversation records even when tracing is off. Keep Redis, SuperTokens, the runner
+and services. Keep the object store for files and mounts.
+
+The agent profile runs the `records`, `events` and `sessions` streams and the
+`webhooks`, `triggers`, `interactions` and `channels-inbox` queues by default.
+An explicit worker selection must be a subset of those names. Keep the records
+worker running for durable history. Cron skips evaluation and billing jobs whenever its own profile is `agent`,
+even if the API runs `full`. Both profiles delete expired traces on schedule.
+
+An authenticated client can call `GET /api/instance/operations`. The response contains
+`operations`, the sorted list of distinct public OpenAPI operation IDs, and `count`,
+its length. Hidden routes are omitted. Each call still requires permission.
+For example, the agent profile includes `query_records` and omits `query_session_feedback`.
+
+Use the full profile for invocation history, session feedback, tools that query traces
+and the web editor's fallback lookup for builder tools. Agents that embed applications
+or evaluators also need the full profile. In the agent profile, usage
+comes from the runner. The tracing worker cannot add missing prices.
+Server monitoring through `AGENTA_SERVER_TRACING_ENDPOINT` works in both profiles.
+
+### Interactive API documentation
 
 `AGENTA_API_DOCS_ENABLED` controls the interactive API docs pages that the API serves at
 `/api/docs` and `/api/redoc`. The default is `true`. Set it to `false` to turn the pages off.

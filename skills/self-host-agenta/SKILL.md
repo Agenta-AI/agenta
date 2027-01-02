@@ -53,6 +53,12 @@ to the user, remove `.md`. Infer the obvious. Do not re-explain what you can rea
    and never send secrets. Thank them either way.
    How: [resources/send-feedback.md](resources/send-feedback.md).
 
+Keep `AGENTA_API_PROFILE` unset for a full installation. If the user requests only the
+agent API, set it to `agent` for the API, both workers and cron together. Keep the
+analytics database for transcripts. Stripe, wallets and API cost limits require
+`full`. See [API configuration](https://agenta.ai/docs/self-host/reference/configuration.md)
+for the supported workers and operation discovery.
+
 ## The decisions
 
 Make these with the user in step 2. The first three and the last are
