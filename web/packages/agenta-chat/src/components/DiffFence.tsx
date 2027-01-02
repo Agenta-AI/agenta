@@ -1,6 +1,6 @@
 import {CodeBlockContainer, CodeBlockCopyButton, type CustomRenderer} from "streamdown"
 
-import {DiffLine, type DiffLineKind} from "../transcript/changes/DiffLine"
+import {DiffLine, DiffLines, type DiffLineKind} from "../transcript/changes/DiffLine"
 
 const KINDS: Record<string, DiffLineKind | undefined> = {"+": "add", "-": "remove"}
 
@@ -24,12 +24,14 @@ const DiffFence: CustomRenderer["component"] = ({code, language, isIncomplete}) 
             tabIndex={0}
             className="focus-ring-inset overflow-x-auto py-2 font-mono text-code-sm leading-5 text-foreground in-data-[phone-scale]:text-code"
         >
-            {code
-                .replace(/\n$/, "")
-                .split("\n")
-                .map((line, at) => (
-                    <DiffLine key={at} {...readLine(line)} />
-                ))}
+            <DiffLines>
+                {code
+                    .replace(/\n$/, "")
+                    .split("\n")
+                    .map((line, at) => (
+                        <DiffLine key={at} {...readLine(line)} />
+                    ))}
+            </DiffLines>
         </div>
     </CodeBlockContainer>
 )

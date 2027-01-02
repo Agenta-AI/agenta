@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {cn} from "@agenta/ui/ui"
 
 const LINE_STYLE = {
@@ -8,7 +10,12 @@ const LINE_STYLE = {
 
 export type DiffLineKind = keyof typeof LINE_STYLE
 
-/** One line of a diff. Without numbers it has no number column. */
+/** The lines of a diff inside its scroller, all as wide as the longest, so each fill reaches the end. */
+export const DiffLines = ({children}: {children: ReactNode}) => (
+    <div className="w-fit min-w-full">{children}</div>
+)
+
+/** One line of a diff, inside `DiffLines`. Without numbers it has no number column. */
 export const DiffLine = ({
     kind,
     text,
@@ -21,7 +28,7 @@ export const DiffLine = ({
 }) => {
     const {fill, sign, tone} = LINE_STYLE[kind]
     return (
-        <div className={cn("flex min-h-5 min-w-full w-fit", fill, number === undefined && "pl-3")}>
+        <div className={cn("flex min-h-5", fill, number === undefined && "pl-3")}>
             {number === undefined ? null : (
                 <span
                     aria-hidden
