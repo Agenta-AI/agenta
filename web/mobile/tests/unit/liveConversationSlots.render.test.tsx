@@ -127,7 +127,11 @@ vi.mock("@agenta/chat/hooks", () => ({
         dismiss: vi.fn(),
     }),
     partsToStagedFiles: () => [],
-    useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
+    useComposerAttachments: () => ({
+        files: [],
+        restoreAttachments: vi.fn(),
+        setRejections: vi.fn(),
+    }),
 }))
 
 vi.mock("@agenta/chat/components", () => ({
@@ -217,7 +221,10 @@ vi.mock("@agenta/ui/app-message", async (importOriginal) => ({
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
+vi.mock("@agenta/editor/quote-selection", () => ({
+    QuoteSelectionLayer: () => null,
+    useStagedQuotes: () => [],
+}))
 vi.mock("@agenta/ui/ui", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     Button: () => null,

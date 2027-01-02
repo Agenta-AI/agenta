@@ -9,7 +9,7 @@ import {SessionCardList, type SessionAutomationOpeners} from "@agenta/sessions-u
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {CaretDownIcon as CaretDown, MagnifyingGlassIcon as MagnifyingGlass} from "@agenta/ui/icons"
 import {BottomSheet} from "@agenta/ui/phone"
-import {cn} from "@agenta/ui/styles"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {
     Button,
     GlideList,
@@ -32,6 +32,9 @@ import {useStartBlankSession} from "../chat/useStartBlankSession"
 import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
 import {sessionMenuListArgs, useSessionMenuChildSessions} from "./useAgentSessionOrder"
+
+/** The 16px title of a phone header, moved to where the eye sees its middle in the 44px. */
+export const PHONE_TITLE_LIFT = "[translate:0_-0.4px]"
 
 const MENU_ROW = "focus-ring-inset border-0 bg-transparent text-left font-[inherit] text-foreground"
 
@@ -194,10 +197,10 @@ export const SessionMenu = ({
                                 type="button"
                                 aria-haspopup="dialog"
                                 title={title}
-                                className="box-border flex h-control-sm min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-control-sm border-0 bg-transparent px-2 font-[inherit] text-label text-foreground focus-ring active:bg-secondary"
+                                className="box-border flex h-8 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-control-sm border-0 bg-transparent px-2 font-[inherit] text-title text-foreground focus-ring active:bg-secondary"
                             >
                                 {runningMark}
-                                <span className="truncate">{title}</span>
+                                <span className={cn("truncate", PHONE_TITLE_LIFT)}>{title}</span>
                                 <CaretDown
                                     size={14}
                                     aria-hidden
@@ -232,7 +235,7 @@ export const SessionMenu = ({
                     title={title}
                 >
                     {runningMark}
-                    <span className="truncate">{title}</span>
+                    <span className={cn("truncate", LIFT.label)}>{title}</span>
                     <CaretDown aria-hidden className="ag-caret size-3.5 shrink-0" />
                 </Button>
             </PopoverTrigger>

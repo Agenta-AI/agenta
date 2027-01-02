@@ -598,7 +598,9 @@ describe("useAgentConversation", () => {
         })
 
         expect(fetchMock).toHaveBeenCalledOnce()
-        expect(result.current.failedSends).toMatchObject([{text: "explode", reason: "boom"}])
+        expect(result.current.failedSends).toMatchObject([
+            {text: "explode", reason: {text: "boom", brief: "boom"}},
+        ])
         expect(result.current.messages).toHaveLength(0)
         expect(result.current.turns).toHaveLength(0)
     })

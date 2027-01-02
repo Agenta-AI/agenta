@@ -1,6 +1,6 @@
 /**
  * Streamdown's built-in classes assume a 14–30px type scale; the app sets its own body scale
- * (text-body at every width).
+ * (text-body, and 16px on the phone scale).
  * Descendant selectors (specificity 0,2,0+) win over its own single-class utilities without
  * having to fork every element renderer. Semantic tokens only; long unbroken
  * tokens wrap instead of widening the viewport. Tables draw their own
@@ -19,8 +19,8 @@ const PROSE = [
     "[&_li]:py-0 [&_li+li]:mt-1",
     "[&_ul]:list-none [&_ul]:pl-0 [&_ul>li]:relative [&_ul>li]:pl-4 [&_ul>li]:before:absolute [&_ul>li]:before:left-0.5 [&_ul>li]:before:top-[calc(0.5lh_-_2.5px)] [&_ul>li]:before:size-[5px] [&_ul>li]:before:rounded-round [&_ul>li]:before:bg-foreground [&_ul>li:has(>input)]:pl-0 [&_ul>li:has(>input)]:before:hidden",
     "[&_li_ul]:my-1 [&_li_ul]:border-l [&_li_ul]:border-border-muted [&_li_ul]:pl-3.5 [&_li_ul>li]:pl-0 [&_li_ul>li]:before:hidden",
-    // The wrapper clips at the list's edge, so a list that can show "10." takes a wider indent.
-    "[&_ol]:list-outside [&_ol]:pl-5 [&_ol:is([start],:has(>li:nth-child(10)))]:pl-7 [&_ol>li]:marker:text-muted-foreground",
+    // The wrapper clips at the list's edge, so the indent grows with the digits of the last number.
+    "[&_ol]:list-outside [&_ol]:pl-5 [&_ol:is([start],[data-digits='2']):not([data-digits='3'])]:pl-7 [&_ol[data-digits='3']]:pl-9 [&_ol>li]:marker:text-muted-foreground",
     "[&_blockquote]:my-0 [&_blockquote]:border-l [&_blockquote]:border-border-muted [&_blockquote]:pl-3 [&_blockquote]:not-italic [&_blockquote]:text-muted-foreground [&_blockquote_p]:text-muted-foreground",
     // A quiet break: the heading after it carries the section.
     "[&_hr]:my-0 [&_hr]:border-transparent",
@@ -37,15 +37,33 @@ const PROSE = [
     "[&_[data-streamdown=code-block-actions]]:rounded-none [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:backdrop-blur-none",
     "[&_[data-streamdown=code-block-copy-button]]:flex [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:items-center [&_[data-streamdown=code-block-copy-button]]:justify-center [&_[data-streamdown=code-block-copy-button]]:rounded-sm [&_[data-streamdown=code-block-copy-button]]:bg-muted [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:opacity-0 [&_[data-streamdown=code-block-copy-button]]:transition-opacity [&_[data-streamdown=code-block-copy-button]]:duration-[var(--duration-fast)] [&_[data-streamdown=code-block-copy-button]]:hover:bg-accent [&_[data-streamdown=code-block-copy-button]]:focus-ring",
     "[&_[data-streamdown=code-block]:is(:hover,:focus-within)_[data-streamdown=code-block-copy-button]]:opacity-100 [@media(hover:none)]:[&_[data-streamdown=code-block-copy-button]]:opacity-100",
+    // Streamdown guesses 200px for a block it has not drawn yet, so each new one made the chat jump.
+    "[&_[data-streamdown=code-block]]:[content-visibility:visible]!",
     "[&_[data-streamdown=code-block-body]]:mr-10 [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:py-3 [&_[data-streamdown=code-block-body]]:pr-0 [&_[data-streamdown=code-block-body]]:pl-3 [&_[data-streamdown=code-block-body]]:text-code",
 ].join(" ")
 
+/** A message on the phone scale: 16px on a 24px line, whichever body size it has elsewhere. */
+export const PHONE_MESSAGE = [
+    "in-data-[phone-scale]:[--text-body:16px] in-data-[phone-scale]:[--text-body--line-height:24px]",
+    "in-data-[phone-scale]:[--text-body-sm:16px] in-data-[phone-scale]:[--text-body-sm--line-height:24px]",
+].join(" ")
+
+const PHONE_PROSE = [
+    PHONE_MESSAGE,
+    // Headings stay a step above the 16px around them.
+    "in-data-[phone-scale]:[&_:is(h1,h2,h3)]:text-heading! in-data-[phone-scale]:[&_:is(h4,h5,h6)]:text-title!",
+    "in-data-[phone-scale]:[&_ol]:pl-5.5 in-data-[phone-scale]:[&_ol:is([start],[data-digits='2']):not([data-digits='3'])]:pl-8 in-data-[phone-scale]:[&_ol[data-digits='3']]:pl-10.5",
+    // The icon of a name in a sentence comes down to the middle of the 16px words.
+    "in-data-[phone-scale]:[&_.decoration-dotted>span:first-child]:[translate:0_0.9px]",
+].join(" ")
+
 // The size stands on every element whose own Streamdown size would win.
-export const CHAT_PROSE = `${PROSE} text-body [&_p]:text-body [&_li]:text-body [&_blockquote]:text-body`
+const BODY = "text-body [&_p]:text-body [&_li]:text-body [&_blockquote]:text-body"
 
-/** The messages of a side pane's chat: 13px, and 16px when the pane is on a phone. */
-export const COMPACT_MESSAGE =
-    "in-data-[phone-scale]:[--text-body-sm:16px] in-data-[phone-scale]:[--text-body-sm--line-height:24px]"
+export const CHAT_PROSE = `${PROSE} ${PHONE_PROSE} ${BODY}`
 
-/** The prose of a chat in a side pane (`TranscriptHost.compact`). */
-export const CHAT_PROSE_COMPACT = `${PROSE} ${COMPACT_MESSAGE} text-body-sm [&_p]:text-body-sm [&_li]:text-body-sm [&_blockquote]:text-body-sm`
+/** The prose in a step's card: a detail, so it keeps its 13px on the phone scale. */
+export const STEP_PROSE = `${PROSE} ${BODY} in-data-[phone-scale]:[--text-body:13px]`
+
+/** The prose of a chat in a side pane (`TranscriptHost.compact`): 13px, and 16px on a phone. */
+export const CHAT_PROSE_COMPACT = `${PROSE} ${PHONE_PROSE} text-body-sm [&_p]:text-body-sm [&_li]:text-body-sm [&_blockquote]:text-body-sm`

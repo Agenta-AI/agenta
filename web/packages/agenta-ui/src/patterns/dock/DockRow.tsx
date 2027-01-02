@@ -1,6 +1,7 @@
 import type {ReactNode} from "react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
 
 export type DockRowState = "idle" | "selected" | "answered" | "error"
 
@@ -31,6 +32,9 @@ export interface DockRowProps {
     [data: `data-${string}`]: string | boolean | undefined
 }
 
+/** Two lines of text, as one block: 0.25px at 13px over 12px, and right as they are on a phone. */
+const LIFT_TWO_LINES = "[translate:0_-0.25px] in-data-[phone-scale]:translate-none"
+
 /**
  * One row of a dock list: 36px for one line, 48px for two (ROW-01), radius-md. It carries
  * `ag-menu-row`, so a `MenuGlide` in its list draws the one hover fill that glides between rows.
@@ -57,6 +61,7 @@ export const DockRow = ({
                 "flex min-w-0",
                 value ? "max-w-[55%] shrink-0" : "flex-1",
                 sub ? "flex-col" : "items-baseline gap-2",
+                note ? null : sub ? LIFT_TWO_LINES : LIFT.label,
             )}
         >
             <span className="truncate">{label}</span>
@@ -76,7 +81,9 @@ export const DockRow = ({
             data-state={state}
             className={cn(
                 "ag-menu-row group/row relative box-border flex w-full min-w-0 items-center rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label text-foreground",
-                sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
+                sub
+                    ? "min-h-row-double py-1.5"
+                    : "min-h-row-single py-1 in-data-[phone-scale]:py-1.5",
                 sub && mark ? "gap-3" : "gap-2",
                 onClick && "cursor-pointer focus-ring-inset disabled:cursor-default",
                 state === "selected" && "bg-selected",
@@ -87,14 +94,16 @@ export const DockRow = ({
         >
             {mark ? <span className="flex shrink-0 items-center">{mark}</span> : null}
             {note ? (
-                <span className="flex min-w-0 flex-1 flex-col">
+                <span className={cn("flex min-w-0 flex-1 flex-col", LIFT_TWO_LINES)}>
                     {text}
                     {note}
                 </span>
             ) : (
                 text
             )}
-            {value ? <span className="ml-auto min-w-0 truncate">{value}</span> : null}
+            {value ? (
+                <span className={cn("ml-auto min-w-0 truncate", LIFT.label)}>{value}</span>
+            ) : null}
             {end ? (
                 <span
                     className={cn(

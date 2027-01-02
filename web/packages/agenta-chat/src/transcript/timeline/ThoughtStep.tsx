@@ -46,7 +46,7 @@ export const ThoughtStep = ({
             {texts.map((text, at) => (
                 <p
                     key={at}
-                    className="m-0 min-w-0 whitespace-pre-wrap break-words text-body text-muted-foreground"
+                    className="m-0 min-w-0 whitespace-pre-wrap break-words text-body text-muted-foreground in-data-[phone-scale]:leading-5.5"
                 >
                     {streaming && at === texts.length - 1 ? (
                         <LiveText text={text.trim()} urgent={urgent} />

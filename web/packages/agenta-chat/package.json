@@ -16,6 +16,7 @@
         "check": "pnpm run types:check && pnpm run lint"
     },
     "exports": {
+        "./chat.css": "./src/styles/chat.css",
         "./components": "./src/components/index.ts",
         "./markdown": "./src/components/ChatMarkdown.tsx",
         "./composer-chip": "./src/components/composer/ComposerChip.tsx",

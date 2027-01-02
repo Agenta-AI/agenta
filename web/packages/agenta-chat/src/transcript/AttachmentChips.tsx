@@ -190,7 +190,14 @@ export const AttachmentChips = ({
             {hidden ? (
                 <ChipButton onClick={openAt(shown.length)}>
                     <ChipBody
-                        tile={<IconTile size={32}>+{hidden}</IconTile>}
+                        tile={
+                            <IconTile
+                                size={32}
+                                className="pb-[0.5px] in-data-[phone-scale]:text-(length:--text-meta)"
+                            >
+                                +{hidden}
+                            </IconTile>
+                        }
                         name={t("chat.transcript.moreAttachments", {count: hidden})}
                         detail={t("chat.transcript.viewAll")}
                     />

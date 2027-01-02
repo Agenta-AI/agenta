@@ -1150,7 +1150,7 @@ describe("a message that was not sent", () => {
         await act(() => result.current.submit({text: "hello", executionText: "context, hello"}))
 
         expect(result.current.failedSends).toMatchObject([
-            {text: "hello", executionText: "context, hello", reason},
+            {text: "hello", executionText: "context, hello", reason: {text: reason}},
         ])
         expect(result.current.pendingSendRows).toEqual([])
         expect(result.current.queued).toEqual([])

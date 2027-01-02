@@ -7,6 +7,8 @@
     "saveFailed": "保存できませんでした",
     "send": "送信",
     "skip": "スキップ",
+    "messageActions": "メッセージの操作",
+    "yourMessage": "あなたのメッセージ",
     "runAgain": "再実行",
     "viewTrace": "トレースを表示",
     "whyPrompt": "理由を教えてください（任意）",

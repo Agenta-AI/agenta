@@ -1,5 +1,7 @@
 import {useRef, type ReactNode} from "react"
 
+import {cn, LIFT} from "@agenta/ui/styles"
+
 import {ChatDivider} from "../chat/ChatDivider"
 
 import {useStickyUntilNext} from "./useStickyUntilNext"
@@ -27,7 +29,7 @@ export const ContextDivider = ({
             ariaLabel={fullLabel}
             tooltip={fullLabel}
             label={
-                <span className="flex min-w-0">
+                <span className={cn("flex min-w-0", LIFT.meta)}>
                     <span className="min-w-0 truncate">{label}</span>
                     {at ? (
                         <span className="shrink-0 whitespace-pre tabular-nums"> · {at}</span>

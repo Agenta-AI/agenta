@@ -16,6 +16,7 @@ import {
     type FailedSend,
     type PendingSendEcho,
 } from "../assets/pendingSendEchoes"
+import type {FailureReason} from "../model/turnSignal"
 import {
     readPendingSendEchoes,
     subscribePendingSendEchoes,
@@ -59,7 +60,7 @@ export interface PendingSendEchoes {
      * The send failed: it moves to `failedSends`, so no text is lost. Pass the message to bring
      * back one the count rule has already retired.
      */
-    markFailed: (id: string, reason: string, recreate?: PendingSendEchoInput) => void
+    markFailed: (id: string, reason: FailureReason, recreate?: PendingSendEchoInput) => void
     /** Take the message off the screen. */
     drop: (id: string) => void
 }
@@ -178,7 +179,7 @@ export const usePendingSendEchoes = ({
         [mark],
     )
     const markFailed = useCallback(
-        (id: string, reason: string, recreate?: PendingSendEchoInput) => {
+        (id: string, reason: FailureReason, recreate?: PendingSendEchoInput) => {
             setEchoes((current) => {
                 const index = current.findIndex((item) => item.id === id)
                 if (index >= 0) {

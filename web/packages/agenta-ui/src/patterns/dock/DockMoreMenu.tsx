@@ -2,10 +2,12 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {Check, X} from "@phosphor-icons/react"
+import {X} from "@phosphor-icons/react"
 
 import {IconTile} from "../../composed/layout/icon-tile"
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
+import {CheckIcon} from "../../icons"
 import {Button} from "../../primitives/button"
 import {
     DropdownMenu,
@@ -28,8 +30,10 @@ export interface DockMenuItem {
     toggle?: boolean
     /** A second line under the label (what the choice does). */
     description?: ReactNode
-    /** A 16px icon, drawn in a 32px tile in the phone sheet. */
+    /** An icon, drawn in a 32px tile in the phone sheet. */
     icon?: ReactNode
+    /** An icon that only the phone sheet draws. */
+    sheetIcon?: ReactNode
     /** A line above the entry when an entry comes before it. */
     divider?: boolean
 }
@@ -55,22 +59,28 @@ const SheetRow = ({item, onClose}: {item: DockMenuItem; onClose: () => void}) =>
         item.onSelect()
     }
     const text = (
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-body font-medium text-foreground">{item.label}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+            <span
+                className={cn(
+                    "text-label font-medium text-foreground",
+                    !item.description && LIFT.label,
+                )}
+            >
+                {item.label}
+            </span>
             {item.description ? (
-                <span className="text-caption text-muted-foreground">{item.description}</span>
+                <span className="text-meta text-muted-foreground">{item.description}</span>
             ) : null}
         </span>
     )
-    const tile = item.icon ? (
-        <IconTile size={32} aria-hidden>
-            {item.icon}
+    const icon = item.sheetIcon ?? item.icon
+    const tile = icon ? (
+        <IconTile size={32} aria-hidden className="[&_svg]:size-[18px]">
+            {icon}
         </IconTile>
     ) : null
-    const row = cn(
-        "box-border flex w-full items-center gap-3 rounded-md border-0 bg-transparent p-2 text-left font-[inherit]",
-        item.description ? "min-h-14" : "min-h-8",
-    )
+    const row =
+        "box-border flex min-h-8 w-full items-center gap-3 rounded-md border-0 bg-transparent p-2 text-left font-[inherit]"
     if (item.toggle) {
         // The row is the switch's label: a tap anywhere on it turns it on or off.
         return (
@@ -82,18 +92,18 @@ const SheetRow = ({item, onClose}: {item: DockMenuItem; onClose: () => void}) =>
         )
     }
     return (
-        <Button
-            variant="ghost"
+        <button
+            type="button"
             aria-pressed={item.checked}
             onClick={select}
-            className={cn(row, "h-auto justify-start font-normal")}
+            className={cn(row, "cursor-pointer focus-ring hover:bg-accent")}
         >
             {tile}
             {text}
             {item.checked ? (
-                <Check size={16} aria-hidden className="shrink-0 text-foreground" />
+                <CheckIcon size={18} aria-hidden className="shrink-0 text-foreground" />
             ) : null}
-        </Button>
+        </button>
     )
 }
 
@@ -180,18 +190,20 @@ export const DockMoreMenu = ({
                         </span>
                     ) : null}
                     <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-title text-foreground">{name}</span>
+                        <span className={cn("truncate text-title text-foreground", LIFT.title)}>
+                            {name}
+                        </span>
                         {meta ? (
                             <span className="truncate text-meta text-muted-foreground">{meta}</span>
                         ) : null}
                     </span>
                     <SheetClose asChild>
-                        <Button size="icon-sm" variant="ghost" aria-label={t("common.close")}>
+                        <Button size="icon-phone" variant="ghost" aria-label={t("common.close")}>
                             <X />
                         </Button>
                     </SheetClose>
                 </div>
-                <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
                     {items.map((item, index) => [
                         item.divider && index > 0 ? (
                             <div

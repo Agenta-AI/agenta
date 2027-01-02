@@ -6,6 +6,8 @@ import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsPhone} from "@agenta/ui/phone"
+import {LIFT} from "@agenta/ui/styles"
 import {Plus} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 
@@ -25,7 +27,9 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
     const text = useContextText()
     const part = usePagePart(projectId)
     const [picked, setPicked] = useAtom(pickedPagePartAtom)
-    const touch = useIsTouch()
+    const noHover = useIsTouch()
+    const phone = useIsPhone()
+    const touch = noHover || phone
     const composerRef = useRef<HTMLElement | null>(null)
     const markFor = (kind: BuilderSubject["kind"] | BuilderItemKind, id?: string) => {
         if (kind === "agent" && id) return <AgentChip workflowId={id} size={16} />
@@ -89,7 +93,7 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
                 )}
             >
                 <Plus aria-hidden size={12} />
-                {t("builder.context.add")}
+                <span className={LIFT.meta}>{t("builder.context.add")}</span>
             </button>
         )
     const label = text(subject, part.page)

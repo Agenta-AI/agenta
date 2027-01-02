@@ -11,6 +11,7 @@ import {providerAddView} from "@agenta/entity-ui/secretProvider"
 import {richText, useT} from "@agenta/i18n"
 import connectionDockCatalog from "@agenta/i18n/catalogs/chat.connectionDock"
 import type {SettleClientTool} from "@agenta/shared/clientTools"
+import {LIFT} from "@agenta/ui/styles"
 import {Spinner} from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
 
@@ -184,7 +185,9 @@ const ProviderKeyDockBody = ({
         footerStart = (
             <>
                 <Spinner size="small" />
-                {t(llm ? "chat.connectionDock.keyWaiting" : "chat.connectionDock.mcpWaiting")}
+                <span className={LIFT.meta}>
+                    {t(llm ? "chat.connectionDock.keyWaiting" : "chat.connectionDock.mcpWaiting")}
+                </span>
             </>
         )
         actions = []

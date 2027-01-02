@@ -33,7 +33,7 @@ export const Transcript = ({
                             data-disabled={failure.onRetry ? "false" : "true"}
                             onClick={failure.onRetry}
                         >
-                            {failure.reason}
+                            {failure.reason.text}
                         </button>
                         {failure.onEdit ? (
                             <button data-testid="task-edit" onClick={failure.onEdit} />

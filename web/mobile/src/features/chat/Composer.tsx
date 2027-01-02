@@ -3,6 +3,7 @@ import {
     useEffect,
     useRef,
     useState,
+    type ComponentProps,
     type MutableRefObject,
     type ReactNode,
 } from "react"
@@ -14,6 +15,7 @@ import {
     type ComposerAgent,
     type ComposerFeatures,
 } from "@agenta/chat/components"
+import type {DockFootPlace} from "@agenta/chat/dock"
 import {
     stagedFilesToOutbound,
     useChatSlashCommands,
@@ -81,6 +83,8 @@ export const Composer = ({
     slashSections,
     agent,
     className,
+    place = "both",
+    box,
 }: {
     /** The agent revision the `/` list reads and writes (model, permissions, skills). */
     entityId: string
@@ -96,8 +100,8 @@ export const Composer = ({
     waitingOnUser?: boolean
     /** This chat's open requests a message skips, for Send's tooltip. */
     skipRequests?: number
-    /** Whether the draft has text: an approval's Approve yields to Send while it does. */
-    onDraftChange?: (hasText: boolean) => void
+    /** The draft as it changes: an approval's Approve yields to Send while it has text. */
+    onDraftChange?: (text: string) => void
     streaming?: boolean
     stopping?: boolean
     onStop?: () => void
@@ -121,6 +125,10 @@ export const Composer = ({
     /** The Builder page's agent chip. */
     agent?: ComposerAgent
     className?: string
+    /** What stands at the foot: a dock in the composer's place hides it, with its draft kept. */
+    place?: DockFootPlace
+    /** The composer's own box, for the host that reads where the focus is. */
+    box?: ComponentProps<"div">
 }) => {
     const t = useT(chatMobileComposerCatalog)
     const builderChat = useIsBuilderChat()
@@ -210,7 +218,16 @@ export const Composer = ({
     }, [])
 
     return (
-        <div className={cn(builderChat ? BUILDER_COMPOSER_INSET : COMPOSER_INSET, className)}>
+        <div
+            {...box}
+            hidden={place === "dock"}
+            className={cn(
+                builderChat ? BUILDER_COMPOSER_INSET : COMPOSER_INSET,
+                // The folded docks are a line on the composer's top edge, which lies over its foot.
+                place === "reply" && "relative z-[1] bg-transparent pt-0",
+                className,
+            )}
+        >
             <ContentRail>
                 {/* Rounded as the shell, so the drop layer keeps its corners. */}
                 <div ref={dropHostRef} className="relative rounded-lg">
@@ -232,7 +249,7 @@ export const Composer = ({
                         initialMarkdown={draft.initialDraft}
                         onChange={(text) => {
                             draft.handleComposerChange(text)
-                            onDraftChange?.(text.trim().length > 0)
+                            onDraftChange?.(text)
                         }}
                         slashCommands={slashSections ?? slash.sections}
                         header={header}

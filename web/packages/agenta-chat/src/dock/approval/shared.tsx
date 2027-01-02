@@ -8,9 +8,11 @@ import {
 import {createT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
 import {PayBox} from "@agenta/ui/dock"
+import {cn} from "@agenta/ui/styles"
 
 import type {ApprovalPreviewItem} from "../../model/approvalPreview"
 import {useDockFeatures} from "../features"
+import {REQUEST_TEXT} from "../text"
 
 const tNow = createT(approvalDockCatalog)
 
@@ -41,7 +43,7 @@ export const useLostRequest = () => {
 
 /** The plain title of a dock body: verb and object. */
 export const DockTitle = ({children}: {children: ReactNode}) => (
-    <p className="m-0 text-body font-medium text-foreground [text-wrap:pretty]">{children}</p>
+    <p className={cn("m-0 font-medium [text-wrap:pretty]", REQUEST_TEXT)}>{children}</p>
 )
 
 /**
@@ -61,7 +63,7 @@ export const ApprovalMessage = ({
     const others = head ? rest : items
     return (
         <>
-            <p className="m-0 text-body text-foreground [text-wrap:pretty]">{sentence}</p>
+            <p className={cn("m-0 [text-wrap:pretty]", REQUEST_TEXT)}>{sentence}</p>
             {head ? (
                 <PayBox
                     label={head.title}

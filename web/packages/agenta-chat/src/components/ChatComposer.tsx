@@ -24,8 +24,9 @@ import {
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
-import {cn} from "@agenta/ui/ui"
+import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsPhone} from "@agenta/ui/phone"
+import {cn, LiftSurface} from "@agenta/ui/ui"
 
 import {acceptAttrFor} from "../assets/attachmentRules"
 import {withStagedQuotes, type QuotedSend} from "../assets/quotedSubmit"
@@ -37,11 +38,13 @@ import {useStopShortcut} from "../hooks/useStopShortcut"
 
 import {ComposerAgentChip, type ComposerAgent} from "./composer/ComposerAgentChip"
 import {ComposerError, type ComposerErrorState} from "./composer/ComposerError"
-import {ComposerModelMenu, type ComposerModel} from "./composer/ComposerModelMenu"
+import {ComposerModelMenu} from "./composer/ComposerModelMenu"
 import {ComposerPlusMenu} from "./composer/ComposerPlusMenu"
+import {ComposerPlusSheet, type PlusSheetLevel} from "./composer/ComposerPlusSheet"
 import {ComposerRecorder} from "./composer/ComposerRecorder"
 import {resolveComposerFeatures, type ComposerFeatures} from "./composer/features"
 import {MicButton} from "./composer/MicButton"
+import type {ComposerModel} from "./composer/ModelList"
 import ComposerAttachments from "./ComposerAttachments"
 import ComposerQuotes from "./ComposerQuotes"
 import {useStagedFilesViewer} from "./useStagedFilesViewer"
@@ -100,7 +103,7 @@ export interface ChatComposerProps {
     trailing?: ReactNode
     /** The `/` list's sections. */
     slashCommands?: PaletteSection[]
-    /** The model button and menu. */
+    /** The model button and menu; on a phone, the Model row of the + sheet. */
     model?: ComposerModel
     /** Filled with a function that opens the model menu (`/model`, "Switch model"). */
     modelMenuRef?: MutableRefObject<(() => void) | null>
@@ -149,11 +152,11 @@ export const ChatComposer = ({
     const t = useT(chatChatComposerCatalog)
     const features = resolveComposerFeatures(featureOverrides)
     const touch = useIsTouch()
-    const compact = useIsCompactWindow()
+    const phone = useIsPhone()
     // A touch keyboard's Enter is the newline; Enter sends only where Shift can be held.
     const hasKeyboard = useHardwareKeyboard()
     // Key tooltips and key hints need a pointer and the room for them.
-    const keyHints = !touch && !compact
+    const keyHints = !touch && !phone
     const rootRef = useRef<HTMLDivElement>(null)
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
     const editorRef = inputRef ?? ownInputRef
@@ -198,8 +201,11 @@ export const ChatComposer = ({
         enabled: features.dictation && !disabled,
     })
 
-    const [modelOpen, setModelOpen] = useState(false)
-    const [plusOpen, setPlusOpen] = useState(false)
+    // The one open menu of the bar. On a phone both are levels of the + sheet.
+    const [menu, setMenu] = useState<PlusSheetLevel | null>(null)
+    // A menu that closes as the other opens must not close that one.
+    const setMenuOpen = (of: PlusSheetLevel) => (open: boolean) =>
+        setMenu((current) => (open ? of : current === of ? null : current))
     const [agentOpen, setAgentOpen] = useState(false)
     const modelShown = features.modelPicker && !!model && model.groups.length > 0
     // `/model` opens the model menu, so it goes when that menu does.
@@ -212,7 +218,7 @@ export const ChatComposer = ({
     }, [features.slash, modelShown, slashCommands])
     useEffect(() => {
         if (!modelMenuRef || !modelShown) return
-        modelMenuRef.current = () => setModelOpen(true)
+        modelMenuRef.current = () => setMenu("model")
         return () => {
             modelMenuRef.current = null
         }
@@ -256,7 +262,8 @@ export const ChatComposer = ({
         onUploadFiles: features.attachments ? pickFiles : undefined,
         onAddFolder: features.attachments ? () => folderInputRef.current?.click() : undefined,
         onMention: filePalette.spec ? () => typeTrigger("@") : undefined,
-        onCommands: slashSections ? () => typeTrigger("/") : undefined,
+        // On a phone the sheet has the Model row instead; typing `/` opens that list.
+        onCommands: slashSections && !phone ? () => typeTrigger("/") : undefined,
         uploadBlockedReason: uploadBlocked,
     }
 
@@ -300,7 +307,7 @@ export const ChatComposer = ({
                         <ComposerAgentChip
                             agent={agent}
                             anchorRef={rootRef}
-                            compact={compact}
+                            phone={phone}
                             touch={touch}
                             onOpenChange={setAgentOpen}
                         />
@@ -350,12 +357,14 @@ export const ChatComposer = ({
         <Suspense
             // The empty box, so the chat above it does not move when the editor arrives.
             fallback={
-                <div className={cn("relative", className)}>
-                    <div className="ag-composer-shell flex flex-col overflow-hidden rounded-lg bg-background">
-                        {shellHeader}
-                        <div className="h-20.5" />
+                <LiftSurface phone={phone}>
+                    <div className={cn("relative", className)}>
+                        <div className="ag-composer-shell flex flex-col overflow-hidden rounded-lg bg-background">
+                            {shellHeader}
+                            <div className="h-20.5 in-data-[phone-scale]:h-22" />
+                        </div>
                     </div>
-                </div>
+                </LiftSurface>
             }
         >
             {filePalette.subscribers}
@@ -390,90 +399,100 @@ export const ChatComposer = ({
                     />
                 </>
             ) : null}
-            <div ref={rootRef} className={cn("relative", className)} onKeyDown={onShellKeyDown}>
-                <RichChatInput
-                    ref={editorRef}
-                    autoFocus={autoFocus}
-                    dictating={dictation.recording}
-                    maxHeightClassName={maxHeightClassName}
-                    onSubmit={withQuotes(onSubmit)}
-                    disabled={disabled}
-                    active={plusOpen || modelOpen || agentOpen || dictation.recording}
-                    hideSendButton={hideSendButton}
-                    submitOnEnter={hasKeyboard}
-                    placeholder={resolvedPlaceholder}
-                    initialMarkdown={initialMarkdown}
-                    slashCommands={slashSections}
-                    filePalette={filePalette.spec}
-                    onChange={onChange}
-                    onBackspaceEmpty={agentShown ? agent.onRemove : undefined}
-                    onPasteFile={
-                        features.attachments
-                            ? (pasted) => {
-                                  if (!attachmentsBlocked?.()) addFiles(Array.from(pasted))
-                              }
-                            : undefined
-                    }
-                    // A quote carries a reply on its own, so Send and Enter send it with no text.
-                    sendForceEnabled={files.length > 0 || quotes.length > 0}
-                    sendDisabled={sendHeld}
-                    sendDisabledReason={sendHeldReason}
-                    sendLabel={
-                        skipRequests > 0
-                            ? t("chat.chatComposer.sendAndSkip", {count: skipRequests})
-                            : undefined
-                    }
-                    sending={sending}
-                    streaming={streaming}
-                    stopping={stopping}
-                    onStop={onStop}
-                    busyActions={busyActions?.map((action) => ({
-                        ...action,
-                        onSubmit: withQuotes(action.onSubmit),
-                    }))}
-                    header={shellHeader}
-                    prefix={
-                        <ComposerPlusMenu
-                            actions={plusActions}
-                            anchorRef={rootRef}
-                            compact={compact}
-                            touch={touch}
-                            keyHints={keyHints}
-                            disabled={disabled}
-                            onOpenChange={setPlusOpen}
-                        />
-                    }
-                    beforeSend={
-                        <>
-                            {modelShown ? (
-                                <ComposerModelMenu
-                                    model={model}
-                                    open={modelOpen}
-                                    onOpenChange={setModelOpen}
-                                    anchorRef={rootRef}
-                                    compact={compact}
-                                    touch={touch}
+            <LiftSurface phone={phone}>
+                <div ref={rootRef} className={cn("relative", className)} onKeyDown={onShellKeyDown}>
+                    <RichChatInput
+                        ref={editorRef}
+                        autoFocus={autoFocus}
+                        dictating={dictation.recording}
+                        maxHeightClassName={maxHeightClassName}
+                        onSubmit={withQuotes(onSubmit)}
+                        disabled={disabled}
+                        active={menu !== null || agentOpen || dictation.recording}
+                        hideSendButton={hideSendButton}
+                        submitOnEnter={hasKeyboard}
+                        placeholder={resolvedPlaceholder}
+                        initialMarkdown={initialMarkdown}
+                        slashCommands={slashSections}
+                        filePalette={filePalette.spec}
+                        onChange={onChange}
+                        onBackspaceEmpty={agentShown ? agent.onRemove : undefined}
+                        onPasteFile={
+                            features.attachments
+                                ? (pasted) => {
+                                      if (!attachmentsBlocked?.()) addFiles(Array.from(pasted))
+                                  }
+                                : undefined
+                        }
+                        // A quote carries a reply on its own, so Send and Enter send it with no text.
+                        sendForceEnabled={files.length > 0 || quotes.length > 0}
+                        sendDisabled={sendHeld}
+                        sendDisabledReason={sendHeldReason}
+                        sendLabel={
+                            skipRequests > 0
+                                ? t("chat.chatComposer.sendAndSkip", {count: skipRequests})
+                                : undefined
+                        }
+                        sending={sending}
+                        streaming={streaming}
+                        stopping={stopping}
+                        onStop={onStop}
+                        busyActions={busyActions?.map((action) => ({
+                            ...action,
+                            onSubmit: withQuotes(action.onSubmit),
+                        }))}
+                        header={shellHeader}
+                        prefix={
+                            phone ? (
+                                <ComposerPlusSheet
+                                    actions={plusActions}
+                                    model={modelShown ? model : undefined}
+                                    level={menu}
+                                    onLevelChange={setMenu}
                                     disabled={disabled}
                                 />
-                            ) : null}
-                            {mic}
-                        </>
-                    }
-                    takeover={
-                        dictation.recording ? (
-                            <ComposerRecorder
-                                startedAt={dictation.startedAt}
-                                analyserRef={dictation.analyserRef}
-                                compact={compact}
-                                keyTips={keyHints}
-                                onCancel={dictation.cancel}
-                                onDone={dictation.done}
-                            />
-                        ) : undefined
-                    }
-                    trailing={trailing}
-                />
-            </div>
+                            ) : (
+                                <ComposerPlusMenu
+                                    actions={plusActions}
+                                    anchorRef={rootRef}
+                                    keyHints={keyHints}
+                                    disabled={disabled}
+                                    open={menu === "add"}
+                                    onOpenChange={setMenuOpen("add")}
+                                />
+                            )
+                        }
+                        beforeSend={
+                            <>
+                                {modelShown && !phone ? (
+                                    <ComposerModelMenu
+                                        model={model}
+                                        open={menu === "model"}
+                                        onOpenChange={setMenuOpen("model")}
+                                        anchorRef={rootRef}
+                                        touch={touch}
+                                        disabled={disabled}
+                                    />
+                                ) : null}
+                                {mic}
+                            </>
+                        }
+                        takeover={
+                            dictation.recording ? (
+                                <ComposerRecorder
+                                    startedAt={dictation.startedAt}
+                                    analyserRef={dictation.analyserRef}
+                                    compact={phone}
+                                    keyTips={keyHints}
+                                    onCancel={dictation.cancel}
+                                    onDone={dictation.done}
+                                />
+                            ) : undefined
+                        }
+                        trailing={trailing}
+                    />
+                </div>
+            </LiftSurface>
         </Suspense>
     )
 }

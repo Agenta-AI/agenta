@@ -12,13 +12,13 @@ import Link from "next/link"
 import {useCallingSession} from "../agent-layout/useCallingSession"
 import {sentAtLabel} from "../builder/sentAtLabel"
 
-import {ChatDivider} from "./ChatDivider"
+import {ChatDivider, DIVIDER_NAME} from "./ChatDivider"
 import {chatOriginOf, type ChatOrigin} from "./chatOrigin"
 import {useSessionHeader} from "./useSessionHeader"
 
 // The name's dotted line turns solid on hover and on keyboard focus; focus has no ring.
 const LINK =
-    "group/og inline-flex min-w-0 items-center gap-2 text-inherit no-underline outline-none"
+    "group/og inline-flex min-w-0 max-w-full items-center gap-2 text-inherit no-underline outline-none"
 const NAME = "font-medium text-foreground"
 const LINKED_NAME = `${NAME} underline decoration-border decoration-dotted underline-offset-[3px] group-hover/og:decoration-current group-hover/og:decoration-solid group-focus-visible/og:decoration-current group-focus-visible/og:decoration-solid`
 
@@ -144,10 +144,10 @@ const OriginLine = ({
                 line.href ? (
                     <Link href={line.href} aria-label={`${line.open}: ${plain}`} className={LINK}>
                         {line.mark}
-                        <span className="min-w-0 truncate">{label}</span>
+                        <span className={DIVIDER_NAME}>{label}</span>
                     </Link>
                 ) : (
-                    label
+                    <span className={DIVIDER_NAME}>{label}</span>
                 )
             }
             at={at}

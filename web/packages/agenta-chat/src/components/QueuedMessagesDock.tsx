@@ -21,18 +21,17 @@ import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMess
 import {splitQuotedMessage, truncateQuoteText, type QuotedExcerpt} from "@agenta/shared/quotes"
 import {getCollapseLabel} from "@agenta/ui/components/presentational"
 import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
-import {HeightCollapse} from "@agenta/ui/layout"
-import {Button, MenuGlide} from "@agenta/ui/ui"
 import {
-    CaretDown,
-    File as FileIcon,
-    Hourglass,
-    PencilSimple,
-    Quotes,
-    SpeakerHigh,
-    Trash,
-    VideoCamera,
-} from "@phosphor-icons/react"
+    CaretDownIcon as CaretDown,
+    PencilSimpleIcon as PencilSimple,
+    QuotesIcon as Quotes,
+    TrashIcon as Trash,
+} from "@agenta/ui/icons"
+import {HeightCollapse} from "@agenta/ui/layout"
+import {useIsPhone} from "@agenta/ui/phone"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {Button, LiftSurface, MenuGlide} from "@agenta/ui/ui"
+import {File as FileIcon, Hourglass, SpeakerHigh, VideoCamera} from "@phosphor-icons/react"
 import type {FileUIPart} from "ai"
 
 import {isServerInput} from "../assets/childUpdate"
@@ -114,6 +113,8 @@ const QuoteTile = ({quotes}: {quotes: QuotedExcerpt[]}) => {
     )
 }
 
+const ROW_TEXT = cn("min-w-0 flex-1 truncate text-label font-normal", LIFT.label)
+
 const Row = ({
     message,
     editing,
@@ -153,6 +154,7 @@ const Row = ({
     const attachmentCount = Math.max(files.length, message.attachmentCount ?? 0)
     return (
         <div
+            data-composer-inset=""
             data-glide-active={active || undefined}
             onMouseMove={touch || active ? undefined : onHover}
             // No hover fill of its own: the list's one gliding fill is the hover (as the menus).
@@ -171,21 +173,15 @@ const Row = ({
                 </>
             )}
             {childUpdate ? null : text ? (
-                <span
-                    title={text}
-                    className="min-w-0 flex-1 truncate text-label font-normal text-foreground"
-                >
+                <span title={text} className={cn(ROW_TEXT, "text-foreground")}>
                     {text}
                 </span>
             ) : excerpt ? (
-                <span
-                    title={quotes[0].text}
-                    className="min-w-0 flex-1 truncate text-label font-normal text-muted-foreground"
-                >
+                <span title={quotes[0].text} className={cn(ROW_TEXT, "text-muted-foreground")}>
                     {excerpt}
                 </span>
             ) : (
-                <span className="min-w-0 flex-1 truncate text-label font-normal italic text-muted-foreground">
+                <span className={cn(ROW_TEXT, "italic text-muted-foreground")}>
                     {attachmentCount
                         ? t("chat.queuedMessagesDock.attachmentsOnly")
                         : t("chat.queuedMessagesDock.emptyMessage")}
@@ -318,6 +314,7 @@ const QueuedMessagesDock = ({
     className = "",
 }: QueuedMessagesDockProps) => {
     const t = useT(chatQueuedMessagesDockCatalog)
+    const phone = useIsPhone()
     const [collapsed, setCollapsed] = useState(false)
     const [hovered, setHovered] = useState<string | null>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
@@ -337,71 +334,81 @@ const QueuedMessagesDock = ({
     const editingMissingRow = !!editingId && !queued.some((message) => message.id === editingId)
 
     return (
-        <div data-dock-surface className={`${CARD_SURFACE} ${className}`}>
-            {/* The same header as `DockShell`, so the mark and name stay put when docks change. */}
-            <div
-                className={`flex min-h-11 items-center gap-2 px-3 pt-2.5 ${collapsed ? "pb-2.5" : "pb-1.5"}`}
-            >
-                <IconTile aria-hidden>
-                    <Hourglass />
-                </IconTile>
-                <span className="min-w-0 truncate text-label text-foreground">
-                    {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
-                </span>
-                <span className="flex-1" />
-                {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item
-                    header does not need explaining. Its label helper still applies. */}
-                <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    // The label says the state; aria-expanded would pin the kit's open fill.
-                    aria-label={getCollapseLabel(collapsed)}
-                    className="text-muted-foreground hover:text-foreground"
-                    onClick={() => setCollapsed((c) => !c)}
+        <LiftSurface phone={phone}>
+            <div data-dock-surface className={`${CARD_SURFACE} ${className}`}>
+                {/* The same header as `DockShell`, so the mark and name stay put when docks change. */}
+                <div
+                    className={cn(
+                        "flex min-h-11 items-center gap-2 px-3 pt-2.5",
+                        collapsed ? "pb-2.5" : "pb-1.5",
+                        "in-data-[phone-scale]:pb-1 in-data-[phone-scale]:pr-1.5 in-data-[phone-scale]:pt-2",
+                    )}
                 >
-                    {/* MICRO-01: points up while the list is open. */}
-                    <CaretDown size={12} className="ag-caret" data-open={!collapsed} />
-                </Button>
-            </div>
-            {editingMissingRow ? (
-                <div className="flex items-center gap-2 px-3 pb-2 text-meta text-muted-foreground">
-                    <span className="flex-1">{t("chat.queuedMessagesDock.noLongerQueued")}</span>
-                    <Button size="sm" variant="ghost" onClick={onCancelEdit}>
-                        {t("chat.queuedMessagesDock.cancelEditing")}
+                    <IconTile aria-hidden>
+                        <Hourglass />
+                    </IconTile>
+                    <span className={cn("min-w-0 truncate text-label text-foreground", LIFT.label)}>
+                        {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
+                    </span>
+                    <span className="flex-1" />
+                    {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item
+                        header does not need explaining. Its label helper still applies. */}
+                    <Button
+                        size={phone ? "icon-phone" : "icon-xs"}
+                        variant="ghost"
+                        // The label says the state; aria-expanded would pin the kit's open fill.
+                        aria-label={getCollapseLabel(collapsed)}
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() => setCollapsed((c) => !c)}
+                    >
+                        {/* MICRO-01: points up while the list is open. */}
+                        <span className="ag-caret flex" data-open={!collapsed}>
+                            <CaretDown className="size-3 in-data-[phone-scale]:size-4.5" />
+                        </span>
                     </Button>
                 </div>
-            ) : null}
-            {/* The composer sits directly below, so a hard mount/unmount teleports it by the
-                body's full height. `HeightCollapse` is the app's one collapse primitive — the same
-                motion as the accordion sections and the sibling docks — and it owns aria-hidden
-                + inert while shut, so the rows are unreachable when they are not visible. */}
-            <HeightCollapse open={!collapsed} durationMs={200} fade>
-                <div
-                    ref={bodyRef}
-                    onMouseLeave={() => setHovered(null)}
-                    className={`${BODY_MAX_H} overflow-y-auto px-1 pb-1`}
-                >
-                    {touch ? null : <MenuGlide rest={false} />}
-                    {queued.map((message) => (
-                        <Row
-                            // The send's id: the server copy takes over the just-sent row in place.
-                            key={message.clientId ?? message.id}
-                            message={message}
-                            editing={message.id === editingId}
-                            active={hovered === (message.clientId ?? message.id)}
-                            onHover={() => setHovered(message.clientId ?? message.id)}
-                            touch={touch}
-                            onEdit={onEdit}
-                            onCancelEdit={onCancelEdit}
-                            onRemove={onRemove}
-                            onSendNow={onSendNow}
-                            sendNowBlocked={sendNowBlocked}
-                            SessionLink={SessionLink}
-                        />
-                    ))}
-                </div>
-            </HeightCollapse>
-        </div>
+                {editingMissingRow ? (
+                    <div className="flex items-center gap-2 px-3 pb-2 text-meta text-muted-foreground">
+                        <span className="flex-1">
+                            {t("chat.queuedMessagesDock.noLongerQueued")}
+                        </span>
+                        <Button size="sm" variant="ghost" onClick={onCancelEdit}>
+                            {t("chat.queuedMessagesDock.cancelEditing")}
+                        </Button>
+                    </div>
+                ) : null}
+                {/* The composer sits directly below, so a hard mount/unmount teleports it by the
+                    body's full height. `HeightCollapse` is the app's one collapse primitive — the same
+                    motion as the accordion sections and the sibling docks — and it owns aria-hidden
+                    + inert while shut, so the rows are unreachable when they are not visible. */}
+                <HeightCollapse open={!collapsed} durationMs={200} fade>
+                    <div
+                        ref={bodyRef}
+                        onMouseLeave={() => setHovered(null)}
+                        className={`${BODY_MAX_H} overflow-y-auto px-1 pb-1`}
+                    >
+                        {touch ? null : <MenuGlide rest={false} />}
+                        {queued.map((message) => (
+                            <Row
+                                // The send's id: the server copy takes over the just-sent row in place.
+                                key={message.clientId ?? message.id}
+                                message={message}
+                                editing={message.id === editingId}
+                                active={hovered === (message.clientId ?? message.id)}
+                                onHover={() => setHovered(message.clientId ?? message.id)}
+                                touch={touch}
+                                onEdit={onEdit}
+                                onCancelEdit={onCancelEdit}
+                                onRemove={onRemove}
+                                onSendNow={onSendNow}
+                                sendNowBlocked={sendNowBlocked}
+                                SessionLink={SessionLink}
+                            />
+                        ))}
+                    </div>
+                </HeightCollapse>
+            </div>
+        </LiftSurface>
     )
 }
 

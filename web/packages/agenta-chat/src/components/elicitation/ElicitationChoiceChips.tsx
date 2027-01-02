@@ -10,9 +10,9 @@ import {useId, useMemo, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import type {ElicitationStep} from "@agenta/shared/utils"
+import {CheckIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {Input} from "@agenta/ui/ui"
-import {Check} from "@phosphor-icons/react"
 
 import {
     isMultiSelect,
@@ -191,7 +191,7 @@ export const ElicitationChoiceChips = ({
                             className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}
                         >
                             {on && !isOther ? (
-                                <Check size={12} aria-hidden className="shrink-0" />
+                                <CheckIcon size={12} aria-hidden className="shrink-0" />
                             ) : null}
                             {isOther ? t("chat.elicitation.otherChip") : row.label}
                             {row.description ? (

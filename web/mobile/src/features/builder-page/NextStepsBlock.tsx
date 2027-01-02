@@ -6,6 +6,7 @@ import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {RobotIcon as Robot} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {MenuGlide} from "@agenta/ui/ui"
 import {Broadcast, Play, Plugs, UsersThree} from "@phosphor-icons/react"
 
@@ -42,10 +43,15 @@ const Row = ({
     <SimpleTooltip title={hint}>
         <AnswerRow data-testid={`next-step-${id}`} onClick={onClick}>
             {icon}
-            <span className="shrink-0">{title}</span>
+            <span className={cn("shrink-0", LIFT.label)}>{title}</span>
             {/* A touch screen has no tooltip: the step's reason shows in the line. */}
             {detail ? (
-                <span className="hidden min-w-0 truncate text-meta text-muted-foreground pointer-coarse:inline">
+                <span
+                    className={cn(
+                        "hidden min-w-0 truncate text-meta text-muted-foreground pointer-coarse:inline",
+                        LIFT.meta,
+                    )}
+                >
                     {detail}
                 </span>
             ) : null}

@@ -3,8 +3,9 @@ import {useEffect, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {ChatActionIconButton} from "@agenta/ui/components/presentational"
+import {CheckIcon as Check} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
-import {Check, Copy} from "@phosphor-icons/react"
+import {Copy} from "@phosphor-icons/react"
 
 const COPIED_MS = 1500
 

@@ -44,13 +44,13 @@ export const agentPaletteItems = (agent: ComposerAgent, noDescription: string): 
 export function ComposerAgentChip({
     agent,
     anchorRef,
-    compact,
+    phone,
     touch,
     onOpenChange,
 }: {
     agent: ComposerAgent
     anchorRef: RefObject<HTMLElement | null>
-    compact: boolean
+    phone: boolean
     touch: boolean
     onOpenChange?: (open: boolean) => void
 }) {
@@ -86,7 +86,7 @@ export function ComposerAgentChip({
                 ref={triggerRef}
                 mark={agent.renderMark(current.id, 16)}
                 name={current.name}
-                touch={touch}
+                touch={touch || phone}
                 menu={{
                     label: t("chat.chatComposer.changeAgent", {name: current.name}),
                     expanded: open,
@@ -104,15 +104,15 @@ export function ComposerAgentChip({
                 onOpenChange={setOpen}
                 anchorRef={anchorRef}
                 triggerRef={triggerRef}
-                compact={compact}
+                phone={phone}
                 title={t("chat.chatComposer.agents")}
                 focusList={() => listRef.current?.focus()}
             >
                 <PalettePanel
                     bare
-                    touch={touch}
-                    hints={!touch && !compact}
-                    sheet={compact}
+                    touch={touch || phone}
+                    hints={!touch && !phone}
+                    sheet={phone}
                     listId={list.listId}
                     label={t("chat.chatComposer.agents")}
                     query={list.query}

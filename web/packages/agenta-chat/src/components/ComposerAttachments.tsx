@@ -1,6 +1,7 @@
 import {formatLocale, useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/ui"
 import {CircleNotch, FileImage, FileText, WarningCircle, X} from "@phosphor-icons/react"
 
@@ -38,7 +39,9 @@ const ComposerAttachments = ({
     canRetry,
 }: ComposerAttachmentsProps) => {
     const t = useT(chatChatComposerCatalog)
-    const touch = useIsTouch()
+    const noHover = useIsTouch()
+    const phone = useIsPhone()
+    const touch = noHover || phone
 
     if (files.length === 0 && rejections.length === 0) return null
 
@@ -197,10 +200,18 @@ function CardText({
     onRetry?: () => void
 }) {
     const t = useT(chatChatComposerCatalog)
+    const shown = truncateFileName(name, NAME_MAX)
+    const extensionAt = shown.lastIndexOf(".")
     return (
         <>
-            <span className="max-w-full truncate text-label font-medium text-foreground">
-                {truncateFileName(name, NAME_MAX)}
+            {/* The base gives way, so a wide name keeps its extension. */}
+            <span className="flex max-w-full text-label font-medium text-foreground">
+                <span className="min-w-0 truncate">
+                    {extensionAt > 0 ? shown.slice(0, extensionAt) : shown}
+                </span>
+                {extensionAt > 0 ? (
+                    <span className="max-w-1/2 shrink-0 truncate">{shown.slice(extensionAt)}</span>
+                ) : null}
             </span>
             <span
                 className={cn(
@@ -217,7 +228,8 @@ function CardText({
                     <button
                         type="button"
                         onClick={onRetry}
-                        className="cursor-pointer border-0 bg-transparent p-0 font-medium text-foreground underline underline-offset-2 focus-ring"
+                        // The board's 24px tap area around an 18px line.
+                        className="relative cursor-pointer border-0 bg-transparent p-0 font-medium text-foreground underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-[3px] after:content-[''] focus-ring"
                     >
                         {t("chat.chatComposer.retry")}
                     </button>

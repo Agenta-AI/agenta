@@ -36,6 +36,10 @@ export interface DockSlot {
     answer: (run: () => unknown, options: DockAnswerOptions) => Promise<boolean>
     /** The user is working in this dock (a typed value): a new request then waits behind it. */
     setWorking: (working: boolean) => void
+    /** This reader cannot answer the dock: on a phone it does not take the composer's place. */
+    setLocked: (locked: boolean) => void
+    /** Brings the composer back and folds the docks to a line; null while the composer shows. */
+    reply: (() => void) | null
     /** What a busy dock is doing, for its edge when it waits behind ("Signing in, in another window"). */
     setActivity: (activity: string | null) => void
     /** Whether the keys on screen belong to this dock (two conversations can show docks). */

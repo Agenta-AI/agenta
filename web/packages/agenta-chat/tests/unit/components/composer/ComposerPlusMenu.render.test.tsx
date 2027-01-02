@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {createRef} from "react"
+import {createRef, useState} from "react"
 
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
@@ -20,98 +20,30 @@ const allActions = (): Required<Omit<ComposerPlusActions, "uploadBlockedReason">
     onCommands: vi.fn(),
 })
 
-const openSheet = async (actions: ComposerPlusActions) => {
-    stubWindow({touch: true, compact: true})
-    render(
+/** The menu with the state that its host holds. */
+const Menu = ({actions}: {actions: ComposerPlusActions}) => {
+    const [open, setOpen] = useState(false)
+    return (
         <ComposerPlusMenu
             actions={actions}
             anchorRef={createRef()}
-            compact
-            touch
-            keyHints={false}
-        />,
+            keyHints
+            open={open}
+            onOpenChange={setOpen}
+        />
     )
-    await act(async () => fireEvent.click(screen.getByRole("button", {name: "Add files and more"})))
 }
 
 describe("the + menu", () => {
-    it("lists files, folder, mention and commands in two groups", async () => {
-        await openSheet(allActions())
-        expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
-            expect.stringContaining("Upload files"),
-            expect.stringContaining("Add a folder"),
-            expect.stringContaining("Mention a file"),
-            expect.stringContaining("Commands and skills"),
-        ])
-        expect(screen.getAllByRole("separator")).toHaveLength(1)
-    })
-
-    it("runs the picked row and closes", async () => {
-        const actions = allActions()
-        await openSheet(actions)
-        await act(async () =>
-            fireEvent.click(screen.getByRole("menuitem", {name: /Mention a file/})),
-        )
-        await waitFor(() => expect(actions.onMention).toHaveBeenCalledTimes(1))
-        expect(screen.queryByRole("menu")).toBeNull()
-    })
-
-    it("drops the rows of a feature that is off", async () => {
-        await openSheet({onMention: vi.fn()})
-        expect(screen.getAllByRole("menuitem")).toHaveLength(1)
-        expect(screen.queryByRole("separator")).toBeNull()
-    })
-
-    it("disables upload rows and says why", async () => {
-        await openSheet({...allActions(), uploadBlockedReason: "Uploads are off for this agent"})
-        const upload = screen.getByRole("menuitem", {name: /Upload files/})
-        expect((upload as HTMLButtonElement).disabled).toBe(true)
-        expect(upload.textContent).toContain("Uploads are off for this agent")
-        const folder = screen.getByRole("menuitem", {name: /Add a folder/})
-        expect((folder as HTMLButtonElement).disabled).toBe(true)
-        expect(folder.textContent).toContain("Uploads are off for this agent")
-    })
-
-    it("moves between the sheet's rows with the arrow keys", async () => {
-        await openSheet(allActions())
-        const rows = screen.getAllByRole("menuitem")
-        const menu = screen.getByRole("menu")
-        act(() => rows[0].focus())
-        fireEvent.keyDown(menu, {key: "ArrowDown"})
-        expect(document.activeElement).toBe(rows[1])
-        fireEvent.keyDown(menu, {key: "End"})
-        expect(document.activeElement).toBe(rows[3])
-        fireEvent.keyDown(menu, {key: "ArrowDown"})
-        expect(document.activeElement).toBe(rows[0])
-        fireEvent.keyDown(menu, {key: "ArrowUp"})
-        expect(document.activeElement).toBe(rows[3])
-    })
-
     it("draws nothing when every row is off", () => {
         stubWindow()
-        const {container} = render(
-            <ComposerPlusMenu
-                actions={{}}
-                anchorRef={createRef()}
-                compact={false}
-                touch={false}
-                keyHints
-            />,
-        )
+        const {container} = render(<Menu actions={{}} />)
         expect(container.innerHTML).toBe("")
     })
 
     it("opens as a dropdown from the keyboard on desktop", async () => {
         stubWindow()
-        render(
-            <ComposerPlusMenu
-                actions={allActions()}
-                anchorRef={createRef()}
-                compact={false}
-                touch={false}
-                keyHints
-            />,
-        )
+        render(<Menu actions={allActions()} />)
         const trigger = screen.getByRole("button", {name: "Add files and more"})
         await act(async () => {
             trigger.focus()
@@ -125,13 +57,7 @@ describe("the + menu", () => {
         stubWindow()
         render(
             <>
-                <ComposerPlusMenu
-                    actions={allActions()}
-                    anchorRef={createRef()}
-                    compact={false}
-                    touch={false}
-                    keyHints
-                />
+                <Menu actions={allActions()} />
                 <textarea aria-label="field" />
             </>,
         )
@@ -153,13 +79,7 @@ describe("the + menu", () => {
         stubWindow()
         render(
             <>
-                <ComposerPlusMenu
-                    actions={actions}
-                    anchorRef={createRef()}
-                    compact={false}
-                    touch={false}
-                    keyHints
-                />
+                <Menu actions={actions} />
                 <textarea aria-label="field" />
             </>,
         )

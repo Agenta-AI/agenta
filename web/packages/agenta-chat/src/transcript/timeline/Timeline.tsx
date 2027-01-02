@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {DotsIcon} from "@agenta/ui/icons"
-import {cn} from "@agenta/ui/ui"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {WarningCircle} from "@phosphor-icons/react"
 import type {ToolUIPart} from "ai"
 import {flushSync} from "react-dom"
@@ -179,8 +179,10 @@ export const Timeline = ({
                     }}
                     className="focus-ring-inset -ml-1.5 flex h-6 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 text-label text-muted-foreground transition-colors hover:text-foreground"
                 >
-                    <DotsIcon aria-hidden className="size-4" />
-                    {t("chat.transcript.moreSteps", {count: hidden})}
+                    <DotsIcon aria-hidden className="size-4 in-data-[phone-scale]:size-4.5" />
+                    <span className={LIFT.label}>
+                        {t("chat.transcript.moreSteps", {count: hidden})}
+                    </span>
                 </button>
             </StepItem>,
         )

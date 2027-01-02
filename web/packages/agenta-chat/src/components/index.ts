@@ -9,7 +9,7 @@ export {
     type ComposerAgent,
     type ComposerAgentOption,
 } from "./composer/ComposerAgentChip"
-export type {ComposerModel} from "./composer/ComposerModelMenu"
+export type {ComposerModel} from "./composer/ModelList"
 export type {ComposerErrorState} from "./composer/ComposerError"
 export {default as ComposerAttachments} from "./ComposerAttachments"
 export {default as ComposerQuotes} from "./ComposerQuotes"

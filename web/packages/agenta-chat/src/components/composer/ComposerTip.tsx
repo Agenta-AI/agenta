@@ -55,7 +55,10 @@ export function ComposerTip({
                         <span className="flex items-center gap-1.5">
                             {title}
                             {keys.map((key) => (
-                                <Kbd key={key}>{key}</Kbd>
+                                // The tooltip lifts its text; a cap stays in the middle.
+                                <Kbd key={key} className="[translate:0_var(--lift-meta)]">
+                                    {key}
+                                </Kbd>
                             ))}
                         </span>
                     ) : (

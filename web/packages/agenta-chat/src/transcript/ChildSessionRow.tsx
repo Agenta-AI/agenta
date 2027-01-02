@@ -4,7 +4,8 @@ import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import sessionsStatusCatalog from "@agenta/i18n/catalogs/sessions.status"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {cn, SkeletonBlock, Spinner} from "@agenta/ui/ui"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {SkeletonBlock, Spinner} from "@agenta/ui/ui"
 import {
     CheckCircle,
     Hourglass,
@@ -90,7 +91,9 @@ export const ChildSessionRow = ({child}: {child: ChildSession}) => {
                 <span className="flex size-[18px] shrink-0 items-center justify-center">
                     <WarningCircle aria-hidden size={14} />
                 </span>
-                {t("chat.transcript.childUnavailable")}
+                <span className={cn("min-w-0 truncate", LIFT.label)}>
+                    {t("chat.transcript.childUnavailable")}
+                </span>
             </div>
         )
     const title = child.title ?? t("sessions.status.untitledSession")
@@ -110,6 +113,7 @@ export const ChildSessionRow = ({child}: {child: ChildSession}) => {
             <span
                 className={cn(
                     "min-w-0 truncate",
+                    LIFT.label,
                     child.state.kind === "cancelled" ? "text-muted-foreground" : "text-foreground",
                 )}
             >
@@ -117,7 +121,12 @@ export const ChildSessionRow = ({child}: {child: ChildSession}) => {
             </span>
             {/* A narrow column keeps its width for the title. */}
             {child.agent ? (
-                <span className="ml-0.5 hidden shrink-0 @[608px]:inline text-meta text-muted-foreground">
+                <span
+                    className={cn(
+                        "ml-0.5 hidden shrink-0 text-meta text-muted-foreground @[608px]:inline",
+                        LIFT.meta,
+                    )}
+                >
                     {child.agent}
                 </span>
             ) : null}

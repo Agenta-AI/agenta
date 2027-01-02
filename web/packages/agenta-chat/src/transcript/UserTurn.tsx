@@ -1,11 +1,13 @@
 import {useMemo, type ReactNode} from "react"
 
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
+import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
 import {getMessageChildUpdate} from "../assets"
-import {COMPACT_MESSAGE} from "../assets/chatProse"
+import {PHONE_MESSAGE} from "../assets/chatProse"
 import {CollapsibleMessageBody} from "../components/CollapsibleMessageBody"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
 import type {SendFailure, SlotSignal, TurnViewModel} from "../model"
@@ -15,6 +17,7 @@ import {AttachmentChips, type MessageFile} from "./AttachmentChips"
 import {ChildUpdateLine} from "./ChildUpdateLine"
 import {useTranscriptFeatures} from "./features"
 import {useChildSessions, useTranscriptHost} from "./host"
+import {MessageActions} from "./MessageActions"
 import {messageFiles} from "./messageFiles"
 import type {MetaLineProps} from "./MetaLine"
 import {quotedMessageParts} from "./quotedMessageParts"
@@ -44,18 +47,24 @@ const UserMessage = ({
 }) => {
     const {parts: slots, compact} = useTranscriptHost()
     const {UserText, Files = AttachmentChips} = slots
+    const phone = useIsPhone()
+    const touch = useIsTouch()
     // Read in order: each quote, its note, then the message.
     const parts = useMemo(() => quotedMessageParts(text), [text])
-    return (
-        <TurnFrame from="user" arrives={arrives} live={last}>
+    // A phone has no row of icons under a message: a hold on it opens them.
+    const byHold = phone && touch
+    const content = (
+        <>
             {files.length ? <Files files={files} align="end" /> : null}
             {parts.length ? (
                 <div
                     className={cn(
-                        "min-w-0 max-w-[88%] bg-secondary px-3 outline outline-transparent -outline-offset-1 py-2 text-foreground wrap-anywhere @[608px]:max-w-[80%]",
+                        "min-w-0 max-w-[88%] bg-secondary px-3 outline outline-transparent -outline-offset-1 text-foreground wrap-anywhere @[608px]:max-w-[80%]",
+                        PHONE_MESSAGE,
+                        // 8px over and under, less what centres the words by eye.
                         compact
-                            ? cn("rounded-xl text-body-sm", COMPACT_MESSAGE)
-                            : "rounded-lg text-body",
+                            ? "rounded-xl pt-[7.15px] pb-[8.85px] text-body-sm"
+                            : "rounded-lg pt-[7.45px] pb-[8.55px] text-body",
                     )}
                 >
                     <CollapsibleMessageBody stateKey={messageBodyKey(id)}>
@@ -71,7 +80,21 @@ const UserMessage = ({
                     </CollapsibleMessageBody>
                 </div>
             ) : null}
-            <TurnSlot signal={signal} align="end" meta={meta} />
+        </>
+    )
+    return (
+        <TurnFrame from="user" arrives={arrives} live={last}>
+            {byHold && (meta.copyText || meta.onRewind) ? (
+                <MessageActions meta={meta}>{content}</MessageActions>
+            ) : (
+                content
+            )}
+            {byHold && signal.kind !== "error" ? (
+                // The gap to the answer, in place of the row.
+                <div className="h-2" />
+            ) : (
+                <TurnSlot signal={signal} align="end" meta={meta} />
+            )}
         </TurnFrame>
     )
 }
@@ -90,7 +113,15 @@ export const OutgoingTurn = ({message, arrives}: {message: OutgoingMessage; arri
         text={message.text}
         files={message.files}
         signal={message.failure ? {kind: "error", failure: message.failure} : {kind: "empty"}}
-        meta={{messageId: message.id, timePending: false, always: false, isUser: true}}
+        meta={{
+            messageId: message.id,
+            timePending: false,
+            always: false,
+            isUser: true,
+            copyText: message.text.trim(),
+            // The red line on a phone has room for Retry only.
+            onRewind: message.failure?.onEdit,
+        }}
         last={false}
         arrives={arrives}
     />

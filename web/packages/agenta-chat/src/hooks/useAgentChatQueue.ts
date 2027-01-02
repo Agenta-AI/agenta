@@ -710,13 +710,11 @@ export const useAgentChatQueue = ({
                     return
                 }
                 const lost = `edit-${id}`
-                echoes.markFailed(
-                    lost,
+                const text =
                     outcome === "conflict"
                         ? tNow("chat.messages.editAboutToRun")
-                        : tNow("chat.messages.editFailed"),
-                    {id: lost, ...item},
-                )
+                        : tNow("chat.messages.editFailed")
+                echoes.markFailed(lost, {text, brief: text}, {id: lost, ...item})
             }
             void save(id, {text: item.text, fileParts: item.fileParts})
                 .then(({outcome, settledSeq}) =>

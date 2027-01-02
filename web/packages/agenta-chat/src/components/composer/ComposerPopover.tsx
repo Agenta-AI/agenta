@@ -2,19 +2,21 @@ import type {ReactNode, RefObject} from "react"
 
 import {cn, MENU_SURFACE, MenuSheet, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
 
-/** Where a composer list opens: 6px over the composer on desktop, a bottom sheet when compact. */
+import {useSettledTaps} from "./useSettledTaps"
+
 /** Back to the trigger only when focus was lost; a click into the field keeps its focus. */
 export function returnFocusTo(trigger: HTMLElement | null) {
     const active = document.activeElement
     if (!active || active === document.body || !active.isConnected) trigger?.focus()
 }
 
+/** Where a composer list opens: 6px over the composer, or a bottom sheet on a phone. */
 export function ComposerPopover({
     open,
     onOpenChange,
     anchorRef,
     triggerRef,
-    compact,
+    phone,
     title,
     children,
     focusList,
@@ -25,7 +27,7 @@ export function ComposerPopover({
     /** The composer shell. */
     anchorRef: RefObject<HTMLElement | null>
     triggerRef: RefObject<HTMLElement | null>
-    compact: boolean
+    phone: boolean
     title: string
     children: ReactNode
     /** Move focus into the list on open. */
@@ -33,13 +35,21 @@ export function ComposerPopover({
     /** Esc before the menu closes; `preventDefault` keeps it open (a filter clears first). */
     onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
-    if (compact) {
+    const taps = useSettledTaps(open ? "open" : null)
+    if (phone) {
         return (
             <MenuSheet
                 open={open}
-                onOpenChange={onOpenChange}
+                onOpenChange={(next) => {
+                    if (next || !taps.settling()) onOpenChange(next)
+                }}
                 title={title}
-                onEscapeKeyDown={onEscapeKeyDown}
+                onEscapeKeyDown={(event) => {
+                    onEscapeKeyDown?.(event)
+                    if (event.defaultPrevented) return
+                    event.preventDefault()
+                    onOpenChange(false)
+                }}
                 onOpenAutoFocus={(event) => {
                     event.preventDefault()
                     focusList?.()
@@ -49,7 +59,9 @@ export function ComposerPopover({
                     returnFocusTo(triggerRef.current)
                 }}
             >
-                {children}
+                <div {...taps.guards} className="flex min-h-0 flex-col">
+                    {children}
+                </div>
             </MenuSheet>
         )
     }

@@ -3,16 +3,18 @@ import {useId, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {AnimatePresence, motion, useReducedMotion} from "motion/react"
 
+import {DIGIT_LIFT} from "../assets/digitLift"
 import {formatElapsed} from "../hooks/useTurnClock"
 import type {LineSignal} from "../model/turnSignal"
 
 import {RunLineRow} from "./RunLineRow"
 import {SignalMark} from "./SignalMark"
 import {SwapWords} from "./SwapWords"
-import {useRunClock, type RunClockInput} from "./useRunClock"
+import {CLOCK, useRunClock, type RunClockInput} from "./useRunClock"
 import {useSignalText} from "./useSignalText"
 
 // The mark gives back its 20px and the 8px gap, on `duration-fast` and `ease-in-out`.
@@ -86,16 +88,16 @@ export const RunLine = ({
                     </motion.span>
                 )}
             </AnimatePresence>
-            <span id={wordsId} aria-live="polite" className="flex min-w-0">
+            <span id={wordsId} aria-live="polite" className={cn("flex min-w-0", LIFT.label)}>
                 {titled ? <span className="truncate">{title}</span> : <SwapWords text={words} />}
             </span>
             {signal.clock && elapsed !== null ? (
-                <span className="shrink-0 tabular-nums">
+                <span className={cn(CLOCK, DIGIT_LIFT.label)}>
                     {formatElapsed(elapsed, {live: true})}
                 </span>
             ) : null}
             {kind === "worked" && files && !titled ? (
-                <span className="ml-1 shrink-0">
+                <span className={cn("ml-1", CLOCK, LIFT.detail)}>
                     {t("chat.activity.fileCount", {count: files})}
                 </span>
             ) : null}

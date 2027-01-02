@@ -1,16 +1,20 @@
-import {useRef, useState} from "react"
+import {useRef, useState, type ReactNode} from "react"
 
 import type {FileActivity} from "@agenta/entities/session"
 import {driveFileIcon} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {INLINE_REF, InlineRefLabel} from "@agenta/ui/composed"
-import {cn} from "@agenta/ui/ui"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {flushSync} from "react-dom"
 
 const SHOWN = 2
 
 const CHIP = cn(INLINE_REF, "ag-tl-chip h-6 min-w-0 max-w-60 text-meta")
+
+const Name = ({children}: {children: ReactNode}) => (
+    <span className={cn("block truncate", LIFT.meta)}>{children}</span>
+)
 
 /** The files one step wrote, when there are more than its own words can name. */
 export const FileChips = ({
@@ -35,7 +39,7 @@ export const FileChips = ({
                 const name = file.path.split("/").filter(Boolean).at(-1) ?? file.path
                 const body = (
                     <InlineRefLabel icon={driveFileIcon(file.path, 14, "text-current")}>
-                        {name}
+                        <Name>{name}</Name>
                     </InlineRefLabel>
                 )
                 const style = {"--chip": at} as React.CSSProperties
@@ -72,7 +76,7 @@ export const FileChips = ({
                     }}
                     className={cn(CHIP, "text-muted-foreground")}
                 >
-                    {t("chat.transcript.moreFiles", {count: hidden})}
+                    <Name>{t("chat.transcript.moreFiles", {count: hidden})}</Name>
                 </button>
             ) : null}
         </div>

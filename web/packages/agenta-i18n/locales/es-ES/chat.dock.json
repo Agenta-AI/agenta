@@ -15,5 +15,14 @@
     "statusSignIn": "Necesita iniciar sesión",
     "tryAgain": "Intentar de nuevo",
     "untitledSession": "Sesión sin título",
-    "place": "{{at}} de {{count}}"
+    "place": "{{at}} de {{count}}",
+    "reply": "Responder",
+    "replyHint": "Enviar un mensaje al agente en su lugar",
+    "show": "Mostrar",
+    "skipsApproval": "Al enviar se omite esta aprobación",
+    "skipsQuestion": "Al enviar se omite esta pregunta",
+    "skipsStep": "Al enviar se omite este paso",
+    "skipsRequests_one": "Al enviar se omite 1 solicitud",
+    "skipsRequests_many": "Al enviar se omiten {{count}} solicitudes",
+    "skipsRequests_other": "Al enviar se omiten {{count}} solicitudes"
 }

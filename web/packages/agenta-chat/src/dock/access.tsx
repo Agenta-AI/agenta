@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Spinner} from "@agenta/ui/ui"
 
 import type {DockAction, DockShellProps} from "./DockShell"
@@ -20,7 +21,15 @@ export const useAccessFooter = (
                 footerStart: (
                     <>
                         <Spinner size="small" />
-                        <span className="[text-wrap:pretty]">{t("chat.dock.accessChecking")}</span>
+                        {/* Two lines beside the two buttons of a phone. */}
+                        <span
+                            className={cn(
+                                "[text-wrap:pretty] in-data-[phone-scale]:[translate:0_-0.25px]",
+                                LIFT.meta,
+                            )}
+                        >
+                            {t("chat.dock.accessChecking")}
+                        </span>
                     </>
                 ),
                 canAnswer: false,
@@ -29,7 +38,9 @@ export const useAccessFooter = (
             return {
                 actions: [{label: t("chat.dock.tryAgain"), onPress: access.retry, role: "primary"}],
                 footerStart: (
-                    <span className="[text-wrap:pretty]">{t("chat.dock.accessUnknown")}</span>
+                    <span className={cn("[text-wrap:pretty]", LIFT.meta)}>
+                        {t("chat.dock.accessUnknown")}
+                    </span>
                 ),
                 canAnswer: false,
             }

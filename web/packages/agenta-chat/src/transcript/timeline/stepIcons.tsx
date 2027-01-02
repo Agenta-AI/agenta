@@ -2,12 +2,20 @@ import type {ComponentType} from "react"
 
 import {IntegrationTile} from "@agenta/entity-ui/clientTools"
 import {
+    BrainIcon as Brain,
+    ChatsIcon as Chats,
+    MagicWandIcon as MagicWand,
+    MagnifyingGlassIcon as MagnifyingGlass,
+    PencilSimpleIcon as PencilSimple,
+    RobotIcon as Robot,
+    SlidersHorizontalIcon as SlidersHorizontal,
+    VaultIcon as Vault,
+} from "@agenta/ui/icons"
+import {
     ArrowBendDownRight,
-    Brain,
     Browser,
     CalendarBlank,
     ChatCircleDots,
-    Chats,
     CheckCircle,
     Cube,
     Eye,
@@ -20,22 +28,16 @@ import {
     Info,
     Lightning,
     ListChecks,
-    MagicWand,
-    MagnifyingGlass,
     Note,
     Package,
-    PencilSimple,
     Play,
     Plugs,
     Prohibit,
     Question,
-    Robot,
     SealQuestion,
     ShieldCheck,
-    SlidersHorizontal,
     StopCircle,
     TerminalWindow,
-    Vault,
     type IconProps,
 } from "@phosphor-icons/react"
 

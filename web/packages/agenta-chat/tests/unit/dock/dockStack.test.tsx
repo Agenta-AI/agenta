@@ -1,6 +1,6 @@
 import {useState} from "react"
 
-import {act, cleanup, fireEvent, screen, waitFor} from "@testing-library/react"
+import {act, cleanup, fireEvent, screen, waitFor, within} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {DockShell, QueueDock, useDockSlot, type DockKind} from "../../../src/dock"
@@ -66,6 +66,20 @@ describe("DockStack", () => {
         )
         expect(slotOf("Slack").hasAttribute("inert")).toBe(false)
         expect((screen.getByLabelText("Slack value") as HTMLInputElement).value).toBe("typed")
+    })
+
+    it("drops the second tap of a double tap, which lands on the next dock", async () => {
+        const second = vi.fn()
+        renderDocks([entry("Slack"), entry("GitHub", second)])
+        const approve = (name: string) =>
+            within(slotOf(name)).getByRole("button", {name: "Approve", hidden: true})
+        await act(async () => void fireEvent.click(approve("Slack"), {detail: 1}))
+        fireEvent.animationEnd(slotOf("Slack"))
+        await act(async () => void fireEvent.click(approve("GitHub"), {detail: 2}))
+        expect(second).not.toHaveBeenCalled()
+        // A key press is not a tap.
+        await act(async () => void fireEvent.click(approve("GitHub"), {detail: 0}))
+        expect(second).toHaveBeenCalledTimes(1)
     })
 
     it("opens again, with fresh values, for a request that came just after the answer", async () => {

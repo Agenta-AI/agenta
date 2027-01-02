@@ -15,5 +15,14 @@
     "statusSignIn": "Connexion requise",
     "tryAgain": "Réessayer",
     "untitledSession": "Session sans titre",
-    "place": "{{at}} sur {{count}}"
+    "place": "{{at}} sur {{count}}",
+    "reply": "Répondre",
+    "replyHint": "Envoyer plutôt un message à l’agent",
+    "show": "Afficher",
+    "skipsApproval": "L’envoi ignore cette approbation",
+    "skipsQuestion": "L’envoi ignore cette question",
+    "skipsStep": "L’envoi ignore cette étape",
+    "skipsRequests_one": "L’envoi ignore 1 demande",
+    "skipsRequests_many": "L’envoi ignore {{count}} demandes",
+    "skipsRequests_other": "L’envoi ignore {{count}} demandes"
 }

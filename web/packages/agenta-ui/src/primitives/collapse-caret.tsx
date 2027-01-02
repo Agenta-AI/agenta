@@ -19,7 +19,8 @@ function CollapseCaret({open, size = 12, className}: CollapseCaretProps) {
             size={size}
             className={cn(
                 "shrink-0 text-muted-foreground transition-transform duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none",
-                open && "rotate-90",
+                // The point is 0.3px of 12 too far out, whichever way it points.
+                open ? "rotate-90 [translate:0_-2.6%]" : "[translate:-2.6%_0]",
                 className,
             )}
         />

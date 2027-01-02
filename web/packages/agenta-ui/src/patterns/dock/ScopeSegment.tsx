@@ -1,6 +1,7 @@
 import {createT, useT} from "@agenta/i18n"
 import dockCatalog from "@agenta/i18n/catalogs/ui.dock"
-import {FolderSimple, User} from "@phosphor-icons/react"
+
+import {FolderSimpleIcon, UserIcon} from "../../icons"
 
 import type {DockMenuItem} from "./DockMoreMenu"
 import {IconSegment} from "./IconSegment"
@@ -34,13 +35,13 @@ export const ScopeSegment = ({
             options={[
                 {
                     value: "user",
-                    icon: <User />,
+                    icon: <UserIcon />,
                     label: t("ui.dock.scopeUser"),
                     tooltip: t("ui.dock.scopeUserTip"),
                 },
                 {
                     value: "project",
-                    icon: <FolderSimple />,
+                    icon: <FolderSimpleIcon />,
                     label: t("ui.dock.scopeProject"),
                     tooltip: t("ui.dock.scopeProjectTip"),
                 },
@@ -65,7 +66,7 @@ export const scopeSheetItems = (
 ): DockMenuItem[] =>
     (["user", "project"] as const).map((scope, index) => ({
         label: scope === "user" ? tNow("ui.dock.scopeUser") : tNow("ui.dock.scopeProject"),
-        icon: scope === "user" ? <User /> : <FolderSimple />,
+        icon: scope === "user" ? <UserIcon /> : <FolderSimpleIcon />,
         description: owner ? tNow(SCOPE_LINES[owner][scope]) : undefined,
         checked: value === scope,
         divider: index === 0,

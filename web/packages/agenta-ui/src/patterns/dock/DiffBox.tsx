@@ -18,7 +18,7 @@ export const DiffBox = ({
 }) => (
     <div
         className={cn(
-            "box-border w-full rounded-md bg-secondary py-1.5 text-label leading-5",
+            "box-border w-full rounded-md bg-secondary py-1.5 text-label leading-5 in-data-[phone-scale]:text-(length:--text-meta)",
             maxHeight && "ag-list-fade overflow-auto",
             className,
         )}

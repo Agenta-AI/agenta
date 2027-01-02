@@ -9,5 +9,7 @@
     "notUndone": "もう一度実行しても、エージェントがすでに行ったことは元に戻りません：{{tools}}。",
     "tryAgain": "もう一度試す",
     "stopUnanswered": "サーバーから応答がありませんでした。もう一度お試しください。",
-    "stopNewerRun": "停止した返信はすでに完了していました。これは次の返信です。"
+    "stopNewerRun": "停止した返信はすでに完了していました。これは次の返信です。",
+    "stopUnansweredBrief": "応答なし",
+    "stopNewerRunBrief": "すでに終了"
 }

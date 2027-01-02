@@ -11,5 +11,7 @@
     "notUndone": "Ejecutar de nuevo no deshace lo que el agente ya hizo: {{tools}}.",
     "tryAgain": "Intentar de nuevo",
     "stopUnanswered": "El servidor no respondió. Inténtalo de nuevo.",
-    "stopNewerRun": "La respuesta que detuviste ya había terminado. Esta es la siguiente."
+    "stopNewerRun": "La respuesta que detuviste ya había terminado. Esta es la siguiente.",
+    "stopUnansweredBrief": "Sin respuesta",
+    "stopNewerRunBrief": "Ya había terminado"
 }

@@ -45,10 +45,14 @@ export const useComposerDraft = ({
     // keystroke (serialization isn't free).
     const [initialDraft] = useState(() => composerDraftBySession.get(sessionId))
     const draftTimerRef = useRef(0)
+    /** What was typed and not captured yet: on unmount the editor can be gone before the timer. */
+    const pendingRef = useRef<string | null>(null)
     const handleComposerChange = useCallback(
         (text: string) => {
             window.clearTimeout(draftTimerRef.current)
+            pendingRef.current = text
             draftTimerRef.current = window.setTimeout(() => {
+                pendingRef.current = null
                 const md = richInputRef.current?.getMarkdown() ?? text
                 if (md.trim()) composerDraftBySession.set(sessionId, md)
                 else composerDraftBySession.delete(sessionId)
@@ -60,8 +64,8 @@ export const useComposerDraft = ({
         () => () => {
             window.clearTimeout(draftTimerRef.current)
             // Best-effort final capture on unmount (guarded — the editor may be detached).
-            const md = richInputRef.current?.getMarkdown()
-            if (md !== undefined) {
+            const md = richInputRef.current?.getMarkdown() ?? pendingRef.current
+            if (md !== null) {
                 if (md.trim()) composerDraftBySession.set(sessionId, md)
                 else composerDraftBySession.delete(sessionId)
             }
@@ -72,6 +76,7 @@ export const useComposerDraft = ({
     /** The message left the composer — drop its persisted draft and any pending capture. */
     const clearDraft = useCallback(() => {
         window.clearTimeout(draftTimerRef.current)
+        pendingRef.current = null
         composerDraftBySession.delete(sessionId)
     }, [sessionId])
 

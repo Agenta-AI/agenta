@@ -15,5 +15,12 @@
     "statusSignIn": "サインインが必要",
     "tryAgain": "もう一度試す",
     "untitledSession": "無題のセッション",
-    "place": "{{count}} 件中 {{at}} 件目"
+    "place": "{{count}} 件中 {{at}} 件目",
+    "reply": "返信",
+    "replyHint": "代わりにエージェントへメッセージを送信",
+    "show": "表示",
+    "skipsApproval": "送信するとこの承認をスキップします",
+    "skipsQuestion": "送信するとこの質問をスキップします",
+    "skipsStep": "送信するとこのステップをスキップします",
+    "skipsRequests_other": "送信すると {{count}} 件のリクエストをスキップします"
 }

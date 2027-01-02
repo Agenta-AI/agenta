@@ -1,0 +1,25 @@
+/* The composer on the phone scale (`data-phone-scale`, below 768px). Comes after pane-phone.css,
+   which has the field, the buttons of the bar and the chips (`.ag-composer-shell`). */
+
+/* A text button in a banner, a queued row or a notice keeps its desktop height; it takes a tap on 44px. */
+[data-phone-scale]
+    [data-composer-inset]
+    [data-variant][data-size]:is([data-size="xs"], [data-size="sm"]) {
+    --inset-button: 24px;
+    &[data-size="sm"] {
+        --inset-button: 28px;
+    }
+    height: var(--inset-button);
+    padding: 0 8px calc(2 * var(--lift-detail));
+    font-size: 13px;
+    line-height: 18px;
+    > svg:first-child {
+        width: 14px;
+        height: 14px;
+        margin-top: calc(2 * var(--lift-detail));
+        translate: none;
+    }
+    &::after {
+        inset: calc((var(--inset-button) - 44px) / 2) 0;
+    }
+}

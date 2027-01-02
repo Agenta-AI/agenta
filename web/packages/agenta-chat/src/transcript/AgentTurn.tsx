@@ -8,7 +8,7 @@ import {SkeletonBlock} from "@agenta/ui/ui"
 import type {ToolUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {getMessageTraceId} from "../assets"
+import {getMessageTraceId, PHONE_MESSAGE} from "../assets"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
 import {
     fileChanges,
@@ -292,7 +292,9 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                     <SkeletonBlock active className="h-3 w-56 rounded-control-sm" />
                                 </div>
                             ) : silent ? (
-                                <p className="m-0 text-body text-muted-foreground">
+                                <p
+                                    className={`m-0 text-body text-muted-foreground ${PHONE_MESSAGE}`}
+                                >
                                     {t("chat.transcript.noReply")}
                                 </p>
                             ) : null}

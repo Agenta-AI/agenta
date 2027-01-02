@@ -10,5 +10,7 @@
     "notUndone": "Erneutes Ausführen macht nicht rückgängig, was der Agent schon getan hat: {{tools}}.",
     "tryAgain": "Erneut versuchen",
     "stopUnanswered": "Der Server hat nicht geantwortet. Versuche es erneut.",
-    "stopNewerRun": "Die Antwort, die Sie gestoppt haben, war bereits fertig. Dies ist die nächste."
+    "stopNewerRun": "Die Antwort, die Sie gestoppt haben, war bereits fertig. Dies ist die nächste.",
+    "stopUnansweredBrief": "Keine Antwort",
+    "stopNewerRunBrief": "Bereits beendet"
 }

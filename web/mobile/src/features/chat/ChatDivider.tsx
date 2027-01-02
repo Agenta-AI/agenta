@@ -1,8 +1,13 @@
 import type {ReactNode, Ref} from "react"
 
+import {DIGIT_LIFT} from "@agenta/chat/assets"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {LIFT} from "@agenta/ui/styles"
 
 import {cn} from "@/lib/utils"
+
+/** A label of one line, moved to where the eye sees its middle. */
+export const DIVIDER_NAME = `block min-w-0 truncate ${LIFT.detail}`
 
 /**
  * A line across the chat with a label in the middle: a group of messages, or a note such as
@@ -47,7 +52,7 @@ export const ChatDivider = ({
         className={cn(
             // 16px apart from the messages: 8px margin and 8px of its own page color, so it keeps
             // its size when it sticks and only the hairline comes.
-            "my-2 flex min-h-10 w-full min-w-0 items-center gap-3 whitespace-nowrap bg-background py-2 text-label font-normal text-muted-foreground first:mt-0",
+            "my-2 flex min-h-10 w-full min-w-0 items-center gap-3 whitespace-nowrap bg-background py-2 text-label font-normal text-muted-foreground first:mt-0 in-data-[phone-scale]:text-meta in-data-[phone-scale]:font-normal",
             sticky && "sticky top-0 z-10",
             stuck &&
                 "after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border-muted after:content-['']",
@@ -64,7 +69,7 @@ export const ChatDivider = ({
             </span>
         </SimpleTooltip>
         {at ? (
-            <span data-part="at" className="shrink-0 text-meta tabular-nums">
+            <span data-part="at" className={cn("shrink-0 text-meta tabular-nums", DIGIT_LIFT.meta)}>
                 {at}
             </span>
         ) : null}

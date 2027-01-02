@@ -38,9 +38,9 @@
         padding: 0 12px 0.4375px;
         font-size: 15px;
         line-height: 20px;
-        /* The icon and the words come down together. */
+        /* The icon and the words come down together. The room that pane.css gives an icon is not for it. */
         > * {
-            margin-top: 0;
+            margin-top: 0 !important;
             translate: 0 0.21875px;
         }
         > svg:first-child,

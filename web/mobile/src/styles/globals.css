@@ -32,6 +32,8 @@
 @import "streamdown/styles.css";
 /* The pane on a phone: bigger text and icons, 32px controls. After pane.css. */
 @import "@agenta/ui/pane-phone.css";
+/* The composer, the docks and the transcript on a phone. After pane-phone.css. */
+@import "@agenta/chat/chat.css";
 
 /* Streamdown (assistant markdown) ships its styling as Tailwind utility classes inside its
    own bundle, which Tailwind does not scan by default. Without this the markdown renders

@@ -2,6 +2,7 @@ import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {CaretLeftIcon as CaretLeft} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 import Link from "next/link"
 
@@ -15,6 +16,7 @@ export const BackToCallingSession = ({
 }: {
     calling: CallingSession
     base: string
+    /** On a phone: the caret alone, in a 32px button. */
     iconOnly?: boolean
 }) => {
     const t = useT(agentLayoutHeaderCatalog)
@@ -27,12 +29,27 @@ export const BackToCallingSession = ({
             <Button
                 asChild
                 variant="ghost"
-                size={iconOnly ? "icon-sm" : "sm"}
-                className="min-w-0 max-w-60 shrink gap-1.5 px-2 font-normal text-muted-foreground hover:text-foreground"
+                size={iconOnly ? "icon-phone" : "sm"}
+                className={
+                    iconOnly
+                        ? "after:-inset-x-0.5"
+                        : "min-w-0 max-w-60 shrink gap-1.5 px-2 font-normal text-muted-foreground hover:text-foreground"
+                }
             >
                 <Link href={`${base}/sessions/${calling.id}`} aria-label={label}>
-                    <CaretLeft aria-hidden className="size-3.5 shrink-0" />
-                    {iconOnly ? null : <span className="truncate">{label}</span>}
+                    {iconOnly ? (
+                        // By its outline at this size: its own weight is already in the middle.
+                        <CaretLeft
+                            aria-hidden
+                            className="size-4.5 shrink-0"
+                            style={{translate: "0 0.5px"}}
+                        />
+                    ) : (
+                        <>
+                            <CaretLeft aria-hidden className="size-3.5 shrink-0" />
+                            <span className={cn("truncate", LIFT.label)}>{label}</span>
+                        </>
+                    )}
                 </Link>
             </Button>
         </SimpleTooltip>

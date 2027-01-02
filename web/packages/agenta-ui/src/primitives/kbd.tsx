@@ -31,8 +31,32 @@ const kbdVariants = cva(
 
 export interface KbdProps extends React.ComponentProps<"kbd">, VariantProps<typeof kbdVariants> {}
 
+/** Room that puts each 11px glyph in the middle of its cap: the symbols sit high, a word low. */
+const CAP_LIFT = new Map<React.ReactNode, string>([
+    ["esc", "pb-px"],
+    ["Esc", "pb-px"],
+    ["⌘", "pt-[0.75px]"],
+    ["⌥", "pt-[0.75px]"],
+    ["←", "pt-[0.75px]"],
+    ["→", "pt-[0.75px]"],
+    ["↑", "pt-[1.15px]"],
+    ["↓", "pt-[0.85px]"],
+    ["↵", "pt-[3px]"],
+])
+
 function Kbd({className, tone, size, ...props}: KbdProps) {
-    return <kbd data-slot="kbd" className={cn(kbdVariants({tone, size}), className)} {...props} />
+    return (
+        <kbd
+            data-slot="kbd"
+            className={cn(
+                "box-border",
+                kbdVariants({tone, size}),
+                CAP_LIFT.get(props.children),
+                className,
+            )}
+            {...props}
+        />
+    )
 }
 
 /** Lays several caps out as one chord, e.g. `⌘` `K`. */

@@ -11,6 +11,7 @@ import {
     scopeSheetItems,
     type DockScope,
 } from "@agenta/ui/dock"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button, Spinner} from "@agenta/ui/ui"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
@@ -176,11 +177,16 @@ export const ConnectionDock = ({
         footerStart = (
             <>
                 <Spinner size="small" />
-                <span className="min-w-0 truncate">{t("chat.connectionDock.waiting")}</span>
+                <span className={cn("min-w-0 truncate", LIFT.meta)}>
+                    {t("chat.connectionDock.waiting")}
+                </span>
                 <Button
                     variant="link"
                     onClick={flow.reopen}
-                    className="h-auto shrink-0 rounded-sm p-0 text-meta font-normal"
+                    className={cn(
+                        "h-auto shrink-0 rounded-sm p-0 text-meta font-normal",
+                        LIFT.meta,
+                    )}
                 >
                     {t("chat.connectionDock.openAgain")}
                 </Button>

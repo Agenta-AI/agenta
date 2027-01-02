@@ -5,6 +5,8 @@ import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
 
+import {REQUEST_TEXT} from "../text"
+
 /** The agent's message: three lines, then "Show all". */
 export const QuestionMessage = ({text}: {text: string}) => {
     const t = useT(chatElicitationCatalog)
@@ -23,7 +25,8 @@ export const QuestionMessage = ({text}: {text: string}) => {
             <p
                 ref={ref}
                 className={cn(
-                    "m-0 whitespace-pre-wrap text-body text-foreground [text-wrap:pretty]",
+                    "m-0 whitespace-pre-wrap [text-wrap:pretty]",
+                    REQUEST_TEXT,
                     !open && "line-clamp-3",
                 )}
             >
@@ -34,7 +37,7 @@ export const QuestionMessage = ({text}: {text: string}) => {
                     variant="link"
                     aria-expanded={open}
                     onClick={() => setOpen((value) => !value)}
-                    className="h-auto p-0 text-meta font-normal text-muted-foreground no-underline underline-offset-2 hover:text-foreground hover:underline"
+                    className="h-auto p-0 text-meta font-normal text-muted-foreground no-underline underline-offset-2 hover:text-foreground hover:underline in-data-[phone-scale]:text-body-lg"
                 >
                     {open ? t("chat.elicitation.showLess") : t("chat.elicitation.showAll")}
                 </Button>

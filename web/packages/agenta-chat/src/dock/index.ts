@@ -1,3 +1,4 @@
+export {nextDockFoot, useDockFoot, type DockFoot, type DockFootPlace} from "./foot"
 export {DockShell, type DockAction, type DockSheetItem, type DockShellProps} from "./DockShell"
 export {DockStack, type DockStackHandle, type DockStackProps} from "./DockStack"
 export {

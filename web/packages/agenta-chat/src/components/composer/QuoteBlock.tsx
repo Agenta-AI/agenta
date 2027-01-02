@@ -6,8 +6,9 @@ import {
     truncateQuoteText,
     type Quote,
 } from "@agenta/shared/quotes"
-import {cn} from "@agenta/ui/ui"
-import {Warning, X} from "@phosphor-icons/react"
+import {WarningIcon as Warning} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {X} from "@phosphor-icons/react"
 
 import {ComposerTip} from "./ComposerTip"
 
@@ -55,9 +56,15 @@ export const QuoteBlock = ({
           ? [from]
           : []
     const text = (
-        <span className="flex min-w-0 flex-1 flex-col">
+        <span
+            className={cn(
+                "flex min-w-0 flex-1 flex-col",
+                LIFT.label,
+                "in-data-[phone-scale]:[translate:0_0.45px]",
+            )}
+        >
             {source.length > 0 || quote.stale ? (
-                <span className="flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-caption font-medium text-muted-foreground in-data-[phone-scale]:text-detail in-data-[phone-scale]:font-medium">
                     {source.length > 0 ? (
                         <span className="flex min-w-0 gap-2">
                             {source.map((part, index) => (
@@ -78,7 +85,7 @@ export const QuoteBlock = ({
             ) : null}
             <span
                 className={cn(
-                    "text-body-sm text-muted-foreground",
+                    "text-body-sm text-muted-foreground in-data-[phone-scale]:text-body in-data-[phone-scale]:leading-5.5",
                     oneLine ? "truncate" : "line-clamp-2",
                 )}
             >

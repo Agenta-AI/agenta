@@ -6,8 +6,11 @@ import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {AgentPicker} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import composerCatalog from "@agenta/i18n/catalogs/home.composer"
-import {Button} from "@agenta/ui/ui"
-import {Robot, XIcon} from "@phosphor-icons/react"
+import {RobotIcon as Robot} from "@agenta/ui/icons"
+import {useIsPhone} from "@agenta/ui/phone"
+import {cn, LIFT} from "@agenta/ui/styles"
+import {Button, LiftSurface} from "@agenta/ui/ui"
+import {XIcon} from "@phosphor-icons/react"
 
 /** What the composer is for right now: running a task, or describing an agent to create. */
 export type HomeComposerMode = "task" | "create"
@@ -107,7 +110,7 @@ const DockLabel = ({
     <>
         <span className="flex min-w-0 items-center gap-1.5 pl-1 text-meta text-foreground">
             {tile}
-            <span className="min-w-0 truncate">{name}</span>
+            <span className={cn("min-w-0 truncate", LIFT.meta)}>{name}</span>
         </span>
         {onClear ? (
             <Button
@@ -160,6 +163,7 @@ export const HomeTaskComposer = ({
     ring = true,
 }: HomeTaskComposerProps) => {
     const t = useT(composerCatalog)
+    const phone = useIsPhone()
     const effectiveAgentId = fixedAgentId ?? agentId ?? null
     const creating = mode === "create"
     const ringed = creating && ring
@@ -211,98 +215,105 @@ export const HomeTaskComposer = ({
     )
 
     return (
-        <div className="relative flex flex-col">
-            {needsAgent && onAgentChange && !hideDock && !fixedAgentId ? (
-                // STATE-01: one next step above the off composer; no sentence repeats it.
-                <div className="mb-2 flex items-center">
-                    <Button
-                        size="xs"
-                        variant="outline"
-                        // Opens the dock's own agent list, the one place an agent is chosen.
-                        onClick={() => dockRef.current?.querySelector("button")?.click()}
-                    >
-                        <Robot size={12} aria-hidden />
-                        {t("home.composer.chooseAgent")}
-                    </Button>
-                </div>
-            ) : null}
-            {/* Lifted, so the dock behind it stays behind it. The ring lives HERE and not around
-                the whole thing: it marks the box you are typing in, and sweeping the dock too made
-                it read as a border on the pair. */}
-            <div
-                className={ringed ? "relative z-10 box-border rounded-[9px] p-px" : "relative z-10"}
-            >
-                {ringed ? (
-                    // A conic sweep behind the composer's own border, clipped to its radius.
-                    <div className="animate-composer-ring-in pointer-events-none absolute inset-0 overflow-hidden rounded-[9px]">
-                        <div
-                            className="animate-composer-ring absolute left-1/2 top-1/2 w-[170%] pb-[170%]"
-                            style={{
-                                background:
-                                    "conic-gradient(from 0deg, transparent 0 58%, color-mix(in oklab, var(--foreground) 50%, transparent) 80%, transparent 100%)",
-                            }}
-                        />
+        <LiftSurface phone={phone}>
+            <div className="relative flex flex-col">
+                {needsAgent && onAgentChange && !hideDock && !fixedAgentId ? (
+                    // STATE-01: one next step above the off composer; no sentence repeats it.
+                    <div data-composer-inset="" className="mb-2 flex items-center">
+                        <Button
+                            size="xs"
+                            variant="outline"
+                            // Opens the dock's own agent list, the one place an agent is chosen.
+                            onClick={() => dockRef.current?.querySelector("button")?.click()}
+                        >
+                            <Robot size={12} aria-hidden />
+                            {t("home.composer.chooseAgent")}
+                        </Button>
                     </div>
                 ) : null}
-                {/* Opaque, so the sweep behind it shows only as the 1px rim the padding leaves —
-                    a composer you can read the animation through is a distraction, not a border. */}
+                {/* Lifted, so the dock behind it stays behind it. The ring lives HERE and not around
+                    the whole thing: it marks the box you are typing in, and sweeping the dock too made
+                    it read as a border on the pair. */}
                 <div
                     className={
-                        ringed
-                            ? "relative flex flex-col overflow-hidden rounded-lg bg-background"
-                            : "relative flex flex-col"
+                        ringed ? "relative z-10 box-border rounded-[9px] p-px" : "relative z-10"
                     }
                 >
-                    <ChatComposer
-                        inputRef={richInputRef}
-                        features={voiceEnabled ? HOME_FEATURES : HOME_FEATURES_NO_MIC}
-                        sending={sending}
-                        onSubmit={async (text) => {
-                            // `RichChatInput` neither awaits nor catches this, so a rejecting host
-                            // would surface as an unhandled rejection and nothing else. Both hosts
-                            // report their own failures; this only stops the rejection escaping.
-                            try {
-                                if (creating) {
-                                    if ((await onCreate?.({text})) === false) {
-                                        await richInputRef.current?.setMarkdown(text)
-                                    }
-                                    return
-                                }
-                                if (!effectiveAgentId) return
-                                await onStart({agentId: effectiveAgentId, text})
-                            } catch (error) {
-                                console.error("[HomeTaskComposer] the send did not complete", error)
-                            }
-                        }}
-                        attachments={attachments}
-                        placeholder={
-                            placeholder ??
-                            (creating
-                                ? t("home.composer.createPlaceholder")
-                                : t("home.composer.taskPlaceholder"))
-                        }
-                        initialMarkdown={initialMarkdown}
-                        onChange={onChange}
-                        disabled={needsAgent}
-                        maxHeightClassName={maxHeightClassName}
-                        // While the ring runs it is the border; the shell's edge would cover it.
+                    {ringed ? (
+                        // A conic sweep behind the composer's own border, clipped to its radius.
+                        <div className="animate-composer-ring-in pointer-events-none absolute inset-0 overflow-hidden rounded-[9px]">
+                            <div
+                                className="animate-composer-ring absolute left-1/2 top-1/2 w-[170%] pb-[170%]"
+                                style={{
+                                    background:
+                                        "conic-gradient(from 0deg, transparent 0 58%, color-mix(in oklab, var(--foreground) 50%, transparent) 80%, transparent 100%)",
+                                }}
+                            />
+                        </div>
+                    ) : null}
+                    {/* Opaque, so the sweep behind it shows only as the 1px rim the padding leaves —
+                        a composer you can read the animation through is a distraction, not a border. */}
+                    <div
                         className={
                             ringed
-                                ? "[&_.ag-composer-shell]:border-transparent [&_.ag-composer-shell]:shadow-none"
-                                : undefined
+                                ? "relative flex flex-col overflow-hidden rounded-lg bg-background"
+                                : "relative flex flex-col"
                         }
-                    />
+                    >
+                        <ChatComposer
+                            inputRef={richInputRef}
+                            features={voiceEnabled ? HOME_FEATURES : HOME_FEATURES_NO_MIC}
+                            sending={sending}
+                            onSubmit={async (text) => {
+                                // `RichChatInput` neither awaits nor catches this, so a rejecting host
+                                // would surface as an unhandled rejection and nothing else. Both hosts
+                                // report their own failures; this only stops the rejection escaping.
+                                try {
+                                    if (creating) {
+                                        if ((await onCreate?.({text})) === false) {
+                                            await richInputRef.current?.setMarkdown(text)
+                                        }
+                                        return
+                                    }
+                                    if (!effectiveAgentId) return
+                                    await onStart({agentId: effectiveAgentId, text})
+                                } catch (error) {
+                                    console.error(
+                                        "[HomeTaskComposer] the send did not complete",
+                                        error,
+                                    )
+                                }
+                            }}
+                            attachments={attachments}
+                            placeholder={
+                                placeholder ??
+                                (creating
+                                    ? t("home.composer.createPlaceholder")
+                                    : t("home.composer.taskPlaceholder"))
+                            }
+                            initialMarkdown={initialMarkdown}
+                            onChange={onChange}
+                            disabled={needsAgent}
+                            maxHeightClassName={maxHeightClassName}
+                            // While the ring runs it is the border; the shell's edge would cover it.
+                            className={
+                                ringed
+                                    ? "[&_.ag-composer-shell]:border-transparent [&_.ag-composer-shell]:shadow-none"
+                                    : undefined
+                            }
+                        />
+                    </div>
                 </div>
+                {/* Docked under the composer, 1px wider on each side so its edges meet the composer's outer edge. */}
+                {dock ? (
+                    <div
+                        ref={dockRef}
+                        className="-mt-6 flex items-center gap-2 rounded-b-lg border border-t-0 border-solid border-border-muted bg-transparent px-2.5 pb-1 pt-7"
+                    >
+                        {dock}
+                    </div>
+                ) : null}
             </div>
-            {/* Docked under the composer, 1px wider on each side so its edges meet the composer's outer edge. */}
-            {dock ? (
-                <div
-                    ref={dockRef}
-                    className="-mt-6 flex items-center gap-2 rounded-b-lg border border-t-0 border-solid border-border-muted bg-transparent px-2.5 pb-1 pt-7"
-                >
-                    {dock}
-                </div>
-            ) : null}
-        </div>
+        </LiftSurface>
     )
 }

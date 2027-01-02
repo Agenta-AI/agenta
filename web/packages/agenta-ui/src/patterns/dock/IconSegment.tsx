@@ -1,6 +1,7 @@
 import {useRef, type KeyboardEvent, type ReactNode} from "react"
 
 import {cn} from "../../foundation/utils/cn"
+import {LIFT} from "../../foundation/utils/lift"
 import {Tooltip, TooltipContent, TooltipTrigger} from "../../primitives/tooltip"
 
 export interface IconSegmentOption<V extends string> {
@@ -88,7 +89,9 @@ export function IconSegment<V extends string>({
                                 )}
                             >
                                 {option.icon}
-                                {option.label ? <span>{option.label}</span> : null}
+                                {option.label ? (
+                                    <span className={LIFT.meta}>{option.label}</span>
+                                ) : null}
                             </button>
                         </TooltipTrigger>
                         <TooltipContent>{option.tooltip}</TooltipContent>

@@ -3,10 +3,17 @@ import {useId, useMemo, useRef, useState} from "react"
 import {isApprovalNotResumedError, isRequestEndedError} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
-import {DockBanner, DockRow, useDockPhone, type DockRowState} from "@agenta/ui/dock"
-import {cn} from "@agenta/ui/styles"
+import {
+    DockBanner,
+    DockRow,
+    useDockPhone,
+    useDockPhoneWindow,
+    type DockRowState,
+} from "@agenta/ui/dock"
+import {CheckIcon} from "@agenta/ui/icons"
+import {cn, LIFT} from "@agenta/ui/styles"
 import {Button, Checkbox} from "@agenta/ui/ui"
-import {Check, X} from "@phosphor-icons/react"
+import {ShieldCheck, X} from "@phosphor-icons/react"
 
 import {useAlwaysAllowTool} from "../../hooks/useAlwaysAllowTool"
 import type {ApprovalPreview, ApprovalPreviewItem} from "../../model/approvalPreview"
@@ -75,6 +82,7 @@ const StepsDock = ({
     const t = useT(approvalDockCatalog)
     const slot = useDockSlot()
     const phone = useDockPhone()
+    const phoneWindow = useDockPhoneWindow()
     const features = useDockFeatures()
     const checkboxId = useId()
     const [states, setStates] = useState<Record<string, RowState>>({})
@@ -177,8 +185,8 @@ const StepsDock = ({
     const allowLabel = t("chat.approvalDock.alwaysAllowMany", {count: grantable.length})
     const footerStart =
         footer.footerStart ??
-        (grantSaved ? (
-            <span>{t("chat.approvalDock.alwaysAllowSaved")}</span>
+        (grantSaved && !phoneWindow ? (
+            <span className={LIFT.meta}>{t("chat.approvalDock.alwaysAllowSaved")}</span>
         ) : offerAllow && !phone ? (
             <label
                 htmlFor={checkboxId}
@@ -198,6 +206,7 @@ const StepsDock = ({
                   label: allowLabel,
                   checked: allow,
                   toggle: true,
+                  sheetIcon: <ShieldCheck />,
                   description: t(
                       allow
                           ? "chat.approvalDock.alwaysAllowOn"
@@ -298,6 +307,7 @@ const StepText = ({id, items}: {id: string; items: ApprovalPreviewItem[]}) => {
     return (
         <Button
             variant="ghost"
+            data-dock-plain
             aria-expanded={shown}
             onClick={() => setOpen((value) => !value)}
             className="h-auto w-full min-w-0 justify-start whitespace-normal rounded-sm border-0 p-0"
@@ -366,7 +376,7 @@ const StepRow = ({
                         aria-describedby={items ? textId : undefined}
                         onClick={() => onAnswer(true)}
                     >
-                        <Check />
+                        <CheckIcon />
                     </Button>
                 </span>
             </>

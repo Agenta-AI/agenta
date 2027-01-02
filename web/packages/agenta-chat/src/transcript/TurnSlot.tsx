@@ -13,7 +13,7 @@ const NOTE_KEYS = {
     interrupted_before_answer: "chat.transcript.interruptedBeforeAnswer",
 } as const satisfies Record<EmptyNote, string>
 
-/** The 24px every turn ends in. What it holds cross-fades; its height never changes. */
+/** The 24px every turn ends in. What it holds cross-fades; its height changes only for a long reason on a phone. */
 export const TurnSlot = ({
     signal,
     meta,
@@ -52,7 +52,7 @@ export const TurnSlot = ({
     return (
         <div
             data-slot="turn-slot"
-            className={`flex h-6 min-w-0 items-center ${align === "end" ? "justify-end" : ""}`}
+            className={`flex min-h-6 min-w-0 max-w-full items-center ${align === "end" ? "justify-end" : ""}`}
         >
             <div key={signal.kind} className="ag-slot-in min-w-0">
                 {body()}

@@ -6,6 +6,9 @@ import {useTurnClock} from "../hooks/useTurnClock"
 import {parseTraceTime} from "../model"
 import {turnSpanAtomFamily} from "../state/turnClock"
 
+/** How a clock or a count after the words looks: 13px on every scale. */
+export const CLOCK = "shrink-0 tabular-nums in-data-[phone-scale]:text-(length:--text-meta)"
+
 export interface RunClockInput {
     /** Keys the clock to the run, so the turn before its first step and the real one share it. */
     clockId: string

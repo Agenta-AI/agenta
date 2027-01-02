@@ -6,7 +6,7 @@ export const StepPayload = ({label, value}: {label: string; value: unknown}) => 
         <span className="text-meta text-muted-foreground">{label}</span>
         <pre
             tabIndex={0}
-            className="focus-ring-inset m-0 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 font-mono text-code-sm text-muted-foreground"
+            className="focus-ring-inset m-0 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 font-mono text-code-sm text-muted-foreground in-data-[phone-scale]:text-code"
         >
             {formatToolValue(value)}
         </pre>

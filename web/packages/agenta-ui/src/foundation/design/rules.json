@@ -163,7 +163,7 @@
                     "rule": "Nothing gets bigger on a compact window or on touch",
                     "why": "Bigger controls make every screen bulky: the toolbar no longer fits and lists show half the rows. The kit already steps down below 640px.",
                     "avoid": "`phone ? \"h-11\"`, `pointer-coarse:size-11`, `max-md:h-11`, `[&_button]:min-h-11`, 44px rows, hidden tap boxes",
-                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`; 40px rows, 4px apart, in the phone scale), the sidebar on touch from 768px (`data-touch`: 44px rows, 36px headings), the sidebar and its sheets below 768px (`data-surface=\"phone\"`, `.ag-sb-sheet`: rows 44px apart, names 16px, sheet rows 15px, details 13px), and the right pane, which takes the sizes of `part-metrics.ts` and `pane-metrics.ts` under `data-part-size=\"phone\"` and, on a real phone, the phone scale of `pane-phone.css` (`data-phone-scale`: names 15px, details 13px, fields 16px in 40px, controls 32px with a 44px tap area)",
+                    "do": "The same kit sizes everywhere; they step down below 640px by themselves. Exceptions: the 44px rows of a phone menu sheet (`BottomSheetMenu`; 40px rows, 4px apart, in the phone scale), the sidebar on touch from 768px (`data-touch`: 44px rows, 36px headings), the sidebar and its sheets below 768px (`data-surface=\"phone\"`, `.ag-sb-sheet`: rows 44px apart, names 16px, sheet rows 15px, details 13px), and the right pane, which takes the sizes of `part-metrics.ts` and `pane-metrics.ts` under `data-part-size=\"phone\"` and, on a real phone, the phone scale of `pane-phone.css` (`data-phone-scale`: names 15px, details 13px, fields 16px in 40px, controls 32px with a 44px tap area). The composer, the docks and the transcript take the same phone scale below 768px (`LiftSurface phone`), with messages and requests at 16px",
                     "checkedBy": ["review"]
                 }
             ]
@@ -223,7 +223,7 @@
                     "rule": "Icon size comes from the place",
                     "why": "An icon picked per screen looks wrong next to the text beside it.",
                     "avoid": "18 or 20px icons next to 13px text",
-                    "do": "12, 14 or 16px, by the `usage` of the `icon-*` sizes in `theme.config.ts`. Exceptions, both next to 15 and 16px text: the main icons of the sidebar and its sheets are 18px below 768px, and those of the right pane are 18px on a phone (`pane-phone.css`)",
+                    "do": "12, 14 or 16px, by the `usage` of the `icon-*` sizes in `theme.config.ts`. Exceptions, both next to 15 and 16px text: the main icons of the sidebar and its sheets are 18px below 768px, and those of the right pane, the composer, the docks and the transcript are 18px on the phone scale (`data-phone-scale`)",
                     "checkedBy": ["review"]
                 },
                 {
@@ -573,7 +573,7 @@
                     "rule": "One item on the bottom edge",
                     "why": "The thumb lands on the bottom edge, so whatever sits there is the main action.",
                     "avoid": "Two things on the bottom edge (a composer and a floating New); a bottom nav bar",
-                    "do": "The composer entry or one primary action; another primary action goes in the compact header or the content",
+                    "do": "The composer entry or one primary action; another primary action goes in the compact header or the content. Below 768px a dock that waits for an answer takes the composer's place, and its Reply brings the composer back",
                     "checkedBy": ["review"]
                 },
                 {
@@ -619,7 +619,7 @@
                     "rule": "Fields keep their text size on touch",
                     "why": "A field bigger than the page around it looks out of place; iOS zooms on focus only when the page allows zoom.",
                     "avoid": "16px field text on touch only; a taller field on touch; `maximum-scale=1` outside iOS (it blocks pinch zoom there)",
-                    "do": "The field's own text style; the app's viewport adds `maximum-scale=1` on iOS only, which stops the focus zoom and keeps pinch zoom",
+                    "do": "The field's own text style (16px on the phone scale, by window width and not by touch); the app's viewport adds `maximum-scale=1` on iOS only, which stops the focus zoom and keeps pinch zoom",
                     "checkedBy": ["review"]
                 },
                 {
@@ -627,7 +627,7 @@
                     "rule": "No action only on hover",
                     "why": "Touch has no hover.",
                     "avoid": "Actions shown only on hover",
-                    "do": "Shown on focus too, and always under `pointer: coarse`",
+                    "do": "Shown on focus too, and always under `pointer: coarse`. Exception: on a phone, the actions of the user's own message open in a sheet, by a hold on it or by its hidden button",
                     "checkedBy": ["review"]
                 }
             ]

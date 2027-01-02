@@ -2,6 +2,8 @@ import {gatewayRefusalCode, gatewayRefusalMessage} from "@agenta/entities/mcpEnd
 import {createT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 
+import type {FailureReason} from "./turnSignal"
+
 export interface ParsedRunError {
     message: string
     /** An HTTP-ish status from a JSON error envelope, or a stable runner failure class string. */
@@ -150,12 +152,24 @@ export const isAgentAccessRefusal = (error: unknown): boolean =>
     error instanceof SendRefusedError &&
     (error.refusalCode === "access_denied" || error.status === 403 || error.status === 404)
 
-/** Why a message was not sent, as one sentence. */
-export const sendFailureReason = (error: unknown): string => {
-    if (isAgentAccessRefusal(error)) return tNow("chat.transcript.sendFailedNoAccess")
-    if (error instanceof SendRefusedError && error.statedReason) return error.statedReason
-    if (parseAgentRunError(error).transport) return TRANSPORT_ERROR_MESSAGE
-    return tNow("chat.transcript.sendFailedReason")
+/** Why a message was not sent. */
+export const sendFailureReason = (error: unknown): FailureReason => {
+    if (isAgentAccessRefusal(error))
+        return {
+            text: tNow("chat.transcript.sendFailedNoAccess"),
+            brief: tNow("chat.transcript.sendFailedNoAccessBrief"),
+        }
+    if (error instanceof SendRefusedError && error.statedReason)
+        return {text: error.statedReason, brief: error.statedReason}
+    if (parseAgentRunError(error).transport)
+        return {
+            text: TRANSPORT_ERROR_MESSAGE,
+            brief: tNow("chat.transcript.sendFailedOfflineBrief"),
+        }
+    return {
+        text: tNow("chat.transcript.sendFailedReason"),
+        brief: tNow("chat.transcript.sendFailedReasonBrief"),
+    }
 }
 
 // Keep byte parity with the desktop parser until its duplicate is removed.

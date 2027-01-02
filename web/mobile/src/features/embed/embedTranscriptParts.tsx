@@ -1,3 +1,4 @@
+import {PHONE_MESSAGE} from "@agenta/chat/assets"
 import ChatMarkdown from "@agenta/chat/markdown"
 import type {TranscriptFeatures, TranscriptParts} from "@agenta/chat/transcript"
 
@@ -31,7 +32,7 @@ export const EMBED_PARTS: TranscriptParts = {
         <ChatMarkdown baseClassName={chatProseClassName} content={text} streaming={false} />
     ),
     RunFailure: ({failure}) => (
-        <p role="alert" className="m-0 text-body text-muted-foreground">
+        <p role="alert" className={`m-0 text-body text-muted-foreground ${PHONE_MESSAGE}`}>
             {failure.text}
         </p>
     ),
