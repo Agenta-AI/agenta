@@ -159,6 +159,7 @@ def run_script(script, env, cwd=None):
         ["bash", "-e", "-c", script],
         env={"PATH": os.environ["PATH"], **env},
         cwd=cwd,
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -180,7 +181,7 @@ REFUSED = (
 class ManualInputTest(unittest.TestCase):
     """The shell checks of manual inputs refuse values that are not plain."""
 
-    BAD = ["1; id", "$(id)", "1\nx", "`id`", "a b"]
+    BAD = ("1; id", "$(id)", "1\nx", "`id`", "a b")
 
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp())
@@ -311,7 +312,11 @@ class DownloadChecksumTest(unittest.TestCase):
             **helm["env"],
         }
         result = subprocess.run(
-            ["bash", "-e", "-c", helm["run"]], env=env, capture_output=True, text=True
+            ["bash", "-e", "-c", helm["run"]],
+            env=env,
+            check=False,
+            capture_output=True,
+            text=True,
         )
         return result, github_path.read_text(), tmp
 
