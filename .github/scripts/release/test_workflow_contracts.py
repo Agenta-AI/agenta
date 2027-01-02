@@ -74,6 +74,29 @@ class ReleaseKeyCheckTest(unittest.TestCase):
 
 
 class TokenRightsTest(unittest.TestCase):
+    def test_only_the_enterprise_report_publisher_can_write_checks(self):
+        jobs = load("12-check-unit-tests.yml")["jobs"]
+        tests = jobs["run-api-ee-integration-tests"]
+        self.assertEqual(tests["permissions"], {"contents": "read"})
+        checkouts = [
+            s
+            for s in tests["steps"]
+            if s.get("uses", "").startswith("actions/checkout@")
+        ]
+        self.assertTrue(checkouts)
+        for checkout in checkouts:
+            self.assertIs(checkout["with"]["persist-credentials"], False)
+
+        publisher = jobs["publish-api-ee-integration-results"]
+        self.assertEqual(publisher["needs"], "run-api-ee-integration-tests")
+        self.assertEqual(
+            publisher["permissions"], {"contents": "read", "checks": "write"}
+        )
+        self.assertEqual(
+            [s["uses"].split("@")[0] for s in publisher["steps"]],
+            ["actions/download-artifact", "EnricoMi/publish-unit-test-result-action"],
+        )
+
     def test_unit_test_jobs_cannot_write_pull_requests(self):
         jobs = load("12-check-unit-tests.yml")["jobs"]
         for name, job in jobs.items():
